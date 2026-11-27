@@ -14,6 +14,7 @@ import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as Git from '@deepseek-ai/dsh-git'
 import toolGitPackage from '@deepseek-ai/dsh-tool-git'
 import LocalSpillStore from '@deepseek-ai/dsh-spill-local'
+import OrchestrationPolicy from '@deepseek-ai/dsh-orchestration-policy'
 import {
   toPriority,
   sliceByWeight,
@@ -41,7 +42,11 @@ function runGit(args: string[]): string {
 
 const agent = { session: { header: { id: 's1', cwd: '' } } } as never
 
-async function call(name: string, args: unknown, signal = new AbortController().signal): Promise<{ value: unknown; content: ReadonlyArray<{ type: string; text?: string }> }> {
+async function call(
+  name: string,
+  args: unknown,
+  signal = new AbortController().signal,
+): Promise<{ value: unknown; content: ReadonlyArray<{ type: string; text?: string }> }> {
   const result = await executeToolFixture(ctx, {
     signal,
     callId: ToolCallId(`rev-${++counter}`),
@@ -235,6 +240,21 @@ describe('review tool with fabricated reviewers', () => {
     const value = (await call('review', { target: 'staged', maxReviewers: 1 })).value as VerifyValueShape
     expect(value.verdict).toBe('ship')
     expect(value.verdictExplanation).toBe('All reviewers judged the change correct (1 reviewer(s)).')
+    resetFake()
+  })
+
+  it('rejects a partial full review when one reviewer fails', async () => {
+    await seedChanges()
+    resetFake()
+    cannedRuns = [
+      { overall_correctness: 'correct', explanation: 'a is correct', confidence: 0.9, findings: [] },
+      { overall_correctness: 'correct', explanation: 'b omitted confidence' },
+    ]
+    const value = (await call('review', { target: 'staged', maxReviewers: 2 })).value as VerifyValueShape
+    expect(value.verdict).toBe('reject')
+    expect(value.slices).toHaveLength(1)
+    expect(value.errors).toEqual(['reviewer 2/2 failed: completed'])
+    expect(value.verdictExplanation).toBe('Review rejected: 1 of 2 reviewer(s) failed — review evidence is incomplete.')
     resetFake()
   })
 
@@ -1150,6 +1170,7 @@ describe('gitDiffSection edge cases', () => {
   })
 })
 
+
 function gitSectionPair(): string {
   return [
     'diff --git a/src/a.ts b/src/a.ts',
@@ -1178,6 +1199,37 @@ describe('review honours caller cancellation', () => {
     await vi.waitFor(() => { expect(reviewerPrompts.length).toBe(1) })
     controller.abort()
     await expect(pending).rejects.toThrow(/abort/i)
+    resetFake()
+  })
+})
+
+describe('review cycle convergence', () => {
+  it('treats ship as terminal and rejects calls beyond the configured pass limit', async () => {
+    await ctx.plugin(OrchestrationPolicy, { enabled: true, reviewGate: { maxReviewPasses: 2 } })
+    await seedChanges()
+    resetFake()
+    cannedRuns = [{ overall_correctness: 'correct', explanation: 'ready to ship', confidence: 1, findings: [] }]
+    const shipped = (await call('review', { target: 'staged', maxReviewers: 1 })).value as VerifyValueShape
+    expect(shipped.verdict).toBe('ship')
+    await expect(call('review', { target: 'staged', maxReviewers: 1 })).rejects.toThrow(
+      'review cycle already shipped for the current HEAD and is terminal',
+    )
+
+    runGit(['commit', '-q', '-m', 'reset review cycle'])
+    await writeFile(join(dir, 'src/a.ts'), 'const a = 3;\n')
+    runGit(['add', 'src/a.ts'])
+    resetFake()
+    cannedRuns = [
+      { overall_correctness: 'incorrect', explanation: 'still blocked', confidence: 1, findings: [] },
+      { overall_correctness: 'incorrect', explanation: 'still blocked', confidence: 1, findings: [] },
+    ]
+    const firstRejected = (await call('review', { target: 'staged', maxReviewers: 1 })).value as VerifyValueShape
+    expect(firstRejected.verdict).toBe('reject')
+    const secondRejected = (await call('review', { target: 'staged', maxReviewers: 1 })).value as VerifyValueShape
+    expect(secondRejected.verdict).toBe('reject')
+    await expect(call('review', { target: 'staged', maxReviewers: 1 })).rejects.toThrow(
+      'review cycle exhausted its 2-pass limit for the current HEAD',
+    )
     resetFake()
   })
 })

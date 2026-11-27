@@ -1102,7 +1102,9 @@ Mode "apply_patch" — Codex-style envelope:
 Omit hunks only for a content-preserving move. Old/context lines must match
 complete file lines, allowing only whitespace and Unicode punctuation
 normalization, not substrings or similar text.
-File references relative, never absolute. New-file lines MUST start `+`.
+Relative paths resolve against the session cwd (a shell `cd` does not
+change it); use absolute paths for files outside it. New-file lines MUST
+start `+`.
 
 &lt;parameters&gt;
 replace mode: { path: string, old_string: string, new_string: string, replace_all?: boolean }
@@ -3726,7 +3728,7 @@ Search the web for current information. Returns an optional summary answer and a
   "properties": {
     "queries": {
       "type": "array",
-      "description": "1–10 queries; supports quoted phrases, negation, OR, site:, inurl:, intitle:, intext:, filetype:, after:/before:, and lang: where the provider supports them; results are merged.",
+      "description": "1–10 queries; supports quoted phrases, negation, OR, site:, inurl:, intitle:, intext:, filetype:, after:/before:, and lang: where the provider supports them; site:, inurl:, and exclusion directives are enforced on returned sources even when that leaves no results; results are merged.",
       "items": {
         "type": "string"
       }
@@ -3943,7 +3945,7 @@ Source: [`packages/git/tool-git/src/index.ts`](../packages/git/tool-git/src/inde
 
 ### `review`
 
-Run a parallel code review over git changes (working tree, staged, or a commit range) with dedicated reviewer subagents. Every finding is ranked P0–P3 with a confidence score; the tool returns all findings sorted by severity and a ship/reject verdict with explanation. Reviewers are read-only (git diff/log/show, read, grep, ast_grep) and never edit files or run builds. Use the focus filter to review only the paths that matter. mode "full" (default) runs the complete review and records its findings in a per-branch ledger; mode "verify" re-reviews only what changed since that recorded review, asks reviewers to close each prior finding (fixed/partially_fixed/not_fixed/cannot_verify), and fails closed when no ledger record exists for the branch or history was rewritten since it.
+Run a parallel code review over git changes (working tree, staged, or a commit range) with dedicated reviewer subagents. Every finding is ranked P0–P3 with a confidence score; the tool returns all findings sorted by severity and a ship/reject verdict with explanation. Reviewers are read-only (git diff/log/show, read, grep, ast_grep) and never edit files or run builds. Use the focus filter to review only the paths that matter. mode "full" (default) runs the complete review and records its findings in a per-branch ledger; mode "verify" re-reviews only what changed since that recorded review, asks reviewers to close each prior finding (fixed/partially_fixed/not_fixed/cannot_verify), and fails closed when no ledger record exists for the branch or history was rewritten since it. Under an active review-gated policy, staged review calls are bounded per repository HEAD and ship is terminal.
 
 ```json
 {
@@ -4079,7 +4081,7 @@ Model-driven git commit + review: `commit` analyzes the staged diff and returns 
 
 ### `browser`
 
-Drive a real browser over Chrome DevTools Protocol: open URLs, evaluate JS in a tab, snapshot the page as an ARIA ref tree, and close tabs. Four backends: launch a stealth-patched browser binary (app.path), use the patchright-driven Chromium — a Playwright fork with automation-leak patches (app.patch; needs the optional `patchright` peer), attach to an existing CDP endpoint (app.cdp_url), or relay into the user's own Chrome tabs via the local dsh browser relay + companion extension (app.relay). ARIA snapshots carry [ref=eN] ids that stay valid until the next snapshot; click/type via CSS selectors keep working. Screenshots are written to disk as PNG paths the model can re-read. Returned observation is the current title, url and ref tree, so prefer it over re-reading when no screenshot is needed.
+Drive a real browser over Chrome DevTools Protocol: open URLs, evaluate JS in a tab, snapshot the page as an ARIA ref tree, and close tabs. Four backends: launch a stealth-patched browser binary (app.path), use the patchright-driven Chromium — a Playwright fork with automation-leak patches (app.patch; needs the optional `patchright` peer), attach to an existing CDP endpoint (app.cdp_url), or relay into the user's own Chrome tabs via the local dsh browser relay + companion extension (app.relay). ARIA snapshots carry [ref=eN] ids that stay valid until the next snapshot; drive interactions through `run` JavaScript evaluation. Screenshots are written to disk as PNG paths the model can re-read. Returned observation is the current title, url and ref tree, so prefer it over re-reading when no screenshot is needed.
 
 ```json
 {

@@ -52,6 +52,7 @@ Mount next to `dsh-tool-subagent` and the `worktree` tool (`dsh-tool-git`) in a 
 | `serializeReasons` | all four | Accepted reasons to serialize: `same-file-edit`, `semantic-dependency`, `shared-mutable-state`, `incompatible-concurrency`. |
 | `announcePlan` | `true` | Show the captain one plan summary before a wave is dispatched. |
 | `reviewGate.enabled` | `active` | The gate is active whenever the policy is enabled; `false` exits it. |
+| `reviewGate.maxReviewPasses` | `3` | Maximum staged-review calls for one repository HEAD; the review tool refuses another call after this limit or after `ship`. |
 | `reviewGate.default` | `review-gated` | Standing posture for repositories without an explicit entry. |
 | `reviewGate.posture` | `{}` | Explicit standing posture per repository-root prefix (`*` = global; longest matching prefix wins). Host-owned config — never repo files. |
 | `reviewGate.requireVerdict` | `ship` | The only verdict that releases a push today. |
@@ -61,14 +62,14 @@ Mount next to `dsh-tool-subagent` and the `worktree` tool (`dsh-tool-git`) in a 
 | `reporting.includePerTask` | `summary` | Per-task detail in the one-block wave summary: `summary` (one line per task) or `detail` (blocks). |
 | `reporting.forbiddenTerms` | the seven terms | Mechanics vocabulary to translate or omit in captain-facing text (default: subagent, workspace, lease, worktree, pool, continuation, provider). |
 
-**Precedence is fixed** (firstmate precedence): explicit captain instruction in the moment > configured rule > configured default > built-in default. **Malformed configuration fails at LOAD** with an actionable message (`maxFanOut` must be a positive integer; unknown isolation mode; unknown serialize reason) — never silently ignored or selected around.
+**Precedence is fixed** (firstmate precedence): explicit captain instruction in the moment > configured rule > configured default > built-in default. **Malformed configuration fails at LOAD** with an actionable message (`maxFanOut` and `reviewGate.maxReviewPasses` must be positive integers; unknown isolation mode; unknown serialize reason) — never silently ignored or selected around.
 
 ### What the policy changes
 
 1. **Classify, then fan out**: independent chunks (different files/subsystems, no shared mutable state, no ordering) are dispatched in parallel — one task per isolated working copy. **Serialize only for a true dependency** named in `serializeReasons`; *same-file edits alone are not a reason* (split by intent and merge instead).
 2. **Isolation is enforced, not requested**: `isolation: required` + `enforceWorkspace` means a `subagent` start **without** a `workspace` is rejected with the fix (pass the `path` from `worktree acquire`). A provider that cannot honor `workspace` degrades to a reported warning instead of silently running unisolated.
 3. **Announce + steer**: one plan summary before a wave (`announcePlan`), `send_message` steering at the nearest step boundary, `interrupt_agent` cancellation, and lease release after each child settles (never `force` without the captain's word).
-4. **Gate the boundary**: under `review-gated` posture a push without a current `ship` verdict for the same staged range is refused with the fix (`review --target staged`); a verdict recorded before a re-stage/amend is *stale* and re-review is required. Verdicts live in the host process — a host restart clears them, which is deliberately fail-closed.
+4. **Gate the boundary**: under `review-gated` posture a push without a current `ship` verdict for the same staged range is refused with the fix. The model starts with `review { target: "staged", mode: "full" }`, fixes only blocking P0–P2 findings after rejection, and uses `mode: "verify"` for closure. The review tool counts calls for the current repository HEAD, refuses calls above `reviewGate.maxReviewPasses`, and treats `ship` as terminal. P3 findings become follow-up; another required change stops the cycle instead of reopening it. Verdicts persist in the repository findings ledger and remain valid only for their recorded git identity.
 5. **Report outcomes, not mechanics**: the captain reads one block per wave (decided / shipped / blocked / needs captain) instead of N child transcripts; mechanics vocabulary is translated or omitted; every "needs you" is a decision, a blocker, a credential need, or a review-ready result. Detail is available on request.
 
 A companion engine knob: `dsh-tool-git`'s `worktreeMaxSlots` caps the pool per repository (default `0` = unlimited); at the cap `acquire` refuses to **cut** a new slot (`MaxSlots` error, reuse of a provably idle slot is still allowed) — run `release`/`prune`/`destroy` or raise the cap.
@@ -148,7 +149,7 @@ Goal: same quality, more velocity, less captain cognitive load. Fan out independ
 3. Fan out: per chunk `worktree acquire --branch <task>` then `subagent { workspace: <lease path> }` — parallel, up to 3 per wave; beyond that announce the rest as a follow-up wave.
 One task = one isolated working copy. A task child MUST be started with `workspace` set to a `worktree acquire` path — the guard rejects a start without one (this is fail-closed, not a preference).
 4. Steer with `send_message` at the nearest step boundary; `interrupt_agent` cancels; `list_agents` shows the fleet. Collect every child before merging; release each lease after its child settles — never `force` a release without the captain's explicit word.
-5. Quality gate: under the `review-gated` posture (the default for any repository without an explicit `fast` entry), a push is REFUSED until `review --target staged` returns `ship` for the CURRENT staged range — run `review` after staging, before `commit_apply --push`. Any change after the review makes the verdict stale and a re-review is required; a `reject` verdict always blocks (even under `onUnavailable: warn`). Only an explicit `fast` posture skips the gate — never infer trust.
+5. Quality gate: under the `review-gated` posture (the default for any repository without an explicit `fast` entry), a push is REFUSED until `review { target: "staged", mode: "full" }` returns `ship` for the CURRENT staged range — run it after staging, before `commit_apply --push`. A `ship` verdict is terminal for the current HEAD: proceed to `commit_apply --push` without further edits or review; report non-blocking P3 findings as follow-up. After `reject`, fix only blocking P0–P2 findings and run `review { target: "staged", mode: "verify" }` to close the recorded findings; never restart `full` for the same HEAD. Spend at most 3 total review passes, including reviewer failures. The review tool refuses another staged review after `ship` or after the pass limit; if another required change appears or no pass ships, stop autonomous work and report the blocker instead of reopening the cycle. A `reject` always blocks (even under `onUnavailable: warn`); only an explicit `fast` posture skips the gate — never infer trust.
 6. Report OUTCOMES, not mechanics: after each wave, give the captain ONE block — what was decided, what shipped, what is blocked, and what needs the captain.
 Every "needs you" item is one of: a decision, a blocker, a credential need, or a review-ready result — never a child transcript.
 Per-task detail: one line per task in the wave summary (detail stays available on request).
@@ -169,9 +170,9 @@ Prefix-stable while the config (mode, ceiling, reasons, isolation) is unchanged;
 
 ## Known Limitations and Deferred Work
 
-- **Only the isolation guard is fail-closed.** The classification, fan-out ceiling, announce-plan, and steering steps are prompt-level guidance — the model remains the executor; there is no scheduler daemon.
+- **Review-cycle state is in-process.** The review tool enforces the pass ceiling and terminal `ship` for each repository HEAD while the host runs. A host restart resets that counter; the durable, identity-bound push gate remains fail-closed.
 - **Incapable providers warn, they do not fail.** An out-of-process backend (no `workspace` capability) degrades to a reported warning; if a deployment wants hard failure instead, enforce at the composition level (`isolation: required` with an in-process provider).
-- **Verdicts are in-process.** A host restart clears them, so a gated deployment must re-review after a restart before the gate releases a push — deliberately fail-closed, never inferred.
+- **Verdicts are durable and identity-bound.** The repository findings ledger survives host restarts; a missing, damaged, or git-identity-stale record does not release a gated push.
 - **Posture is host-owned config.** Per-repository `fast` opt-outs live in the policy config row; opening a repo-writable posture file is an injection surface and is not supported.
 - **Reporting is policy text only.** The outcome contract shapes the captain-facing final message; there is no render seam (tool outputs stay as-is for the agent's own use, per the scoped honest limit). If debriefs drift, tighten `forbiddenTerms` / `includePerTask` — or introduce a real seam once the violation rate proves the prompt contract too soft.
 

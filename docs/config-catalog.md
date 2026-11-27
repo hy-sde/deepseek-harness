@@ -2913,6 +2913,8 @@ export type SerializeReason = typeof SERIALIZE_REASONS[number]
 export interface ReviewGateConfig {
   /** Gate active whenever the policy is enabled; explicitly `false` exits it (default: active). */
   enabled?: boolean
+  /** Maximum staged-review calls for one repository HEAD before the tool refuses another call (default 3). */
+  maxReviewPasses?: number
   /** Standing posture for repositories without an explicit entry (default `review-gated`). */
   default?: PushPosture
   /**

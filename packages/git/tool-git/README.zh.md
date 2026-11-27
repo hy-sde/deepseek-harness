@@ -40,7 +40,7 @@ kind: "package-reference"
 
 - **`commit`（分析，只读）** — 快照已暂存 diff（在无暂存内容且 `stagedOnly: false` 时自动暂存工作区），报告按文件的增删计数、有界 diff、`trivial` 分类、`lockFilesPending` 与 `suggestedPlan` 骨架。它从不写入仓库。
 - **`commit_apply`（执行）** — 对照实际暂存状态校验 `SplitCommitPlan`，然后确定性提交：每个已暂存文件恰好规划一次，hunk 选择对照真实 diff 解析，分组按拓扑排序（环在任何写入前被拒绝），锁文件自动归位到拥有其兄弟 manifest 的分组。`dryRun: true` 预览确切的提交消息而不提交；`cwd` 选择仓库。`push: true` 把当前分支推送到 `origin` 并记录上游（`git push --set-upstream origin <branch>`），供 PR 工具取用；detached HEAD（默认工作树槽位）会被拒绝并给出指向 `worktree acquire --branch` 的指引——该命名分支组合就是发布路径。当挂载了 [`@deepseek-ai/dsh-orchestration-policy`](../../orchestration/policy/README.zh.md) 且其 `reviewGate` 生效时，推送还需要 `review --target staged` 对**完全相同**的暂存范围返回当前 `ship` 结论（身份 = 提交前 HEAD + 索引树）——否则 `commit_apply --push` 被拒绝并给出修复方法；结论由 `review` 工具按仓库记录——进程内的暂存结论记录，外加 `<git-common-dir>/dsh-review/` 下的磁盘 findings ledger。
-- **`review`** — 按权重把已暂存 diff 切成至多 `maxReviewers` 份子代理运行，采用结构化评审者契约，按评审者置信度的最小值聚合 `ship`／`reject` 结论，按严重度排序 findings，并把传输失败报告为 errors（绝不静默批准未受评审的变更）。每次完整评审把结论与 findings 记入按分支的 ledger（`<git-common-dir>/dsh-review/ledger.json`，LRU 上限 20 个分支）；`mode: "verify"` 只重新评审该记录之后的增量，要求评审者逐一关闭既有 finding（`fixed`/`partially_fixed`/`not_fixed`/`cannot_verify`），且仅当每个既有阻塞 finding 被确认修复时才 ship（ship 替换记录；reject 保留记录）。
+- **`review`** — 按权重把已暂存 diff 切成至多 `maxReviewers` 份子代理运行，采用结构化评审者契约，按评审者置信度的最小值聚合 `ship`／`reject` 结论，按严重度排序 findings，并在任何已分配评审者未完成时返回 `reject`。当 `review-gated` 策略生效时，它按当前仓库 HEAD 统计暂存评审调用，超过 `reviewGate.maxReviewPasses` 后拒绝调用，并在 `ship` 后拒绝再次调用。每次完整评审把结论与 findings 记入按分支的 ledger（`<git-common-dir>/dsh-review/ledger.json`，LRU 上限 20 个分支）；`mode: "verify"` 只重新评审该记录之后的增量，要求评审者逐一关闭既有 finding（`fixed`/`partially_fixed`/`not_fixed`/`cannot_verify`），且仅当每个评审者完成并且每个既有阻塞 finding 被确认修复时才 ship（ship 替换记录；reject 保留记录）。
 - **`worktree`** — 池管理器：`acquire` 切出或复用隔离的 git 工作树（`--branch` 得到命名分支 HEAD，供 `commit_apply --push`／PR 流程使用），并返回持久 `leaseId`；`release` 归还槽位（以精确租约 id 为条件；非 `force` 时拒绝脏工作）；`list` 显示池的持久化状态；`prune` 与 `destroy` 在 `yes` 前都是 dry-run，绝不自动触碰租借或脏槽位。切勿管理你不拥有的槽位——池是共享基础设施，清除或销毁兄弟槽位会毁掉另一任务的进行中工作。见 [Worktree 工具](#worktree-tool)。
 
 <a id="two-phase-contract"></a>
@@ -126,7 +126,8 @@ Token 增长随 diff 与 `commit_apply` 的 `created` 列表扩大；两者均�
 - **工具内部无隐藏模型会话** — 提交评审质量是模型自身的协商；工具面只强制结构，不评判摘要的语义。
 - **覆盖按文件粒度，hunks 可选** — 计划必须把每个已暂存文件计划一次；hunk 选择是文件*内*的细化，不放松覆盖要求。
 - **锁文件自动归位，不可规划** — 它们从不进入骨架；`commit_apply` 依据所属 manifest 决定归入哪一组。
-- **评审完整性** — 没有完成评审的子代理时返回 `reject`。部分失败会出现在 `errors` 中，但不会单独导致拒绝；将结论视为完整评审之前，应确认 `errors` 为空。
+- **评审完整性** — 完整评审和验证评审在任何已分配评审者失败时都返回 `reject`。`errors` 列表标识未完成的切片，因此 `ship` 结论始终代表完整扇出。
+- **评审循环状态存于进程内** — 宿主重启或 HEAD 变化时，调用计数和终态 `ship` 会重置；持久推送结论仍绑定身份并保持 fail-closed。
 - **无 force-push、amend、rebase 动词** — 服务面是提交／评审子集；编辑器与交互式历史改写仍在界外。
 
 <a id="dev-note"></a>

@@ -52,6 +52,7 @@ kind: "package-reference"
 | `serializeReasons` | 全部四项 | 允许串行化的原因：`same-file-edit`、`semantic-dependency`、`shared-mutable-state`、`incompatible-concurrency`。 |
 | `announcePlan` | `true` | 派发波次前向船长展示一次计划摘要。 |
 | `reviewGate.enabled` | 生效 | 策略启用时审查门即生效；`false` 退出。 |
+| `reviewGate.maxReviewPasses` | `3` | 单个仓库 HEAD 的暂存评审调用上限；达到上限或得到 `ship` 后，评审工具拒绝再次调用。 |
 | `reviewGate.default` | `review-gated` | 无显式条目仓库的常设姿态。 |
 | `reviewGate.posture` | `{}` | 按仓库根前缀的显式常设姿态（`*` = 全局；最长匹配前缀获胜）。宿主自有配置——绝不使用仓库文件。 |
 | `reviewGate.requireVerdict` | `ship` | 当前唯一可释放推送的结论。 |
@@ -61,14 +62,14 @@ kind: "package-reference"
 | `reporting.includePerTask` | `summary` | 单块波次总结中的逐任务细节：`summary`（每任务一行）或 `detail`（细节块）。 |
 | `reporting.forbiddenTerms` | 七个词 | 船长可见文本中需翻译或省略的机制词汇（默认：subagent、workspace、lease、worktree、pool、continuation、provider）。 |
 
-**优先级固定**（沿用 firstmate 优先级）：当下船长的明确指示 > 已配置规则 > 已配置默认值 > 内置默认值。**配置错误在加载时即失败**并给出可操作信息（`maxFanOut` 必须为正整数；未知的隔离模式；未知的串行化原因）——绝不静默忽略或绕行。
+**优先级固定**（沿用 firstmate 优先级）：当下船长的明确指示 > 已配置规则 > 已配置默认值 > 内置默认值。**配置错误在加载时即失败**并给出可操作信息（`maxFanOut` 与 `reviewGate.maxReviewPasses` 必须为正整数；未知的隔离模式；未知的串行化原因）——绝不静默忽略或绕行。
 
 ### 策略带来的变化
 
 1. **先分类，再扇出**：相互独立的任务块（不同文件/子系统、无共享可变状态、无顺序依赖）并行派发——每个任务一个隔离工作副本。**仅当命中 `serializeReasons` 中的真实依赖才串行化**；*仅同文件编辑不构成串行化理由*（按意图拆分后合并即可）。
 2. **隔离是强制而非请求**：`isolation: required` + `enforceWorkspace` 意味着未携带 `workspace` 的 `subagent` 启动会被拒绝并提示修复方法（传入 `worktree acquire` 返回的 `path`）。无法支持 `workspace` 的提供方降级为可见警告，而不是静默地非隔离运行。
 3. **先公告，再操控**：波次前一次计划摘要（`announcePlan`），`send_message` 在最近的步骤边界操控，`interrupt_agent` 取消，子代理结束后释放租约（未经船长明确同意绝不 `force`）。
-4. **在边界把关**：在 `review-gated` 姿态下，没有对同一暂存范围的当前 `ship` 结论就推送会被拒绝并给出修复方法（`review --target staged`）；审查后重新暂存/amend 得出的结论为**过期**，需重新审查。结论存于宿主进程——宿主重启即清空，这是刻意的 fail-closed。
+4. **在边界把关**：在 `review-gated` 姿态下，没有对同一暂存范围的当前 `ship` 结论就会拒绝推送并给出修复方法。模型先执行 `review { target: "staged", mode: "full" }`；遭拒后只修复阻塞性的 P0–P2 findings，并用 `mode: "verify"` 完成闭环。评审工具按当前仓库 HEAD 计数，超过 `reviewGate.maxReviewPasses` 后拒绝调用，并把 `ship` 视为终态。P3 findings 转为后续项；再次出现必要变更时停止循环，而不是重新开启。结论持久化于仓库 findings ledger，并且只对记录的 git 身份有效。
 5. **报告结果而非机制**：船长每波读到一个块（已决定／已交付／已阻塞／需要船长），而不是 N 份子代理转录；机制词汇被翻译或省略；每个「需要你」都是决策、阻塞、凭据需求或待评审结果。细节按需提供。
 
 配套引擎旋钮：`dsh-tool-git` 的 `worktreeMaxSlots` 限制每个仓库的工作树池（默认 `0` = 不限制）；达到上限时 `acquire` 拒绝**新建**槽位（`MaxSlots` 错误，仍然允许复用可证明空闲的槽位）——可执行 `release`/`prune`/`destroy` 或提高上限。
@@ -148,7 +149,7 @@ Goal: same quality, more velocity, less captain cognitive load. Fan out independ
 3. Fan out: per chunk `worktree acquire --branch <task>` then `subagent { workspace: <lease path> }` — parallel, up to 3 per wave; beyond that announce the rest as a follow-up wave.
 One task = one isolated working copy. A task child MUST be started with `workspace` set to a `worktree acquire` path — the guard rejects a start without one (this is fail-closed, not a preference).
 4. Steer with `send_message` at the nearest step boundary; `interrupt_agent` cancels; `list_agents` shows the fleet. Collect every child before merging; release each lease after its child settles — never `force` a release without the captain's explicit word.
-5. Quality gate: under the `review-gated` posture (the default for any repository without an explicit `fast` entry), a push is REFUSED until `review --target staged` returns `ship` for the CURRENT staged range — run `review` after staging, before `commit_apply --push`. Any change after the review makes the verdict stale and a re-review is required; a `reject` verdict always blocks (even under `onUnavailable: warn`). Only an explicit `fast` posture skips the gate — never infer trust.
+5. Quality gate: under the `review-gated` posture (the default for any repository without an explicit `fast` entry), a push is REFUSED until `review { target: "staged", mode: "full" }` returns `ship` for the CURRENT staged range — run it after staging, before `commit_apply --push`. A `ship` verdict is terminal for the current HEAD: proceed to `commit_apply --push` without further edits or review; report non-blocking P3 findings as follow-up. After `reject`, fix only blocking P0–P2 findings and run `review { target: "staged", mode: "verify" }` to close the recorded findings; never restart `full` for the same HEAD. Spend at most 3 total review passes, including reviewer failures. The review tool refuses another staged review after `ship` or after the pass limit; if another required change appears or no pass ships, stop autonomous work and report the blocker instead of reopening the cycle. A `reject` always blocks (even under `onUnavailable: warn`); only an explicit `fast` posture skips the gate — never infer trust.
 6. Report OUTCOMES, not mechanics: after each wave, give the captain ONE block — what was decided, what shipped, what is blocked, and what needs the captain.
 Every "needs you" item is one of: a decision, a blocker, a credential need, or a review-ready result — never a child transcript.
 Per-task detail: one line per task in the wave summary (detail stays available on request).
@@ -170,9 +171,9 @@ Announce the plan once before dispatch: N isolated tasks, what each owns, expect
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办
 
-- **只有隔离守卫是 fail-closed 的。** 分类、扇出上限、计划公告与操控步骤属于提示层引导——模型仍是执行者；不存在调度守护进程。
+- **评审循环状态存于进程内。** 宿主运行期间，评审工具按仓库 HEAD 强制调用上限和终态 `ship`。宿主重启会重置该计数；持久且绑定身份的推送门仍保持 fail-closed。
 - **无能力的提供方仅警告、不失败。** 进程外后端（无 `workspace` 能力）降级为可见警告；若部署希望硬失败，请改为在组合层强制（`isolation: required` + 进程内提供方）。
-- **结论存于进程内。** 宿主重启即清空，因此被把关的部署在重启后必须先重新审查，门才会释放推送——刻意的 fail-closed，绝不推断。
+- **结论持久且绑定身份。** 仓库 findings ledger 可跨宿主重启保留；缺失、损坏或 git 身份已过期的记录不会释放被把关的推送。
 - **姿态是宿主自有配置。** 逐仓库的 `fast` 退出项位于策略配置行；支持仓库可写的姿态文件属于注入面，不予支持。
 - **报告只是策略文本。** 结果契约塑造船长可见的最终消息；没有渲染接缝（工具输出对代理自身保持原样，按范围文档的诚实边界）。若简报跑偏，收紧 `forbiddenTerms` / `includePerTask`——或一旦违约率证明提示契约太软，再引入真正的接缝。
 

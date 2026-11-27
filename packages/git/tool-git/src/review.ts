@@ -25,7 +25,8 @@ import { parseFileDiffs } from '@deepseek-ai/dsh-git'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SubagentActivation, SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-spill'
-import { resolveCwd } from './commit.ts'
+import { resolvePosture } from '@deepseek-ai/dsh-orchestration-policy'
+import { resolveCwd, reviewGateOf } from './commit.ts'
 import { diffHashOf, ledgerBranchKey, readLedger, resolveRev, toLedgerFindings, writeLedger, type LedgerFinding, type LedgerRecord } from './ledger.ts'
 import { openReads, type ReadSurface } from './reads.ts'
 import { headOf, indexTreeOf, recordReviewVerdictDurable, type ReviewTarget, type ReviewVerdictRecord } from './push-gate.ts'
@@ -263,10 +264,17 @@ interface ReviewedDiff {
   headTip: string
 }
 
+interface ReviewCycle {
+  head: string
+  passes: number
+  terminal: boolean
+}
+
 export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): void {
   const provider = config.provider ?? DEFAULT_PROVIDER
   const maxReviewers = config.maxReviewers ?? DEFAULT_MAX_REVIEWERS
   const maxReviewerDiffChars = config.maxReviewerDiffChars ?? DEFAULT_MAX_REVIEWER_DIFF_CHARS
+  const reviewCycles = new Map<string, ReviewCycle>()
 
   ctx.tools.register(defineTool({
     name: 'review',
@@ -278,7 +286,8 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
       + 'mode "full" (default) runs the complete review and records its findings in a per-branch ledger; mode "verify" '
       + 're-reviews only what changed since that recorded review, asks reviewers to close each prior finding '
       + '(fixed/partially_fixed/not_fixed/cannot_verify), and fails closed when no ledger record exists for the branch '
-      + 'or history was rewritten since it.',
+      + 'or history was rewritten since it. Under an active review-gated policy, staged review calls are bounded per '
+      + 'repository HEAD and ship is terminal.',
     parameters: {
       target: {
         type: 'string',
@@ -422,6 +431,37 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
       }
 
       const target = args.target ?? 'worktree'
+      let activeCycle: ReviewCycle | undefined
+      const reviewGate = reviewGateOf(ctx)
+      if (target === 'staged' && reviewGate !== undefined) {
+        const root = await ctx.git.root(cwd, exec.signal)
+        if (resolvePosture(reviewGate.posture, root, reviewGate.default) === 'review-gated') {
+          const head = await headOf(ctx.git, cwd, exec.signal)
+          const recorded = reviewCycles.get(root)
+          const cycle = recorded?.head === head
+            ? recorded
+            : { head, passes: 0, terminal: false }
+          if (cycle.terminal) {
+            throw new Error(
+              'review cycle already shipped for the current HEAD and is terminal; do not run review again. '
+              + 'If the staged range changed after ship, stop and report the new change instead of reopening the cycle.',
+            )
+          }
+          if (cycle.passes >= reviewGate.maxReviewPasses) {
+            throw new Error(
+              `review cycle exhausted its ${reviewGate.maxReviewPasses}-pass limit for the current HEAD; `
+              + 'stop autonomous work and report the blocker instead of running review again.',
+            )
+          }
+          cycle.passes += 1
+          reviewCycles.set(root, cycle)
+          activeCycle = cycle
+        }
+      }
+      const finishReview = (value: ReviewValue): ReviewValue => {
+        if (activeCycle !== undefined && value.verdict === 'ship') activeCycle.terminal = true
+        return value
+      }
       if (args.mode === 'verify') {
         // ── verify: close the ledgered findings against what changed ──
         const branchKey = await ledgerBranchKey(ctx.git, cwd, exec.signal)
@@ -468,7 +508,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
             warnings,
             verify: { priorFindings: [], deltaFiles: Array.from(deltaFor.keys()), deltaEmpty: false },
           }
-          return value
+          return finishReview(value)
         }
         const prior: VerifyClosureItem[] = record.findings.map(finding => ({
           id: finding.id,
@@ -521,7 +561,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
               verify: { priorFindings: [], deltaFiles: [], deltaEmpty: true },
             }
             await recordStagedVerdict(ctx.git, cwd, exec.signal, value)
-            return value
+            return finishReview(value)
           }
           warnings.push('findings ledger unchanged: the previous record stands until a verify ships or a full review runs')
           const value: ReviewValue = {
@@ -538,7 +578,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
             verify: { priorFindings: [], deltaFiles: [], deltaEmpty: true },
           }
           await recordStagedVerdict(ctx.git, cwd, exec.signal, value)
-          return value
+          return finishReview(value)
         }
         const owned: string[] = []
         for (const file of [...deltaFiles, ...prior.map(item => item.file_path)]) {
@@ -627,7 +667,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
           verify: { priorFindings: priorStatuses, deltaFiles, deltaEmpty: false },
         }
         await recordStagedVerdict(ctx.git, cwd, exec.signal, value)
-        return value
+        return finishReview(value)
       }
       const { diffText, headTip } = await resolveReviewDiff(reads, target, args.range)
       const diffFor = new Map(parseFileDiffs(diffText).map(file => [file.filename, file.content]))
@@ -668,7 +708,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
           warnings,
         }
         await recordStagedVerdict(ctx.git, cwd, exec.signal, value)
-        return value
+        return finishReview(value)
       }
 
       const budget = Math.max(1, Math.min(args.maxReviewers ?? maxReviewers, files.length))
@@ -684,12 +724,13 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
       const findings = collectFindings(slicesResult)
 
       const incorrect = slicesResult.filter(slice => slice.overall_correctness === 'incorrect')
-      // If every reviewer failed, we cannot approve unreviewed changes.
-      const noReviewerCompleted = slicesResult.length === 0 && errors.length > 0
-      const verdict: 'ship' | 'reject' = incorrect.length > 0 || noReviewerCompleted ? 'reject' : 'ship'
+      // A verdict is trustworthy only when every assigned reviewer completed.
+      // Partial transport or schema failures leave the reviewed surface
+      // incomplete, so the full review fails closed just like verify mode.
+      const verdict: 'ship' | 'reject' = errors.length > 0 || incorrect.length > 0 ? 'reject' : 'ship'
       const confidence = minConfidence(slicesResult)
-      const verdictExplanation = noReviewerCompleted
-        ? `No reviewer completed (${errors.length} of ${slices.length} failed); refusing to approve unreviewed changes.`
+      const verdictExplanation = errors.length > 0
+        ? `Review rejected: ${errors.length} of ${slices.length} reviewer(s) failed — review evidence is incomplete.`
         : verdict === 'reject'
           ? `${incorrect.length} of ${slicesResult.length} reviewers found blocking problems. `
             + incorrect.map(slice => `[${slice.label}] ${slice.explanation}`).join(' ')
@@ -721,7 +762,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
         warnings,
       }
       await recordStagedVerdict(ctx.git, cwd, exec.signal, value)
-      return value
+      return finishReview(value)
 
       async function runSlice(
         subagents: SubagentRuntime,
