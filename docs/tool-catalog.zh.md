@@ -3979,7 +3979,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
 
 ### `worktree`
 
-管理持久池中带持久租约的隔离按任务 git 工作树（firstmate/treehouse 模型）。`acquire` 切出一个新槽位（`--branch` 用于命名分支 HEAD —— `commit_apply --push` 与 PR 的路径）或复用一个可证明空闲的槽位，返回 `path` ＋ `leaseId`；`release` 归还槽位（除非 `force`，否则拒绝脏工作），且以精确租约 id 为条件；`list` 显示池的实时状态；`prune` 只移除空闲槽位（无 `yes` 时 dry-run）；`destroy` 移除一个槽位（无 `yes` 时 dry-run，除非显式标志否则拒绝租借／脏工作）。在 `lease.path` 下工作——它是同一个仓库的普通 git 工作树；交付前先用 release 归还。
+管理持久池中带持久租约的隔离按任务 git 工作树（firstmate/treehouse 模型）。`acquire` 切出一个新槽位（`--branch` 用于命名分支 HEAD —— `commit_apply --push` 与 PR 的路径）或复用一个可证明空闲的槽位，返回 `path` ＋ `leaseId`；`release` 归还槽位（除非 `force`，否则拒绝脏工作），且以精确租约 id 为条件；`list` 显示池的实时状态；`prune` 只移除空闲槽位（无 `yes` 时 dry-run）；`destroy` 移除一个槽位（无 `yes` 时 dry-run，除非显式标志否则拒绝租借／脏工作）。在支持克隆的文件系统上（APFS clonefile、Linux reflink），新槽位通过克隆一份持久模板检出填充——相同文件共享磁盘块，直到首次写入（`worktreeCoW: 'auto'` 为默认值，`'off'` 强制普通 worktree add；`worktreeCoWShare` 会把 node_modules 等被 gitignore 的目录预热进每个新槽位）。在 `lease.path` 下工作——它是同一个仓库的普通 git 工作树；交付前先用 release 归还。
 
 ```json
 {

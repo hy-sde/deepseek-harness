@@ -58,6 +58,7 @@ kind: "package-reference"
 - **`list`** — 每槽位持久化池状态：`leased`／`idle`／`damaged`，附持有者；读取不做逐槽位 git fork，外部变更只有在引擎的 `verifyWorktrees` 重新探测槽位后才会显现。
 - **`prune`** — 默认 dry-run；`yes` 只移除未租借＋干净＋已并入槽位（`all` 遍历配置根下的所有池）。其余一律报告，从不猜测。
 - **`destroy`** — 默认 dry-run；`includeLeased`／`includeUnlanded` 是不可逆场景的显式覆盖。
+- **CoW 槽位切出** — 在支持克隆的文件系统上，新槽位默认从持久模板以写时复制方式填充；含 submodule 的仓库以及任一克隆／模板失败会改用普通切出。`worktreeCoWShare` 可包含依赖缓存等相对于仓库根目录且被 gitignore 的目录；不安全路径会被拒绝，符号链接路径会被跳过。模板会出现在 `git worktree list` 中，但不属于池的 list／prune／destroy 操作对象。
 
 为什么用租约而非进程：DSH agent 是宿主子进程，因此在 `treehouse-state.json` 中的持久租约——而非 PID 扫描——才是宿主重启后仍然有效的东西；引擎从不终止进程。池根可配置（`worktreeRoot`，默认 `~/.treehouse`），每个工作区或机器可选择自己的池宿目录。
 
@@ -73,6 +74,11 @@ kind: "package-reference"
 - `worktreeFetchBeforeAcquire` — acquire 前是否 fetch origin（默认 true；仓库无 origin 时跳过）。
 - `worktreeLockWaitMs` — 池状态锁的最长等待（默认 30 秒）。
 - `worktreeMaxSlots` — 每个仓库工作树池的总槽位上限（默认 0 = 不限制；达到上限后仍可复用可证明空闲的槽位，仅拒绝新建槽位）。
+- `worktreeAutoPrune` — acquire 时清理过期 parked 槽位（默认 true）。
+- `worktreeMaxIdleMs` — parked 槽位进入自动清理所需的空闲时长（默认 604,800,000 毫秒，即 7 天）。
+- `worktreeCoW` — 写时复制槽位切出策略（默认 `auto`，或 `off`）；`DSH_WORKTREE_COW=0` 是进程级停用开关。
+- `worktreeCoWShare` — 预热进持久 CoW 模板的、相对于仓库根目录且被 gitignore 的目录。
+- `worktreeCoWWarmIntervalMs` — CoW 共享目录两次刷新之间的最短间隔（默认 3,600,000 毫秒，即 1 小时）。
 
 本部署的 agent preset 行挂载 `reviewProvider: spawn` 与 `maxReviewers: 4`。
 

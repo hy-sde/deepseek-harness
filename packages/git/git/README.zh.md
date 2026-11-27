@@ -60,6 +60,7 @@ diff 词汇位于 [`types.ts`](src/types.ts) 与 `diff.ts`（带重命名处理�
 - **安全** — 仅在未租借＋干净（`--untracked-files=all`）＋HEAD 已并入精确重置目标时复用；release 在非 `force`（`git clean -fdqx`）时拒绝脏工作树；prune／destroy 默认 dry-run，无显式标志时拒绝租借／脏／未并入槽位；损坏／截断状态从 `git worktree list --porcelain` 重建并标记为损坏（未验证）。
 - **槽位阶段** — 每个槽位在 `treehouse-state.json` 中持久化阶段（`parked`／`leased`／`damaged`，外加损坏原因：`dirty`、`unmerged`、`missing`、`state-corrupt`）；`listWorktrees` 只读该状态、不做逐槽位 git fork，外部变更只有在 `verifyWorktrees` 重新探测每个未租借槽位并记录结论（重新 parked，或损坏＋原因）后才会显现。
 - **命名分支（D1）** — `acquireWorktree({ branch })` 以 `git worktree add -b <branch>` 切出分支 HEAD，使 `commit_apply --push`／PR 流程有分支可取（git 拒绝 `--detach -b`）；该槽位仅对同名分支可复用。默认仍为 detached（与 treehouse 兼容）。
+- **写时复制切出** — 新槽位默认使用 `worktreeCoW: 'auto'`：支持克隆的文件系统从 `<pool>/.template/<repo>` 下的持久 detached 模板填充槽位，因此相同文件在首次写入前共享存储。克隆不受支持、模板操作失败或仓库含 submodule 时改用普通 `git worktree add` 路径；`worktreeCoW: 'off'` 或 `DSH_WORKTREE_COW=0` 会禁用 CoW。`worktreeCoWShare` 可把选定的、相对于仓库根目录且被 gitignore 的目录预热进模板；不安全路径会被拒绝，符号链接路径会被跳过，`worktreeCoWWarmIntervalMs` 控制刷新间隔。模板对 `git worktree list` 可见，但池的 list／prune／destroy 操作不会管理它。
 
 所有权按租约记录在状态文件中（持有者标签），而非 PID：DSH 子进程是宿主进程，因此重启安全的所有权记录是租约而非进程扫描。本引擎从不终止进程。完整设计记录、偏差 D1–D5 与安全恒等式见 `firstmate-worktree-scope.md`（workspace）。
 

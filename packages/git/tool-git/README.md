@@ -54,6 +54,7 @@ The flow is intentionally model-driven but deterministic: `commit` returns groun
 - **`list`** — persisted pool state per slot: `leased` / `idle` / `damaged` with holder; reads never fork git per slot, so external mutations surface only after the engine's `verifyWorktrees` re-probes the slot.
 - **`prune`** — dry-run by default; every prune first re-probes unleased slots (`verifyWorktrees`), so a parked slot dirtied externally flips to damaged and is skipped; the destructive `yes` path live-probes every parked slot for dirtiness before removal (including `--all` sibling pools), so an unprobed dirty slot is never force-removed; `yes` then removes only clean parked slots (`all` sweeps every pool under the configured root). Everything else is reported, never guessed.
 - **`destroy`** — dry-run by default; `includeLeased` / `includeUnlanded` are the explicit overrides for the irreversible cases.
+- **CoW slot cuts** — on clone-capable filesystems, new slots default to copy-on-write population from a persistent template; submodule repositories and any clone/template failure use plain cutting. `worktreeCoWShare` may include gitignored repository-relative directories such as dependency caches; unsafe paths are rejected and symlinked paths are skipped. The template appears in `git worktree list` but is excluded from the pool's list/prune/destroy actions.
 
 Why leases and not processes: DSH agents are host children, so a durable lease in `treehouse-state.json` — not a PID scan — is what survives a host restart, and the engine never terminates processes. Pool root is configurable (`worktreeRoot`, default `~/.treehouse`) so each workspace or machine can choose its own home for the pools.
 
@@ -68,6 +69,11 @@ Why leases and not processes: DSH agents are host children, so a durable lease i
 - `worktreeFetchBeforeAcquire` — fetch origin before acquiring (default true; skipped when the repo has no origin).
 - `worktreeLockWaitMs` — max wait for the pool-state lock (default 30s).
 - `worktreeMaxSlots` — cap on total pooled worktrees per repository (default 0 = unlimited; reuse of a provably idle slot is still allowed at the cap, only cutting a new slot is refused).
+- `worktreeAutoPrune` — sweep expired parked slots during acquire (default true).
+- `worktreeMaxIdleMs` — parked-slot age required for auto-sweep (default 604,800,000 ms = 7 days).
+- `worktreeCoW` — copy-on-write slot cutting policy (`auto`, the default, or `off`); `DSH_WORKTREE_COW=0` is the process kill switch.
+- `worktreeCoWShare` — gitignored repository-relative directories to warm into the persistent CoW template.
+- `worktreeCoWWarmIntervalMs` — minimum interval between CoW share refreshes (default 3,600,000 ms = 1 hour).
 
 The agent preset rows in this deployment mount `reviewProvider: spawn` and `maxReviewers: 4`.
 

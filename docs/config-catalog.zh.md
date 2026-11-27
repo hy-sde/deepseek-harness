@@ -4639,6 +4639,23 @@ export interface WorktreeToolConfig {
   worktreeAutoPrune?: boolean
   /** Max ms a parked slot may sit idle before the acquire-time sweep may evict it (default 604800000 = 7 days). */
   worktreeMaxIdleMs?: number
+  /**
+   * Copy-on-write slot cutting (default `'auto'`): on filesystems supporting
+   * cloning (APFS clonefile, Linux reflink) and repos without submodules, new
+   * slots are populated by cloning a persistent template checkout, so
+   * identical files share disk blocks until first write. `'off'` forces plain
+   * `git worktree add`; env `DSH_WORKTREE_COW=0` also disables it.
+   */
+  worktreeCoW?: 'auto' | 'off'
+  /**
+   * Gitignored repository-relative directory names warmed into the shared CoW
+   * template so every CoW-cut slot starts with a clone of them (e.g.
+   * dependency caches). Empty, absolute, `.` and `..` path segments are
+   * invalid; symlinked paths and tracked dirs are never warmed. CoW only.
+   */
+  worktreeCoWShare?: string[]
+  /** Minimum ms between CoW share refreshes (default 3600000 = 1 hour). */
+  worktreeCoWWarmIntervalMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-git -->

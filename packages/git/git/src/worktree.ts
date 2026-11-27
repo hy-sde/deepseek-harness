@@ -54,6 +54,7 @@ import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { writeFileAtomic, withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import type { GitService } from './service.ts'
 import { withRepoLock } from './repo-lock.ts'
+import { canClone, CowPostCheckoutError, normalizeCowSharePath, populateCowWorktree, refreshTemplate } from './cow.ts'
 
 /** Machine-readable failure codes carried by {@link WorktreeError}. */
 export type WorktreeErrorCode =
@@ -66,6 +67,7 @@ export type WorktreeErrorCode =
   | 'UnlandedWorktree'
   | 'LeasedWorktree'
   | 'GitFailed'
+  | 'InvalidSettings'
   | 'MaxSlots'
 
 /** A typed worktree-pool failure: semantic codes for the tool layer to branch on. */
@@ -116,6 +118,42 @@ export interface WorktreeSettings {
   autoPrune?: boolean
   /** Max ms a parked slot may sit idle before the auto-sweep may evict it (default 7 days). */
   maxIdleMs?: number
+  /**
+   * Copy-on-write slot cutting (default `'auto'`): when the filesystem
+   * supports cloning (APFS clonefile, Linux reflink) and the repository has
+   * no submodules, new slots are populated by cloning a persistent template
+   * checkout instead of a full materialized checkout, so identical files
+   * share disk blocks until first write. `'off'` always uses a plain
+   * `git worktree add`. `DSH_WORKTREE_COW=0` disables it for the process.
+   */
+  worktreeCoW?: 'auto' | 'off'
+  /**
+   * Gitignored repository-relative directory names warmed into the shared CoW
+   * template, so every CoW-cut slot starts with a clone of them (e.g.
+   * dependency caches). Empty, absolute, `.` and `..` path segments are
+   * invalid; symlinked paths and tracked dirs are never warmed. CoW only.
+   */
+  worktreeCoWShare?: string[]
+  /** Minimum ms between CoW share refreshes (default 3600000 = 1 hour). */
+  worktreeCoWWarmIntervalMs?: number
+}
+
+/**
+ * Validate pool settings whose constraints are not expressible in TypeScript.
+ * @param settings - pool settings to validate.
+ */
+export function validateWorktreeSettings(settings: WorktreeSettings): void {
+  const warmIntervalMs = settings.worktreeCoWWarmIntervalMs
+  if (warmIntervalMs !== undefined && (!Number.isFinite(warmIntervalMs) || warmIntervalMs < 0)) {
+    fail('InvalidSettings', 'worktreeCoWWarmIntervalMs must be a finite non-negative number')
+  }
+  for (const path of settings.worktreeCoWShare ?? []) {
+    try {
+      normalizeCowSharePath(path)
+    } catch (error: unknown) {
+      fail('InvalidSettings', error instanceof Error ? error.message : `invalid worktreeCoWShare path: ${path}`)
+    }
+  }
 }
 
 /** Per-acquire options. */
@@ -306,6 +344,8 @@ const DEFAULT_ROOT = join(homedir(), '.treehouse')
 const DEFAULT_LOCK_WAIT_MS = 30_000
 /** Default auto-sweep idle TTL: 7 days. */
 const DEFAULT_MAX_IDLE_MS = 604_800_000
+/** Default CoW share refresh interval: 1 hour. */
+const DEFAULT_COW_WARM_INTERVAL_MS = 3_600_000
 
 function fail(code: WorktreeErrorCode, message: string, path?: string): never {
   throw new WorktreeError(code, message, path)
@@ -543,10 +583,13 @@ async function recoverEntriesFromDisk(
   const list = await git.run(['worktree', 'list', '--porcelain'], { cwd: repoRoot, signal })
   if (list.exitCode !== 0) return null
   const prefix = poolRoot.endsWith(sep) ? poolRoot : `${poolRoot}${sep}`
+  // The persistent CoW template is itself a registered worktree under the
+  // pool root; it must never be adopted as a slot entry.
+  const templatePrefix = `${join(poolRoot, '.template')}${sep}`
   const entries: WorktreeStateEntry[] = []
   let current: { path?: string; branch?: string } | undefined
   const flush = (): void => {
-    if (current?.path !== undefined && current.path.startsWith(prefix)) {
+    if (current?.path !== undefined && current.path.startsWith(prefix) && !current.path.startsWith(templatePrefix)) {
       const slot = dirname(current.path)
       entries.push({
         name: basename(slot),
@@ -688,6 +731,7 @@ export async function acquireWorktree(
   options: AcquireOptions = {},
 ): Promise<WorktreeLease> {
   abortGuard(options.signal)
+  validateWorktreeSettings(settings)
   const repoRoot = await primaryRepoRoot(git, cwd, options.signal)
   const poolRoot = resolveWorktreePoolRoot(settings, repoRoot)
   await mkdir(poolRoot, { recursive: true })
@@ -748,7 +792,7 @@ export async function acquireWorktree(
               poolRoot,
             )
           }
-          return cutNewSlot(git, repoRoot, poolRoot, entries, target, branch, options.signal)
+          return cutNewSlot(git, repoRoot, poolRoot, entries, target, branch, settings, options.signal)
         }
 
         let entry: WorktreeStateEntry
@@ -817,7 +861,22 @@ async function reuseSlot(
   return { ...entry, ...branch !== undefined ? { branch } : {} }
 }
 
-/** Cut a fresh slot: self-heal stale bookkeeping, then `worktree add`. */
+/** The pool's persistent CoW template directory: `<poolRoot>/.template/<repoName>`. */
+function cowTemplatePath(poolRoot: string, repoRoot: string): string {
+  return join(poolRoot, '.template', basename(repoRoot))
+}
+
+/** Whether CoW slot cutting may run for these settings (env kill-switch honored). */
+function cowEnabled(settings: WorktreeSettings): boolean {
+  if (process.env.DSH_WORKTREE_COW === '0') return false
+  return (settings.worktreeCoW ?? 'auto') !== 'off'
+}
+
+/**
+ * Cut a fresh slot: self-heal stale bookkeeping, then populate the slot —
+ * by cloning the pool's persistent CoW template when the filesystem supports
+ * it (see {@link refreshTemplate}), else by a plain `worktree add` checkout.
+ */
 async function cutNewSlot(
   git: GitService,
   repoRoot: string,
@@ -825,6 +884,7 @@ async function cutNewSlot(
   entries: WorktreeStateEntry[],
   target: string,
   branch: string | undefined,
+  settings: WorktreeSettings,
   signal?: AbortSignal,
 ): Promise<WorktreeStateEntry> {
   await gitChecked(git, ['worktree', 'prune'], repoRoot, signal)
@@ -833,18 +893,57 @@ async function cutNewSlot(
   while (used.has(String(slot))) slot += 1
   const slotDir = join(poolRoot, String(slot))
   const path = join(slotDir, basename(repoRoot))
-  if (branch !== undefined) {
-    // The branch ref may already exist — e.g. a sweep evicted the slot but had to
-    // retain its cut-branch (branch -d re-checks against the primary HEAD, not the
-    // sweep target). Reuse it when merged into the target (mirroring the same-branch
-    // reuse semantics: the slot force-resets the branch to the target); otherwise
-    // fail with the pre-existing-branch error.
-    const exists = await gitMaybe(git, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], repoRoot, signal)
-    if (exists.ok) {
-      const merged = await gitMaybe(git, ['merge-base', '--is-ancestor', `refs/heads/${branch}`, target], repoRoot, signal)
-      if (!merged.ok) {
-        throw new WorktreeError('GitFailed', `branch '${branch}' already exists and is not merged into ${target}`, repoRoot)
+
+  // A pre-existing branch must satisfy the merge invariant before any cutting
+  // strategy runs — the same error the plain path has always produced.
+  const branchExists = branch !== undefined
+    ? (await gitMaybe(git, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], repoRoot, signal)).ok
+    : false
+  if (branch !== undefined && branchExists) {
+    const merged = await gitMaybe(git, ['merge-base', '--is-ancestor', `refs/heads/${branch}`, target], repoRoot, signal)
+    if (!merged.ok) {
+      throw new WorktreeError('GitFailed', `branch '${branch}' already exists and is not merged into ${target}`, repoRoot)
+    }
+  }
+
+  // CoW fast path. Opportunistic: probe failure, template trouble, or a
+  // failed populate all fall through to the plain cut (populate removes its
+  // half-cut slot when it registered one; a failed add leaves any pre-existing
+  // path untouched so the plain fallback surfaces it loudly). Submodule
+  // repositories keep the plain path: template clones do not carry submodule
+  // checkouts.
+  if (cowEnabled(settings) && !(await exists(join(repoRoot, '.gitmodules')))) {
+    const template = cowTemplatePath(poolRoot, repoRoot)
+    try {
+      // Probe the stable template-to-pool direction used to populate every
+      // fresh slot. Each probe is isolated and leaves no process-global state.
+      if (await canClone(dirname(template), poolRoot, signal)) {
+        await mkdir(slotDir, { recursive: true })
+        await refreshTemplate(git, repoRoot, template, target, {
+          lockWaitMs: settings.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS,
+          warmIntervalMs: settings.worktreeCoWWarmIntervalMs ?? DEFAULT_COW_WARM_INTERVAL_MS,
+          ...settings.worktreeCoWShare !== undefined ? { share: settings.worktreeCoWShare } : {},
+          ...signal !== undefined ? { signal } : {},
+        })
+        if (!(await exists(join(template, '.gitmodules')))) {
+          await populateCowWorktree(git, repoRoot, template, path, target, {
+            ...branch !== undefined ? { branch } : {},
+            branchCreated: branch !== undefined && !branchExists,
+            ...signal !== undefined ? { signal } : {},
+          })
+          return makeEntry(slot, path, branch)
+        }
       }
+    } catch (error: unknown) {
+      if (error instanceof CowPostCheckoutError) throw error.cause
+      // CoW infrastructure is opportunistic: fall back to plain cutting.
+    }
+  }
+
+  if (branch !== undefined) {
+    if (branchExists) {
+      // The merge invariant was checked above; reuse the branch ref (the slot
+      // force-resets it to the target).
       await gitChecked(git, ['worktree', 'add', path, branch], repoRoot, signal)
       await gitChecked(git, ['reset', '--hard', target], path, signal)
     } else {
@@ -853,6 +952,10 @@ async function cutNewSlot(
   } else {
     await gitChecked(git, ['worktree', 'add', '--detach', path, target], repoRoot, signal)
   }
+  return makeEntry(slot, path, branch)
+}
+
+function makeEntry(slot: number, path: string, branch: string | undefined): WorktreeStateEntry {
   return {
     name: String(slot),
     path,

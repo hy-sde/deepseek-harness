@@ -16,7 +16,7 @@ import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { GitService } from '../src/service.ts'
 import {
-  acquireWorktree,
+  acquireWorktree as acquireEngineWorktree,
   releaseWorktree,
   listWorktrees,
   verifyWorktrees,
@@ -27,6 +27,7 @@ import {
   resolveWorktreePoolRoot,
   WorktreeError,
 } from '../src/worktree.ts'
+import type { AcquireOptions, WorktreeLease, WorktreeSettings } from '../src/worktree.ts'
 
 interface Fixture {
   dir: string
@@ -43,6 +44,17 @@ const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const clean of cleanups.splice(0)) await clean()
 })
+
+// Core pool scenarios pin the plain cut path; cow.spec.ts owns the additional
+// clone/template behavior without multiplying every integration test's setup.
+function acquireWorktree(
+  git: GitService,
+  cwd: string,
+  settings: WorktreeSettings = {},
+  options: AcquireOptions = {},
+): Promise<WorktreeLease> {
+  return acquireEngineWorktree(git, cwd, { worktreeCoW: 'off', ...settings }, options)
+}
 
 function gitRun(cwd: string, args: string[]): string {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
