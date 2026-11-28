@@ -17,13 +17,8 @@ import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { GitService } from '../src/service.ts'
 import { canClone } from '../src/cow.ts'
-import {
-  acquireWorktree,
-  releaseWorktree,
-  listWorktrees,
-  destroyWorktree,
-  resolveWorktreePoolRoot,
-} from '../src/worktree.ts'
+import { GitWorktrees, resolveWorktreePoolRoot } from '../src/worktree.ts'
+import type { AcquireOptions, WorktreeLease, WorktreeSettings } from '../src/worktree.ts'
 
 interface Fixture {
   dir: string
@@ -54,6 +49,64 @@ afterAll(async () => {
   else process.env.DSH_WORKTREE_COW = ambientCoW
 })
 
+function pool(git: GitService, settings: WorktreeSettings = {}): GitWorktrees {
+  return new GitWorktrees(git, settings)
+}
+
+async function acquireWorktree(
+  git: GitService,
+  cwd: string,
+  settings: WorktreeSettings = {},
+  options: AcquireOptions = {},
+): Promise<WorktreeLease> {
+  return pool(git, settings).acquire(cwd, options)
+}
+
+function releaseWorktree(
+  git: GitService,
+  cwd: string,
+  lease: { path: string; leaseId: string },
+  options: { force?: boolean; settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).release(cwd, lease, {
+    ...options.force !== undefined ? { force: options.force } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function listWorktrees(
+  git: GitService,
+  cwd: string,
+  options: { settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).list(cwd, {
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function destroyWorktree(
+  git: GitService,
+  cwd: string,
+  options: {
+    name?: string
+    path?: string
+    yes?: boolean
+    includeLeased?: boolean
+    includeUnlanded?: boolean
+    settings?: WorktreeSettings
+    signal?: AbortSignal
+  },
+) {
+  return pool(git, options.settings).destroy(cwd, {
+    ...options.name !== undefined ? { name: options.name } : {},
+    ...options.path !== undefined ? { path: options.path } : {},
+    ...options.yes !== undefined ? { yes: options.yes } : {},
+    ...options.includeLeased !== undefined ? { includeLeased: options.includeLeased } : {},
+    ...options.includeUnlanded !== undefined ? { includeUnlanded: options.includeUnlanded } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
 function gitRun(cwd: string, args: string[]): string {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
   if (result.status !== 0) {
@@ -74,7 +127,7 @@ async function makeFixture(): Promise<Fixture> {
   gitRun(dir, ['commit', '-qm', 'init'])
   const ctx = new Context()
   await ctx.plugin(LocalSubprocessRuntime)
-  const git = new GitService(ctx)
+  const git = new GitService(ctx, { worktrees: { root: pool } })
   const fixture: Fixture = {
     dir,
     pool,

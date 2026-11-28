@@ -9,13 +9,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { CompactionEngine } from '@deepseek-ai/dsh-compaction'
 import type { Context } from '@deepseek-ai/cordis'
-import {
-  acquireWorktree,
-  listWorktrees,
-  primaryRepoRoot,
-  type GitService,
-  type WorktreeSettings,
-} from '@deepseek-ai/dsh-git'
+import { WorktreeOwnerKey } from '@deepseek-ai/dsh-git'
 import {
   SessionId,
   type Session,
@@ -61,10 +55,6 @@ export interface Config {
   backend?: string
   /** Worktree pool repository root; defaults to the process working directory's primary repo root. */
   worktreeRepoRoot?: string
-  /** Branch operator worktrees are cut from (default: the pool's inferred base branch). */
-  worktreeBaseBranch?: string
-  /** Cap on pooled worktree slots for the repository (default: unlimited). */
-  worktreeMaxSlots?: number
   /** Max new operator activations per reconcile drive (default 4). */
   maxNewActivations?: number
 }
@@ -75,8 +65,6 @@ export const Config: z<Config> = z.object({
   subagentProvider: z.string().required(),
   backend: z.string().default('sqlite'),
   worktreeRepoRoot: z.string(),
-  worktreeBaseBranch: z.string(),
-  worktreeMaxSlots: z.number().step(1).min(1),
   maxNewActivations: z.number().step(1).min(1),
 })
 
@@ -229,42 +217,21 @@ function subagentsFacade(ctx: Context, config: Config): GraphHostSubagents {
 
 async function worktreesFacade(ctx: Context, config: Config): Promise<GraphHostWorktrees> {
   const cwd = config.worktreeRepoRoot ?? process.cwd()
-  const repoRoot = await primaryRepoRoot(ctx.git, cwd)
-  const settings: WorktreeSettings = {
-    ...(config.worktreeBaseBranch !== undefined
-      ? { baseBranch: config.worktreeBaseBranch }
-      : {}),
-    ...(config.worktreeMaxSlots !== undefined
-      ? { maxSlots: config.worktreeMaxSlots }
-      : {}),
-  }
-  const git: GitService = ctx.git
+  const repoRoot = await ctx.git.worktrees.repoRoot(cwd)
   return {
     repoRoot,
-    async acquire(options) {
-      const lease = await acquireWorktree(git, cwd, settings, {
-        holder: options.holder,
-        ...(options.branch !== undefined ? { branch: options.branch } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+    async acquireOwned(ownerKey, signal) {
+      const lease = await ctx.git.worktrees.acquireOwned(cwd, {
+        ownerKey: WorktreeOwnerKey(ownerKey),
+        holder: ownerKey,
+        branch: ownerKey,
+        ...(signal !== undefined ? { signal } : {}),
       })
       return {
         leaseId: lease.leaseId,
         path: lease.path,
-        repoRoot: await primaryRepoRoot(git, cwd),
+        repoRoot,
       }
-    },
-    async list() {
-      const entries = await listWorktrees(git, cwd, { settings })
-      return entries.map(entry => ({
-        name: entry.name,
-        path: entry.path,
-        ...(entry.branch !== undefined ? { branch: entry.branch } : {}),
-        ...(entry.leaseHolder !== undefined
-          ? { leaseHolder: entry.leaseHolder }
-          : {}),
-        leased: entry.leased,
-        exists: entry.exists,
-      }))
     },
   }
 }

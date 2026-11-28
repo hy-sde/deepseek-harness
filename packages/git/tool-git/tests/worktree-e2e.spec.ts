@@ -24,10 +24,11 @@ import { rmSync, realpathSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as Git from '@deepseek-ai/dsh-git'
+import type { WorktreeErrorCode } from '@deepseek-ai/dsh-git/worktree'
 import toolGitPackage from '@deepseek-ai/dsh-tool-git'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
@@ -59,8 +60,8 @@ async function boot(): Promise<Context> {
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(LocalSubprocessRuntime)
-  await ctx.plugin(Git)
-  await ctx.plugin(toolGitPackage, { worktreeRoot: pool })
+  await ctx.plugin(Git, { worktrees: { root: pool } })
+  await ctx.plugin(toolGitPackage)
   contexts.push(ctx)
   return ctx
 }
@@ -73,19 +74,40 @@ function agent(id: string, repo = repo1): FakeAgent {
   return { session: { header: { id, cwd: repo } } }
 }
 
-async function call(ctx: Context, agentValue: FakeAgent, args: unknown): Promise<{ value: unknown }> {
-  const result = await executeToolFixture(ctx, {
+type SuccessfulToolResult = Extract<ToolExecutionResult, { isError: false }>
+
+async function callRaw(
+  ctx: Context,
+  agentValue: FakeAgent,
+  args: unknown,
+): Promise<ToolExecutionResult> {
+  return executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId(`call-${++counter}`),
     name: 'worktree',
     arguments: args,
     agent: agentValue as never,
   })
+}
+
+async function call(ctx: Context, agentValue: FakeAgent, args: unknown): Promise<SuccessfulToolResult> {
+  const result = await callRaw(ctx, agentValue, args)
   if (result.isError) {
     const text = result.content.filter(b => b.type === 'text').map(b => b.text).join(' ')
     throw new Error(text || 'tool failed')
   }
   return result
+}
+
+async function expectWorktreeError(
+  ctx: Context,
+  agentValue: FakeAgent,
+  args: unknown,
+  code: WorktreeErrorCode,
+): Promise<void> {
+  const result = await callRaw(ctx, agentValue, args)
+  if (!result.isError) throw new Error(`expected WorktreeError ${code}`)
+  expect(result.error.info).toMatchObject({ name: 'WorktreeError', code })
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -176,8 +198,12 @@ describe('two concurrent agents (one repository)', () => {
       expect(slot).toMatchObject({ status: 'leased', leaseHolder: 'restartee' })
 
       // The wrong id still cannot release it (state was not lost or softened).
-      await expect(call(ctx2, agent('fresh-boot'), { action: 'release', path: lease.path, leaseId: '0'.repeat(32) }))
-        .rejects.toThrow(/LeaseMismatch/)
+      await expectWorktreeError(
+        ctx2,
+        agent('fresh-boot'),
+        { action: 'release', path: lease.path, leaseId: '0'.repeat(32) },
+        'LeaseMismatch',
+      )
 
       // The original lease id DOES work from the restarted host: ownership is durable.
       const released = await call(ctx2, agent('fresh-boot'), { action: 'release', path: lease.path, leaseId: lease.leaseId })
@@ -193,8 +219,12 @@ describe('two concurrent agents (one repository)', () => {
     const lease = (acquired.value as { lease: { path: string; leaseId: string } }).lease
     try {
       await writeFile(join(lease.path, 'feature.txt'), 'work in progress\n')
-      await expect(call(ctx, agent('worker'), { action: 'release', path: lease.path, leaseId: lease.leaseId }))
-        .rejects.toThrow(/DirtyWorktree/)
+      await expectWorktreeError(
+        ctx,
+        agent('worker'),
+        { action: 'release', path: lease.path, leaseId: lease.leaseId },
+        'DirtyWorktree',
+      )
 
       const forced = await call(ctx, agent('worker'), { action: 'release', path: lease.path, leaseId: lease.leaseId, force: true })
       expect((forced.value as { released: { released: boolean } }).released.released).toBe(true)

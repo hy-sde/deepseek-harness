@@ -1023,7 +1023,7 @@ describe('forgePanel worktree requests', () => {
     expect(await without.ctx.forgePanel.worktreeCleanup(without.session, null)).toBeNull()
     const opened = await open(repo, {}, { worktrees: true })
     expect(await opened.ctx.forgePanel.worktreeCleanup(opened.session, null)).toBeNull()
-    vi.spyOn(opened.ctx.worktrees, 'cleanupOf').mockResolvedValue({ revision: 3, status: 'removed' })
+    vi.spyOn(opened.ctx.sessionWorktrees, 'cleanupOf').mockResolvedValue({ revision: 3, status: 'removed' })
     expect(await opened.ctx.forgePanel.worktreeCleanup(opened.session, 3)).toEqual({ revision: 3, status: 'removed' })
   })
 
@@ -2135,11 +2135,11 @@ describe('worktree recovery and unload', () => {
       }
       return confine(argv, policy, signal)
     })
-    const create = vi.spyOn(opened.ctx.worktrees, 'create').mockImplementation(async (_agent, _request, signal) => {
+    const create = vi.spyOn(opened.ctx.sessionWorktrees, 'create').mockImplementation(async (_agent, _request, signal) => {
       cancellation = signal; entered.resolve(); await released.promise
       return { path: join(repo, '.agents/worktrees/pending'), branch: 'pending', repositoryRoot: repo, baseCommit: 'a'.repeat(40) }
     })
-    const restore = vi.spyOn(opened.ctx.worktrees, 'restore').mockImplementation(async (_agent, request, signal) => {
+    const restore = vi.spyOn(opened.ctx.sessionWorktrees, 'restore').mockImplementation(async (_agent, request, signal) => {
       cancellation = signal; entered.resolve(); await released.promise
       return { path: request.path, branchRecreated: false }
     })

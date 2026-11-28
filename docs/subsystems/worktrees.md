@@ -2,7 +2,7 @@
 
 English | [中文](worktrees.zh.md)
 
-The experimental [`dsh-experimental-worktree`](../../packages/experimental/worktree/README.md) service provides `ctx.worktrees`. Its `create_worktree` consumer creates a new Git branch and checkout, then selects it through the [working-directory service](working-directory.md). The Change requests & worktrees bundle loads both packages through the GUI plugin manager and ships switched off. Other profiles can select the standalone worktree bundle or mount the two packages explicitly.
+The experimental [`dsh-experimental-worktree`](../../packages/experimental/worktree/README.md) service provides `ctx.sessionWorktrees`, explicitly the retained Session checkout lifecycle. The Forge panel creates a new Git branch and checkout through it, then selects that checkout through the [working-directory service](working-directory.md). The Change requests & worktrees bundle loads the service and panel through the GUI plugin manager and ships switched off; other profiles can mount the service explicitly.
 
 ## Creation and retention
 
@@ -105,11 +105,11 @@ interface WorktreeCleanup {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxworktrees--worktreeservice"></a>
+<a id="ctxsessionworktrees--worktreeservice"></a>
 
-### `ctx.worktrees` — `WorktreeService`
+### `ctx.sessionWorktrees` — `WorktreeService`
 
-Creates retained Git worktrees under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.
+Creates retained Session checkouts under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.
 
 ```ts cordis-catalog
 /**

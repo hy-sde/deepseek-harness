@@ -1,25 +1,26 @@
 /**
  * The `worktree` tool: a model-facing pool of isolated git worktrees with
  * durable leases (firstmate port, milestone M2 of firstmate-worktree-scope.md).
- * One tool, five actions mirroring the treehouse CLI verb surface — `acquire`
- * (cut or reuse a slot and take a lease), `release` (conditional on the exact
- * lease id; parks the slot, refuses dirty unless `force`), `list` (live pool
- * status), `prune` (dry-run removal of idle slots; `yes` executes), and
- * `destroy` (dry-run unless `yes`, with explicit `includeLeased` /
- * `includeUnlanded` overrides for the irreversible cases).
+ * Its acquire/release/list/prune/destroy lifecycle follows treehouse; the
+ * additional `compact` action ports git-twig's explicitly offline APFS
+ * maintenance operation for clean parked slots.
  *
- * `acquire` also auto-sweeps the pool first (unless `worktreeAutoPrune` is
- * false): parked slots idle past `worktreeMaxIdleMs` (default 7 days) are
- * evicted after re-probing clean+merged, and their merged pool-owned
- * cut-branches are deleted (`git branch -d`); a non-empty outcome rides back
- * on the lease as `sweep` and is rendered under it.
+ * `compact` previews unless `yes` is set. Execution additionally requires
+ * `offline` after every agent, editor, build, shell, and server accessing the
+ * selected slots has been closed. Leased slots are always refused.
  *
- * New slots are CoW-cut by default (`worktreeCoW: 'auto'`): on clone-capable
- * filesystems a persistent template checkout (kept under
- * `<poolRoot>/.template/`) is cloned into the slot via APFS clonefile / Linux
- * reflink, so identical files share disk blocks until first write;
- * `worktreeCoWShare` warms gitignored dirs into the template.
- * `worktreeCoW: 'off'` (or env `DSH_WORKTREE_COW=0`) restores plain cutting.
+ * `acquire` also auto-sweeps the pool first unless
+ * `ctx.git.worktrees.autoPrune` is false: parked slots idle past the
+ * configured TTL (default 7 days) are evicted after re-probing clean+merged,
+ * and their merged pool-owned cut-branches are deleted (`git branch -d`); a
+ * non-empty outcome rides back on the lease as `sweep` and is rendered under
+ * it.
+ *
+ * New slots are CoW-cut by default: on clone-capable filesystems a persistent
+ * template checkout (kept under `<poolRoot>/.template/`) is cloned into the
+ * slot via APFS clonefile / Linux reflink, so identical files share disk
+ * blocks until first write. Git-service worktree settings control CoW,
+ * template sharing, and warm intervals.
  *
  * The engine — `@deepseek-ai/dsh-git/worktree` — holds every safety
  * invariant; this module is the thin model-facing surface: argument mapping,
@@ -30,17 +31,9 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
-import {
-  acquireWorktree,
-  releaseWorktree,
-  listWorktrees,
-  verifyWorktrees,
-  pruneWorktrees,
-  destroyWorktree,
-  WorktreeError,
-  validateWorktreeSettings,
-} from '@deepseek-ai/dsh-git/worktree'
+import { WorktreeError } from '@deepseek-ai/dsh-git/worktree'
 import type {
+  WorktreeCompactResult,
   WorktreeLease,
   WorktreeStatus,
   WorktreePruneResult,
@@ -50,45 +43,12 @@ import type {
 } from '@deepseek-ai/dsh-git/worktree'
 import { resolveCwd } from './commit.ts'
 
-/** Configuration consumed by the worktree tool (pool settings). */
-export interface WorktreeToolConfig {
-  /** Pool root directory (default `~/.treehouse`). */
-  worktreeRoot?: string
-  /** Default branch to cut worktrees from (default: inferred from origin HEAD / current branch). */
-  worktreeBaseBranch?: string
-  /** Fetch origin before acquire (default true; skipped when the repo has no origin). */
-  worktreeFetchBeforeAcquire?: boolean
-  /** Max ms to wait for the cross-process pool-state lock (default 30000). */
-  worktreeLockWaitMs?: number
-  /** Cap on total pooled slots per repository (default 0 = unlimited; reuse still allowed at the cap). */
-  worktreeMaxSlots?: number
-  /** Auto-sweep parked slots during acquire (default true). */
-  worktreeAutoPrune?: boolean
-  /** Max ms a parked slot may sit idle before the acquire-time sweep may evict it (default 604800000 = 7 days). */
-  worktreeMaxIdleMs?: number
-  /**
-   * Copy-on-write slot cutting (default `'auto'`): on filesystems supporting
-   * cloning (APFS clonefile, Linux reflink) and repos without submodules, new
-   * slots are populated by cloning a persistent template checkout, so
-   * identical files share disk blocks until first write. `'off'` forces plain
-   * `git worktree add`; env `DSH_WORKTREE_COW=0` also disables it.
-   */
-  worktreeCoW?: 'auto' | 'off'
-  /**
-   * Gitignored repository-relative directory names warmed into the shared CoW
-   * template so every CoW-cut slot starts with a clone of them (e.g.
-   * dependency caches). Empty, absolute, `.` and `..` path segments are
-   * invalid; symlinked paths and tracked dirs are never warmed. CoW only.
-   */
-  worktreeCoWShare?: string[]
-  /** Minimum ms between CoW share refreshes (default 3600000 = 1 hour). */
-  worktreeCoWWarmIntervalMs?: number
-}
 
-type WorktreeAction = 'acquire' | 'release' | 'list' | 'prune' | 'destroy'
+type WorktreeAction = 'acquire' | 'release' | 'list' | 'prune' | 'destroy' | 'compact'
 
 /** Tool arguments. Only the fields relevant to the chosen action are used. */
 interface WorktreeArgs {
+  /** Which pool action to run. */
   action: WorktreeAction
   cwd?: string
   /** acquire: cut HEAD at a new named branch (supports commit_apply --push on the branch). */
@@ -105,10 +65,12 @@ interface WorktreeArgs {
   leaseId?: string
   /** release: discard uncommitted changes instead of refusing. */
   force?: boolean
-  /** destroy: pool-relative slot name (or `path`). */
+  /** destroy/compact: pool-relative slot name (or `path`). */
   name?: string
-  /** prune/destroy: execute instead of previewing. */
+  /** prune/destroy/compact: execute instead of previewing. */
   yes?: boolean
+  /** compact execution: assert that every process accessing the slot has been closed. */
+  offline?: boolean
   /** destroy: permit destroying a slot that is still leased. */
   includeLeased?: boolean
   /** destroy: permit discarding dirty/unmerged work (irreversible). */
@@ -125,60 +87,34 @@ export interface WorktreeToolValue {
   worktrees?: WorktreeStatus[]
   prune?: WorktreePruneResult
   destroyed?: WorktreeDestroyResult
+  compact?: WorktreeCompactResult
   warnings: string[]
 }
 
-const ACTIONS: readonly WorktreeAction[] = ['acquire', 'release', 'list', 'prune', 'destroy']
+const ACTIONS: readonly WorktreeAction[] = ['acquire', 'release', 'list', 'prune', 'destroy', 'compact']
 
-function engineSettings(config: WorktreeToolConfig): {
-  root?: string
-  baseBranch?: string
-  fetchBeforeAcquire?: boolean
-  lockWaitMs?: number
-  maxSlots?: number
-  autoPrune?: boolean
-  maxIdleMs?: number
-  worktreeCoW?: 'auto' | 'off'
-  worktreeCoWShare?: string[]
-  worktreeCoWWarmIntervalMs?: number
-} {
-  return {
-    ...config.worktreeRoot !== undefined ? { root: config.worktreeRoot } : {},
-    ...config.worktreeBaseBranch !== undefined ? { baseBranch: config.worktreeBaseBranch } : {},
-    ...config.worktreeFetchBeforeAcquire !== undefined ? { fetchBeforeAcquire: config.worktreeFetchBeforeAcquire } : {},
-    ...config.worktreeLockWaitMs !== undefined ? { lockWaitMs: config.worktreeLockWaitMs } : {},
-    ...config.worktreeMaxSlots !== undefined ? { maxSlots: config.worktreeMaxSlots } : {},
-    ...config.worktreeAutoPrune !== undefined ? { autoPrune: config.worktreeAutoPrune } : {},
-    ...config.worktreeMaxIdleMs !== undefined ? { maxIdleMs: config.worktreeMaxIdleMs } : {},
-    ...config.worktreeCoW !== undefined ? { worktreeCoW: config.worktreeCoW } : {},
-    ...config.worktreeCoWShare !== undefined ? { worktreeCoWShare: config.worktreeCoWShare } : {},
-    ...config.worktreeCoWWarmIntervalMs !== undefined
-      ? { worktreeCoWWarmIntervalMs: config.worktreeCoWWarmIntervalMs }
-      : {},
-  }
-}
 
 /**
  * Register the `worktree` tool.
  * @param ctx - agent-plane context (injects `tools`, `git`).
- * @param config - pool settings (root, base branch, fetch behavior).
  */
-export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {}): void {
-  const settings = engineSettings(config)
-  validateWorktreeSettings(settings)
+export function applyWorktreeTool(ctx: Context): void {
   ctx.tools.register(defineTool({
     name: 'worktree',
     description:
       'Manage isolated per-task git worktrees in a persistent pool with durable leases (firstmate/treehouse model). '
       + '`acquire` cuts a fresh slot (`--branch` for a named-branch HEAD — the path for commit_apply --push and PRs) '
       + 'or reuses a provably-idle one, returning `path` + `leaseId`; `release` returns the slot (refuses dirty unless `force`) '
-      + 'is conditional on the exact lease id; `list` shows live pool status; `prune` removes only idle slots (dry-run '
+      + 'and is conditional on the exact lease id; `list` shows pool status; `prune` removes only idle slots (dry-run '
       + 'without `yes`); `destroy` removes one slot (dry-run without `yes`, refuses leased/dirty unless the explicit flag). '
+      + '`compact` replaces matching files in parked slots with verified APFS clones of the pool template; it previews '
+      + 'unless `yes`, and execution also requires `offline` after every agent/editor/build/shell/server accessing the '
+      + 'selected slots has been closed. Leased slots are refused outright and compaction never runs automatically. '
       + 'Before choosing a slot, `acquire` auto-sweeps parked slots idle past the TTL (default 7 days) and deletes their '
-      + 'merged cut-branches (disable with `worktreeAutoPrune: false`); a non-empty sweep outcome returns on the lease as `sweep`. '
+      + 'merged cut-branches (disable with the Git service `worktrees.autoPrune` setting); a non-empty sweep outcome returns on the lease as `sweep`. '
       + 'On clone-capable filesystems (APFS clonefile, Linux reflink) new slots are populated by cloning a persistent template '
-      + 'checkout — identical files share disk blocks until first write (`worktreeCoW: \'auto\'` default, `\'off\'` forces plain '
-      + 'worktree add; `worktreeCoWShare` warms gitignored dirs like node_modules into every new slot). '
+      + 'checkout — identical files share disk blocks until first write (the Git service `worktrees.worktreeCoW` setting defaults '
+      + 'to `\'auto\'`; `\'off\'` forces plain worktree add, and `worktrees.worktreeCoWShare` warms gitignored dirs like node_modules). '
       + 'Work at `lease.path` — it is a normal git worktree of the same repository; finish with release before shipping. '
       + 'Only ever administer slots you own: prune/destroy are shared-pool administration with live-work risk, so never touch another task\'s slot.',
     parameters: {
@@ -186,18 +122,22 @@ export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {})
         type: 'string',
         required: true,
         enum: [...ACTIONS],
-        description: 'acquire | release | list | prune | destroy.',
+        description: 'acquire | release | list | prune | destroy | compact.',
       },
       cwd: { type: 'string', description: 'Working directory; defaults to the session workspace.' },
       branch: { type: 'string', description: 'acquire only: cut HEAD at a new named branch (for commit_apply --push / PR flows).' },
       base: { type: 'string', description: 'acquire only: cut from this branch instead of the configured/inferred default.' },
       holder: { type: 'string', description: 'acquire only: lease holder label (default `dsh`).' },
       noFetch: { type: 'boolean', description: 'acquire only: skip the origin fetch.' },
-      path: { type: 'string', description: 'release/destroy: the worktree path from the acquire result.' },
+      path: { type: 'string', description: 'release/destroy/compact: the worktree path from the acquire result.' },
       leaseId: { type: 'string', description: 'release only: the exact lease id from the acquire result.' },
       force: { type: 'boolean', description: 'release only: discard uncommitted changes instead of refusing (git clean -fdqx).' },
-      name: { type: 'string', description: 'destroy only: pool-relative slot name (alternative to path).' },
-      yes: { type: 'boolean', description: 'prune/destroy only: execute instead of dry-running.' },
+      name: { type: 'string', description: 'destroy/compact only: pool-relative slot name (alternative to path).' },
+      yes: { type: 'boolean', description: 'prune/destroy/compact only: execute instead of dry-running.' },
+      offline: {
+        type: 'boolean',
+        description: 'compact execution only: assert every agent/editor/build/shell/server accessing the selected slots is closed.',
+      },
       includeLeased: { type: 'boolean', description: 'destroy only: allow destroying a slot that is still leased.' },
       includeUnlanded: { type: 'boolean', description: 'destroy only: allow discarding dirty/unmerged work (irreversible).' },
       all: { type: 'boolean', description: 'prune only: sweep every pool under the configured root.' },
@@ -341,6 +281,42 @@ export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {})
               removed: { type: 'boolean', required: true },
             },
           },
+          compact: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              dryRun: { type: 'boolean', required: true },
+              compacted: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', required: true },
+                    path: { type: 'string', required: true },
+                    files: { type: 'number', required: true },
+                    bytes: { type: 'number', required: true },
+                  },
+                },
+              },
+              /* jscpd:ignore-start -- the compact output schema repeats the name/path/reason item shape used by prune. */
+              skipped: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', required: true },
+                    path: { type: 'string', required: true },
+                    reason: { type: 'string', required: true },
+                  },
+                },
+              },
+              /* jscpd:ignore-end */
+            },
+          },
           warnings: { type: 'array', required: true, items: { type: 'string' } },
         },
       },
@@ -357,7 +333,7 @@ export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {})
       try {
         switch (args.action) {
           case 'acquire': {
-            const lease = await acquireWorktree(ctx.git, cwd, settings, {
+            const lease = await ctx.git.worktrees.acquire(cwd, {
               ...args.branch !== undefined ? { branch: args.branch } : {},
               ...args.base !== undefined ? { base: args.base } : {},
               ...args.holder !== undefined ? { holder: args.holder } : {},
@@ -372,31 +348,29 @@ export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {})
             if (path === undefined || leaseId === undefined) {
               throw new Error('worktree release requires path and leaseId (both from the acquire result)')
             }
-            const released = await releaseWorktree(ctx.git, cwd, { path, leaseId }, {
+            const released = await ctx.git.worktrees.release(cwd, { path, leaseId }, {
               ...args.force === true ? { force: true } : {},
-              settings,
               signal,
             })
             return { action: 'release', cwd, released, warnings } satisfies WorktreeToolValue
           }
           case 'list': {
-            const worktrees = await listWorktrees(ctx.git, cwd, { settings, signal })
+            const worktrees = await ctx.git.worktrees.list(cwd, { signal })
             return { action: 'list', cwd, worktrees, warnings } satisfies WorktreeToolValue
           }
           case 'prune': {
             // Re-probe unleased slots before trusting the persisted phases:
             // a slot parked earlier but dirtied externally flips to damaged
             // here and is skipped, instead of being force-removed.
-            const verified = await verifyWorktrees(ctx.git, cwd, { settings, signal })
+            const verified = await ctx.git.worktrees.verify(cwd, { signal })
             const probed = verified.filter(entry => entry.status !== 'leased')
             const damaged = probed.filter(entry => entry.status === 'damaged').length
             if (probed.length > 0) {
               warnings.push(`worktree: re-probed ${probed.length} unleased slot(s) before prune (${damaged} damaged)`)
             }
-            const prune = await pruneWorktrees(ctx.git, cwd, {
+            const prune = await ctx.git.worktrees.prune(cwd, {
               ...args.yes === true ? { yes: true } : {},
               ...args.all === true ? { all: true } : {},
-              settings,
               signal,
             })
             return { action: 'prune', cwd, prune, warnings } satisfies WorktreeToolValue
@@ -405,21 +379,35 @@ export function applyWorktreeTool(ctx: Context, config: WorktreeToolConfig = {})
             if (args.path === undefined && args.name === undefined) {
               throw new Error('worktree destroy requires path or name')
             }
-            const destroyed = await destroyWorktree(ctx.git, cwd, {
+            const destroyed = await ctx.git.worktrees.destroy(cwd, {
               ...args.path !== undefined ? { path: args.path } : {},
               ...args.name !== undefined ? { name: args.name } : {},
               ...args.yes === true ? { yes: true } : {},
               ...args.includeLeased === true ? { includeLeased: true } : {},
               ...args.includeUnlanded === true ? { includeUnlanded: true } : {},
-              settings,
               signal,
             })
             return { action: 'destroy', cwd, destroyed, warnings } satisfies WorktreeToolValue
           }
+          case 'compact': {
+            const compact = await ctx.git.worktrees.compact(cwd, {
+              ...args.path !== undefined ? { path: args.path } : {},
+              ...args.name !== undefined ? { name: args.name } : {},
+              ...args.yes === true ? { yes: true } : {},
+              ...args.offline === true ? { offline: true } : {},
+              signal,
+            })
+            return { action: 'compact', cwd, compact, warnings } satisfies WorktreeToolValue
+          }
         }
       } catch (error: unknown) {
         if (error instanceof WorktreeError) {
-          throw new Error(`worktree ${args.action} failed [${error.code}]: ${error.message}`)
+          throw new WorktreeError(
+            error.code,
+            `worktree ${args.action} failed [${error.code}]: ${error.message}`,
+            error.path,
+            { cause: error },
+          )
         }
         throw error
       }
@@ -503,6 +491,29 @@ function renderWorktreeValue(value: WorktreeToolValue): string {
       if (destroyed === undefined) return 'Destroy: no result.'
       if (destroyed.removed) return `Destroyed ${destroyed.path}.`
       return `Dry run: would destroy ${destroyed.path} (pass yes to execute).`
+    }
+    case 'compact': {
+      const compact = value.compact
+      if (compact === undefined) return 'Nothing to compact.'
+      const lines: string[] = []
+      const label = (bytes: number): string => {
+        if (bytes >= 1 << 30) return `${(bytes / (1 << 30)).toFixed(1)} GiB`
+        if (bytes >= 1 << 20) return `${(bytes / (1 << 20)).toFixed(1)} MiB`
+        if (bytes >= 1 << 10) return `${(bytes / (1 << 10)).toFixed(1)} KiB`
+        return `${bytes} B`
+      }
+      for (const item of compact.compacted) {
+        lines.push(`${compact.dryRun ? 'matching' : 'compacted'}: ${item.path}`
+          + ` (${item.files} files, ~${label(item.bytes)})`)
+      }
+      for (const item of compact.skipped) {
+        lines.push(`skip (${item.reason}): ${item.path}`)
+      }
+      if (lines.length === 0) lines.push('Nothing to compact.')
+      if (compact.dryRun && compact.compacted.length > 0) {
+        lines.push('(dry run — pass yes and offline after closing every process accessing these slots)')
+      }
+      return lines.join('\n')
     }
   }
 }

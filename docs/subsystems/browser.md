@@ -45,10 +45,11 @@ relayEndpoint(): string
 
 /**
  * Resolve the browser kind for a session (attach/launch/patch/relay), like omp.
- * @param input - optional app-path, cdp URL, patch flag, or explicit relay opt-in.
+ * @param input - optional app-path, cdp URL, patch flag, explicit relay opt-in,
+ *   or subagent classification.
  * @returns the resolved {@link BrowserKind} to drive.
  */
-resolveKind(input: { path?: string; cdpUrl?: string; relay?: boolean; patch?: boolean }): BrowserKind
+resolveKind(input: { path?: string; cdpUrl?: string; relay?: boolean; patch?: boolean; subagent?: boolean }): BrowserKind
 
 /**
  * Ensure the relay server is running for this instance (idempotent).

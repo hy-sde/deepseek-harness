@@ -358,7 +358,7 @@ export class WorktreeCreations {
    */
   async restore(
     agent: Agent,
-    worktrees: Context['worktrees'],
+    worktrees: Context['sessionWorktrees'],
     created: ForgeSessionWorktree,
     signal: AbortSignal,
     restored: () => void,
@@ -373,7 +373,7 @@ export class WorktreeCreations {
 
   private async restoreCheckout(
     agent: Agent,
-    worktrees: Context['worktrees'],
+    worktrees: Context['sessionWorktrees'],
     created: ForgeSessionWorktree,
     signal: AbortSignal,
     restored: () => void,
@@ -410,7 +410,7 @@ export class WorktreeCreations {
   }
 
   private async createCheckout(agent: Agent, from: string | null, signal: AbortSignal, held: boolean): Promise<CreatedWorktree> {
-    const worktrees = this.ctx.get('worktrees')
+    const worktrees = this.ctx.get('sessionWorktrees')
     if (worktrees === undefined) throw new Error('No worktree service is mounted')
     const session = agent.session
     let status: ForgeWorktreeCreation = { phase: 'prepare', branch: generatedWorktreeName(this.prefix, session.id), from, held }

@@ -1,4 +1,4 @@
-/** Creates a new Git branch and checkout, then changes the calling Session's working directory; restores a removed checkout. */
+/** Provides retained Session checkouts: creates or restores a Git worktree and selects it as that Session's working directory. */
 
 import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -68,7 +68,7 @@ type GitRun = (directory: string, args: string[], allowedExitCodes?: number[], e
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    worktrees: WorktreeService
+    sessionWorktrees: WorktreeService
   }
 }
 
@@ -79,7 +79,7 @@ function relativePath(value: string): boolean {
 }
 
 /**
- * Creates retained Git worktrees under the mounted filesystem and sandbox
+ * Creates retained Session checkouts under the mounted filesystem and sandbox
  * providers, records each creation in the Session log, and reclaims a clean,
  * unreferenced checkout when the Session that created it is archived.
  */
@@ -105,7 +105,7 @@ export class WorktreeService extends Service {
   private reclamation: WorktreeReclamation | undefined
 
   constructor(ctx: Context, config: Config) {
-    super(ctx, 'worktrees')
+    super(ctx, 'sessionWorktrees')
     this.config = config as ResolvedConfig
     if (!relativePath(this.config.directory)) throw new Error('worktree: directory must be a relative directory without dot segments')
     if (!relativePath(`${this.config.namePrefix}name`) || this.config.namePrefix.startsWith('-')) {

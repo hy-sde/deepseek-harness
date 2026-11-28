@@ -44,12 +44,12 @@ export class GraphHostChildRunner implements GraphOperatorChildRunner {
       )
     }
     const operatorId = input.labels?.operatorId ?? ''
-    const run = await this.deps.subagents.start(`graph-operator:${operatorId}`, {
+    const run = await this.deps.subagents.start(this.deps.subagents.provider, {
       label: `graph-operator:${operatorId}`,
       prompt: [{ type: 'text', text: input.instructions }],
       parent,
       signal: input.abortSignal ?? new AbortController().signal,
-      ...(input.workspace !== undefined ? { workspace: input.workspace } : {}),
+      ...(input.workspace !== undefined ? { cwd: input.workspace } : {}),
     })
     this.runs.set(input.sessionId, run)
     if (input.runId !== undefined) {

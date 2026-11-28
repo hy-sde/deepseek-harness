@@ -3995,7 +3995,7 @@ Source: [`packages/git/tool-git/src/index.ts`](../packages/git/tool-git/src/inde
 
 ### `worktree`
 
-Manage isolated per-task git worktrees in a persistent pool with durable leases (firstmate/treehouse model). `acquire` cuts a fresh slot (`--branch` for a named-branch HEAD — the path for commit_apply --push and PRs) or reuses a provably-idle one, returning `path` + `leaseId`; `release` returns the slot (refuses dirty unless `force`) is conditional on the exact lease id; `list` shows live pool status; `prune` removes only idle slots (dry-run without `yes`); `destroy` removes one slot (dry-run without `yes`, refuses leased/dirty unless the explicit flag). Before choosing a slot, `acquire` auto-sweeps parked slots idle past the TTL (default 7 days) and deletes their merged cut-branches (disable with `worktreeAutoPrune: false`); a non-empty sweep outcome returns on the lease as `sweep`. On clone-capable filesystems (APFS clonefile, Linux reflink) new slots are populated by cloning a persistent template checkout — identical files share disk blocks until first write (`worktreeCoW: 'auto'` default, `'off'` forces plain worktree add; `worktreeCoWShare` warms gitignored dirs like node_modules into every new slot). Work at `lease.path` — it is a normal git worktree of the same repository; finish with release before shipping. Only ever administer slots you own: prune/destroy are shared-pool administration with live-work risk, so never touch another task's slot.
+Manage isolated per-task git worktrees in a persistent pool with durable leases (firstmate/treehouse model). `acquire` cuts a fresh slot (`--branch` for a named-branch HEAD — the path for commit_apply --push and PRs) or reuses a provably-idle one, returning `path` + `leaseId`; `release` returns the slot (refuses dirty unless `force`) and is conditional on the exact lease id; `list` shows pool status; `prune` removes only idle slots (dry-run without `yes`); `destroy` removes one slot (dry-run without `yes`, refuses leased/dirty unless the explicit flag). `compact` replaces matching files in parked slots with verified APFS clones of the pool template; it previews unless `yes`, and execution also requires `offline` after every agent/editor/build/shell/server accessing the selected slots has been closed. Leased slots are refused outright and compaction never runs automatically. Before choosing a slot, `acquire` auto-sweeps parked slots idle past the TTL (default 7 days) and deletes their merged cut-branches (disable with the Git service `worktrees.autoPrune` setting); a non-empty sweep outcome returns on the lease as `sweep`. On clone-capable filesystems (APFS clonefile, Linux reflink) new slots are populated by cloning a persistent template checkout — identical files share disk blocks until first write (the Git service `worktrees.worktreeCoW` setting defaults to `'auto'`; `'off'` forces plain worktree add, and `worktrees.worktreeCoWShare` warms gitignored dirs like node_modules). Work at `lease.path` — it is a normal git worktree of the same repository; finish with release before shipping. Only ever administer slots you own: prune/destroy are shared-pool administration with live-work risk, so never touch another task's slot.
 
 ```json
 {
@@ -4003,13 +4003,14 @@ Manage isolated per-task git worktrees in a persistent pool with durable leases 
   "properties": {
     "action": {
       "type": "string",
-      "description": "acquire | release | list | prune | destroy.",
+      "description": "acquire | release | list | prune | destroy | compact.",
       "enum": [
         "acquire",
         "release",
         "list",
         "prune",
-        "destroy"
+        "destroy",
+        "compact"
       ]
     },
     "cwd": {
@@ -4034,7 +4035,7 @@ Manage isolated per-task git worktrees in a persistent pool with durable leases 
     },
     "path": {
       "type": "string",
-      "description": "release/destroy: the worktree path from the acquire result."
+      "description": "release/destroy/compact: the worktree path from the acquire result."
     },
     "leaseId": {
       "type": "string",
@@ -4046,11 +4047,15 @@ Manage isolated per-task git worktrees in a persistent pool with durable leases 
     },
     "name": {
       "type": "string",
-      "description": "destroy only: pool-relative slot name (alternative to path)."
+      "description": "destroy/compact only: pool-relative slot name (alternative to path)."
     },
     "yes": {
       "type": "boolean",
-      "description": "prune/destroy only: execute instead of dry-running."
+      "description": "prune/destroy/compact only: execute instead of dry-running."
+    },
+    "offline": {
+      "type": "boolean",
+      "description": "compact execution only: assert every agent/editor/build/shell/server accessing the selected slots is closed."
     },
     "includeLeased": {
       "type": "boolean",

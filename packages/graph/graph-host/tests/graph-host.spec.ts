@@ -14,11 +14,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
+import { GitService, WorktreeOwnerKey } from '@deepseek-ai/dsh-git'
 import {
-  GitService,
-  acquireWorktree,
-  listWorktrees,
-} from '@deepseek-ai/dsh-git'
+  createInboxStub,
+  mountAgentLoopTestDependencies,
+  unsupportedModel,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   AGENT_GRAPH_INTENT_CLAIM_SCHEMA_VERSION,
@@ -34,18 +35,23 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import type {
   SubagentResult,
   SubagentActivation,
   SubagentStartRequest,
   SubagentStopReason,
+  SubagentCapabilities,
+  SubagentRun,
 } from '@deepseek-ai/dsh-subagent'
 import { Config, SqliteStorageBackend } from '../../../storage/storage-sqlite/src/index.ts'
 import {
   apply,
   createGraphHostServices,
+  GraphHostChildRunner,
   GraphHostContextOverflowError,
   GraphHostWorktreePool,
+  GraphRunIdentityLedger,
   isContextOverflow,
   SERVICE_AGENT_GRAPH_CONTROLLER,
   SERVICE_GRAPH_HOST,
@@ -56,7 +62,6 @@ import type {
   GraphHostSessionEvents,
   GraphHostStorage,
   GraphHostSubagents,
-  GraphHostWorktreeEntry,
   GraphHostWorktrees,
 } from '../src/types.ts'
 import type { SessionEventMap } from '@deepseek-ai/dsh-session/types'
@@ -127,20 +132,24 @@ class FakeSubagents implements GraphHostSubagents {
 
 class FakeWorktrees implements GraphHostWorktrees {
   readonly repoRoot = '/repo'
-  readonly acquireCalls: { holder: string; branch?: string; signal?: AbortSignal }[] = []
-  entries: GraphHostWorktreeEntry[] = []
+  readonly acquireCalls: string[] = []
+  private readonly leases = new Map<string, { leaseId: string; path: string; repoRoot: string }>()
 
-  async acquire(options: { holder: string; branch?: string; signal?: AbortSignal }): Promise<{
+  async acquireOwned(ownerKey: string): Promise<{
     leaseId: string
     path: string
     repoRoot: string
   }> {
-    this.acquireCalls.push(options)
-    return { leaseId: options.holder, path: `/worktrees/${options.holder}`, repoRoot: this.repoRoot }
-  }
-
-  async list(): Promise<readonly GraphHostWorktreeEntry[]> {
-    return [...this.entries]
+    this.acquireCalls.push(ownerKey)
+    const existing = this.leases.get(ownerKey)
+    if (existing !== undefined) return existing
+    const lease = {
+      leaseId: `random-${this.leases.size}`,
+      path: `/worktrees/${ownerKey}`,
+      repoRoot: this.repoRoot,
+    }
+    this.leases.set(ownerKey, lease)
+    return lease
   }
 }
 
@@ -333,26 +342,19 @@ describe('buildSessionGraphProjection (via snapshotFor)', () => {
 /* --------------------------- worktree pool ---------------------------- */
 
 describe('GraphHostWorktreePool', () => {
-  it('adopts a matching existing slot before minting, then caches locally', async () => {
+  it('delegates restart-safe idempotency and preserves the real lease id', async () => {
     const worktrees = new FakeWorktrees()
-    worktrees.entries = [
-      { name: '0', path: '/adopted', branch: 'graph_operator_lease_abc', leased: true, exists: true },
-    ]
     const pool = new GraphHostWorktreePool(worktrees)
-    const adopted = await pool.acquire('graph_operator_lease_abc')
-    expect(adopted.leaseId).toBe('graph_operator_lease_abc')
-    expect(adopted.path).toBe('/adopted')
-    expect(worktrees.acquireCalls).toHaveLength(0)
-
-    const minted = await pool.acquire('graph_operator_lease_def')
-    expect(minted.leaseId).toBe('graph_operator_lease_def')
-    const firstCall = must(worktrees.acquireCalls[0])
-    expect(firstCall.holder).toBe('graph_operator_lease_def')
-    expect(firstCall.branch).toBe('graph_operator_lease_def')
+    const first = await pool.acquire('graph_operator_lease_def')
+    expect(first.leaseId).toBe('random-0')
+    expect(first.path).toBe('/worktrees/graph_operator_lease_def')
 
     const again = await pool.acquire('graph_operator_lease_def')
-    expect(again.leaseId).toBe('graph_operator_lease_def')
-    expect(worktrees.acquireCalls).toHaveLength(1)
+    expect(again).toEqual(first)
+    expect(worktrees.acquireCalls).toEqual([
+      'graph_operator_lease_def',
+      'graph_operator_lease_def',
+    ])
     await pool.release(again)
   })
 })
@@ -371,47 +373,134 @@ describe('GraphHostWorktreePool (real git)', () => {
 
     const ctx = new Context()
     await ctx.plugin(LocalSubprocessRuntime)
-    const git = new GitService(ctx)
+    const git = new GitService(ctx, { worktrees: poolRootSetting })
     const worktrees: GraphHostWorktrees = {
       repoRoot: dir,
-      async acquire(options) {
-        const lease = await acquireWorktree(git, dir, poolRootSetting, {
-          holder: options.holder,
-          ...(options.branch !== undefined
-            ? { branch: options.branch }
-            : {}),
+      async acquireOwned(ownerKey) {
+        const lease = await git.worktrees.acquireOwned(dir, {
+          ownerKey: WorktreeOwnerKey(ownerKey),
+          holder: ownerKey,
+          branch: ownerKey,
         })
         return { leaseId: lease.leaseId, path: lease.path, repoRoot: dir }
-      },
-      async list() {
-        const entries = await listWorktrees(git, dir, { settings: poolRootSetting })
-        return entries.map(entry => ({
-          name: entry.name,
-          path: entry.path,
-          ...(entry.branch !== undefined
-            ? { branch: entry.branch }
-            : {}),
-          ...(entry.leaseHolder !== undefined
-            ? { leaseHolder: entry.leaseHolder }
-            : {}),
-          leased: entry.leased,
-          exists: entry.exists,
-        }))
       },
     }
     const pool = new GraphHostWorktreePool(worktrees)
     const lease = await pool.acquire('graph_operator_lease_abc')
-    expect(lease.path).toContain('.graph-worktrees')
+    expect(lease.leaseId).not.toBe('graph_operator_lease_abc')
     expect(await readFile(join(lease.path, 'seed.txt'), 'utf8')).toBe('seed\n')
     expect(gitRun(lease.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('graph_operator_lease_abc')
 
-    // Same key re-adopts the minted slot; a different key mints a second one.
-    const again = await pool.acquire('graph_operator_lease_abc')
-    expect(again.path).toBe(lease.path)
+    // A fresh adapter simulates restart; the Git service re-adopts the same real lease.
+    const again = await new GraphHostWorktreePool(worktrees).acquire('graph_operator_lease_abc')
+    expect(again).toEqual(lease)
     const other = await pool.acquire('graph_operator_lease_def')
     expect(other.path).not.toBe(lease.path)
     await pool.release(lease)
     await pool.release(other)
+    await ctx.fiber.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('Graph child worktree composition', () => {
+  it('passes the real pooled lease path as the external child effective cwd', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-host-child-wt-')))
+    const poolRoot = join(dir, '.graph-worktrees')
+    gitRun(dir, ['init', '-q', '-b', 'master'])
+    gitRun(dir, ['config', 'user.email', 'test@example.com'])
+    gitRun(dir, ['config', 'user.name', 'Test User'])
+    gitRun(dir, ['config', 'commit.gpgsign', 'false'])
+    await writeFile(join(dir, 'seed.txt'), 'seed\n')
+    gitRun(dir, ['add', 'seed.txt'])
+    gitRun(dir, ['commit', '-qm', 'init'])
+
+    const ctx = new Context()
+    await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+    if (ctx.get('subprocess') === undefined) await ctx.plugin(LocalSubprocessRuntime)
+    await ctx.plugin(SubagentRuntime)
+    const git = new GitService(ctx, { worktrees: { root: poolRoot, worktreeCoW: 'off' } })
+    const lease = await git.worktrees.acquireOwned(dir, {
+      ownerKey: WorktreeOwnerKey('graph_operator_lease_child_cwd'),
+      holder: 'graph_operator_lease_child_cwd',
+      branch: 'graph_operator_lease_child_cwd',
+      noFetch: true,
+    })
+
+    const session = ctx.sessions.create(SessionId(ROOT), { meta: { cwd: dir } })
+    const inbox = createInboxStub()
+    const parent: Agent = {
+      id: session.id,
+      session,
+      ctx,
+      options: {},
+      status: 'idle',
+      model: unsupportedModel(),
+      inbox,
+      send: (message, target) => { inbox.append(target, message) },
+      followup: (message) => { inbox.append('next-turn', message) },
+      steer: (message) => { inbox.append('next-step', message) },
+      inject: (message) => { inbox.append('next-step', message) },
+      cancel: (_cause, options) => { if (!options?.keepInbox) inbox.clear() },
+      whenIdle: () => Promise.resolve(),
+      runMaintenance: task => task(new AbortController().signal),
+    }
+    await ctx.agents.register(parent)
+
+    const capabilities: SubagentCapabilities = {
+      agentOptions: false,
+      agentPreset: false,
+      outputSchema: false,
+      depthLimit: false,
+      workspace: true,
+    }
+    let observedCwd: string | undefined
+    ctx.subagents.registerProvider({
+      name: 'external',
+      capabilities,
+      inheritsParentContext: false,
+      start: (request) => {
+        observedCwd = request.cwd
+        const run: SubagentRun = {
+          id: SessionId('graph-external-child'),
+          result: Promise.resolve({
+            output: [{ type: 'text', text: 'done' }],
+            stopReason: 'completed',
+          }),
+          dispose: () => Promise.resolve(),
+        }
+        return Promise.resolve(run)
+      },
+    })
+    const subagents: GraphHostSubagents = {
+      provider: 'external',
+      start: (provider, request) => {
+        const { label, signal, ...execution } = request
+        return ctx.subagents.startActivation({
+          provider,
+          label: label ?? provider,
+          ...execution,
+          delivery: 'caller',
+          signal,
+        })
+      },
+    }
+    const runner = new GraphHostChildRunner({
+      subagents,
+      resolveParentAgent: () => parent,
+      rootSessionId: ROOT,
+      ledger: new GraphRunIdentityLedger(),
+    })
+    const result = await runner.start({
+      sessionId: 'operator-session',
+      instructions: 'perform operator work',
+      workspace: lease.path,
+      runId: 'run-child-cwd',
+      labels: { graphId: GRAPH, operatorId: 'operator-cwd' },
+    })
+    expect(result).toEqual({ outcome: 'fulfilled', summary: 'done' })
+    expect(observedCwd).toBe(lease.path)
+
     await ctx.fiber.dispose()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -437,10 +526,10 @@ describe('graph host assembly', () => {
     await waitUntil(() => harness.subagents.starts.length === 1)
     const start = must(harness.subagents.starts[0])
     expect(start.request.prompt).toEqual([{ type: 'text', text: 'do w1' }])
-    expect(start.request.workspace).toMatch(/^\/worktrees\/graph_operator_lease_/)
+    expect(start.request.cwd).toMatch(/^\/worktrees\/graph_operator_lease_/)
     expect(start.request.parent).toBeDefined()
 
-    const producedKey = harness.worktrees.acquireCalls[0]?.holder ?? ''
+    const producedKey = harness.worktrees.acquireCalls[0] ?? ''
     expect(producedKey.startsWith('graph_operator_lease_')).toBe(true)
 
     const run = must(harness.subagents.runs[0])
@@ -694,6 +783,12 @@ class StubContext {
           return { exitCode: 0, stdout: 'true', stderr: '' }
         }
         return { exitCode: 0, stdout: join(process.cwd(), '.git'), stderr: '' }
+      },
+      worktrees: {
+        repoRoot: async () => process.cwd(),
+        acquireOwned: async () => {
+          throw new Error('stub: no worktree acquire in the smoke test')
+        },
       },
     } as unknown as GitService
     for (const [key, value] of Object.entries(options.values ?? {})) {

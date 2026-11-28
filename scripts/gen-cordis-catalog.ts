@@ -121,7 +121,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionProjectionCache: 'session-projection.md',
   sessionProjections: 'session-projection.md',
   workingDirectory: 'working-directory.md',
-  worktrees: 'worktrees.md',
+  sessionWorktrees: 'worktrees.md',
   forge: 'forge.md',
   forgePanel: 'forge.md',
   forgeSession: 'forge.md',

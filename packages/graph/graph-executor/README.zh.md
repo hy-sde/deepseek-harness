@@ -94,7 +94,7 @@ P1 存储新增一张权威表 `operator_bindings`（行键 `provisionId`），�
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 租约幂等性为进程本地：真实池实现通过在重启后匹配 `listWorktrees` 采纳先前已租用的工作树；此处不从存储绑定重新推导租约（绑定是持久化提示，不是租约权威）。
+- 租约幂等性是持久的：真实宿主池把供应指纹作为稳定 owner key 传给 `ctx.git.worktrees.acquireOwned`，并与随机租约 id 原子持久化。并发重试与宿主重启都会返回同一份有效租约；执行器绑定仍是持久路径提示，而非租约权威。
 - 工作树按设计在终结运行后存活（Maka 契约）；执行器绝不释放租约。池释放为后续切片中的图拆除而接入。
 - `recordSink` 失败作为执行失败传播——协调器上报并重试；本切片没有崩溃一致的终结事件日志。
 - `runClaimedAgentGraphIntent` 遵循 P2 README 记录的接缝契约（`provisionOperator` 可能返回 `undefined`）；`packages/graph/graph-stream/src/types.ts` 中的 P2 `AgentGraphExecutor` 类型仍声明了非可选预置结果，期望在集成时对齐。

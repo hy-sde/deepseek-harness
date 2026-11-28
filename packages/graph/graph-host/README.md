@@ -45,6 +45,7 @@ The plugin mounts the assembly when the root agent publishes (`agent/created`) o
 
 ```ts ignore-check
 import { createGraphHostServices } from '@deepseek-ai/dsh-graph-host'
+import { WorktreeOwnerKey } from '@deepseek-ai/dsh-git'
 
 const services = await createGraphHostServices({
   rootSessionId: session.id,
@@ -52,8 +53,10 @@ const services = await createGraphHostServices({
   subagents: { provider: 'spawn', start: (name, request) => ctx.subagents.start(name, request) },
   worktrees: {
     repoRoot,
-    acquire: options => worktreeEngine.acquire(options),
-    list: () => worktreeEngine.list(),
+    acquireOwned: ownerKey => ctx.git.worktrees.acquireOwned(repoRoot, {
+      ownerKey: WorktreeOwnerKey(ownerKey),
+      branch: ownerKey,
+    }).then(lease => ({ ...lease, repoRoot })),
   },
   compaction: { request: sessionId => agent.runMaintenance(signal => engine.compactNow(agent, signal).then(() => {})) },
   sessionEvents: { appendGraphChange: (sessionId, data) => session.append('graph/change', data).then(() => true) },
@@ -87,7 +90,7 @@ The patch carries the `graph-host` row above with `rootSessionId` left as the `<
 
 ### Facades over real services
 
-Every service the assembly needs is narrowed to a structural facade in `src/types.ts`, so the assembler and its tests never widen to full service classes. The plugin maps each facade: storage backend (`ctx.get(storageBackendServiceKey(name))`), subagents (`ctx.subagents.start`), git worktree engine (`primaryRepoRoot` + `acquireWorktree`/`listWorktrees`), compaction (`ctx.compaction` through the agent's maintenance seam), session events (`session.append('graph/change', …)`), and idle (`agent/status === 'idle'` observations forwarded to the wake runtime).
+Every service the assembly needs is narrowed to a structural facade in `src/types.ts`, so the assembler and its tests never widen to full service classes. The plugin maps each facade: storage backend (`ctx.get(storageBackendServiceKey(name))`), subagents (`ctx.subagents.start`), the configured Git worktree namespace (`ctx.git.worktrees.repoRoot` + atomic `acquireOwned`), compaction (`ctx.compaction` through the agent's maintenance seam), session events (`session.append('graph/change', …)`), and idle (`agent/status === 'idle'` observations forwarded to the wake runtime).
 
 ### Exactly-once activation guard
 

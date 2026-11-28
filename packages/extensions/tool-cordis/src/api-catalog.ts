@@ -614,9 +614,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the relay base URL this instance binds or resolves.',
       },
       {
-        signature: 'resolveKind(input: { path?: string; cdpUrl?: string; relay?: boolean; patch?: boolean }): BrowserKind',
+        signature: 'resolveKind(input: { path?: string; cdpUrl?: string; relay?: boolean; patch?: boolean; subagent?: boolean }): BrowserKind',
         description: 'Resolve the browser kind for a session (attach/launch/patch/relay), like omp.',
-        parameters: [{ name: 'input', description: 'optional app-path, cdp URL, patch flag, or explicit relay opt-in.' }],
+        parameters: [{ name: 'input', description: 'optional app-path, cdp URL, patch flag, explicit relay opt-in, or subagent classification.' }],
         returns: 'the resolved {@link BrowserKind} to drive.',
       },
       {
@@ -1646,7 +1646,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'forgePanel',
     summary: 'Serves the forge panel.',
-    description: 'Serves the forge panel. Following a Session inspects the checkout of its current directory using the Session\'s permissions and execution world, recognizes the code host of the upstream remote or `origin`, probes sign-in for that host, and polls the Session\'s bound change requests through `ctx.forge` until the last follower of that Session leaves. A worktree request makes the panel create a branch and checkout through an optional `ctx.worktrees` and enter it while the Session\'s first message waits in the inbox, or at the first step proposal of a message no wait took. After a failed or stopped attempt the message keeps waiting for another attempt or for the request to be withdrawn. A message also waits while the worktree the Session works in is gone, until that worktree is checked out again or left for the source checkout. Changes to a Session\'s checkout run as Agent maintenance, so a message that arrives meanwhile waits for them.',
+    description: 'Serves the forge panel. Following a Session inspects the checkout of its current directory using the Session\'s permissions and execution world, recognizes the code host of the upstream remote or `origin`, probes sign-in for that host, and polls the Session\'s bound change requests through `ctx.forge` until the last follower of that Session leaves. A worktree request makes the panel create a branch and checkout through the optional `ctx.sessionWorktrees` service and enter it while the Session\'s first message waits in the inbox, or at the first step proposal of a message no wait took. After a failed or stopped attempt the message keeps waiting for another attempt or for the request to be withdrawn. A message also waits while the worktree the Session works in is gone, until that worktree is checked out again or left for the source checkout. Changes to a Session\'s checkout run as Agent maintenance, so a message that arrives meanwhile waits for them.',
     methods: [
       {
         signature: '@Remote({ mode: \'stream\' }) async *follow(session: Session, signal: AbortSignal): AsyncIterable<ForgePanelState>',
@@ -2011,6 +2011,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'The `ctx.git` service.',
     description: 'The `ctx.git` service.',
     methods: [
+      {
+        signature: 'readonly worktrees: GitWorktrees',
+        description: 'Configured pooled-worktree operations shared by every consumer.',
+        parameters: [],
+      },
       {
         signature: 'async run( argv: readonly string[], options: { cwd: string; signal?: AbortSignal | undefined; stdin?: string | undefined; timeoutMs?: number }, ): Promise<CommandRun>',
         description: 'Run one `git` command against `cwd`. A non-zero exit code is returned as data on the run (callers decide whether it is an error); only a launch failure, a signal kill, or a timeout throws GitCommandError.',
@@ -3831,6 +3836,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'sessionWorktrees',
+    summary: 'Creates retained Session checkouts under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
+    description: 'Creates retained Session checkouts under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
+    methods: [
+      {
+        signature: 'async create( agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<CreatedWorktree>',
+        description: 'Create a fresh branch and checkout at a pinned local revision, then enter it. Existing branches or checkout paths fail. Uncommitted files stay in the source checkout. Checkout disables configured clean, smudge, and process filters without changing Git config. Repository-local replacement refs still apply; baseCommit reports the resolved object name. The new checkout becomes current only after Git setup succeeds. Failures may retain newly allocated Git/filesystem artifacts; no branch or checkout is removed automatically.',
+        parameters: [{ name: 'agent', description: 'caller whose current directory selects the source repository and file policy.' }, { name: 'request', description: 'optional new name and local revision; defaults are generated name and HEAD.' }, { name: 'signal', description: 'cancellation of lookup, creation, and working-directory publication.' }, { name: 'onPhase', description: 'receives each stage before it begins; it must not throw.' }],
+        returns: 'canonical checkout path, branch name, pinned commit, and source repository root.',
+      },
+      {
+        signature: 'async restore( agent: Agent, request: RestoreWorktreeRequest, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<RestoredWorktree>',
+        description: 'Check out a removed worktree again at its recorded directory: its branch when the branch still exists, otherwise a new branch of the same name at `baseCommit`. Only the missing target\'s unlocked registration is removed, and an existing directory fails. Changes that were never committed are not recovered. Checkout disables configured clean, smudge, and process filters, as creation does. The calling Session\'s working directory does not change. Failures may retain newly allocated Git/filesystem artifacts.',
+        parameters: [{ name: 'agent', description: 'caller whose sandbox policy confines the commands.' }, { name: 'request', description: 'recorded directory, branch, base commit, and source repository root.' }, { name: 'signal', description: 'cancellation of the restoration.' }, { name: 'onPhase', description: 'receives each stage before it begins; it must not throw.' }],
+        returns: 'the directory and whether the branch was created again.',
+      },
+      {
+        signature: 'async cleanupOf(session: Session, revision: number | null): Promise<WorktreeCleanup | null>',
+        description: 'Read the archive cleanup of a Session\'s created checkout; waiting never starts one. Absent without the Workspace and query providers.',
+        parameters: [{ name: 'session', description: 'archived Session whose cleanup is read.' }, { name: 'revision', description: 'null reads at once; a matching revision waits for that attempt to settle.' }],
+        returns: 'the attempt state, or null when none exists, the revision was superseded, or the service is stopping.',
+      },
+    ],
+  },
+  {
     key: 'settings',
     summary: 'Project Config schemas into forms and own optional instance-level UI policy.',
     description: 'Project Config schemas into forms and own optional instance-level UI policy.',
@@ -5397,31 +5427,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
     ],
   },
-  {
-    key: 'worktrees',
-    summary: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
-    description: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
-    methods: [
-      {
-        signature: 'async create( agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<CreatedWorktree>',
-        description: 'Create a fresh branch and checkout at a pinned local revision, then enter it. Existing branches or checkout paths fail. Uncommitted files stay in the source checkout. Checkout disables configured clean, smudge, and process filters without changing Git config. Repository-local replacement refs still apply; baseCommit reports the resolved object name. The new checkout becomes current only after Git setup succeeds. Failures may retain newly allocated Git/filesystem artifacts; no branch or checkout is removed automatically.',
-        parameters: [{ name: 'agent', description: 'caller whose current directory selects the source repository and file policy.' }, { name: 'request', description: 'optional new name and local revision; defaults are generated name and HEAD.' }, { name: 'signal', description: 'cancellation of lookup, creation, and working-directory publication.' }, { name: 'onPhase', description: 'receives each stage before it begins; it must not throw.' }],
-        returns: 'canonical checkout path, branch name, pinned commit, and source repository root.',
-      },
-      {
-        signature: 'async restore( agent: Agent, request: RestoreWorktreeRequest, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<RestoredWorktree>',
-        description: 'Check out a removed worktree again at its recorded directory: its branch when the branch still exists, otherwise a new branch of the same name at `baseCommit`. Only the missing target\'s unlocked registration is removed, and an existing directory fails. Changes that were never committed are not recovered. Checkout disables configured clean, smudge, and process filters, as creation does. The calling Session\'s working directory does not change. Failures may retain newly allocated Git/filesystem artifacts.',
-        parameters: [{ name: 'agent', description: 'caller whose sandbox policy confines the commands.' }, { name: 'request', description: 'recorded directory, branch, base commit, and source repository root.' }, { name: 'signal', description: 'cancellation of the restoration.' }, { name: 'onPhase', description: 'receives each stage before it begins; it must not throw.' }],
-        returns: 'the directory and whether the branch was created again.',
-      },
-      {
-        signature: 'async cleanupOf(session: Session, revision: number | null): Promise<WorktreeCleanup | null>',
-        description: 'Read the archive cleanup of a Session\'s created checkout; waiting never starts one. Absent without the Workspace and query providers.',
-        parameters: [{ name: 'session', description: 'archived Session whose cleanup is read.' }, { name: 'revision', description: 'null reads at once; a matching revision waits for that attempt to settle.' }],
-        returns: 'the attempt state, or null when none exists, the revision was superseded, or the service is stopping.',
-      },
-    ],
-  },
 ]
 
 /** Every harness event, sorted by name. */
@@ -6150,6 +6155,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
 
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
+  {
+    name: 'AcquireOptions',
+    declaration: 'export interface AcquireOptions {\n    branch?: string;\n    base?: string;\n    holder?: string;\n    noFetch?: boolean;\n    signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'AcquireOwnedOptions',
+    declaration: 'export interface AcquireOwnedOptions extends AcquireOptions {\n    ownerKey: WorktreeOwnerKey;\n}',
+  },
   {
     name: 'ActionCardDecision',
     declaration: 'export interface ActionCardDecision {\n    readonly callId: ToolCallId;\n    readonly action: string;\n    readonly phase: string;\n    readonly data?: ActionCardFields | undefined;\n}',
@@ -7567,8 +7580,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GitLogEntry {\n    hash: string;\n    shortHash: string;\n    subject: string;\n    authorName: string;\n    authorEmail: string;\n    date: string;\n}',
   },
   {
+    name: 'GitService',
+    declaration: 'export class GitService extends Service {\n    readonly worktrees: GitWorktrees;\n    constructor(ctx: Context, config: Config = {});\n    async run(argv: readonly string[], options: {\n        cwd: string;\n        signal?: AbortSignal | undefined;\n        stdin?: string | undefined;\n        timeoutMs?: number;\n    }): Promise<CommandRun>;\n    async isRepo(cwd: string, signal?: AbortSignal): Promise<boolean>;\n    async root(cwd: string, signal?: AbortSignal): Promise<string>;\n    async branch(cwd: string, signal?: AbortSignal): Promise<string | undefined>;\n    async status(cwd: string, signal?: AbortSignal): Promise<GitStatusSummary>;\n    async hasStaged(cwd: string, signal?: AbortSignal): Promise<boolean>;\n    async diffText(cwd: string, options: DiffOptions & {\n        allowFailure?: boolean;\n    } = {}, signal?: AbortSignal): Promise<string>;\n    readonly diff: GitDiffNamespace;\n    async fileDiffs(cwd: string, options: {\n        cached?: boolean;\n        files?: readonly string[];\n        signal?: AbortSignal;\n    } = {}): Promise<FileDiff[]>;\n    async stageHunks(cwd: string, selections: readonly FileChange[], options: {\n        rawDiff?: string;\n        signal?: AbortSignal;\n    } = {}): Promise<void>;\n    async applyPatchText(cwd: string, patchText: string, options: {\n        cached?: boolean;\n        reverse?: boolean;\n        signal?: AbortSignal | undefined;\n    } = {}): Promise<void>;\n    async addAll(cwd: string, files: readonly string[] = [], signal?: AbortSignal): P /* …truncated — full shape in source */',
+  },
+  {
     name: 'GitStatusSummary',
     declaration: 'export interface GitStatusSummary {\n    staged: number;\n    unstaged: number;\n    untracked: number;\n}',
+  },
+  {
+    name: 'GitWorktrees',
+    declaration: 'export class GitWorktrees {\n    constructor(private readonly git: GitService, settings: WorktreeSettings = {});\n    repoRoot(cwd: string, signal?: AbortSignal): Promise<string>;\n    poolRoot(primaryRoot: string): string;\n    acquire(cwd: string, options: AcquireOptions = {}): Promise<WorktreeLease>;\n    acquireOwned(cwd: string, options: AcquireOwnedOptions): Promise<WorktreeLease>;\n    release(cwd: string, lease: {\n        path: string;\n        leaseId: string;\n    }, options: {\n        force?: boolean;\n        signal?: AbortSignal;\n    } = {}): Promise<WorktreeReleaseResult>;\n    list(cwd: string, options: {\n        signal?: AbortSignal;\n    } = {}): Promise<WorktreeStatus[]>;\n    verify(cwd: string, options: {\n        signal?: AbortSignal;\n    } = {}): Promise<WorktreeStatus[]>;\n    prune(cwd: string, options: {\n        yes?: boolean;\n        all?: boolean;\n        signal?: AbortSignal;\n    } = {}): Promise<WorktreePruneResult>;\n    sweep(cwd: string, options: {\n        maxIdleMs?: number;\n        signal?: AbortSignal;\n    } = {}): Promise<WorktreeSweepResult>;\n    destroy(cwd: string, options: {\n        name?: string;\n        path?: string;\n        yes?: boolean;\n        includeLeased?: boolean;\n        includeUnlanded?: boolean;\n        signal?: AbortSignal;\n    }): Promise<WorktreeDestroyResult>;\n    compact(cwd: string, options: {\n        path?: string;\n        name?: string;\n        yes?: boolean;\n        offline?: boolean;\n        signal?: AbortSignal;\n    } = {}): P /* …truncated — full shape in source */',
   },
   {
     name: 'GoalActivation',
@@ -10272,7 +10293,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly workspace?: string;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
   },
   {
     name: 'SubagentStopReason',
@@ -11401,6 +11422,50 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorktreeCleanup',
     declaration: 'export interface WorktreeCleanup {\n    readonly revision: number;\n    readonly status: \'scheduled\' | \'retained\' | \'removed\' | \'failed\';\n}',
+  },
+  {
+    name: 'WorktreeDestroyResult',
+    declaration: 'export interface WorktreeDestroyResult {\n    path: string;\n    removed: boolean;\n}',
+  },
+  {
+    name: 'WorktreeLease',
+    declaration: 'export interface WorktreeLease {\n    path: string;\n    leaseId: string;\n    leaseHolder: string;\n    leasedAt: string;\n    baseBranch: string;\n    branch?: string;\n    sweep?: WorktreeSweepResult;\n}',
+  },
+  {
+    name: 'WorktreeOwnerKey',
+    declaration: 'export type WorktreeOwnerKey = Branded<\'WorktreeOwnerKey\'>;',
+  },
+  {
+    name: 'WorktreePruneItem',
+    declaration: 'export interface WorktreePruneItem {\n    name: string;\n    path: string;\n    reason: string;\n}',
+  },
+  {
+    name: 'WorktreePruneResult',
+    declaration: 'export interface WorktreePruneResult {\n    candidates: WorktreePruneItem[];\n    skipped: WorktreePruneItem[];\n    removed: string[];\n}',
+  },
+  {
+    name: 'WorktreeReleaseResult',
+    declaration: 'export interface WorktreeReleaseResult {\n    path: string;\n    released: boolean;\n}',
+  },
+  {
+    name: 'WorktreeSettings',
+    declaration: 'export interface WorktreeSettings {\n    root?: string;\n    baseBranch?: string;\n    fetchBeforeAcquire?: boolean;\n    lockWaitMs?: number;\n    maxSlots?: number;\n    autoPrune?: boolean;\n    maxIdleMs?: number;\n    worktreeCoW?: \'auto\' | \'off\';\n    worktreeCoWShare?: string[];\n    worktreeCoWWarmIntervalMs?: number;\n}',
+  },
+  {
+    name: 'WorktreeStatus',
+    declaration: 'export interface WorktreeStatus {\n    name: string;\n    path: string;\n    status: \'leased\' | \'idle\' | \'damaged\';\n    leased: boolean;\n    leaseId?: string;\n    leaseHolder?: string;\n    ownerKey?: WorktreeOwnerKey;\n    leasedAt?: string;\n    baseBranch: string;\n    branch?: string;\n    parkedAt?: string;\n    dirty: boolean;\n    merged: boolean;\n    exists: boolean;\n}',
+  },
+  {
+    name: 'WorktreeSweepBranchItem',
+    declaration: 'export interface WorktreeSweepBranchItem {\n    branch: string;\n    reason?: string;\n}',
+  },
+  {
+    name: 'WorktreeSweepResult',
+    declaration: 'export interface WorktreeSweepResult {\n    evicted: Array<{\n        name: string;\n        path: string;\n        branch?: string;\n    }>;\n    skipped: WorktreeSweepSkippedItem[];\n    deletedBranches: string[];\n    retainedBranches: WorktreeSweepBranchItem[];\n}',
+  },
+  {
+    name: 'WorktreeSweepSkippedItem',
+    declaration: 'export interface WorktreeSweepSkippedItem {\n    name: string;\n    path: string;\n    reason: string;\n}',
   },
 ]
 

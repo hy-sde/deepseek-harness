@@ -41,7 +41,7 @@ kind: "package-reference"
 - **`commit`（分析，只读）** — 快照已暂存 diff（在无暂存内容且 `stagedOnly: false` 时自动暂存工作区），报告按文件的增删计数、有界 diff、`trivial` 分类、`lockFilesPending` 与 `suggestedPlan` 骨架。它从不写入仓库。
 - **`commit_apply`（执行）** — 对照实际暂存状态校验 `SplitCommitPlan`，然后确定性提交：每个已暂存文件恰好规划一次，hunk 选择对照真实 diff 解析，分组按拓扑排序（环在任何写入前被拒绝），锁文件自动归位到拥有其兄弟 manifest 的分组。`dryRun: true` 预览确切的提交消息而不提交；`cwd` 选择仓库。`push: true` 把当前分支推送到 `origin` 并记录上游（`git push --set-upstream origin <branch>`），供 PR 工具取用；detached HEAD（默认工作树槽位）会被拒绝并给出指向 `worktree acquire --branch` 的指引——该命名分支组合就是发布路径。当挂载了 [`@deepseek-ai/dsh-orchestration-policy`](../../orchestration/policy/README.zh.md) 且其 `reviewGate` 生效时，推送还需要 `review --target staged` 对**完全相同**的暂存范围返回当前 `ship` 结论（身份 = 提交前 HEAD + 索引树）——否则 `commit_apply --push` 被拒绝并给出修复方法；结论由 `review` 工具按仓库记录——进程内的暂存结论记录，外加 `<git-common-dir>/dsh-review/` 下的磁盘 findings ledger。
 - **`review`** — 按权重把已暂存 diff 切成至多 `maxReviewers` 份子代理运行，采用结构化评审者契约，按评审者置信度的最小值聚合 `ship`／`reject` 结论，按严重度排序 findings，并在任何已分配评审者未完成时返回 `reject`。当 `review-gated` 策略生效时，它按当前仓库 HEAD 统计暂存评审调用，超过 `reviewGate.maxReviewPasses` 后拒绝调用，并在 `ship` 后拒绝再次调用。每次完整评审把结论与 findings 记入按分支的 ledger（`<git-common-dir>/dsh-review/ledger.json`，LRU 上限 20 个分支）；`mode: "verify"` 只重新评审该记录之后的增量，要求评审者逐一关闭既有 finding（`fixed`/`partially_fixed`/`not_fixed`/`cannot_verify`），且仅当每个评审者完成并且每个既有阻塞 finding 被确认修复时才 ship（ship 替换记录；reject 保留记录）。
-- **`worktree`** — 池管理器：`acquire` 切出或复用隔离的 git 工作树（`--branch` 得到命名分支 HEAD，供 `commit_apply --push`／PR 流程使用），并返回持久 `leaseId`；`release` 归还槽位（以精确租约 id 为条件；非 `force` 时拒绝脏工作）；`list` 显示池的持久化状态；`prune` 与 `destroy` 在 `yes` 前都是 dry-run，绝不自动触碰租借或脏槽位。切勿管理你不拥有的槽位——池是共享基础设施，清除或销毁兄弟槽位会毁掉另一任务的进行中工作。见 [Worktree 工具](#worktree-tool)。
+- **`worktree`** — 池管理器：`acquire` 切出或复用隔离的 git 工作树（`--branch` 得到命名分支 HEAD，供 `commit_apply --push`／PR 流程使用），并返回持久 `leaseId`；`release` 归还槽位（以精确租约 id 为条件；非 `force` 时拒绝脏工作）；`list` 显示池的持久化状态；`prune`、`destroy` 与增补的、源自 git-twig 的 `compact` 动作在 `yes` 前都是 dry-run；前两者绝不自动触碰租借或脏槽位，而 compact 执行还要求先关闭所有访问所选干净 parked 槽位的进程并传入 `offline`。切勿管理你不拥有的槽位——池是共享基础设施，清除或销毁兄弟槽位会毁掉另一任务的进行中工作。见 [Worktree 工具](#worktree-tool)。
 
 <a id="two-phase-contract"></a>
 ## 两阶段契约
@@ -51,16 +51,17 @@ kind: "package-reference"
 <a id="worktree-tool"></a>
 ## Worktree 工具
 
-`worktree` 把 treehouse CLI 的动词面（acquire／release／list／prune／destroy）映射到 [`@deepseek-ai/dsh-git`](../git/README.zh.md#worktree-pool)（`./worktree`）的池引擎：
+`worktree` 把 treehouse 启发的生命周期动作（acquire／release／list／prune／destroy）以及 DSH 源自 git-twig 的离线 `compact` 维护动作映射到 [`@deepseek-ai/dsh-git`](../git/README.zh.md#worktree-pool) 共享的 `ctx.git.worktrees` 命名空间。工具只负责参数映射与渲染；Git 服务拥有全部池设置和操作。
 
 - **`acquire`** — 先 fetch（除非 `noFetch`），然后仅在可证明空闲（未租借、含未跟踪文件在内干净、HEAD 已并入精确重置目标）时复用槽位，否则在默认／推断基底分支上切出新槽位。返回 `path` ＋ `leaseId` ＋ 持有者／基底——持久所有权记录。`branch` 切出命名分支 HEAD（`commit_apply --push` 路径——`--push` 会记录 `origin/<branch>` 上游，PR 流程可接着取用）；`base` 覆盖切出点。
 - **`release`** — 要求精确 `leaseId`（过期调用方永远无法释放他人的槽位），把槽位归还为 detached 于其基底待复用，非 `force` 时拒绝脏工作（`force` 则 `git clean -fdqx`）。
-- **`list`** — 每槽位持久化池状态：`leased`／`idle`／`damaged`，附持有者；读取不做逐槽位 git fork，外部变更只有在引擎的 `verifyWorktrees` 重新探测槽位后才会显现。
+- **`list`** — 每槽位持久化池状态：`leased`／`idle`／`damaged`，附持有者；读取不做逐槽位 git fork，外部变更只有在 `ctx.git.worktrees.verify` 重新探测槽位后才会显现。
 - **`prune`** — 默认 dry-run；`yes` 只移除未租借＋干净＋已并入槽位（`all` 遍历配置根下的所有池）。其余一律报告，从不猜测。
 - **`destroy`** — 默认 dry-run；`includeLeased`／`includeUnlanded` 是不可逆场景的显式覆盖。
+- **`compact`** — 默认只预览；执行要求同时传入 `yes` 与 `offline`，并先关闭所有可访问所选槽位的 agent、编辑器、构建、shell 与服务器。仅支持 macOS／APFS：它在干净 parked 槽位中把同路径、已跟踪且匹配的文件替换为池模板的原生克隆，并在原子交换前保留且校验目标元数据。租借槽位一律拒绝。符号链接、硬链接、空或内容不同的文件、submodule、稀疏检出、不支持的元数据、不支持的原生原语及非 macOS 平台均只报告，不做近似降级。busy-file 淘汰守护会拒绝外部仍打开的原件；交换后的任何失败都会保留两个版本及持久恢复 journal。报告的字节数是逻辑匹配字节，并非已回收空间的承诺。
 - **CoW 槽位切出** — 在支持克隆的文件系统上，新槽位默认从持久模板以写时复制方式填充；含 submodule 的仓库以及任一克隆／模板失败会改用普通切出。`worktreeCoWShare` 可包含依赖缓存等相对于仓库根目录且被 gitignore 的目录；不安全路径会被拒绝，符号链接路径会被跳过。模板会出现在 `git worktree list` 中，但不属于池的 list／prune／destroy 操作对象。
 
-为什么用租约而非进程：DSH agent 是宿主子进程，因此在 `treehouse-state.json` 中的持久租约——而非 PID 扫描——才是宿主重启后仍然有效的东西；引擎从不终止进程。池根可配置（`worktreeRoot`，默认 `~/.treehouse`），每个工作区或机器可选择自己的池宿目录。
+使用租约而非进程的原因：DSH agent 是宿主子进程，因此在 `treehouse-state.json` 中的持久租约——而非 PID 扫描——才是宿主重启后仍然有效的东西；引擎从不终止进程。预期的池拒绝会在失败工具结果中保留 `WorktreeError` 及其稳定错误码；面向模型的消息也包含 `[code]`。Git 插件的 `worktrees.root` 设置为工具与编排共同选择池宿目录（默认 `~/.treehouse`）。
 
 <a id="configuration"></a>
 ## 配置
@@ -69,16 +70,8 @@ kind: "package-reference"
 - `maxReviewers` — 最大并行评审者运行数（默认 4）。
 - `maxReviewerDiffChars` — 每个评审者全部内联 diff 的字符上限（默认 40,000），不是每个文件的上限。超过上限时，通过 `spillStore` 完整保存切片；评审者收到产物定位符、读取说明及逐文件行范围。
 - `maxDiffChars` — 分析 diff 上限（默认 60k）。
-- `worktreeRoot` — `worktree` 的池根目录（默认 `~/.treehouse`）。
-- `worktreeBaseBranch` — `worktree acquire` 的默认切出分支（默认：从 origin HEAD／当前分支推断）。
-- `worktreeFetchBeforeAcquire` — acquire 前是否 fetch origin（默认 true；仓库无 origin 时跳过）。
-- `worktreeLockWaitMs` — 池状态锁的最长等待（默认 30 秒）。
-- `worktreeMaxSlots` — 每个仓库工作树池的总槽位上限（默认 0 = 不限制；达到上限后仍可复用可证明空闲的槽位，仅拒绝新建槽位）。
-- `worktreeAutoPrune` — acquire 时清理过期 parked 槽位（默认 true）。
-- `worktreeMaxIdleMs` — parked 槽位进入自动清理所需的空闲时长（默认 604,800,000 毫秒，即 7 天）。
-- `worktreeCoW` — 写时复制槽位切出策略（默认 `auto`，或 `off`）；`DSH_WORKTREE_COW=0` 是进程级停用开关。
-- `worktreeCoWShare` — 预热进持久 CoW 模板的、相对于仓库根目录且被 gitignore 的目录。
-- `worktreeCoWWarmIntervalMs` — CoW 共享目录两次刷新之间的最短间隔（默认 3,600,000 毫秒，即 1 小时）。
+
+池配置不再属于此工具。请配置宿主 Git 插件嵌套的 `worktrees` 字段（`root`、`baseBranch`、`fetchBeforeAcquire`、`lockWaitMs`、`maxSlots`、`autoPrune`、`maxIdleMs`、`worktreeCoW`、`worktreeCoWShare` 与 `worktreeCoWWarmIntervalMs`），使全部池消费方使用同一份已解析设置。
 
 本部署的 agent preset 行挂载 `reviewProvider: spawn` 与 `maxReviewers: 4`。
 

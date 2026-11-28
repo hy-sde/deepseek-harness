@@ -1,8 +1,8 @@
 /**
  * End-to-end tool tests for `worktree` over a real temp git repository: the
- * five actions (acquire/release/list/prune/destroy) through ctx.tools, lease
+ * six actions (acquire/release/list/prune/destroy/compact) through ctx.tools, lease
  * exclusivity and conditional release, dirty/leased/unmerged guards surfacing
- * as typed `[CODE]` tool errors, dry-run semantics, and the configurable pool
+ * as structured `WorktreeError` results, dry-run semantics, and the configurable pool
  * root (tests ALWAYS point the pool at a mkdtemp dir — never ~/.treehouse).
  */
 
@@ -14,10 +14,11 @@ import { rmSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as Git from '@deepseek-ai/dsh-git'
+import type { WorktreeErrorCode } from '@deepseek-ai/dsh-git/worktree'
 import toolGitPackage from '@deepseek-ai/dsh-tool-git'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
@@ -38,8 +39,9 @@ async function writeRelative(base: string, path: string, content: string): Promi
 }
 
 const agent = { session: { header: { id: 's1', cwd: '' } } } as never
+type SuccessfulToolResult = Extract<ToolExecutionResult, { isError: false }>
 
-async function callRaw(args: unknown): Promise<Awaited<ReturnType<typeof executeToolFixture>>> {
+async function callRaw(args: unknown): Promise<ToolExecutionResult> {
   return executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId(`call-${++counter}`),
@@ -49,13 +51,19 @@ async function callRaw(args: unknown): Promise<Awaited<ReturnType<typeof execute
   })
 }
 
-async function call(args: unknown): Promise<{ value: unknown }> {
+async function call(args: unknown): Promise<SuccessfulToolResult> {
   const result = await callRaw(args)
   if (result.isError) {
     const text = result.content.filter(b => b.type === 'text').map(b => b.text).join(' ')
     throw new Error(text || 'tool failed')
   }
   return result
+}
+
+async function expectWorktreeError(args: unknown, code: WorktreeErrorCode): Promise<void> {
+  const result = await callRaw(args)
+  if (!result.isError) throw new Error(`expected WorktreeError ${code}`)
+  expect(result.error.info).toMatchObject({ name: 'WorktreeError', code })
 }
 
 beforeAll(async () => {
@@ -73,8 +81,8 @@ beforeAll(async () => {
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(LocalSubprocessRuntime)
-  await ctx.plugin(Git)
-  await ctx.plugin(toolGitPackage, { worktreeRoot: pool })
+  await ctx.plugin(Git, { worktrees: { root: pool } })
+  await ctx.plugin(toolGitPackage)
 })
 
 afterAll(async () => {
@@ -164,8 +172,10 @@ describe('worktree acquire + release + list', () => {
     const result = await call({ action: 'acquire' })
     const value = result.value as { lease: { path: string; leaseId: string } }
     try {
-      await expect(call({ action: 'release', path: value.lease.path, leaseId: 'f'.repeat(32) }))
-        .rejects.toThrow(/LeaseMismatch/)
+      await expectWorktreeError(
+        { action: 'release', path: value.lease.path, leaseId: 'f'.repeat(32) },
+        'LeaseMismatch',
+      )
       const listed = await call({ action: 'list' })
       const worktrees = (listed.value as { worktrees: Array<{ leased: boolean }> }).worktrees
       expect(worktrees.find(item => item.leased)).toBeDefined()
@@ -180,8 +190,10 @@ describe('worktree acquire + release + list', () => {
     await dirty(value.lease.path, 'wip.txt')
     let cleanedUp = false
     try {
-      await expect(call({ action: 'release', path: value.lease.path, leaseId: value.lease.leaseId }))
-        .rejects.toThrow(/DirtyWorktree/)
+      await expectWorktreeError(
+        { action: 'release', path: value.lease.path, leaseId: value.lease.leaseId },
+        'DirtyWorktree',
+      )
       const released = await call({ action: 'release', path: value.lease.path, leaseId: value.lease.leaseId, force: true })
       cleanedUp = true
       expect((released.value as { released: { released: boolean } }).released.released).toBe(true)
@@ -220,8 +232,10 @@ describe('worktree prune + destroy', () => {
     const acquired = await call({ action: 'acquire' })
     const lease = (acquired.value as { lease: { path: string; leaseId: string } }).lease
 
-    // Leased slot is never destroyed without the explicit flag.
-    await expect(call({ action: 'destroy', path: lease.path, yes: true })).rejects.toThrow(/LeasedWorktree/)
+    await expectWorktreeError(
+      { action: 'destroy', path: lease.path, yes: true },
+      'LeasedWorktree',
+    )
 
     // Dry-run previews without removing.
     await call({ action: 'release', path: lease.path, leaseId: lease.leaseId })
@@ -231,13 +245,47 @@ describe('worktree prune + destroy', () => {
 
     // Dirty work requires includeUnlanded (irreversible), then succeeds.
     await dirty(lease.path, 'wip.txt')
-    await expect(call({ action: 'destroy', path: lease.path, yes: true })).rejects.toThrow(/UnlandedWorktree/)
+    await expectWorktreeError(
+      { action: 'destroy', path: lease.path, yes: true },
+      'UnlandedWorktree',
+    )
     const destroyed = await call({ action: 'destroy', path: lease.path, yes: true, includeUnlanded: true })
     expect((destroyed.value as { destroyed: { removed: boolean } }).destroyed.removed).toBe(true)
     expect(await exists(lease.path)).toBe(false)
   })
 })
 
+describe('worktree compact', () => {
+  it('previews parked slots and requires explicit offline consent to execute', async () => {
+    const acquired = await call({ action: 'acquire' })
+    const lease = (acquired.value as { lease: { path: string; leaseId: string } }).lease
+    await call({ action: 'release', path: lease.path, leaseId: lease.leaseId })
+
+    const dry = await call({ action: 'compact', cwd: dir })
+    const dryValue = dry.value as { action: string; compact: { dryRun: boolean; compacted: unknown[]; skipped: unknown[] } }
+    expect(dryValue.action).toBe('compact')
+    expect(dryValue.compact.dryRun).toBe(true)
+    const dryText = dry.content.filter(block => block.type === 'text').map(block => block.text).join('\n')
+    expect(dryText).toMatch(/matching|skip \(/)
+
+    await expectWorktreeError(
+      { action: 'compact', cwd: dir, yes: true },
+      'InvalidSettings',
+    )
+    const executed = await call({ action: 'compact', cwd: dir, yes: true, offline: true })
+    const executedValue = executed.value as {
+      compact: { dryRun: boolean; compacted: Array<{ path: string }>; skipped: Array<{ reason: string }> }
+    }
+    expect(executedValue.compact.dryRun).toBe(false)
+    if (process.platform === 'darwin') {
+      expect(executedValue.compact.compacted).toEqual([expect.objectContaining({ path: lease.path })])
+      expect(runGitIn(lease.path, ['status', '--porcelain', '--untracked-files=all'])).toBe('')
+    } else {
+      expect(executedValue.compact.compacted).toHaveLength(0)
+      expect(executedValue.compact.skipped[0]?.reason).toBe('unsupported-platform (requires macOS APFS)')
+    }
+  })
+})
 function runGitIn(cwd: string, args: string[]): string {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`)

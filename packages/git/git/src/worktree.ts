@@ -11,33 +11,33 @@
  *   default) or at a NAMED branch (DSH deviation D1: `tool-git commit_apply
  *   --push` runs `git push` on the current branch, which fails on a detached
  *   HEAD, so the PR path needs a branch).
- * - DURABLE LEASES: `acquireWorktree` reserves a slot in persistent pool state
- *   with an immutable random lease id; a leased slot is never handed out again
- *   and never pruned until `releaseWorktree` clears it with the matching id —
- *   exactly treehouse's lease contract, and the property that makes a task's
- *   environment survive a host restart (D3: DSH children die with the host, so
- *   the lease — not a process — is the ownership record).
+ * - DURABLE LEASES: {@link GitWorktrees.acquire} reserves a slot in
+ *   persistent pool state with an immutable random lease id; a leased slot is
+ *   never handed out again and never pruned until
+ *   {@link GitWorktrees.release} clears it with the matching id. Restart-safe
+ *   orchestration uses {@link GitWorktrees.acquireOwned} to persist its stable
+ *   owner key atomically with that real lease.
  * - Safety is recorded, not re-inferred: each slot persists a lifecycle phase
  *   — `parked` (released after the clean+merge checks passed), `leased`, or
  *   `damaged` with a cause — and every phase transition runs the live git
- *   probes first: `acquireWorktree` re-probes a parked candidate before reuse
- *   and records damage otherwise, `releaseWorktree` refuses (and records)
- *   dirty work, and `verifyWorktrees` re-probes after external mutations.
- *   Reads never probe: `listWorktrees` and `pruneWorktrees` report the
- *   persisted phase, so a status never costs a per-slot git fork and outside
- *   changes surface only after verify. Destructive paths keep their explicit
- *   flags and live guards.
- * - TERMINAL STATE: parked is not a forever home — `sweepWorktrees` (run
- *   automatically inside `acquireWorktree` unless `settings.autoPrune` is
- *   false) evicts parked slots idle past `settings.maxIdleMs` (default 7
+ *   probes first: acquire re-probes a parked candidate before reuse and
+ *   records damage otherwise, release refuses (and records) dirty work, and
+ *   verify re-probes after external mutations. Reads through list and prune
+ *   report the persisted phase without per-slot git forks, so outside changes
+ *   surface only after verify. Destructive paths keep their explicit flags and
+ *   live guards.
+ * - TERMINAL STATE: parked is not a forever home — sweep runs automatically
+ *   inside acquire unless `settings.autoPrune` is false and evicts parked slots
+ *   idle past `settings.maxIdleMs` (default 7
  *   days, stamped `parkedAt` at park time) after re-probing clean+merged,
  *   and deletes an evicted slot's pool-owned cut-branch when it is merged
  *   into the reset target (`git branch -d`; unmerged branches are retained).
  * - DEVIATIONS vs treehouse (see the scope doc): named-branch support (D1), no
  *   process scan/termination in release (D2 — reports instead of killing),
- *   lease holder identifies the session/agent rather than a PID (D3), and the
- *   pool state file is this package's own `treehouse-state.json` with
- *   treehouse-compatible field names — no byte-level interop claim (D4).
+ *   stable owner keys identify restart-safe orchestration owners rather than
+ *   PIDs (D3), and the pool state file is this package's own
+ *   `treehouse-state.json` with treehouse-compatible field names — no
+ *   byte-level interop claim (D4).
  *
  * Concurrency: pool-state mutations are serialized cross-process with
  * `@deepseek-ai/dsh-atomic-write`'s `writeFileAtomic` + `withFileLock` (the
@@ -50,11 +50,14 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { writeFileAtomic, withFileLock } from '@deepseek-ai/dsh-atomic-write'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
 import type { GitService } from './service.ts'
 import { withRepoLock } from './repo-lock.ts'
 import { canClone, CowPostCheckoutError, normalizeCowSharePath, populateCowWorktree, refreshTemplate } from './cow.ts'
+import { DarwinCompactRecoveryError, DarwinCompactSession } from './compact-darwin.ts'
 
 /** Machine-readable failure codes carried by {@link WorktreeError}. */
 export type WorktreeErrorCode =
@@ -65,33 +68,36 @@ export type WorktreeErrorCode =
   | 'UnknownWorktree'
   | 'DirtyWorktree'
   | 'UnlandedWorktree'
+  | 'DamagedWorktree'
   | 'LeasedWorktree'
   | 'GitFailed'
   | 'InvalidSettings'
+  | 'OwnerConflict'
   | 'MaxSlots'
+  | 'CompactionRecoveryRequired'
 
 /** A typed worktree-pool failure: semantic codes for the tool layer to branch on. */
-export class WorktreeError extends Error {
+export class WorktreeError extends HarnessError {
   override readonly name = 'WorktreeError' as const
-  readonly code: WorktreeErrorCode
+  override readonly code: WorktreeErrorCode
   /** The worktree or pool path involved, when one exists. */
   readonly path: string | undefined
 
-  constructor(code: WorktreeErrorCode, message: string, path?: string) {
-    super(message)
+  constructor(code: WorktreeErrorCode, message: string, path?: string, options?: ErrorOptions) {
+    super(message, code, options)
     this.code = code
     this.path = path
   }
 }
 
-/** Pool-level settings (shareable as a tool config row). */
+/** Shared pool settings owned by {@link GitWorktrees}. */
 export interface WorktreeSettings {
   /**
    * Pool root directory holding one sub-directory per repository
    * (default `~/.treehouse`). Treated as a literal path — unlike treehouse it
    * is not treated as the parent of a `.treehouse` directory (documented
-   * deviation D4; keep it explicit so an operator can point both tools at the
-   * same root if interop ever matters).
+   * deviation D4; keep it explicit so every pool consumer shares the same
+   * root).
    */
   root?: string
   /**
@@ -105,15 +111,16 @@ export interface WorktreeSettings {
   lockWaitMs?: number
   /**
    * Cap on total pooled slots for one repository (default 0 = unlimited).
-   * `acquireWorktree` still reuses a provably-idle slot when the cap is
-   * reached; it refuses to CUT a new slot and fails with code `MaxSlots`,
-   * leaving release/prune/destroy (or raising the cap) as the fix.
+   * {@link GitWorktrees.acquire} still reuses a provably idle slot when the
+   * cap is reached; it refuses to cut a new slot and fails with code
+   * `MaxSlots`, leaving release/prune/destroy (or raising the cap) as the fix.
    */
   maxSlots?: number
   /**
-   * Auto-sweep parked slots during `acquireWorktree` (default true): evict
-   * parked slots idle past `maxIdleMs` after re-probing clean+merged, and
-   * delete their merged pool-owned cut-branches. See {@link sweepWorktrees}.
+   * Auto-sweep parked slots during {@link GitWorktrees.acquire} (default
+   * true): evict parked slots idle past `maxIdleMs` after re-probing
+   * clean+merged, and delete their merged pool-owned cut-branches. See
+   * {@link GitWorktrees.sweep}.
    */
   autoPrune?: boolean
   /** Max ms a parked slot may sit idle before the auto-sweep may evict it (default 7 days). */
@@ -142,7 +149,7 @@ export interface WorktreeSettings {
  * Validate pool settings whose constraints are not expressible in TypeScript.
  * @param settings - pool settings to validate.
  */
-export function validateWorktreeSettings(settings: WorktreeSettings): void {
+function validateWorktreeSettings(settings: WorktreeSettings): void {
   const warmIntervalMs = settings.worktreeCoWWarmIntervalMs
   if (warmIntervalMs !== undefined && (!Number.isFinite(warmIntervalMs) || warmIntervalMs < 0)) {
     fail('InvalidSettings', 'worktreeCoWWarmIntervalMs must be a finite non-negative number')
@@ -154,6 +161,19 @@ export function validateWorktreeSettings(settings: WorktreeSettings): void {
       fail('InvalidSettings', error instanceof Error ? error.message : `invalid worktreeCoWShare path: ${path}`)
     }
   }
+}
+
+/** Stable owner identity used to adopt one durable pool lease across restarts. */
+export type WorktreeOwnerKey = Branded<'WorktreeOwnerKey'>
+
+/**
+ * Brand one caller-owned durable lease identity.
+ * @param value - stable non-empty owner key.
+ * @returns the same string with the worktree-owner brand.
+ */
+export function WorktreeOwnerKey(value: string): WorktreeOwnerKey {
+  if (value.length === 0) fail('InvalidSettings', 'worktree owner key must not be empty')
+  return brandString<WorktreeOwnerKey>(value)
 }
 
 /** Per-acquire options. */
@@ -172,6 +192,12 @@ export interface AcquireOptions {
   /** Skip the origin fetch even when `settings.fetchBeforeAcquire` is true. */
   noFetch?: boolean
   signal?: AbortSignal
+}
+
+/** Options for idempotent owner-key acquisition. */
+export interface AcquireOwnedOptions extends AcquireOptions {
+  /** Stable caller identity whose existing valid lease is returned atomically. */
+  ownerKey: WorktreeOwnerKey
 }
 
 /** A completed lease acquisition (the caller's durable ownership record). */
@@ -205,6 +231,8 @@ export interface WorktreeStatus {
   leased: boolean
   leaseId?: string
   leaseHolder?: string
+  /** Stable restart-safe owner identity, when acquired through owner-key adoption. */
+  ownerKey?: WorktreeOwnerKey
   leasedAt?: string
   baseBranch: string
   /** The named branch this slot was cut at (D1), when any. */
@@ -322,6 +350,8 @@ export interface WorktreeStateEntry {
   leaseId?: string
   leaseHolder?: string
   leasedAt?: string
+  /** Stable restart-safe owner identity; retained on damage to block unsafe reallocation. */
+  ownerKey?: WorktreeOwnerKey
   /** Explicit cut branch only (treehouse parity); empty for inferred. */
   baseBranch: string
   /** Named branch this slot was cut at (D1). */
@@ -460,6 +490,9 @@ function normalizeEntry(item: unknown): WorktreeStateEntry | null {
   if (typeof raw.path !== 'string' || raw.path.length === 0) return null
   if (typeof raw.createdAt !== 'string' || raw.createdAt.length === 0) return null
   if (typeof raw.baseBranch !== 'string') return null
+  const ownerKey = typeof raw.ownerKey === 'string' && raw.ownerKey.length > 0
+    ? WorktreeOwnerKey(raw.ownerKey)
+    : undefined
   const leaseId = typeof raw.leaseId === 'string' && raw.leaseId.length > 0 ? raw.leaseId : undefined
   let phase: WorktreePhase
   if (raw.phase === 'parked' || raw.phase === 'leased' || raw.phase === 'damaged') {
@@ -492,6 +525,7 @@ function normalizeEntry(item: unknown): WorktreeStateEntry | null {
     ...(phase === 'leased' && leaseId !== undefined ? { leaseId } : {}),
     ...(phase === 'leased' && typeof raw.leaseHolder === 'string' && raw.leaseHolder.length > 0 ? { leaseHolder: raw.leaseHolder } : {}),
     ...(phase === 'leased' && typeof raw.leasedAt === 'string' && raw.leasedAt.length > 0 ? { leasedAt: raw.leasedAt } : {}),
+    ...ownerKey !== undefined && (phase === 'leased' || phase === 'damaged') ? { ownerKey } : {},
     ...(phase === 'parked' && typeof raw.parkedAt === 'string' && raw.parkedAt.length > 0
       && !Number.isNaN(Date.parse(raw.parkedAt)) ? { parkedAt: raw.parkedAt } : {}),
   }
@@ -538,7 +572,14 @@ function parkEntry(entry: WorktreeStateEntry, carriedParkedAt?: string): Worktre
 /** Phase transition to `leased`: records the lease identity, drops any cause. */
 function leaseEntry(
   entry: WorktreeStateEntry,
-  lease: { id: string; holder: string; at: string; baseBranch: string; branch?: string },
+  lease: {
+    id: string
+    holder: string
+    at: string
+    baseBranch: string
+    branch?: string
+    ownerKey?: WorktreeOwnerKey
+  },
 ): WorktreeStateEntry {
   return {
     name: entry.name,
@@ -550,6 +591,7 @@ function leaseEntry(
     leaseId: lease.id,
     leaseHolder: lease.holder,
     leasedAt: lease.at,
+    ...lease.ownerKey !== undefined ? { ownerKey: lease.ownerKey } : {},
   }
 }
 
@@ -563,6 +605,7 @@ function damageEntry(entry: WorktreeStateEntry, cause: WorktreeDamageCause): Wor
     cause,
     baseBranch: entry.baseBranch,
     ...entry.branch !== undefined ? { branch: entry.branch } : {},
+    ...entry.ownerKey !== undefined ? { ownerKey: entry.ownerKey } : {},
   }
 }
 
@@ -702,6 +745,8 @@ function poolRootFromLeasePath(worktreePath: string): string {
 
 /* ── acquire ───────────────────────────────────────────────────────────── */
 
+type InternalAcquireOptions = AcquireOptions & { ownerKey?: WorktreeOwnerKey }
+
 /**
  * Acquire a durable lease on one clean worktree slot. A parked candidate is
  * re-probed before reuse — clean (`--untracked-files=all`), HEAD merged into
@@ -724,11 +769,11 @@ function poolRootFromLeasePath(worktreePath: string): string {
  * @param options - per-acquire options (named branch, base, holder, noFetch, signal).
  * @returns the lease.
  */
-export async function acquireWorktree(
+async function acquireWorktree(
   git: GitService,
   cwd: string,
   settings: WorktreeSettings = {},
-  options: AcquireOptions = {},
+  options: InternalAcquireOptions = {},
 ): Promise<WorktreeLease> {
   abortGuard(options.signal)
   validateWorktreeSettings(settings)
@@ -736,22 +781,74 @@ export async function acquireWorktree(
   const poolRoot = resolveWorktreePoolRoot(settings, repoRoot)
   await mkdir(poolRoot, { recursive: true })
 
-  const target = await resolveTarget(git, repoRoot, options.base, settings, options.signal)
-
   return withFileLock(
     stateFilePath(poolRoot),
     async () => {
       // Serialize git mutations against other in-process callers of this repo.
       return withRepoLock(repoRoot, async () => {
+        const { state } = await loadState(git, repoRoot, poolRoot, options.signal)
+        let entries = state.worktrees
+        const ownerKey = options.ownerKey
+        if (ownerKey !== undefined) {
+          const key = String(ownerKey)
+          const direct = entries.filter(entry => entry.ownerKey === ownerKey)
+          const legacyClaims = entries.filter(entry =>
+            entry.ownerKey === undefined
+            && entry.phase === 'leased'
+            && (entry.leaseHolder === key || entry.branch === key))
+          const legacyExact = legacyClaims.filter(entry =>
+            entry.leaseHolder === key && entry.branch === key)
+          if (direct.length > 1 || legacyExact.length > 1 || direct.length + legacyExact.length > 1) {
+            fail('OwnerConflict', `worktree owner ${key} resolves to multiple pool slots; inspect ${poolRoot}`, poolRoot)
+          }
+          if (legacyClaims.length !== legacyExact.length) {
+            fail('OwnerConflict', `worktree owner ${key} conflicts with legacy branch or holder state; inspect ${poolRoot}`, poolRoot)
+          }
+          const owned = direct[0] ?? legacyExact[0]
+          if (owned !== undefined) {
+            if (owned.phase === 'damaged') {
+              fail('DamagedWorktree', `worktree owner ${key} is bound to damaged slot ${owned.path}; repair and verify or destroy it`, owned.path)
+            }
+            if (owned.phase !== 'leased' || owned.leaseId === undefined
+              || owned.leaseHolder === undefined || owned.leasedAt === undefined) {
+              fail('OwnerConflict', `worktree owner ${key} has incomplete lease state at ${owned.path}; inspect ${poolRoot}`, owned.path)
+            }
+            if (options.branch !== undefined && owned.branch !== options.branch) {
+              fail('OwnerConflict', `worktree owner ${key} is already bound to branch ${owned.branch ?? '(detached)'}`, owned.path)
+            }
+            if (options.base !== undefined && owned.baseBranch !== options.base) {
+              fail('OwnerConflict', `worktree owner ${key} is already bound to base ${owned.baseBranch}`, owned.path)
+            }
+            if (!(await exists(owned.path))) {
+              const damaged = damageEntry({ ...owned, ownerKey }, 'missing')
+              state.worktrees = entries.map(entry => entry.path === owned.path ? damaged : entry)
+              await writeFileAtomic(stateFilePath(poolRoot), serializeState(state), { mode: 0o600 })
+              fail('DamagedWorktree', `worktree owner ${key} is bound to missing slot ${owned.path}; destroy the damaged slot before retrying`, owned.path)
+            }
+            if (owned.ownerKey === undefined) {
+              const adopted = { ...owned, ownerKey }
+              state.worktrees = entries.map(entry => entry.path === owned.path ? adopted : entry)
+              await writeFileAtomic(stateFilePath(poolRoot), serializeState(state), { mode: 0o600 })
+              entries = state.worktrees
+            }
+            return {
+              path: owned.path,
+              leaseId: owned.leaseId,
+              leaseHolder: owned.leaseHolder,
+              leasedAt: owned.leasedAt,
+              baseBranch: owned.baseBranch,
+              ...owned.branch !== undefined ? { branch: owned.branch } : {},
+            }
+          }
+        }
+
         if (settings.fetchBeforeAcquire !== false && options.noFetch !== true) {
           const remote = await gitMaybe(git, ['remote', 'get-url', 'origin'], repoRoot, options.signal)
           if (remote.ok) {
             await gitChecked(git, ['fetch', 'origin'], repoRoot, options.signal)
           }
         }
-
-        const { state } = await loadState(git, repoRoot, poolRoot, options.signal)
-        let entries = state.worktrees
+        const target = await resolveTarget(git, repoRoot, options.base, settings, options.signal)
         let sweep: WorktreeSweepResult | undefined
         if (settings.autoPrune !== false) {
           // Auto-prune (terminal state): evict parked slots idle past the TTL
@@ -823,6 +920,7 @@ export async function acquireWorktree(
           at: leasedAt,
           baseBranch: options.base ?? settings.baseBranch ?? target,
           ...branch !== undefined ? { branch } : {},
+          ...ownerKey !== undefined ? { ownerKey } : {},
         })
         state.worktrees = [
           ...state.worktrees.filter(item => !(item.name === updated.name && item.path === updated.path)),
@@ -983,7 +1081,7 @@ function makeEntry(slot: number, path: string, branch: string | undefined): Work
  * @param lease - the exact lease to release (`path` + `leaseId` from {@link acquireWorktree}).
  * @param options - `force`, `settings` (root), `signal`.
  */
-export async function releaseWorktree(
+async function releaseWorktree(
   git: GitService,
   cwd: string,
   lease: { path: string; leaseId: string },
@@ -1050,7 +1148,7 @@ export async function releaseWorktree(
  * resolution plus the corrupt-state recovery sweep. `exists` is a filesystem
  * stat, and a slot whose directory is gone reports `damaged` from that fact.
  */
-export async function listWorktrees(
+async function listWorktrees(
   git: GitService,
   cwd: string,
   options: { settings?: WorktreeSettings; signal?: AbortSignal } = {},
@@ -1083,6 +1181,7 @@ export async function listWorktrees(
       ...entry.leaseId !== undefined ? { leaseId: entry.leaseId } : {},
       ...entry.leaseHolder !== undefined ? { leaseHolder: entry.leaseHolder } : {},
       ...entry.leasedAt !== undefined ? { leasedAt: entry.leasedAt } : {},
+      ...entry.ownerKey !== undefined ? { ownerKey: entry.ownerKey } : {},
       baseBranch: entry.baseBranch,
       ...entry.branch !== undefined ? { branch: entry.branch } : {},
       ...entry.parkedAt !== undefined ? { parkedAt: entry.parkedAt } : {},
@@ -1111,7 +1210,7 @@ export async function listWorktrees(
  *   `signal` aborts before the work starts.
  * @returns the refreshed statuses (same shape as {@link listWorktrees}).
  */
-export async function verifyWorktrees(
+async function verifyWorktrees(
   git: GitService,
   cwd: string,
   options: { settings?: WorktreeSettings; signal?: AbortSignal } = {},
@@ -1164,7 +1263,7 @@ export async function verifyWorktrees(
  * pool. `all` sweeps every pool under the configured root. Dry-run unless
  * `yes`.
  */
-export async function pruneWorktrees(
+async function pruneWorktrees(
   git: GitService,
   cwd: string,
   options: { yes?: boolean; all?: boolean; settings?: WorktreeSettings; signal?: AbortSignal } = {},
@@ -1382,7 +1481,7 @@ async function sweepPoolEntries(
  *   override, `signal`.
  * @returns what the sweep did (evictions, refusals, branch outcomes).
  */
-export async function sweepWorktrees(
+async function sweepWorktrees(
   git: GitService,
   cwd: string,
   options: { settings?: WorktreeSettings; maxIdleMs?: number; signal?: AbortSignal } = {},
@@ -1419,7 +1518,7 @@ export async function sweepWorktrees(
  * unlanded case. Unlike status reads, the destructive path keeps its live
  * clean/merge probes as the last data-loss guard.
  */
-export async function destroyWorktree(
+async function destroyWorktree(
   git: GitService,
   cwd: string,
   options: {
@@ -1472,4 +1571,431 @@ export async function destroyWorktree(
     }),
     { waitMs: 30_000 },
   )
+}
+/* ── compact: verified CoW dedupe of parked slots ─────────────────────────── */
+
+export interface WorktreeCompactItem {
+  /** Pool-relative slot name. */
+  name: string
+  /** Absolute slot path. */
+  path: string
+  /** Why the slot was not compacted. */
+  reason: string
+}
+
+export interface WorktreeCompactSlot {
+  /** Pool-relative slot name. */
+  name: string
+  /** Absolute slot path. */
+  path: string
+  /** Tracked files verified and replaced with metadata-identical APFS clones. */
+  files: number
+  /** Logical bytes covered by {@link WorktreeCompactSlot.files} — not a reclaimed-disk-space promise. */
+  bytes: number
+}
+
+export interface WorktreeCompactResult {
+  /** True when `yes` was not passed and nothing was replaced. */
+  dryRun: boolean
+  compacted: WorktreeCompactSlot[]
+  skipped: WorktreeCompactItem[]
+}
+
+/**
+ * Replace matching tracked files in parked slots with verified APFS clones of
+ * the pool template. This is an explicitly offline maintenance operation: an
+ * executing caller must pass both `yes` and `offline` after closing agents,
+ * editors, builds, shells, and servers that can access the selected slots.
+ *
+ * Every candidate is a same-path, nonempty, single-linked regular file tracked
+ * by both checkouts. Execution uses descriptor-anchored native clone/swap
+ * operations, copies and verifies the target's metadata, journals each
+ * irreversible boundary, and retires the displaced original only through
+ * Darwin's busy-file guard. A post-swap failure retains both versions and
+ * throws `CompactionRecoveryRequired` with the journal path. Linux is refused:
+ * it needs an in-place dedupe primitive, not pathname replacement.
+ *
+ * Dry run needs no offline assertion and performs no clone, swap, or capability
+ * probe. Leased and damaged slots are always skipped; the pool state and Git
+ * index are never rewritten.
+ * @param git - Git service seam for git invocations.
+ * @param cwd - Any path inside the repository whose pool should be compacted.
+ * @param options - Slot targeting, explicit execution/offline assertions,
+ *   pool settings, and an optional abort signal.
+ * @returns Per-slot matching-file counts and skip reasons.
+ * @throws {@link WorktreeError} `UnknownWorktree` when a target matches no
+ *   pooled slot, `InvalidSettings` when execution lacks offline consent, or
+ *   `CompactionRecoveryRequired` when a displaced original was retained.
+ */
+async function compactWorktrees(
+  git: GitService,
+  cwd: string,
+  options: {
+    /** Compact only the slot at this acquire-result path. */
+    path?: string
+    /** Compact only the slot with this pool-relative name. */
+    name?: string
+    /** Execute instead of previewing. */
+    yes?: boolean
+    /** Assert that every process accessing the selected slots has been closed. */
+    offline?: boolean
+    settings?: WorktreeSettings
+    signal?: AbortSignal
+  } = {},
+): Promise<WorktreeCompactResult> {
+  abortGuard(options.signal)
+  const dryRun = options.yes !== true
+  if (!dryRun && options.offline !== true) {
+    fail(
+      'InvalidSettings',
+      'worktree compaction execution requires offline: true after closing agents, editors, builds, shells, and servers',
+    )
+  }
+  const repoRoot = await primaryRepoRoot(git, cwd, options.signal)
+  const poolRoot = resolveWorktreePoolRoot(options.settings ?? {}, repoRoot)
+  const targeted = options.path !== undefined || options.name !== undefined
+  const pick = (state: WorktreeState): WorktreeStateEntry[] => targeted
+    ? state.worktrees.filter(item =>
+      (options.path !== undefined && item.path === options.path) ||
+      (options.name !== undefined && item.name === options.name))
+    : state.worktrees
+  const skipped: WorktreeCompactItem[] = []
+  const compacted: WorktreeCompactSlot[] = []
+
+  if (!(await exists(poolRoot))) {
+    if (targeted) {
+      fail('UnknownWorktree', `no pooled worktree named ${String(options.name ?? options.path)}`, options.path)
+    }
+    return { dryRun, compacted, skipped }
+  }
+  return withFileLock(
+    stateFilePath(poolRoot),
+    async () => withRepoLock(repoRoot, async () => {
+      const { state } = await loadState(git, repoRoot, poolRoot, options.signal)
+      const entries = pick(state)
+      if (targeted && entries.length === 0) {
+        fail('UnknownWorktree', `no pooled worktree named ${String(options.name ?? options.path)}`, options.path)
+      }
+      const template = cowTemplatePath(poolRoot, repoRoot)
+      let gate: string | undefined
+      if (!cowEnabled(options.settings ?? {})) gate = 'cow-disabled'
+      else if (process.platform !== 'darwin') gate = 'unsupported-platform (requires macOS APFS)'
+      else if (!(await exists(template))) gate = 'no-template'
+
+      let session: DarwinCompactSession | undefined
+      try {
+        for (const entry of entries) {
+          const skip = (reason: string): void => {
+            skipped.push({ name: entry.name, path: entry.path, reason })
+          }
+          if (entry.phase === 'leased') {
+            skip('leased')
+            continue
+          }
+          if (entry.phase === 'damaged') {
+            skip(`damaged (${entry.cause ?? 'unknown'})`)
+            continue
+          }
+          if (!(await exists(entry.path))) {
+            skip('missing')
+            continue
+          }
+          if (gate !== undefined) {
+            skip(gate)
+            continue
+          }
+          if (!dryRun && session === undefined) {
+            try {
+              session = await DarwinCompactSession.create(poolRoot)
+            } catch (error: unknown) {
+              gate = `native-compaction-unavailable (${error instanceof Error ? error.message : String(error)})`
+              skip(gate)
+              continue
+            }
+          }
+          try {
+            compacted.push(await compactSlot(git, entry, template, dryRun, session, options.signal))
+          } catch (error: unknown) {
+            abortGuard(options.signal)
+            if (error instanceof DarwinCompactRecoveryError) {
+              throw new WorktreeError(
+                'CompactionRecoveryRequired',
+                `${error.message}; inspect ${error.journalPath} before restarting work in the slot`,
+                error.journalPath,
+              )
+            }
+            skip(error instanceof Error ? error.message : String(error))
+          }
+        }
+        return { dryRun, compacted, skipped }
+      } finally {
+        await session?.dispose()
+      }
+    }),
+    { waitMs: options.settings?.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS },
+  )
+}
+
+/**
+ * Inspect or compact one parked slot without changing pool state or its index.
+ */
+async function compactSlot(
+  git: GitService,
+  entry: WorktreeStateEntry,
+  template: string,
+  dryRun: boolean,
+  session: DarwinCompactSession | undefined,
+  signal?: AbortSignal,
+): Promise<WorktreeCompactSlot> {
+  if (await exists(join(entry.path, '.gitmodules')) || await exists(join(template, '.gitmodules'))) {
+    fail('UnsupportedRepository', 'submodules present; compaction refuses rather than copying them', entry.path)
+  }
+  const sparse = await gitMaybe(git, ['config', '--bool', '--get', 'core.sparseCheckout'], entry.path, signal)
+  if (sparse.ok && sparse.stdout.trim() === 'true') {
+    fail('UnsupportedRepository', 'sparse checkout; compaction refuses it', entry.path)
+  }
+  if (!(await isClean(git, entry.path, signal))) {
+    fail('DirtyWorktree', 'slot has uncommitted or untracked changes', entry.path)
+  }
+
+  const templateFiles = new Set(trackedFiles(await gitChecked(git, ['ls-files', '-z'], template, signal)))
+  const candidates = trackedFiles(await gitChecked(git, ['ls-files', '-z'], entry.path, signal))
+    .filter(file => templateFiles.has(file))
+  let files = 0
+  let bytes = 0
+  for (const file of candidates) {
+    abortGuard(signal)
+    const slotFile = join(entry.path, file)
+    const donorFile = join(template, file)
+    const verdict = dryRun
+      ? await verifyCandidate(slotFile, donorFile, signal)
+      : session === undefined
+        ? fail('GitFailed', 'native compaction session was not initialized', entry.path)
+        : await session.replace(donorFile, slotFile, signal)
+    if (verdict !== null) {
+      files += 1
+      bytes += verdict
+    }
+  }
+  return { name: entry.name, path: entry.path, files, bytes }
+}
+
+function trackedFiles(lsFiles: string): string[] {
+  return lsFiles.split('\0').filter(file => file.length > 0)
+}
+
+/**
+ * Verify a preview candidate without writing: both sides must be distinct,
+ * same-device, nonempty, single-linked regular files with equal current bytes.
+ */
+async function verifyCandidate(
+  slotFile: string,
+  donorFile: string,
+  signal?: AbortSignal,
+): Promise<number | null> {
+  const [slotStat, donorStat] = await Promise.all([
+    lstat(slotFile).catch(() => null),
+    lstat(donorFile).catch(() => null),
+  ])
+  if (slotStat === null || donorStat === null) return null
+  if (!slotStat.isFile() || slotStat.isSymbolicLink()) return null
+  if (!donorStat.isFile() || donorStat.isSymbolicLink()) return null
+  if (slotStat.nlink !== 1 || donorStat.nlink !== 1) return null
+  if (slotStat.dev !== donorStat.dev || slotStat.ino === donorStat.ino) return null
+  if (slotStat.size === 0 || slotStat.size !== donorStat.size) return null
+  return (await sameBytes(slotFile, donorFile, signal)) ? slotStat.size : null
+}
+
+/** Streaming byte comparison with cancellation between 1 MiB chunks. */
+async function sameBytes(slotFile: string, donorFile: string, signal?: AbortSignal): Promise<boolean> {
+  const [slotFd, donorFd] = await Promise.all([open(slotFile, 'r'), open(donorFile, 'r')])
+  try {
+    const chunk = 1 << 20
+    const slotBuffer = Buffer.allocUnsafe(chunk)
+    const donorBuffer = Buffer.allocUnsafe(chunk)
+    let position = 0
+    for (;;) {
+      signal?.throwIfAborted()
+      const [slotRead, donorRead] = await Promise.all([
+        slotFd.read(slotBuffer, 0, chunk, position),
+        donorFd.read(donorBuffer, 0, chunk, position),
+      ])
+      if (slotRead.bytesRead !== donorRead.bytesRead) return false
+      if (slotRead.bytesRead === 0) return true
+      if (!slotBuffer.subarray(0, slotRead.bytesRead).equals(donorBuffer.subarray(0, donorRead.bytesRead))) {
+        return false
+      }
+      position += slotRead.bytesRead
+    }
+  } finally {
+    await Promise.allSettled([slotFd.close(), donorFd.close()])
+  }
+}
+
+/**
+ * Configured pooled-worktree operations owned by one {@link GitService}.
+ *
+ * Consumers receive this namespace from `ctx.git.worktrees`; settings are
+ * resolved once when the Git plugin loads rather than supplied per operation.
+ */
+export class GitWorktrees {
+  private readonly settings: WorktreeSettings
+
+  /**
+   * Create one configured namespace.
+   * @param git - owning Git service.
+   * @param settings - validated pool settings.
+   */
+  constructor(
+    private readonly git: GitService,
+    settings: WorktreeSettings = {},
+  ) {
+    validateWorktreeSettings(settings)
+    this.settings = {
+      ...settings,
+      ...settings.worktreeCoWShare !== undefined ? { worktreeCoWShare: [...settings.worktreeCoWShare] } : {},
+    }
+  }
+
+  /**
+   * Resolve the primary checkout of the repository containing `cwd`.
+   * @param cwd - any checkout of the repository.
+   * @param signal - optional cancellation signal.
+   * @returns the primary checkout path.
+   */
+  repoRoot(cwd: string, signal?: AbortSignal): Promise<string> {
+    return primaryRepoRoot(this.git, cwd, signal)
+  }
+
+  /**
+   * Resolve this service's pool directory for one primary checkout.
+   * @param primaryRoot - canonical primary checkout path.
+   * @returns the configured repository-specific pool path.
+   */
+  poolRoot(primaryRoot: string): string {
+    return resolveWorktreePoolRoot(this.settings, primaryRoot)
+  }
+
+  /**
+   * Acquire one new or reusable durable lease.
+   * @param cwd - any checkout of the repository.
+   * @param options - branch, base, holder, fetch, and cancellation options.
+   * @returns the persisted random lease.
+   */
+  acquire(cwd: string, options: AcquireOptions = {}): Promise<WorktreeLease> {
+    return acquireWorktree(this.git, cwd, this.settings, options)
+  }
+
+  /**
+   * Atomically return an owner's existing valid lease or acquire one.
+   * @param cwd - any checkout of the repository.
+   * @param options - stable owner identity plus ordinary acquisition options.
+   * @returns the persisted random lease, unchanged across idempotent retries.
+   */
+  acquireOwned(cwd: string, options: AcquireOwnedOptions): Promise<WorktreeLease> {
+    return acquireWorktree(this.git, cwd, this.settings, {
+      ...options,
+      holder: options.holder ?? String(options.ownerKey),
+    })
+  }
+
+  /**
+   * Release one exact durable lease.
+   * @param cwd - any checkout of the repository.
+   * @param lease - path and random lease id returned by acquisition.
+   * @param options - force and cancellation options.
+   * @returns the park or damage result.
+   */
+  release(
+    cwd: string,
+    lease: { path: string; leaseId: string },
+    options: { force?: boolean; signal?: AbortSignal } = {},
+  ): Promise<WorktreeReleaseResult> {
+    return releaseWorktree(this.git, cwd, lease, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Read persisted pool status without probing every checkout.
+   * @param cwd - any checkout of the repository.
+   * @param options - cancellation options.
+   * @returns persisted statuses with directory-presence damage applied.
+   */
+  list(cwd: string, options: { signal?: AbortSignal } = {}): Promise<WorktreeStatus[]> {
+    return listWorktrees(this.git, cwd, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Re-probe every non-leased slot and persist refreshed phases.
+   * @param cwd - any checkout of the repository.
+   * @param options - cancellation options.
+   * @returns refreshed statuses.
+   */
+  verify(cwd: string, options: { signal?: AbortSignal } = {}): Promise<WorktreeStatus[]> {
+    return verifyWorktrees(this.git, cwd, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Preview or remove eligible parked slots.
+   * @param cwd - any checkout of the repository.
+   * @param options - confirmation, all-pool, and cancellation options.
+   * @returns prune actions and skips.
+   */
+  prune(
+    cwd: string,
+    options: { yes?: boolean; all?: boolean; signal?: AbortSignal } = {},
+  ): Promise<WorktreePruneResult> {
+    return pruneWorktrees(this.git, cwd, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Evict parked slots older than the configured or supplied TTL.
+   * @param cwd - any checkout of the repository.
+   * @param options - TTL override and cancellation options.
+   * @returns sweep actions and skips.
+   */
+  sweep(
+    cwd: string,
+    options: { maxIdleMs?: number; signal?: AbortSignal } = {},
+  ): Promise<WorktreeSweepResult> {
+    return sweepWorktrees(this.git, cwd, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Preview or destroy one selected slot.
+   * @param cwd - any checkout of the repository.
+   * @param options - selector, confirmation, override, and cancellation options.
+   * @returns destruction outcome.
+   */
+  destroy(
+    cwd: string,
+    options: {
+      name?: string
+      path?: string
+      yes?: boolean
+      includeLeased?: boolean
+      includeUnlanded?: boolean
+      signal?: AbortSignal
+    },
+  ): Promise<WorktreeDestroyResult> {
+    return destroyWorktree(this.git, cwd, { ...options, settings: this.settings })
+  }
+
+  /**
+   * Preview or execute offline APFS data compaction.
+   * @param cwd - any checkout of the repository.
+   * @param options - selector, consent, offline assertion, and cancellation options.
+   * @returns per-slot compaction results.
+   */
+  compact(
+    cwd: string,
+    options: {
+      path?: string
+      name?: string
+      yes?: boolean
+      offline?: boolean
+      signal?: AbortSignal
+    } = {},
+  ): Promise<WorktreeCompactResult> {
+    return compactWorktrees(this.git, cwd, { ...options, settings: this.settings })
+  }
 }

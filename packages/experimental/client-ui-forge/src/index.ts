@@ -59,7 +59,7 @@ type ControllerConfig = PanelConfig & { readonly maxBranches: number; readonly m
  * code host of the upstream remote or `origin`, probes sign-in for that host,
  * and polls the Session's bound change requests through `ctx.forge` until the
  * last follower of that Session leaves. A worktree request makes the panel
- * create a branch and checkout through an optional `ctx.worktrees` and enter
+ * create a branch and checkout through the optional `ctx.sessionWorktrees` service and enter
  * it while the Session's first message waits in the inbox, or at the first
  * step proposal of a message no wait took. After a failed or stopped attempt
  * the message keeps waiting for another attempt or for the request to be
@@ -154,7 +154,7 @@ export class ForgePanelController extends TypertRemoteService {
       this.panels.get(session)?.observe(event)
     })
     const services = ctx.on('internal/service', (name: string) => {
-      if (name !== 'worktrees') return
+      if (name !== 'sessionWorktrees') return
       for (const panel of this.panels.values()) panel.updateWorktree()
     })
     const { creations, stopPanels, stopStates } = this
@@ -208,7 +208,7 @@ export class ForgePanelController extends TypertRemoteService {
    */
   @Remote
   async worktreeCleanup(session: Session, revision: number | null): Promise<WorktreeCleanup | null> {
-    return await this.home.get('worktrees')?.cleanupOf(session, revision) ?? null
+    return await this.home.get('sessionWorktrees')?.cleanupOf(session, revision) ?? null
   }
 
   /**
@@ -798,7 +798,7 @@ export class ForgePanelController extends TypertRemoteService {
   async restoreWorktree(session: Session, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const created = this.createdWorktree(session)
-    const worktrees = this.home.get('worktrees')
+    const worktrees = this.home.get('sessionWorktrees')
     if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
     await this.maintain(session, async (agent, work) => {
       const operation = AbortSignal.any([signal, work])
@@ -942,7 +942,7 @@ export class ForgePanelController extends TypertRemoteService {
   }
 
   private editableWorktree(session: Session): ForgeWorktreeState {
-    if (this.home.get('worktrees') === undefined) {
+    if (this.home.get('sessionWorktrees') === undefined) {
       throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
     }
     return this.changeableWorktree(session)

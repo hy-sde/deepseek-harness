@@ -46,6 +46,7 @@ kind: "package-reference"
 
 ```ts ignore-check
 import { createGraphHostServices } from '@deepseek-ai/dsh-graph-host'
+import { WorktreeOwnerKey } from '@deepseek-ai/dsh-git'
 
 const services = await createGraphHostServices({
   rootSessionId: session.id,
@@ -53,8 +54,10 @@ const services = await createGraphHostServices({
   subagents: { provider: 'spawn', start: (name, request) => ctx.subagents.start(name, request) },
   worktrees: {
     repoRoot,
-    acquire: options => worktreeEngine.acquire(options),
-    list: () => worktreeEngine.list(),
+    acquireOwned: ownerKey => ctx.git.worktrees.acquireOwned(repoRoot, {
+      ownerKey: WorktreeOwnerKey(ownerKey),
+      branch: ownerKey,
+    }).then(lease => ({ ...lease, repoRoot })),
   },
   compaction: { request: sessionId => agent.runMaintenance(signal => engine.compactNow(agent, signal).then(() => {})) },
   sessionEvents: { appendGraphChange: (sessionId, data) => session.append('graph/change', data).then(() => true) },
@@ -89,7 +92,7 @@ dsh web --patch apps/cli/config/examples/graph/cordis.yml
 
 ### 真实服务之上的门面
 
-装配需要的每个服务都被收窄为 `src/types.ts` 中的结构性门面，使装配器及其测试永不拓宽到完整服务类。插件映射每个门面：存储后端（`ctx.get(storageBackendServiceKey(name))`）、子代理（`ctx.subagents.start`）、git worktree 引擎（`primaryRepoRoot` + `acquireWorktree`/`listWorktrees`）、压缩（经代理维护接缝的 `ctx.compaction`）、会话事件（`session.append('graph/change', …)`）、空闲（转交唤醒运行时的 `agent/status === 'idle'` 观察）。
+装配需要的每个服务都被收窄为 `src/types.ts` 中的结构性门面，使装配器及其测试永不拓宽到完整服务类。插件映射每个门面：存储后端（`ctx.get(storageBackendServiceKey(name))`）、子代理（`ctx.subagents.start`）、已配置的 Git 工作树命名空间（`ctx.git.worktrees.repoRoot` ＋ 原子 `acquireOwned`）、压缩（经代理维护接缝的 `ctx.compaction`）、会话事件（`session.append('graph/change', …)`）、空闲（转交唤醒运行时的 `agent/status === 'idle'` 观察）。
 
 ### 恰好一次激活守卫
 

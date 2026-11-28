@@ -93,6 +93,13 @@ const windowsOnlyCoverageExclusions = process.platform !== 'win32'
     ]
   : []
 
+// APFS compaction is Darwin-only native code. macOS runs its real clone,
+// metadata, atomic-swap, and busy-retirement integration cases; other coverage
+// lanes cannot execute those libc calls.
+const darwinOnlyCoverageExclusions = process.platform !== 'darwin'
+  ? ['packages/git/git/src/compact-darwin.ts']
+  : []
+
 // The confinement runner entry executes exclusively as a spawned child
 // process (the sandbox seam's argv-prefix wrapper): its module-level main()
 // would run the confinement in-process if imported, and vitest's v8 coverage
@@ -424,6 +431,7 @@ export default defineConfig({
         'packages/interaction/commands/src/index.ts',
         ...windowsUnsupportedCoveragePackages.map(path => `${path}/src/**/*.ts`),
         ...windowsOnlyCoverageExclusions,
+        ...darwinOnlyCoverageExclusions,
         ...windowsRunnerCoverageExclusions,
         ...pwshCoverageExclusions,
       ],

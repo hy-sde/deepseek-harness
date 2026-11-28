@@ -288,13 +288,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Streams one panel state per followed Session: Git inspection using Session permissions, the recognized code host and its sign-in, and the bound change requests with polled status.',
   },
   {
-    key: 'worktrees',
+    key: 'sessionWorktrees',
     pkg: 'experimental-worktree',
-    title: 'Git worktree creation',
+    title: 'Retained Session checkout',
     mode: 'seam',
     implementations: ['experimental-worktree'],
-    consumers: ['experimental-tool-worktree'],
-    note: 'Explicit experimental creation from a pinned local commit. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Creates and restores a retained Session checkout from a pinned local commit. Existing write permissions govern the checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
   },
   {
     key: 'workingDirectory',

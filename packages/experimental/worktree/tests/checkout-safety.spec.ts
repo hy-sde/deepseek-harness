@@ -45,7 +45,7 @@ describe('worktree checkout Git configuration', () => {
     await rm(marker)
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'unfiltered' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'unfiltered' })
 
     await expect(access(marker)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await contents(join(created.path, 'tracked.txt'))).toBe(committed)
@@ -66,7 +66,7 @@ describe('worktree checkout Git configuration', () => {
     await rm(marker)
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'unfiltered' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'unfiltered' })
 
     await expect(access(marker)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await contents(join(created.path, 'tracked.txt'))).toBe('initial\n')
@@ -79,7 +79,7 @@ describe('worktree checkout Git configuration', () => {
     await git(root, 'commit', '-m', 'attributes')
     ctx = await harness(root)
     const agent = testAgent(ctx, root)
-    const created = await ctx.worktrees.create(agent, { name: 'restored' })
+    const created = await ctx.sessionWorktrees.create(agent, { name: 'restored' })
     await rm(created.path, { recursive: true, force: true })
     const { command, marker } = await filterCommand(root)
     await git(root, 'config', 'filter.configured.smudge', command)
@@ -89,7 +89,7 @@ describe('worktree checkout Git configuration', () => {
     expect(await contents(join(control, 'tracked.txt'))).toBe('filtered\ninitial\n')
     await rm(marker)
 
-    await ctx.worktrees.restore(agent, created)
+    await ctx.sessionWorktrees.restore(agent, created)
 
     await expect(access(marker)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await contents(join(created.path, 'tracked.txt'))).toBe('initial\n')
@@ -108,7 +108,7 @@ describe('worktree checkout Git configuration', () => {
     expect(await contents(join(control, 'tracked.txt'))).toBe('decrypted content\n')
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'stored' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'stored' })
 
     expect(await readFile(join(created.path, 'tracked.txt'))).toEqual(stored)
   })
@@ -121,7 +121,7 @@ describe('worktree checkout Git configuration', () => {
     ctx = await harness(root)
     const agent = testAgent(ctx, root)
 
-    await expect(ctx.worktrees.create(agent, { name: 'invalid' })).rejects.toThrow(/Any created checkout and branch are retained.*bad config line/s)
+    await expect(ctx.sessionWorktrees.create(agent, { name: 'invalid' })).rejects.toThrow(/Any created checkout and branch are retained.*bad config line/s)
 
     expect(ctx.workingDirectory.get(agent.session)).toBe(root)
     await access(join(root, '.agents/worktrees/invalid/.git'))
@@ -135,7 +135,7 @@ describe('worktree checkout Git configuration', () => {
     ctx = await harness(root, { maxOutputBytes: 256 })
     const agent = testAgent(ctx, root)
 
-    await expect(ctx.worktrees.create(agent, { name: 'bounded' })).rejects.toThrow('output exceeds maxOutputBytes')
+    await expect(ctx.sessionWorktrees.create(agent, { name: 'bounded' })).rejects.toThrow('output exceeds maxOutputBytes')
 
     expect(ctx.workingDirectory.get(agent.session)).toBe(root)
     await access(join(root, '.agents/worktrees/bounded/.git'))
@@ -155,7 +155,7 @@ describe('worktree checkout Git configuration', () => {
     await expect(git(root, 'config', '--get-regexp', '^filter\\.')).rejects.toMatchObject({ code: 1 })
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'destination' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'destination' })
 
     expect(await git(created.path, 'config', 'filter.destination-only.smudge')).toBe(command)
     await expect(access(marker)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -185,7 +185,7 @@ describe('worktree checkout Git configuration', () => {
     vi.stubEnv('GIT_CONFIG_KEY_0', 'core.bare')
     vi.stubEnv('GIT_CONFIG_VALUE_0', 'true')
 
-    const created = await ctx.worktrees.create(agent, { name: 'selected' })
+    const created = await ctx.sessionWorktrees.create(agent, { name: 'selected' })
 
     expect(created.repositoryRoot).toBe(root)
     expect(created.baseCommit).toBe(baseCommit)
@@ -208,7 +208,7 @@ describe('worktree checkout Git configuration', () => {
     expect(await contents(join(control, 'tracked.txt'))).toBe('initial\r\n')
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'selected' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'selected' })
 
     expect(created.baseCommit).toBe(baseCommit)
     expect(await contents(join(created.path, 'tracked.txt'))).toBe('initial\n')
@@ -226,7 +226,7 @@ describe('worktree checkout Git configuration', () => {
     const configuration = await readFile(join(root, '.git/config'))
 
     ctx = await harness(root)
-    const created = await ctx.worktrees.create(testAgent(ctx, root), { name: 'selected' })
+    const created = await ctx.sessionWorktrees.create(testAgent(ctx, root), { name: 'selected' })
 
     expect(created.baseCommit).toBe(baseCommit)
     expect(await contents(join(created.path, 'tracked.txt'))).toBe('repository replacement\n')
@@ -239,7 +239,7 @@ describe('worktree checkout Git configuration', () => {
     ctx = await harness(root, { gitCommand: join(root, 'unavailable-git') })
     const agent = testAgent(ctx, root)
 
-    await expect(ctx.worktrees.create(agent, { name: 'unavailable' })).rejects.toBeInstanceOf(SubprocessExecutableNotFoundError)
+    await expect(ctx.sessionWorktrees.create(agent, { name: 'unavailable' })).rejects.toBeInstanceOf(SubprocessExecutableNotFoundError)
 
     expect(ctx.workingDirectory.get(agent.session)).toBe(root)
     await expect(access(join(root, '.agents/worktrees'))).rejects.toMatchObject({ code: 'ENOENT' })

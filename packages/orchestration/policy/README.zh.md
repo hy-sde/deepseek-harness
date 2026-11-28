@@ -72,7 +72,7 @@ kind: "package-reference"
 4. **在边界把关**：在 `review-gated` 姿态下，没有对同一暂存范围的当前 `ship` 结论就会拒绝推送并给出修复方法。模型先执行 `review { target: "staged", mode: "full" }`；遭拒后只修复阻塞性的 P0–P2 findings，并用 `mode: "verify"` 完成闭环。评审工具按当前仓库 HEAD 计数，超过 `reviewGate.maxReviewPasses` 后拒绝调用，并把 `ship` 视为终态。P3 findings 转为后续项；再次出现必要变更时停止循环，而不是重新开启。结论持久化于仓库 findings ledger，并且只对记录的 git 身份有效。
 5. **报告结果而非机制**：船长每波读到一个块（已决定／已交付／已阻塞／需要船长），而不是 N 份子代理转录；机制词汇被翻译或省略；每个「需要你」都是决策、阻塞、凭据需求或待评审结果。细节按需提供。
 
-配套引擎旋钮：`dsh-tool-git` 的 `worktreeMaxSlots` 限制每个仓库的工作树池（默认 `0` = 不限制）；达到上限时 `acquire` 拒绝**新建**槽位（`MaxSlots` 错误，仍然允许复用可证明空闲的槽位）——可执行 `release`/`prune`/`destroy` 或提高上限。
+配套引擎旋钮：宿主 `dsh-git` 插件的 `worktrees.maxSlots` 设置限制每个仓库的工作树池（默认 `0` = 不限制）；达到上限时 `acquire` 拒绝**新建**槽位（`MaxSlots` 错误，仍然允许复用可证明空闲的槽位）——可执行 `release`/`prune`/`destroy` 或提高上限。
 
 -----
 

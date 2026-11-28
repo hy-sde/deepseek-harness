@@ -392,7 +392,7 @@ describe('the shipped Web composition', () => {
         'model', 'provider', 'reasoning_effort',
       ]))
       for (const agent of [disabled.agent, enabled.agent]) {
-        expect(toolParameterNames(ctx, agent, 'subagent_fork')).toEqual(['cwd', 'description', 'name', 'prompt'])
+        expect(toolParameterNames(ctx, agent, 'subagent_fork')).toEqual(['cwd', 'description', 'name', 'prompt', 'workspace'])
       }
     } finally {
       await policy.dispose()
@@ -1260,9 +1260,10 @@ describe('a delegated child', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
     })
     // Exactly what an in-process subagent driver's creation window does.
+    const childCwd = await ctx.workingDirectory.ensure(parent.agent)
     const child = await parent.agent.ctx.agents.create({
       sessionId: SessionId(`preset-child-${seeded}`),
-      meta: childSessionMeta(parent.agent, 1, seeded),
+      meta: childSessionMeta(parent.agent, 1, seeded, childCwd),
       ...(seeded ? { seed: [], inheritedEventCount: SessionLogOffset(0) } : {}),
       setup: (agentCtx) => {
         return applyChildComposition(agentCtx, parent.agent, {})
@@ -1304,9 +1305,10 @@ describe('a delegated child', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
     })
     await ctx.agentPresets.recompose(parent.agent.ctx, 'minimal')
+    const childCwd = await ctx.workingDirectory.ensure(parent.agent)
     const child = await parent.agent.ctx.agents.create({
       sessionId: SessionId('preset-child-switch'),
-      meta: childSessionMeta(parent.agent, 1, false),
+      meta: childSessionMeta(parent.agent, 1, false, childCwd),
       setup: (agentCtx) => {
         return applyChildComposition(agentCtx, parent.agent, {})
       },

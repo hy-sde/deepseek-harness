@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/git/git/README.md
 /:
-  en: bb636a171b063a18
-  zh: 19713c0008143505
+  en: bc2e26d1923b42bd
+  zh: 56d220f77b110249
 /deepseek-ai-dsh-git:
   en: b453fff867f13c04
   zh: 90c336f6cddedc22
 /deepseek-ai-dsh-git/summary:
-  en: 94f8ebdd9a0a3266
-  zh: be667a461ec08ccb
+  en: f509615c6ee331aa
+  zh: 46a98d1b12d14b3c
 /deepseek-ai-dsh-git/table-of-contents:
-  en: e879b32ffc58fe2c
-  zh: ffc15c91c02d39c8
+  en: 71129c9eb2a36227
+  zh: 8540e067db561d2d
 /deepseek-ai-dsh-git/what-it-does:
-  en: f928be57bf402f79
-  zh: 9c5983c827278939
+  en: 4c4bf55bba5cb835
+  zh: 3ba794100043a4c1
 /deepseek-ai-dsh-git/execution-model:
   en: d530a1d7a6850ba3
   zh: 9fafcb54bafd2e17
@@ -24,11 +24,11 @@
   en: 53f3048ec1bfdf95
   zh: 943f5b3d911442df
 /deepseek-ai-dsh-git/worktree-pool:
-  en: 3a3a5bbe027338b8
-  zh: 84b853ad088a049c
+  en: 0916dc27751076e4
+  zh: dc33b091fa8b72fc
 /deepseek-ai-dsh-git/configuration:
-  en: e298c37868c1eb78
-  zh: 894f87f5cbbc5da7
+  en: dd750ef2306eebc2
+  zh: c9a36e810ccc2efd
 /deepseek-ai-dsh-git/model-experience:
   en: 7e412a67d187959e
   zh: ef9882494a3ed7ca

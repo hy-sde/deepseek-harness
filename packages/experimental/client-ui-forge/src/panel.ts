@@ -218,7 +218,7 @@ export class SessionPanel {
   private worktree(): ForgePanelWorktree {
     const state = this.worktreeStates.stateOf(this.session)
     return {
-      editable: this.ctx.get('worktrees') !== undefined && !state.locked && state.created === null,
+      editable: this.ctx.get('sessionWorktrees') !== undefined && !state.locked && state.created === null,
       blocker: this.blocker,
       request: state.request,
       created: state.created,

@@ -86,8 +86,8 @@ async function makeFixture(): Promise<Fixture> {
   provideWorkingDirectoryFixture(ctx, dir)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(SubagentRuntime)
-  await ctx.plugin(Git)
-  await ctx.plugin(toolGitPackage, { worktreeRoot: pool })
+  await ctx.plugin(Git, { worktrees: { root: pool } })
+  await ctx.plugin(toolGitPackage)
   const provider = new WaveProvider()
   await ctx.plugin({
     name: 'wave-provider',

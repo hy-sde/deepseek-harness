@@ -72,7 +72,7 @@ Mount next to `dsh-tool-subagent` and the `worktree` tool (`dsh-tool-git`) in a 
 4. **Gate the boundary**: under `review-gated` posture a push without a current `ship` verdict for the same staged range is refused with the fix. The model starts with `review { target: "staged", mode: "full" }`, fixes only blocking P0–P2 findings after rejection, and uses `mode: "verify"` for closure. The review tool counts calls for the current repository HEAD, refuses calls above `reviewGate.maxReviewPasses`, and treats `ship` as terminal. P3 findings become follow-up; another required change stops the cycle instead of reopening it. Verdicts persist in the repository findings ledger and remain valid only for their recorded git identity.
 5. **Report outcomes, not mechanics**: the captain reads one block per wave (decided / shipped / blocked / needs captain) instead of N child transcripts; mechanics vocabulary is translated or omitted; every "needs you" is a decision, a blocker, a credential need, or a review-ready result. Detail is available on request.
 
-A companion engine knob: `dsh-tool-git`'s `worktreeMaxSlots` caps the pool per repository (default `0` = unlimited); at the cap `acquire` refuses to **cut** a new slot (`MaxSlots` error, reuse of a provably idle slot is still allowed) — run `release`/`prune`/`destroy` or raise the cap.
+A companion engine knob: the host `dsh-git` plugin's `worktrees.maxSlots` setting caps the pool per repository (default `0` = unlimited); at the cap `acquire` refuses to **cut** a new slot (`MaxSlots` error, reuse of a provably idle slot is still allowed) — run `release`/`prune`/`destroy` or raise the cap.
 
 -----
 

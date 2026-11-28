@@ -2,7 +2,7 @@
 
 [English](worktrees.md) | 中文
 
-实验性的 [`dsh-experimental-worktree`](../../packages/experimental/worktree/README.zh.md) 服务提供 `ctx.worktrees`。其消费方 `create_worktree` 创建新的 Git 分支与检出目录，再通过[工作目录服务](working-directory.zh.md)选中它。变更请求与工作树组合包通过 GUI 插件管理器一起加载这两个包，随安装提供但默认关闭。其他 profile 可以选择独立工作树组合包，或显式挂载这两个包。
+实验性的 [`dsh-experimental-worktree`](../../packages/experimental/worktree/README.zh.md) 服务提供 `ctx.sessionWorktrees`，明确负责保留 Session 检出目录的生命周期。Forge 面板通过它创建新的 Git 分支与检出目录，再通过[工作目录服务](working-directory.zh.md)选中该目录。变更请求与工作树组合包通过 GUI 插件管理器加载服务与面板，随安装提供但默认关闭；其他 profile 可显式挂载该服务。
 
 ## 创建与保留
 
@@ -105,11 +105,11 @@ interface WorktreeCleanup {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxworktrees--worktreeservice"></a>
+<a id="ctxsessionworktrees--worktreeservice"></a>
 
-### `ctx.worktrees` — `WorktreeService`
+### `ctx.sessionWorktrees` — `WorktreeService`
 
-Creates retained Git worktrees under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.
+Creates retained Session checkouts under the mounted filesystem and sandbox providers, records each creation in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.
 
 ```ts cordis-catalog
 /**

@@ -31,26 +31,22 @@ export interface GraphHostSubagents {
   start(name: string, request: SubagentStartRequest): Promise<SubagentActivation>
 }
 
-/** One pooled worktree the host can adopt or cut (plugin maps it to the git engine pool). */
-export interface GraphHostWorktreeEntry {
-  readonly name: string
-  readonly path: string
-  readonly branch?: string
-  readonly leaseHolder?: string
-  readonly leased: boolean
-  readonly exists: boolean
-}
 
-/** Worktree seam over the git worktree engine (pool root, holder, named branch). */
+/** Worktree seam over the Git service's atomically idempotent owner acquisition. */
 export interface GraphHostWorktrees {
   /** Repository root the pool belongs to (absolute). */
   readonly repoRoot: string
-  acquire(options: {
-    holder: string
-    branch?: string
-    signal?: AbortSignal
-  }): Promise<{ readonly leaseId: string; readonly path: string; readonly repoRoot: string }>
-  list(): Promise<readonly GraphHostWorktreeEntry[]>
+  /**
+   * Return the stable owner's existing valid lease or acquire one atomically.
+   * @param ownerKey - deterministic graph provision identity.
+   * @param signal - optional cancellation signal.
+   * @returns the Git pool's persisted random lease.
+   */
+  acquireOwned(ownerKey: string, signal?: AbortSignal): Promise<{
+    readonly leaseId: string
+    readonly path: string
+    readonly repoRoot: string
+  }>
 }
 
 /** Compaction seam: one bounded programmatic compaction of a root session. */

@@ -1760,6 +1760,63 @@ export interface Config {
   maxStderrBytes?: number
   /** SIGTERM→SIGKILL grace in ms (default 5000). */
   graceMs?: number
+  /** Shared pooled-worktree settings for tools and orchestration consumers. */
+  worktrees?: WorktreeSettings
+}
+
+/** Shared pool settings owned by {@link GitWorktrees}. */
+export interface WorktreeSettings {
+  /**
+   * Pool root directory holding one sub-directory per repository
+   * (default `~/.treehouse`). Treated as a literal path — unlike treehouse it
+   * is not treated as the parent of a `.treehouse` directory (documented
+   * deviation D4; keep it explicit so every pool consumer shares the same
+   * root).
+   */
+  root?: string
+  /**
+   * Default branch worktrees are cut from (default: inferred from
+   * `refs/remotes/origin/HEAD`, then the current branch).
+   */
+  baseBranch?: string
+  /** Fetch origin before acquiring (default true; skipped when no origin exists). */
+  fetchBeforeAcquire?: boolean
+  /** Max ms to wait for the cross-process pool-state lock (default 30000). */
+  lockWaitMs?: number
+  /**
+   * Cap on total pooled slots for one repository (default 0 = unlimited).
+   * {@link GitWorktrees.acquire} still reuses a provably idle slot when the
+   * cap is reached; it refuses to cut a new slot and fails with code
+   * `MaxSlots`, leaving release/prune/destroy (or raising the cap) as the fix.
+   */
+  maxSlots?: number
+  /**
+   * Auto-sweep parked slots during {@link GitWorktrees.acquire} (default
+   * true): evict parked slots idle past `maxIdleMs` after re-probing
+   * clean+merged, and delete their merged pool-owned cut-branches. See
+   * {@link GitWorktrees.sweep}.
+   */
+  autoPrune?: boolean
+  /** Max ms a parked slot may sit idle before the auto-sweep may evict it (default 7 days). */
+  maxIdleMs?: number
+  /**
+   * Copy-on-write slot cutting (default `'auto'`): when the filesystem
+   * supports cloning (APFS clonefile, Linux reflink) and the repository has
+   * no submodules, new slots are populated by cloning a persistent template
+   * checkout instead of a full materialized checkout, so identical files
+   * share disk blocks until first write. `'off'` always uses a plain
+   * `git worktree add`. `DSH_WORKTREE_COW=0` disables it for the process.
+   */
+  worktreeCoW?: 'auto' | 'off'
+  /**
+   * Gitignored repository-relative directory names warmed into the shared CoW
+   * template, so every CoW-cut slot starts with a clone of them (e.g.
+   * dependency caches). Empty, absolute, `.` and `..` path segments are
+   * invalid; symlinked paths and tracked dirs are never warmed. CoW only.
+   */
+  worktreeCoWShare?: string[]
+  /** Minimum ms between CoW share refreshes (default 3600000 = 1 hour). */
+  worktreeCoWWarmIntervalMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-git -->
@@ -4604,11 +4661,11 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-git`
 
 - `inject`: `tools` · `systemPrompt` · `git`
-- `source`: [`packages/git/tool-git/src/index.ts:30`](../packages/git/tool-git/src/index.ts)
+- `source`: [`packages/git/tool-git/src/index.ts:29`](../packages/git/tool-git/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
-export interface Config extends GitPromptConfig, WorktreeToolConfig {
+export interface Config extends GitPromptConfig {
   /** `ctx.subagents` provider name for review reviewers (default `spawn`). */
   reviewProvider?: string
   /** Cap on parallel review reviewers (default 4). */
@@ -4623,41 +4680,6 @@ export interface Config extends GitPromptConfig, WorktreeToolConfig {
 export interface GitPromptConfig {
   /** Disable the prompt section entirely (default false). */
   enabled?: boolean
-}
-
-/** Configuration consumed by the worktree tool (pool settings). */
-export interface WorktreeToolConfig {
-  /** Pool root directory (default `~/.treehouse`). */
-  worktreeRoot?: string
-  /** Default branch to cut worktrees from (default: inferred from origin HEAD / current branch). */
-  worktreeBaseBranch?: string
-  /** Fetch origin before acquire (default true; skipped when the repo has no origin). */
-  worktreeFetchBeforeAcquire?: boolean
-  /** Max ms to wait for the cross-process pool-state lock (default 30000). */
-  worktreeLockWaitMs?: number
-  /** Cap on total pooled slots per repository (default 0 = unlimited; reuse still allowed at the cap). */
-  worktreeMaxSlots?: number
-  /** Auto-sweep parked slots during acquire (default true). */
-  worktreeAutoPrune?: boolean
-  /** Max ms a parked slot may sit idle before the acquire-time sweep may evict it (default 604800000 = 7 days). */
-  worktreeMaxIdleMs?: number
-  /**
-   * Copy-on-write slot cutting (default `'auto'`): on filesystems supporting
-   * cloning (APFS clonefile, Linux reflink) and repos without submodules, new
-   * slots are populated by cloning a persistent template checkout, so
-   * identical files share disk blocks until first write. `'off'` forces plain
-   * `git worktree add`; env `DSH_WORKTREE_COW=0` also disables it.
-   */
-  worktreeCoW?: 'auto' | 'off'
-  /**
-   * Gitignored repository-relative directory names warmed into the shared CoW
-   * template so every CoW-cut slot starts with a clone of them (e.g.
-   * dependency caches). Empty, absolute, `.` and `..` path segments are
-   * invalid; symlinked paths and tracked dirs are never warmed. CoW only.
-   */
-  worktreeCoWShare?: string[]
-  /** Minimum ms between CoW share refreshes (default 3600000 = 1 hour). */
-  worktreeCoWWarmIntervalMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-git -->

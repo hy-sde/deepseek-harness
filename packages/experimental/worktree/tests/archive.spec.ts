@@ -93,7 +93,7 @@ async function fixture(options: { cache?: boolean; retainOnArchive?: boolean; ma
   const session = ctx.sessions.create(SessionId('archive-owner'), { meta: { cwd: root } })
   const agent = agentFor(ctx, session)
   await ctx.agents.register(agent)
-  const worktree = await ctx.worktrees.create(agent, { name: 'archive-me' })
+  const worktree = await ctx.sessionWorktrees.create(agent, { name: 'archive-me' })
   return { ctx, root, session, agent, worktree, temporary, worktrees }
 }
 
@@ -101,8 +101,8 @@ type Fixture = Awaited<ReturnType<typeof fixture>>
 
 /** The settled attempt of `session`, or null when the service registered none. */
 async function settled(f: Fixture, session: Session = f.session): Promise<WorktreeCleanup | null> {
-  const scheduled = await f.ctx.worktrees.cleanupOf(session, null)
-  return scheduled === null ? null : await f.ctx.worktrees.cleanupOf(session, scheduled.revision)
+  const scheduled = await f.ctx.sessionWorktrees.cleanupOf(session, null)
+  return scheduled === null ? null : await f.ctx.sessionWorktrees.cleanupOf(session, scheduled.revision)
 }
 
 async function persisted(f: Fixture, session: Session): Promise<void> {
@@ -130,7 +130,7 @@ describe('archive-triggered worktree cleanup', () => {
     const statuses: WorktreeCleanup['status'][] = []
     f.ctx.on('worktree/cleanup', ({ cleanup }) => { statuses.push(cleanup.status) })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
-    expect(await f.ctx.worktrees.cleanupOf(f.session, null)).toMatchObject({ status: 'scheduled' })
+    expect(await f.ctx.sessionWorktrees.cleanupOf(f.session, null)).toMatchObject({ status: 'scheduled' })
     expect(await settled(f)).toMatchObject({ status: 'removed' })
     expect(statuses).toEqual(['scheduled', 'removed'])
     await expect(access(f.worktree.path)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -181,7 +181,7 @@ describe('archive-triggered worktree cleanup', () => {
     })
     cleanups.push(async () => { release.resolve(undefined) })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
-    expect(await f.ctx.worktrees.cleanupOf(f.session, null)).toMatchObject({ status: 'scheduled' })
+    expect(await f.ctx.sessionWorktrees.cleanupOf(f.session, null)).toMatchObject({ status: 'scheduled' })
     release.resolve(undefined)
     expect(await settled(f)).toMatchObject({ status: 'removed' })
   })
@@ -192,7 +192,7 @@ describe('archive-triggered worktree cleanup', () => {
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
     expect(await settled(f)).toMatchObject({ status: 'removed' })
     await f.ctx.workspaceRegistry.unarchiveSession(f.session.id)
-    await f.ctx.worktrees.restore(f.agent, f.worktree)
+    await f.ctx.sessionWorktrees.restore(f.agent, f.worktree)
     await f.ctx.workingDirectory.set(f.agent, f.worktree.path)
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
     expect(await settled(f)).toMatchObject({ status: 'removed' })
@@ -220,13 +220,13 @@ describe('archive-triggered worktree cleanup', () => {
     const f = await fixture()
     const other = f.ctx.sessions.create(SessionId('no-checkout'), { meta: { cwd: f.root } })
     await f.ctx.workspaceRegistry.archiveSession(other.id)
-    expect(await f.ctx.worktrees.cleanupOf(other, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(other, null)).toBeNull()
     const seed = f.session.snapshotEvents()
     const fork = f.ctx.sessions.create(SessionId('fork'), {
       seed, inheritedEventCount: SessionLogOffset(seed.length), meta: { isSeeded: true, cwd: f.root },
     })
     await f.ctx.workspaceRegistry.archiveSession(fork.id)
-    expect(await f.ctx.worktrees.cleanupOf(fork, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(fork, null)).toBeNull()
     await access(f.worktree.path)
   })
 
@@ -240,7 +240,7 @@ describe('archive-triggered worktree cleanup', () => {
     expect(await settled(f)).toMatchObject({ status: 'retained' })
     await access(f.worktree.path)
     await f.ctx.workspaceRegistry.archiveSession(fork.id)
-    expect(await f.ctx.worktrees.cleanupOf(fork, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(fork, null)).toBeNull()
     await access(f.worktree.path)
     await f.ctx.workspaceRegistry.unarchiveSession(f.session.id)
     const borrower = f.ctx.sessions.create(SessionId('borrower'), { meta: { cwd: f.worktree.path } })
@@ -278,7 +278,7 @@ describe('archive-triggered worktree cleanup', () => {
     const agent = agentFor(f.ctx, owner.session)
     const registration = f.ctx.agents.register(agent)
     await registration
-    const worktree = await f.ctx.worktrees.create(agent, { name: 'cold-ui' })
+    const worktree = await f.ctx.sessionWorktrees.create(agent, { name: 'cold-ui' })
     const bystander = detachable(f, 'cold-bystander', { cwd: f.root })
     await f.ctx.sessionProjectionCache.write(owner.session)
     await f.ctx.sessionProjectionCache.write(bystander.session)
@@ -377,7 +377,7 @@ describe('archive-triggered worktree cleanup', () => {
     release.resolve(undefined)
     await unarchive
     expect(f.ctx.workspaceRegistry.archivedSessionIds).not.toContain(f.session.id)
-    expect(await f.ctx.worktrees.cleanupOf(f.session, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(f.session, null)).toBeNull()
     await access(f.worktree.path)
     expect(await f.ctx.workingDirectory.ensure(f.agent)).toBe(f.worktree.path)
   })
@@ -419,7 +419,7 @@ describe('archive-triggered worktree cleanup', () => {
     await f.ctx.workspaceRegistry.archiveSession(cold.session.id)
     // A cold Session's creations are only known once its log or cache was read, so the placeholder settles to nothing.
     expect(await settled(f, cold.session)).toBeNull()
-    expect(await f.ctx.worktrees.cleanupOf(cold.session, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(cold.session, null)).toBeNull()
     await f.ctx.workspaceRegistry.unarchiveSession(cold.session.id)
     expect(f.ctx.workspaceRegistry.archivedSessionIds).not.toContain(cold.session.id)
   })
@@ -458,7 +458,7 @@ describe('archive-triggered worktree cleanup', () => {
   it('registers no attempt while retainOnArchive is set, and resumes once it is cleared', async () => {
     const f = await fixture({ retainOnArchive: true })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
-    expect(await f.ctx.worktrees.cleanupOf(f.session, null)).toBeNull()
+    expect(await f.ctx.sessionWorktrees.cleanupOf(f.session, null)).toBeNull()
     await access(f.worktree.path)
     await f.ctx.workspaceRegistry.unarchiveSession(f.session.id)
     await f.worktrees.update({ retainOnArchive: false })
@@ -478,8 +478,8 @@ describe('archive-triggered worktree cleanup', () => {
     cleanups.push(async () => { release.resolve(undefined) })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
     await entered.promise
-    const scheduled = await f.ctx.worktrees.cleanupOf(f.session, null)
-    const result = f.ctx.worktrees.cleanupOf(f.session, scheduled!.revision)
+    const scheduled = await f.ctx.sessionWorktrees.cleanupOf(f.session, null)
+    const result = f.ctx.sessionWorktrees.cleanupOf(f.session, scheduled!.revision)
     const disposing = f.ctx.fiber.dispose()
     release.resolve(undefined)
     await disposing

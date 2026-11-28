@@ -6,25 +6,22 @@
  * recovery, corrupt-state recovery) is exercised with the real filesystem.
  */
 
-import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, rm, writeFile, readFile, stat, utimes } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
-import { join, dirname } from 'node:path'
+import { basename, join, dirname } from 'node:path'
 import { existsSync, realpathSync, rmSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { GitService } from '../src/service.ts'
 import {
-  acquireWorktree as acquireEngineWorktree,
-  releaseWorktree,
-  listWorktrees,
-  verifyWorktrees,
-  pruneWorktrees,
-  sweepWorktrees,
-  destroyWorktree,
+  GitWorktrees,
   primaryRepoRoot,
   resolveWorktreePoolRoot,
+  WorktreeOwnerKey,
   WorktreeError,
 } from '../src/worktree.ts'
 import type { AcquireOptions, WorktreeLease, WorktreeSettings } from '../src/worktree.ts'
@@ -42,18 +39,131 @@ interface Fixture {
 const cleanups: Array<() => Promise<void>> = []
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const clean of cleanups.splice(0)) await clean()
 })
 
 // Core pool scenarios pin the plain cut path; cow.spec.ts owns the additional
 // clone/template behavior without multiplying every integration test's setup.
+function pool(git: GitService, settings: WorktreeSettings = {}): GitWorktrees {
+  return new GitWorktrees(git, settings)
+}
+function acquireEngineWorktree(
+  git: GitService,
+  cwd: string,
+  settings: WorktreeSettings = {},
+  options: AcquireOptions = {},
+): Promise<WorktreeLease> {
+  return new GitWorktrees(git, settings).acquire(cwd, options)
+}
+
+
 function acquireWorktree(
   git: GitService,
   cwd: string,
   settings: WorktreeSettings = {},
   options: AcquireOptions = {},
 ): Promise<WorktreeLease> {
-  return acquireEngineWorktree(git, cwd, { worktreeCoW: 'off', ...settings }, options)
+  return pool(git, { worktreeCoW: 'off', ...settings }).acquire(cwd, options)
+}
+
+function releaseWorktree(
+  git: GitService,
+  cwd: string,
+  lease: { path: string; leaseId: string },
+  options: { force?: boolean; settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).release(cwd, lease, {
+    ...options.force !== undefined ? { force: options.force } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function listWorktrees(
+  git: GitService,
+  cwd: string,
+  options: { settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).list(cwd, {
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function verifyWorktrees(
+  git: GitService,
+  cwd: string,
+  options: { settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).verify(cwd, {
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function pruneWorktrees(
+  git: GitService,
+  cwd: string,
+  options: { yes?: boolean; all?: boolean; settings?: WorktreeSettings; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).prune(cwd, {
+    ...options.yes !== undefined ? { yes: options.yes } : {},
+    ...options.all !== undefined ? { all: options.all } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function sweepWorktrees(
+  git: GitService,
+  cwd: string,
+  options: { settings?: WorktreeSettings; maxIdleMs?: number; signal?: AbortSignal } = {},
+) {
+  return pool(git, options.settings).sweep(cwd, {
+    ...options.maxIdleMs !== undefined ? { maxIdleMs: options.maxIdleMs } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function destroyWorktree(
+  git: GitService,
+  cwd: string,
+  options: {
+    name?: string
+    path?: string
+    yes?: boolean
+    includeLeased?: boolean
+    includeUnlanded?: boolean
+    settings?: WorktreeSettings
+    signal?: AbortSignal
+  },
+) {
+  return pool(git, options.settings).destroy(cwd, {
+    ...options.name !== undefined ? { name: options.name } : {},
+    ...options.path !== undefined ? { path: options.path } : {},
+    ...options.yes !== undefined ? { yes: options.yes } : {},
+    ...options.includeLeased !== undefined ? { includeLeased: options.includeLeased } : {},
+    ...options.includeUnlanded !== undefined ? { includeUnlanded: options.includeUnlanded } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
+}
+
+function compactWorktrees(
+  git: GitService,
+  cwd: string,
+  options: {
+    path?: string
+    name?: string
+    yes?: boolean
+    offline?: boolean
+    settings?: WorktreeSettings
+    signal?: AbortSignal
+  } = {},
+) {
+  return pool(git, options.settings).compact(cwd, {
+    ...options.path !== undefined ? { path: options.path } : {},
+    ...options.name !== undefined ? { name: options.name } : {},
+    ...options.yes !== undefined ? { yes: options.yes } : {},
+    ...options.offline !== undefined ? { offline: options.offline } : {},
+    ...options.signal !== undefined ? { signal: options.signal } : {},
+  })
 }
 
 function gitRun(cwd: string, args: string[]): string {
@@ -76,7 +186,7 @@ async function makeFixture(options: { poolRoot?: string } = {}): Promise<Fixture
   gitRun(dir, ['commit', '-qm', 'init'])
   const ctx = new Context()
   await ctx.plugin(LocalSubprocessRuntime)
-  const git = new GitService(ctx)
+  const git = new GitService(ctx, { worktrees: { root: pool, worktreeCoW: 'off' } })
   const fixture: Fixture = {
     dir,
     pool,
@@ -173,6 +283,73 @@ describe('acquireWorktree', () => {
     const b = await acquireWorktree(f.git, f.dir, { root: f.pool })
     expect(b.path).not.toBe(a.path)
     expect((await listWorktrees(f.git, f.dir, { settings: { root: f.pool } })).length).toBe(2)
+  })
+
+  it('atomically returns one real lease for concurrent and restarted owner retries', async () => {
+    const f = await makeFixture()
+    const ownerKey = WorktreeOwnerKey('graph_operator_lease_owned')
+    const options = { ownerKey, branch: String(ownerKey), noFetch: true }
+    const [first, concurrent] = await Promise.all([
+      f.git.worktrees.acquireOwned(f.dir, options),
+      f.git.worktrees.acquireOwned(f.dir, options),
+    ])
+    expect(concurrent).toEqual(first)
+    expect(first.leaseId).toMatch(/^[0-9a-f]{32}$/)
+    expect(first.leaseId).not.toBe(String(ownerKey))
+
+    const restarted = new GitWorktrees(f.git, { root: f.pool, worktreeCoW: 'off' })
+    expect(await restarted.acquireOwned(f.dir, options)).toEqual(first)
+    const statuses = await f.git.worktrees.list(f.dir)
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0]).toMatchObject({
+      leaseId: first.leaseId,
+      ownerKey,
+      status: 'leased',
+    })
+  })
+
+  it('adopts a legacy graph lease only when holder and branch both match', async () => {
+    const f = await makeFixture()
+    const ownerKey = WorktreeOwnerKey('graph_operator_lease_legacy')
+    const legacy = await f.git.worktrees.acquire(f.dir, {
+      holder: String(ownerKey),
+      branch: String(ownerKey),
+      noFetch: true,
+    })
+    const adopted = await f.git.worktrees.acquireOwned(f.dir, {
+      ownerKey,
+      branch: String(ownerKey),
+      noFetch: true,
+    })
+    expect(adopted).toEqual(legacy)
+    expect((await f.git.worktrees.list(f.dir))[0]?.ownerKey).toBe(ownerKey)
+  })
+
+  it('rejects conflicting or damaged durable owner state', async () => {
+    const f = await makeFixture()
+    const ownerKey = WorktreeOwnerKey('graph_operator_lease_guarded')
+    const lease = await f.git.worktrees.acquireOwned(f.dir, {
+      ownerKey,
+      branch: 'owner-branch',
+      noFetch: true,
+    })
+    await expectCode(f.git.worktrees.acquireOwned(f.dir, {
+      ownerKey,
+      branch: 'different-branch',
+      noFetch: true,
+    }), 'OwnerConflict')
+
+    await rm(lease.path, { recursive: true, force: true })
+    await expectCode(f.git.worktrees.acquireOwned(f.dir, {
+      ownerKey,
+      branch: 'owner-branch',
+      noFetch: true,
+    }), 'DamagedWorktree')
+    await expectCode(f.git.worktrees.acquireOwned(f.dir, {
+      ownerKey,
+      branch: 'owner-branch',
+      noFetch: true,
+    }), 'DamagedWorktree')
   })
 
   it('reuses an idle clean slot after release (same slot, new lease id)', async () => {
@@ -701,5 +878,199 @@ describe('corrupt state recovery', () => {
     })
     expect(destroyed.removed).toBe(true)
     expect(await listWorktrees(f.git, f.dir, { settings: { root: f.pool } })).toHaveLength(0)
+  })
+})
+
+describe('compactWorktrees', () => {
+  it('refuses leased slots outright and leaves the lease intact', async () => {
+    const f = await makeFixture()
+    const a = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    const result = await compactWorktrees(f.git, f.dir, { settings: { root: f.pool } })
+    expect(result.dryRun).toBe(true)
+    expect(result.compacted).toHaveLength(0)
+    expect(result.skipped).toEqual([{ name: '1', path: a.path, reason: 'leased' }])
+    const after = await listWorktrees(f.git, f.dir, { settings: { root: f.pool } })
+    expect(after[0]).toMatchObject({ status: 'leased', path: a.path })
+  })
+
+  it('requires explicit offline consent before executing', async () => {
+    const f = await makeFixture()
+    await expectCode(
+      compactWorktrees(f.git, f.dir, { yes: true, settings: { root: f.pool } }),
+      'InvalidSettings',
+    )
+  })
+
+  it('skips every slot when CoW is disabled', async () => {
+    const f = await makeFixture()
+    const a = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, a, { settings: { root: f.pool } })
+    const result = await compactWorktrees(f.git, f.dir, {
+      yes: true,
+      offline: true,
+      settings: { root: f.pool, worktreeCoW: 'off' },
+    })
+    expect(result.compacted).toHaveLength(0)
+    expect(result.skipped).toEqual([{ name: '1', path: a.path, reason: 'cow-disabled' }])
+  })
+
+  it.runIf(process.platform !== 'darwin')('refuses pathname replacement off macOS', async () => {
+    const f = await makeFixture()
+    const a = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, a, { settings: { root: f.pool } })
+    const result = await compactWorktrees(f.git, f.dir, { settings: { root: f.pool } })
+    expect(result.compacted).toHaveLength(0)
+    expect(result.skipped).toEqual([{
+      name: '1',
+      path: a.path,
+      reason: 'unsupported-platform (requires macOS APFS)',
+    }])
+  })
+
+  it.runIf(process.platform === 'darwin')('skips every slot when the pool has no template', async () => {
+    const f = await makeFixture()
+    const a = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, a, { settings: { root: f.pool } })
+    const result = await compactWorktrees(f.git, f.dir, {
+      yes: true,
+      offline: true,
+      settings: { root: f.pool },
+    })
+    expect(result.compacted).toHaveLength(0)
+    expect(result.skipped).toEqual([{ name: '1', path: a.path, reason: 'no-template' }])
+  })
+
+  it('skips missing slots', async () => {
+    const f = await makeFixture()
+    const a = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, a, { settings: { root: f.pool } })
+    rmSync(a.path, { recursive: true, force: true })
+    const result = await compactWorktrees(f.git, f.dir, {
+      yes: true,
+      offline: true,
+      settings: { root: f.pool },
+    })
+    expect(result.skipped).toEqual([{ name: '1', path: a.path, reason: 'missing' }])
+  })
+
+  it('rejects an unknown name or path without creating a pool', async () => {
+    const f = await makeFixture()
+    await expectCode(
+      compactWorktrees(f.git, f.dir, { name: 'nope', settings: { root: f.pool } }),
+      'UnknownWorktree',
+    )
+    await expectCode(
+      compactWorktrees(f.git, f.dir, { path: '/nowhere', settings: { root: f.pool } }),
+      'UnknownWorktree',
+    )
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    'retains the displaced original and journal when another process has the file open',
+    async () => {
+      vi.stubEnv('DSH_WORKTREE_COW', '')
+      const f = await makeFixture()
+      const templateLease = await acquireEngineWorktree(f.git, f.dir, { root: f.pool, worktreeCoW: 'auto' })
+      const plain = await acquireWorktree(f.git, f.dir, { root: f.pool })
+      await releaseWorktree(f.git, f.dir, plain, { settings: { root: f.pool } })
+      const heldFile = join(plain.path, 'seed.txt')
+      const child = spawn(
+        process.execPath,
+        ['-e', "const fs=require('node:fs');fs.openSync(process.argv[1],'r');process.send('ready');setInterval(()=>{},1000)", heldFile],
+        { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+      )
+      try {
+        await once(child, 'message')
+        let recovery: string | undefined
+        try {
+          await compactWorktrees(f.git, f.dir, {
+            path: plain.path,
+            yes: true,
+            offline: true,
+            settings: { root: f.pool },
+          })
+          expect.unreachable('expected busy-file recovery failure')
+        } catch (error: unknown) {
+          expect(error).toBeInstanceOf(WorktreeError)
+          const worktreeError = error as WorktreeError
+          expect(worktreeError.code).toBe('CompactionRecoveryRequired')
+          recovery = worktreeError.path
+        }
+        expect(recovery).toBeDefined()
+        expect(await readFile(recovery!, 'utf8')).toContain('verified-retire-intent')
+        expect(await readFile(heldFile, 'utf8')).toBe('seed\n')
+        expect(f.runIn(plain.path, ['status', '--porcelain'])).toBe('')
+      } finally {
+        const exited = once(child, 'exit')
+        child.kill('SIGKILL')
+        await exited
+        await releaseWorktree(f.git, f.dir, templateLease, { settings: { root: f.pool } })
+      }
+    },
+  )
+
+  it.runIf(process.platform === 'darwin')('replaces matching files with metadata-identical APFS clones', async () => {
+    vi.stubEnv('DSH_WORKTREE_COW', '')
+    const f = await makeFixture()
+    await writeFile(join(f.dir, 'extra.txt'), 'extra\n')
+    f.run(['add', '.'])
+    f.run(['commit', '-qm', 'extra'])
+    const leased = await acquireEngineWorktree(f.git, f.dir, { root: f.pool, worktreeCoW: 'auto' })
+    const plain = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, plain, { settings: { root: f.pool } })
+    const seed = join(plain.path, 'seed.txt')
+    await chmod(seed, 0o600)
+    await utimes(seed, new Date('2024-01-02T03:04:05Z'), new Date('2024-01-02T03:04:05Z'))
+    const xattr = spawnSync('xattr', ['-w', 'dsh.test', 'preserved', seed], { encoding: 'utf8' })
+    expect(xattr.status).toBe(0)
+    const before = await stat(seed, { bigint: true })
+
+    const dry = await compactWorktrees(f.git, f.dir, { settings: { root: f.pool } })
+    expect(dry.dryRun).toBe(true)
+    expect(dry.compacted).toEqual([{ name: '2', path: plain.path, files: 2, bytes: 11 }])
+    expect(dry.skipped).toEqual([{ name: '1', path: leased.path, reason: 'leased' }])
+
+    const done = await compactWorktrees(f.git, f.dir, {
+      yes: true,
+      offline: true,
+      settings: { root: f.pool },
+    })
+    expect(done.dryRun).toBe(false)
+    expect(done.compacted).toEqual([{ name: '2', path: plain.path, files: 2, bytes: 11 }])
+    const after = await stat(seed, { bigint: true })
+    expect(after.ino).not.toBe(before.ino)
+    expect(after.mode).toBe(before.mode)
+    expect(after.uid).toBe(before.uid)
+    expect(after.gid).toBe(before.gid)
+    expect(after.mtimeNs).toBe(before.mtimeNs)
+    expect(after.birthtimeNs).toBe(before.birthtimeNs)
+    const preserved = spawnSync('xattr', ['-p', 'dsh.test', seed], { encoding: 'utf8' })
+    expect(preserved.status).toBe(0)
+    expect(preserved.stdout).toBe('preserved\n')
+    expect(f.runIn(plain.path, ['status', '--porcelain'])).toBe('')
+    expect(await readFile(join(plain.path, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await readFile(join(plain.path, 'extra.txt'), 'utf8')).toBe('extra\n')
+  })
+
+  it.runIf(process.platform === 'darwin')('excludes files that diverged from the template', async () => {
+    vi.stubEnv('DSH_WORKTREE_COW', '')
+    const f = await makeFixture()
+    await writeFile(join(f.dir, 'extra.txt'), 'extra\n')
+    f.run(['add', '.'])
+    f.run(['commit', '-qm', 'extra'])
+    await acquireEngineWorktree(f.git, f.dir, { root: f.pool, worktreeCoW: 'auto' })
+    const poolRoot = join(f.pool, `${basename(f.dir)}-${createHash('sha256').update(realpathSync(f.dir)).digest('hex').slice(0, 6)}`)
+    await writeFile(join(poolRoot, '.template', basename(f.dir), 'seed.txt'), 'diverged\n')
+    const plain = await acquireWorktree(f.git, f.dir, { root: f.pool })
+    await releaseWorktree(f.git, f.dir, plain, { settings: { root: f.pool } })
+
+    const done = await compactWorktrees(f.git, f.dir, {
+      yes: true,
+      offline: true,
+      settings: { root: f.pool },
+    })
+    expect(done.compacted).toEqual([{ name: '2', path: plain.path, files: 1, bytes: 6 }])
+    expect(await readFile(join(plain.path, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await readFile(join(plain.path, 'extra.txt'), 'utf8')).toBe('extra\n')
   })
 })

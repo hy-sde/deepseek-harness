@@ -3711,7 +3711,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
   "properties": {
     "queries": {
       "type": "array",
-      "description": "1–10 queries; supports quoted phrases, negation, OR, site:, inurl:, intitle:, intext:, filetype:, after:/before:, and lang: where the provider supports them; results are merged.",
+      "description": "1–10 queries; supports quoted phrases, negation, OR, site:, inurl:, intitle:, intext:, filetype:, after:/before:, and lang: where the provider supports them; site:, inurl:, and exclusion directives are enforced on returned sources even when that leaves no results; results are merged.",
       "items": {
         "type": "string"
       }
@@ -3979,7 +3979,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
 
 ### `worktree`
 
-管理持久池中带持久租约的隔离按任务 git 工作树（firstmate/treehouse 模型）。`acquire` 切出一个新槽位（`--branch` 用于命名分支 HEAD —— `commit_apply --push` 与 PR 的路径）或复用一个可证明空闲的槽位，返回 `path` ＋ `leaseId`；`release` 归还槽位（除非 `force`，否则拒绝脏工作），且以精确租约 id 为条件；`list` 显示池的实时状态；`prune` 只移除空闲槽位（无 `yes` 时 dry-run）；`destroy` 移除一个槽位（无 `yes` 时 dry-run，除非显式标志否则拒绝租借／脏工作）。在支持克隆的文件系统上（APFS clonefile、Linux reflink），新槽位通过克隆一份持久模板检出填充——相同文件共享磁盘块，直到首次写入（`worktreeCoW: 'auto'` 为默认值，`'off'` 强制普通 worktree add；`worktreeCoWShare` 会把 node_modules 等被 gitignore 的目录预热进每个新槽位）。在 `lease.path` 下工作——它是同一个仓库的普通 git 工作树；交付前先用 release 归还。
+管理持久池中带持久租约的隔离按任务 git 工作树（firstmate/treehouse 模型）。`acquire` 切出一个新槽位（`--branch` 用于命名分支 HEAD——`commit_apply --push` 与 PR 的路径）或复用一个可证明空闲的槽位，返回 `path` ＋ `leaseId`；`release` 归还槽位（除非 `force`，否则拒绝脏工作），且以精确租约 id 为条件；`list` 显示池状态；`prune` 只移除空闲槽位（无 `yes` 时 dry-run）；`destroy` 移除一个槽位（无 `yes` 时 dry-run，除非显式标志否则拒绝租借／脏工作）。`compact` 把 parked 槽位中的匹配文件替换为池模板经验证的 APFS 克隆；无 `yes` 时仅预览，执行还要求传入 `offline`，并关闭所有访问所选槽位的 agent、编辑器、构建、shell 与服务器。租借槽位会被直接拒绝，压实从不自动运行。选择槽位前，`acquire` 自动清理空闲时间超过 TTL（默认 7 天）的 parked 槽位，并删除其已合并的切出分支（可通过 Git 服务的 `worktrees.autoPrune` 设置禁用）；非空清理结果以 `sweep` 返回在租约上。在支持克隆的文件系统上（APFS clonefile、Linux reflink），新槽位通过克隆一份持久模板检出填充——相同文件共享磁盘块，直到首次写入（Git 服务的 `worktrees.worktreeCoW` 设置默认为 `'auto'`；`'off'` 强制普通 worktree add，`worktrees.worktreeCoWShare` 会把 node_modules 等被 gitignore 的目录预热进模板）。在 `lease.path` 下工作——它是同一个仓库的普通 git 工作树；交付前先用 release 归还。只能管理自己拥有的槽位：prune／destroy 是存在实时工作风险的共享池管理操作，因此绝不能触碰其他任务的槽位。
 
 ```json
 {
@@ -3987,13 +3987,14 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
   "properties": {
     "action": {
       "type": "string",
-      "description": "acquire | release | list | prune | destroy.",
+      "description": "acquire | release | list | prune | destroy | compact.",
       "enum": [
         "acquire",
         "release",
         "list",
         "prune",
-        "destroy"
+        "destroy",
+        "compact"
       ]
     },
     "cwd": {
@@ -4018,7 +4019,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
     },
     "path": {
       "type": "string",
-      "description": "release/destroy: the worktree path from the acquire result."
+      "description": "release/destroy/compact: the worktree path from the acquire result."
     },
     "leaseId": {
       "type": "string",
@@ -4030,11 +4031,15 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
     },
     "name": {
       "type": "string",
-      "description": "destroy only: pool-relative slot name (alternative to path)."
+      "description": "destroy/compact only: pool-relative slot name (alternative to path)."
     },
     "yes": {
       "type": "boolean",
-      "description": "prune/destroy only: execute instead of dry-running."
+      "description": "prune/destroy/compact only: execute instead of dry-running."
+    },
+    "offline": {
+      "type": "boolean",
+      "description": "compact execution only: assert every agent/editor/build/shell/server accessing the selected slots is closed."
     },
     "includeLeased": {
       "type": "boolean",

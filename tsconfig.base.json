@@ -828,6 +828,9 @@
       "@deepseek-ai/dsh-git": [
         "./packages/git/git/src"
       ],
+      "@deepseek-ai/dsh-git/worktree": [
+        "./packages/git/git/src/worktree.ts"
+      ],
       "@deepseek-ai/dsh-goal": [
         "./packages/goal/goal/src"
       ],

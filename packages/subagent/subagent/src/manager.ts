@@ -397,7 +397,7 @@ export class SubagentManager {
             parent,
             cwd,
             seed,
-            meta: childSessionMeta(parent, childDepth, prepared.seed !== undefined, spec.workspace, spec.agentPreset),
+            meta: childSessionMeta(parent, childDepth, prepared.seed !== undefined, cwd, spec.agentPreset),
             inheritedEventCount,
             delegatedPolicies,
             descriptor,
@@ -890,7 +890,7 @@ export class SubagentManager {
 
   /** Whether any observed agent sits inside a closing teardown scope. */
   private withinClosingScope(agents: readonly Agent[]): boolean {
-    return agents.some((agent) => this.closingTeardownFor(agent) !== undefined)
+    return agents.some(agent => this.closingTeardownFor(agent) !== undefined)
   }
 
   /** Share one capacity pool across every instance in a subagent tree. */

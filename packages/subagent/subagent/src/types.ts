@@ -126,8 +126,8 @@ export interface SubagentRunEndInfo extends SubagentRunInfo {
 /**
  * Start-time options supported by a registered backend. The manager checks
  * every requested option before preparing a local child or starting an external
- * execution. depthLimit controls maxDepth; the remaining flag names match
- * SubagentStartRequest fields.
+ * execution. `depthLimit` controls `maxDepth`; `workspace` authorizes the
+ * model-facing workspace alias that callers normalize to `cwd`.
  */
 export interface SubagentCapabilities {
   readonly agentOptions: boolean
@@ -181,16 +181,6 @@ export interface SubagentStartRequest {
    * before initializing the separate child runtime.
    */
   readonly agentOptions?: AgentOptions
-  /**
-   * Optional absolute directory the child works in: the child session's
-   * durable cwd overrides the parent's workspace, so file tools default to
-   * that directory and a restarted child resumes with the same workspace.
-   * The directory must already exist and be enterable. Requires
-   * {@link SubagentCapabilities.workspace}; rejected at start otherwise.
-   * Typical use: pass a `worktree` lease path so one subagent owns one
-   * isolated git worktree (firstmate/treehouse model).
-   */
-  readonly workspace?: string
   /**
    * Object-rooted JSON Schema within `assertObjectJsonSchema`'s enforced subset. Start rejects
    * unsupported schemas or providers without the capability. Data must be plain host-realm JSON;

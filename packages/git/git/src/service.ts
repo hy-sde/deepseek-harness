@@ -1,10 +1,9 @@
 /**
- * The `ctx.git` service: a thin, read-through-write wrapper around the `git`
- * CLI via the `ctx.subprocess` seam, plus the diff-parsing primitives and the
- * split-commit execution verbs (hunk staging, dependency-ordered commit, lock
- * files). Host-plane — the service holds no durable state and shells out per
- * call, so one instance serves every session; the model-facing tools live in
- * `@deepseek-ai/dsh-tool-git` and resolve this host instance.
+ * CLI via the `ctx.subprocess` seam, plus diff parsing, split-commit execution,
+ * and configured pooled-worktree operations. Host-plane: one instance serves
+ * every Session; pooled-worktree state remains on disk under the configured
+ * pool root. Model-facing tools live in `@deepseek-ai/dsh-tool-git` and resolve
+ * this host instance.
  *
  * Port of the omp (oh-my-pi) git layer, reduced to what the commit + review
  * workflows need: `git` CLI execution, diff capture/parsing, status, hunk
@@ -35,6 +34,7 @@ import type {
   NumstatEntry,
 } from './types.ts'
 import { joinPatches } from './vcs.ts'
+import { GitWorktrees, type WorktreeSettings } from './worktree.ts'
 
 /** Plugin configuration for the git service. */
 export interface Config {
@@ -48,6 +48,8 @@ export interface Config {
   maxStderrBytes?: number
   /** SIGTERM→SIGKILL grace in ms (default 5000). */
   graceMs?: number
+  /** Shared pooled-worktree settings for tools and orchestration consumers. */
+  worktrees?: WorktreeSettings
 }
 
 /** The `diff` namespace surface of `ctx.git` (read shapes, mirrors omp). */
@@ -57,7 +59,7 @@ export interface GitDiffNamespace {
   has(cwd: string, options?: { cached?: boolean; files?: readonly string[]; signal?: AbortSignal }): Promise<boolean>
 }
 
-/* jscpd:ignore-start -- the av and git services own independent CLI contracts; the command-error class, CommandRun shape, and DiffOptions declaration are intentionally parallel, not shared. */
+/* jscpd:ignore-start -- AV and Git intentionally own separate command-runner APIs. */
 /** A failed `git` invocation: exit status plus stderr retained for the agent. */
 export class GitCommandError extends Error {
   readonly exitCode: number | null
@@ -155,6 +157,8 @@ export class GitService extends Service {
   private readonly maxStdoutBytes: number
   private readonly maxStderrBytes: number
   private readonly graceMs: number
+  /** Configured pooled-worktree operations shared by every consumer. */
+  readonly worktrees: GitWorktrees
 
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'git')
@@ -163,6 +167,7 @@ export class GitService extends Service {
     this.maxStdoutBytes = config.maxStdoutBytes ?? DEFAULT_MAX_STDOUT_BYTES
     this.maxStderrBytes = config.maxStderrBytes ?? DEFAULT_MAX_STDERR_BYTES
     this.graceMs = config.graceMs ?? DEFAULT_GRACE_MS
+    this.worktrees = new GitWorktrees(this, config.worktrees)
   }
 
   /* ── low-level runner ──────────────────────────────────────────────────── */
@@ -170,7 +175,7 @@ export class GitService extends Service {
   private subprocess(): SubprocessRuntime {
     const subprocess = this.ctx.get('subprocess')
     if (subprocess === undefined) {
-      /* jscpd:ignore-start -- the av and git services maintain independent copies of the subprocess-seam lookup close-out, run() entry signature, and pre-spawn abort check. */
+      /* jscpd:ignore-start -- AV and Git intentionally own separate subprocess lookup and abort handling. */
       throw new Error('git service requires the subprocess seam: load @deepseek-ai/dsh-subprocess-local')
     }
     return subprocess

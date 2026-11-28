@@ -58,10 +58,10 @@ export interface GraphOperatorWorktreeLease {
 
 /**
  * Testable worktree-pool seam. `acquire` must be idempotent for one
- * `leaseKey`: the executor derives the key from the provision fingerprint, so
- * a retry adopts the same lease instead of cutting a second worktree. Real
- * implementations keep a process-local key→lease map and may adopt a leased
- * worktree found through the git pool's `listWorktrees` after a restart.
+ * `leaseKey`: the executor derives the key from the provision fingerprint, and
+ * real implementations persist that owner identity atomically with the Git
+ * pool's random lease id. A retry or host restart therefore returns the same
+ * valid lease without a list-then-acquire race.
  */
 export interface GraphOperatorWorktreePool {
   acquire(leaseKey: string): Promise<GraphOperatorWorktreeLease>

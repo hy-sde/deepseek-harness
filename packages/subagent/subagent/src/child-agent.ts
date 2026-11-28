@@ -119,8 +119,8 @@ export function resolveChildAgentOptions(
 }
 
 /**
- * Build the child session's durable creation metadata: the parent's workspace,
- * its direct lineage, coarse product origin, the recursion budget that must
+ * Build the child session's durable creation metadata: its resolved directory,
+ * direct parent lineage, coarse product origin, the recursion budget that must
  * survive persistence, the seed boundary that separates inherited parent
  * history from child work, and the composition the child runs under.
  *
@@ -129,7 +129,7 @@ export function resolveChildAgentOptions(
  * @param parent - the delegating parent agent.
  * @param childDepth - the resolved delegation depth to persist.
  * @param isSeeded - whether this child inherits a parent-log prefix, including an explicitly empty one.
- * @param workspace - optional absolute override for the child's durable cwd (see {@link SubagentStartRequest.workspace}).
+ * @param cwd - absolute child directory selected before startup.
  * @param selectedPreset - independent selection, or omission to inherit the parent.
  * @returns the `meta` for `ctx.agents.create()`.
  */
@@ -137,14 +137,13 @@ export function childSessionMeta(
   parent: Agent,
   childDepth: number,
   isSeeded: boolean,
-  workspace?: string,
+  cwd: string,
   selectedPreset?: string,
 ): NonNullable<CreateAgentOptions['meta']> {
   const parentHeader = parent.session.header
   const agentPreset = selectedPreset ?? parent.ctx.get('agentPresets')?.composedPreset(parent.ctx)
   return {
-    ...workspace !== undefined ? { cwd: workspace }
-      : parentHeader.cwd !== undefined ? { cwd: parentHeader.cwd } : {},
+    cwd,
     ...agentPreset === undefined ? {} : { agentPreset },
     parentSession: parentHeader.id,
     isSeeded,

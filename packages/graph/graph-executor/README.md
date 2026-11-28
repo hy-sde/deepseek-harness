@@ -89,7 +89,7 @@ None — the package writes durable host rows and never contributes to model con
 
 ## Known Limitations and Deferred Work
 
-- Lease idempotency is process-local: a real pool implementation adopts a previously leased worktree after a restart by matching `listWorktrees`; nothing here re-derives leases from the store binding (the binding is the durable hint, not the lease authority).
+- Lease idempotency is durable: the real host pool passes the provision fingerprint as a stable owner key to `ctx.git.worktrees.acquireOwned`, which stores it atomically with the random lease id. Concurrent retries and host restarts return that same valid lease; the executor binding remains a durable path hint rather than lease authority.
 - Worktrees intentionally survive terminal runs (Maka contract); the executor never releases a lease. Pool release is wired in for graph teardown in a later slice.
 - `recordSink` failures propagate as execution failures — the reconciler reports them and the host retries; there is no crash-consistent terminal-event log in this slice.
 - `runClaimedAgentGraphIntent` observes the seam contract the P2 README documents (`provisionOperator` may return `undefined`); the P2 `AgentGraphExecutor` type in `packages/graph/graph-stream/src/types.ts` still declares a non-optional provision result and is expected to line up on integration.

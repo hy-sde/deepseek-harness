@@ -1,6 +1,6 @@
 /**
- * Worktree pool of the Agent Graph host assembly: adopts an existing pool slot
- * on miss and mints a new one keyed by the deterministic provision key.
+ * Worktree pool of the Agent Graph host assembly: atomically adopts or cuts
+ * one durable Git-pool lease keyed by the deterministic provision identity.
  * @module
  */
 
@@ -11,51 +11,19 @@ import type {
 import type { GraphHostWorktrees } from './types.ts'
 
 /**
- * Process-local worktree pool. The lease id IS the provision key (the durable
- * `graph_operator_lease_<hash>` row value), so a host restart re-adopts the
- * same slot: the worktree was cut at a named branch equal to the lease key and
- * the pool state records that holder, which survives a lost state file as the
- * branch of a recovered entry.
+ * Restart-safe worktree pool. The Git worktree engine persists the owner key
+ * and the real random lease id under the same cross-process pool lock used for
+ * allocation, so retries and host restarts return the same valid lease without
+ * a list-then-acquire race.
  *
  * Release is a no-op on purpose: worktrees of terminal operators survive (a
  * later slice owns graph teardown; the binding row stays authoritative).
  */
 export class GraphHostWorktreePool implements GraphOperatorWorktreePool {
-  private readonly leases = new Map<string, GraphOperatorWorktreeLease>()
-
   constructor(private readonly worktrees: GraphHostWorktrees) {}
 
   async acquire(leaseKey: string): Promise<GraphOperatorWorktreeLease> {
-    const existing = this.leases.get(leaseKey)
-    if (existing !== undefined) return existing
-
-    const entries = await this.worktrees.list()
-    const adopted = entries.find(
-      entry =>
-        entry.exists &&
-        (entry.branch === leaseKey || entry.leaseHolder === leaseKey),
-    )
-    if (adopted !== undefined) {
-      const lease: GraphOperatorWorktreeLease = {
-        leaseId: leaseKey,
-        path: adopted.path,
-        repoRoot: this.worktrees.repoRoot,
-      }
-      this.leases.set(leaseKey, lease)
-      return lease
-    }
-
-    const acquired = await this.worktrees.acquire({
-      holder: leaseKey,
-      branch: leaseKey,
-    })
-    const lease: GraphOperatorWorktreeLease = {
-      leaseId: leaseKey,
-      path: acquired.path,
-      repoRoot: acquired.repoRoot,
-    }
-    this.leases.set(leaseKey, lease)
-    return lease
+    return this.worktrees.acquireOwned(leaseKey)
   }
 
   release(lease: GraphOperatorWorktreeLease): Promise<void> {

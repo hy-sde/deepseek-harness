@@ -37,7 +37,7 @@ async function fixture() {
   const ctx = await harness(root)
   disposers.push(() => ctx.fiber.dispose())
   const agent = testAgent(ctx, root)
-  const worktree = await ctx.worktrees.create(agent, { name: 'archive-me' })
+  const worktree = await ctx.sessionWorktrees.create(agent, { name: 'archive-me' })
   return { ctx, agent, worktree, root }
 }
 
@@ -54,7 +54,7 @@ describe('safe worktree removal', () => {
     await expect(access(worktree.path)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await git(root, 'rev-parse', worktree.branch)).toBe(head)
     expect(await git(root, 'worktree', 'list', '--porcelain')).not.toContain(worktree.path)
-    expect(await ctx.worktrees.restore(agent, worktree)).toEqual({ path: worktree.path, branchRecreated: false })
+    expect(await ctx.sessionWorktrees.restore(agent, worktree)).toEqual({ path: worktree.path, branchRecreated: false })
     expect(await git(worktree.path, 'rev-parse', 'HEAD')).toBe(head)
   })
 
@@ -104,7 +104,7 @@ describe('safe worktree removal', () => {
     const ctx = await harness(root)
     disposers.push(() => ctx.fiber.dispose())
     const agent = testAgent(ctx, root)
-    const worktree = await ctx.worktrees.create(agent, { name: 'archive-me' })
+    const worktree = await ctx.sessionWorktrees.create(agent, { name: 'archive-me' })
     expect(await git(worktree.path, 'ls-files', '--stage', 'nested')).toMatch(/^160000 /)
     expect(await remove(ctx, agent, worktree)).toBe(true)
     await expect(access(worktree.path)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -173,8 +173,8 @@ describe('safe worktree removal', () => {
   it('restores over the identity checks removal shares, rejecting a target outside the pool', async () => {
     const { ctx, agent, worktree, root } = await fixture()
     await git(root, 'worktree', 'remove', worktree.path)
-    await expect(ctx.worktrees.restore(agent, { ...worktree, path: join(root, 'outside-pool') })).rejects.toThrow('canonical directory inside the configured pool')
-    expect(await ctx.worktrees.restore(agent, worktree)).toEqual({ path: worktree.path, branchRecreated: false })
+    await expect(ctx.sessionWorktrees.restore(agent, { ...worktree, path: join(root, 'outside-pool') })).rejects.toThrow('canonical directory inside the configured pool')
+    expect(await ctx.sessionWorktrees.restore(agent, worktree)).toEqual({ path: worktree.path, branchRecreated: false })
   })
 
 })

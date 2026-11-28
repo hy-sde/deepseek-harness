@@ -11720,9 +11720,18 @@ importers:
       '@deepseek-ai/dsh-atomic-write':
         specifier: workspace:*
         version: link:../../util/atomic-write
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../../util/error
       '@hy-sde-org/effect':
         specifier: workspace:~
         version: link:../../../vendor/effect
+      koffi:
+        specifier: 3.1.1
+        version: 3.1.1
     devDependencies:
       '@deepseek-ai/dsh-subprocess':
         specifier: workspace:*
@@ -11980,6 +11989,9 @@ importers:
       '@deepseek-ai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@deepseek-ai/dsh-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
       '@deepseek-ai/dsh-compaction':
         specifier: workspace:*
         version: link:../../compaction/compaction
