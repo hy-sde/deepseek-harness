@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/forge.md
 /forges:
-  en: 1c9200090dbb25b5
-  zh: 0946dbafcdd798ed
+  en: 9a5c168edb6629c0
+  zh: 2670c6f211ffb331
 /forges/providers-and-change-requests:
   en: 8df1bf8a6d294252
   zh: 79ba96596739569f
@@ -26,12 +26,21 @@
 /forges/session-bindings:
   en: 74255d6005e1c9e8
   zh: 252d0d552f1e26a1
-/forges/panel:
-  en: 83ad892728d13987
-  zh: d19b012f5898ef07
-/forges/panel/review-page:
-  en: f576f6e104ec9546
-  zh: b97efdd34b3a9d1b
-/forges/extension-api:
-  en: f35345e482e84f4f
-  zh: 2ecb7d9498decb31
+/forges/cordis-api:
+  en: ca1bdece26be5fcb
+  zh: ca1bdece26be5fcb
+/forges/cordis-api/ctx-forge-forgeservice:
+  en: 325e777a86c2ca9e
+  zh: 325e777a86c2ca9e
+/forges/cordis-api/ctx-forgesession-forgesessionservice:
+  en: b5856e24db1baec8
+  zh: b5856e24db1baec8
+/forges/cordis-api/forge-events:
+  en: 9bd2165e73231f13
+  zh: 9bd2165e73231f13
+/forges/cordis-api/forge-events/forge-providers-changed-parallel:
+  en: f576228788bd6adf
+  zh: f576228788bd6adf
+/forges/cordis-api/forge-events/forge-review-changed-parallel:
+  en: c6e67e08c7f7302b
+  zh: c6e67e08c7f7302b

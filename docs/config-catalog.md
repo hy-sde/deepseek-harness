@@ -1401,88 +1401,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-claude-code-mods -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-client-ui-forge -->
-<a id="deepseek-aidsh-experimental-client-ui-forge"></a>
-
-## `@deepseek-ai/dsh-experimental-client-ui-forge`
-
-- `inject`: `forge` · `forgeSession` · `sessionProjections` · `workingDirectory` · `fs` · `subprocess` · `sandbox` · `sandboxPolicy` · `agents`
-- `source`: [`packages/experimental/client-ui-forge/src/types.ts:587`](../packages/experimental/client-ui-forge/src/types.ts)
-
-```ts config-catalog
-/** Host settings of the forge panel Remote. */
-export interface Config {
-  /** Git executable name or absolute path in the Session's execution world. */
-  gitCommand?: string
-  /** Deadline in milliseconds for one Git command, including confinement. */
-  gitTimeoutMs?: number
-  /** Termination grace period in milliseconds for each Git process. */
-  graceMs?: number
-  /** Maximum captured bytes per Git output stream. */
-  maxOutputBytes?: number
-  /** Deadline in milliseconds for one provider sign-in probe. */
-  readinessTimeoutMs?: number
-  /** Most local branches listed as worktree bases, and most branches in each group of base branches listed for the `branch` scope. */
-  maxBranches?: number
-  /**
-   * Prefix of the branch and checkout directory created for a Session worktree; the first eight
-   * hexadecimal digits of the Session id's UUID, a hyphen, and four random hexadecimal digits follow it.
-   */
-  worktreePrefix?: string
-  /** Largest diff, file read to show unchanged lines, or list of base branch refs, in bytes. */
-  maxDiffBytes?: number
-  /** Most untracked files a local diff or the local changes row includes. */
-  maxUntrackedFiles?: number
-  /** Most UTF-8 bytes of change request diffs kept in memory for later reads at the same head commit and base branch. */
-  maxCachedDiffBytes?: number
-  /** Most commits of the `branch` scope listed; a longer branch lists its newest ones. */
-  maxCommits?: number
-  /**
-   * Globs of files in the `test` layer, which the changes view can hide, beside the built-in rules and checked before
-   * them; matched against repository-relative paths with dot files included. A repository's `.gitattributes` overrides both.
-   */
-  testPaths?: string[]
-  /**
-   * Globs of files in the `interface` layer beside the built-in rules, matched like `testPaths`; checked after
-   * `testPaths` and before the built-in rules.
-   */
-  interfacePaths?: string[]
-  /**
-   * Most UTF-8 bytes, as JSON, of change request review threads kept in memory for later reads at the same head commit
-   * and update time, and, counted apart, of viewed marks kept for later reads at the same head commit.
-   */
-  maxCachedReviewBytes?: number
-  /**
-   * Age in milliseconds at which review threads and viewed marks kept in memory are read from the code host again; a
-   * GitHub pull request's update time does not change when a thread is resolved, and nothing announces a mark changed
-   * on the code host itself.
-   */
-  reviewRefreshMs?: number
-  /**
-   * Age in milliseconds past which the status of a change request is read at once when a Session's panel or the
-   * review page starts to show it.
-   */
-  statusMaxAgeMs?: number
-  /** Deadline in milliseconds for one lens `classify` call. */
-  lensTimeoutMs?: number
-  /** Most UTF-8 bytes of file text one lens `classify` call may read. */
-  maxLensReadBytes?: number
-  /** Most UTF-8 bytes, as JSON, of lens results kept in memory for later requests with the same files, lens, and lens version. */
-  maxCachedLensBytes?: number
-  /** Most line annotations a changes view shows in one file, across every annotation source. */
-  maxAnnotationsPerFile?: number
-  /** Milliseconds between two reads of the review page's lists while the page is open. */
-  reviewListIntervalMs?: number
-  /** Milliseconds between two reads of the review page's navigation count while it is shown. */
-  reviewCountIntervalMs?: number
-  /** Largest delay in milliseconds between two reads of the review page's lists or count after consecutive failures. */
-  reviewMaxBackoffMs?: number
-  /** Most change requests one review page list shows, capped by each provider's own limit. */
-  reviewPageSize?: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-client-ui-forge -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="deepseek-aidsh-experimental-computer-use-cua-driver-mcp"></a>
 
@@ -1783,42 +1701,6 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-tool-subagent-oar -->
-
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-worktree -->
-<a id="deepseek-aidsh-experimental-worktree"></a>
-
-## `@deepseek-ai/dsh-experimental-worktree`
-
-- `inject`: `workingDirectory` · `fs` · `subprocess` · `sandbox` · `sandboxPolicy` · `sessionProjections`
-- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/experimental/worktree/src/index.ts:45`](../packages/experimental/worktree/src/index.ts)
-
-```ts config-catalog
-/** Worktree location, generated names, executables, subprocess resource limits, and the archive cleanup switch. */
-export interface Config {
-  /** Keep every checkout when its Session is archived; editable live from the Plugins page. */
-  retainOnArchive: Volatile<boolean>
-  /** Relative checkout pool inside the source repository. */
-  directory?: string
-  /** Prefix for automatically generated branch and checkout names. */
-  namePrefix?: string
-  /** Executable name or absolute execution-world path of a Git release that honors `GIT_NO_LAZY_FETCH`. */
-  gitCommand?: string
-  /** Node executable used for sandboxed directory allocation. */
-  nodeCommand?: string
-  /** Deadline in milliseconds for one command. */
-  timeoutMs?: number
-  /** Subprocess termination grace in milliseconds. */
-  graceMs?: number
-  /**
-   * Maximum captured bytes per subprocess output stream; archive inspection
-   * streams `git status`, and inspection and restoration stream the worktree
-   * listing, so it bounds only their stderr.
-   */
-  maxOutputBytes?: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-worktree -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-feishu -->
 <a id="deepseek-aidsh-feishu"></a>
