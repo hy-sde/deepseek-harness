@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.3/subagent-cwd-removed/guide.md
+/:
+  en: 531955bed119ee60
+  zh: 97d4692ef066867c
+/the-subagent-cwd-parameter-is-removed:
+  en: 6d9c816bea19230b
+  zh: 24e5aab27181076c
+/the-subagent-cwd-parameter-is-removed/change:
+  en: 82fd95c2eecae8fe
+  zh: 2401dd1d4ee7fe5e
+/the-subagent-cwd-parameter-is-removed/migration:
+  en: 1f700abd34b15b76
+  zh: 9a7f84f082f85af2

@@ -1,5 +1,10 @@
 - insert:
     - id: cua-provider-registry
       name: '@deepseek-ai/dsh-computer-use'
+    - id: cua-windows
+      name: '@deepseek-ai/dsh-cua-windows'
+      disabled: !!js process.platform !== 'win32'
+      config:
+        agentPreset: ptc
     - id: ui-cua
       name: '@deepseek-ai/dsh-cua'

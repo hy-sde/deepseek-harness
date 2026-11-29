@@ -92,7 +92,7 @@ type SearchOptions = DeepSeekSearchProviderOptions & { readonly apiKeyEnv: Crede
  * Project one resolved section into the options the provider serves its next
  * search with. Environment fallbacks stay here rather than in the provider:
  * every value it reads is already fully defaulted.
- * @param ctx - plugin context supplying the credential and environment planes.
+ * @param ctx - plugin context supplying the DeepSeek authentication, the Agent registry, and the environment.
  * @param config - the currently authoritative section.
  * @returns options for one search.
  */

@@ -56,7 +56,7 @@ interface ProjectionDefinition<K extends string, S> {
   /** The projection key this unit owns. */
   key: K
   /** Validates persisted state before it seeds a fold. */
-  stateSchema: ZodType<S>
+  stateSchema: ProjectionSchema<S>
   /**
    * State for the empty log and its immutable Session metadata.
    * @param header - immutable metadata for the Session being projected.
@@ -76,7 +76,7 @@ interface ProjectionDefinition<K extends string, S> {
   /** Client view. Omit for host-only units. */
   wire?: K extends keyof SessionProjectionMap ? {
     /** Validates the wire payload before it leaves the host. */
-    viewSchema: ZodType<SessionProjectionViewValue<SessionProjectionMap[K]>>
+    viewSchema: ProjectionSchema<SessionProjectionViewValue<SessionProjectionMap[K]>>
     /**
      * State → wire payload (the read-side projection). The live drive keeps
      * the two latest raw results and compares them with `Object.is`; an

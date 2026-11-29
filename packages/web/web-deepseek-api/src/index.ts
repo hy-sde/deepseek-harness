@@ -16,7 +16,7 @@ import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
-import type {} from '@deepseek-ai/dsh-llm'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import {
   deepSeekApiKeyConfigured, resolveDeepSeekApiKey,
 } from '@deepseek-ai/dsh-llm-deepseek'
@@ -124,7 +124,7 @@ const CAPABILITY = {
 function latestUserQuestion(session: Session | undefined): string | undefined {
   const prompt = session?.deriveMessages().findLast(message => message.role === 'user' && message.source.kind === 'user')
   if (prompt === undefined) return undefined
-  return prompt.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+  return extractTextContent(prompt.content, { separator: '\n' })
 }
 
 /**
@@ -183,9 +183,11 @@ function resolveTarget(
   const ownBaseURL = nonEmpty(own.baseURL), ownRef = nonEmpty(own.ref)
   if (ownBaseURL !== undefined || ownRef !== undefined) {
     const ref = ownRef === undefined ? DEEPSEEK_API_KEY : credentialRef(ownRef)
+    const baseURL = ownBaseURL ?? DEEPSEEK_WEB_API_BASE_URL
     const json = JSON.stringify(ref)
+    const sources = validApiBase(baseURL) ? [apiKeySource(ctx, baseURL, ref)] : []
     return { guidance: guidance(true), auth: {
-      sources: [apiKeySource(ctx, ownBaseURL ?? DEEPSEEK_WEB_API_BASE_URL, ref)],
+      sources,
       missingCredentialMessage: `DeepSeek ${subject} API sends the API key under ${json} to its own endpoint, and no key is`
         + ` configured for ${json}. Guide the user to export ${json} in the launching environment, or to correct`
         + ` ${name}.${prefix}ApiKeyEnv.`,
@@ -269,6 +271,16 @@ function routeConfig(ctx: Context, provider: RouteName): unknown {
 /** The Search and Fetch API base under the origin of a Messages base URL. */
 function toolsBase(messagesBaseURL: string): string {
   return `${new URL(messagesBaseURL).origin}${TOOLS_PATH}`
+}
+
+/** Whether a user-configured API base is an absolute HTTP(S) URL without embedded credentials. */
+function validApiBase(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.username.length === 0 && url.password.length === 0
+  } catch (_invalidUrl) {
+    return false
+  }
 }
 
 /** A string with content, or undefined for an absent or empty value. */

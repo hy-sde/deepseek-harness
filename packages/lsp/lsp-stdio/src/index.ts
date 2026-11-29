@@ -13,7 +13,8 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { LspError, LspProviderId, finalExtension } from '@deepseek-ai/dsh-lsp'
+import { LspError, type LspProviderId, finalExtension } from '@deepseek-ai/dsh-lsp'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   LspDiagnosticsRequest,
   LspDiagnosticsResult,
@@ -294,7 +295,7 @@ class LocalLspProvider implements LspProvider {
     private readonly nativeExecutable: string | null,
     private readonly spawner: ConnectionSpawner,
   ) {
-    this.id = LspProviderId(providerId)
+    this.id = brandString<LspProviderId>(providerId)
     this.extensionToLanguage = config.extensionToLanguage
   }
 

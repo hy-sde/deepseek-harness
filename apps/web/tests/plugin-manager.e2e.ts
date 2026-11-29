@@ -9,13 +9,15 @@ import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { FiberState } from '@deepseek-ai/cordis'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
+import { readProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { join } from 'node:path'
 import {
   SCAFFOLD_DEFAULTS_BUNDLE, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
-  launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
+  launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
-  ZH_BROWSER_LOCALE, openSettings, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot,
+  ZH_BROWSER_LOCALE, connectFreshWorkspaceZh, newEnglishPage, openSettings,
+  PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot,
 } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/plugin-manager', import.meta.url))
@@ -701,14 +703,14 @@ describe('web e2e: plugin manager', () => {
     await info.hover()
     const hoverHelp = page.getByRole('tooltip')
     await hoverHelp.waitFor()
-    expect(await hoverHelp.textContent()).toBe('在这里配置官方插件，安装和管理其他插件。内置插件列表及运行状态可在「设置 → 内置插件」中查看')
+    expect(await hoverHelp.textContent()).toBe('在这里配置官方插件，安装、管理和配置其他插件。')
     await panel.getByRole('heading', { name: '插件', exact: true }).hover()
     await hoverHelp.waitFor({ state: 'hidden' })
     await info.focus()
     await page.keyboard.press('Enter')
     const help = page.getByRole('tooltip')
     await help.waitFor()
-    expect(await help.textContent()).toContain('设置 → 内置插件')
+    expect(await help.textContent()).toBe('在这里配置官方插件，安装、管理和配置其他插件。')
     await page.keyboard.press('Escape')
     expect(await help.count()).toBe(0)
     expect(await info.evaluate(element => element === document.activeElement)).toBe(true)
@@ -750,8 +752,11 @@ describe('web e2e: plugin manager', () => {
     expect(await panel.getByText(/Cordis|Chrome DevTools/).count()).toBe(0)
     // A bundle the installation ships but the profile runs no row of stays out of both lists.
     const bundles = await scaffold.ctx.pluginManager.listBundles()
+
+    // The merged roster keeps stock's optional offer, but the fork's deliberate cua-macos provider trim
+    // (ledger cua-mcp/macos-provider-trim) leaves the bundle's runtime unresolvable, so it stays unlisted.
     expect(bundles.find(bundle => bundle.name === '@deepseek-ai/dsh-cua-bundle'))
-      .toMatchObject({ enabled: false, optional: false, availability: 'missing', listedByDefault: false })
+      .toMatchObject({ enabled: false, optional: true, availability: 'missing' })
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]').count()).toBe(0)
     // A bundle that is off still shows the rows its patch declares, without switches.
     await panel.getByRole('button', { name: '查看 @fixture/bundle' }).click()
@@ -766,6 +771,157 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
+  it('authenticates Timeline edits and withdraws the channel when the plugin unloads', async () => {
+    const timeline = await launchWebScaffold({
+      profile: { packages: [], bundles: ['@deepseek-ai/dsh-timeline'] },
+    })
+    try {
+      const request = (method: string, payload: object | string): RequestInit => ({
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'client-request', rpcId: 'timeline-test', method, payload }),
+      })
+      const anonymous = await fetch(new URL('/timeline/edit', timeline.baseUrl), request('edit', {}))
+      expect(anonymous.status).toBe(401)
+      expect(anonymous.headers.get('cache-control')).toBe('no-store')
+      const locale = await timeline.hostFetch('/timeline/locale', request('locale', 'en'))
+      expect(locale.status).toBe(200)
+      expect(await locale.json()).toMatchObject({ result: { ok: true, value: null } })
+      const edit = () => timeline.hostFetch('/timeline/edit', request('edit', {}))
+      const response = await edit()
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({
+        type: 'server-response',
+        rpcId: 'timeline-test',
+        result: { ok: false, error: { code: 'timeline/request-failed' } },
+      })
+      const sessionId = await seedSession(timeline, await readFile(
+        new URL('../../../snapshots/session/timeline-plan/session.v4.jsonl', import.meta.url), 'utf8',
+      ), 'timeline-edit-target')
+      const content = await readFile(
+        new URL('../../../packages/experimental/timeline/tests/checkpoint.timeline.json', import.meta.url), 'utf8',
+      )
+      const imported = await timeline.hostFetch('/timeline/edit', request('edit', {
+        action: 'import', sessionId, id: 'import-via-web', content,
+      }))
+      expect(imported.status).toBe(200)
+      expect(await imported.json()).toMatchObject({
+        result: { ok: true, value: { action: 'import', reused: false, notified: false } },
+      })
+      const fiber = [...timeline.ctx.loader.entries()]
+        .find(entry => entry.options.id === 'timeline-experimental')?.fiber
+      expect(fiber?.state).toBe(FiberState.ACTIVE)
+      await fiber?.dispose()
+      const unavailable = await edit()
+      // The Web Host's fallback rejects POST when no route owns the path.
+      expect(unavailable.status).toBe(405)
+    } finally {
+      await timeline.close()
+    }
+  })
+
+  it('shows the automatic Timeline sidebar setting and saves an opt-out', async () => {
+    const timeline = await launchWebScaffold({
+      profile: { packages: [], bundles: ['@deepseek-ai/dsh-timeline'] },
+    })
+    try {
+      const probe = await newEnglishPage(browser)
+      try {
+        await probe.goto(timeline.authenticatedUrl)
+        await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
+        const panel = probe.locator('[data-plugin-panel]')
+        await panel.getByRole('button', { name: 'More', exact: true }).click()
+        await panel.getByRole('button', { name: 'View Timeline', exact: true }).click()
+        const tracking = panel.getByRole('region', { name: 'Task tracking' })
+        const toggle = tracking.getByRole('switch', { name: 'Auto-open sidebar' })
+        const config = () => timeline.ctx.settings.describe().find(row => row.ns === 'timeline-experimental')?.value
+        await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+        await toggle.click()
+        await panel.getByRole('button', { name: 'Save changes', exact: true }).click()
+        await expect.poll(config).toMatchObject({ autoOpenSidebar: false })
+        await panel.getByText('Saved', { exact: true }).waitFor()
+        expect(await toggle.getAttribute('aria-checked')).toBe('false')
+        await probe.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
+        await probe.setViewportSize({ width: 520, height: 850 })
+        expect(await tracking.evaluate(section => section.scrollWidth <= section.clientWidth)).toBe(true)
+        await toggle.click({ trial: true })
+        const snapshot = await captureStableAria(probe, '.timeline-settings [aria-label="Task tracking"]', timeline.workspaceCwd)
+        await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'timeline-tracking.expected.md'), snapshot, MODE)
+      } finally {
+        await probe.close()
+      }
+    } finally {
+      await timeline.close()
+    }
+  })
+
+  it('opens the saved Timeline tree after forking a cold session from its sidebar row', async () => {
+    const fixture = await readFile(
+      new URL('../../../snapshots/session/timeline-plan/session.v4.jsonl', import.meta.url),
+      'utf8',
+    )
+    const timeline = await launchWebScaffold({
+      profile: { packages: [], bundles: ['@deepseek-ai/dsh-timeline'] },
+    })
+    try {
+      const source = await seedSession(timeline, fixture, 'timeline-fork-source')
+      const forkPage = await newEnglishPage(browser)
+      try {
+        await forkPage.goto(timeline.authenticatedUrl)
+        const row = forkPage.locator(`[data-row-key="session:${source}"]`)
+        const workspace = forkPage.getByRole('treeitem').first()
+        await workspace.waitFor()
+        if (await workspace.getAttribute('aria-expanded') === 'false') await workspace.click()
+        await row.hover()
+        await row.locator('button[aria-label^="Session actions for "]').click()
+        await forkPage.getByRole('menuitem', { name: 'Fork session', exact: true }).click()
+        await expect.poll(() => timeline.ctx.agents.list().some(agent => agent.session.header.isSeeded)).toBe(true)
+        const fork = timeline.ctx.agents.list().find(agent => agent.session.header.isSeeded)
+        if (fork === undefined) throw new Error('No fork was created')
+        expect(timeline.ctx.agents.get(source)).toBeUndefined()
+        await forkPage.locator(`[data-row-key="session:${fork.session.id}"]`).click()
+        const dock = forkPage.locator('.timeline-dock')
+        await dock.getByText('Release review', { exact: true }).waitFor()
+        expect(await dock.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
+        await dock.getByRole('button', { name: 'Open task tree' }).click()
+        const tree = forkPage.getByRole('tabpanel', { name: 'Task Tree' })
+        await tree.getByRole('button', { name: /Verify examples/ }).waitFor()
+        await tree.getByRole('button', { name: /Confirm release approval/ }).waitFor()
+      } finally {
+        await forkPage.close()
+      }
+    } finally {
+      await timeline.close()
+    }
+  })
+
+  it('enables both default-hidden shipped bundles from the More page without adding a profile dependency', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-bundled-enable'))
+    const profileDir = join(scaffold.harnessHome, 'profiles', 'scaffold')
+    const before = readProfileManifest('dsh', profileDir).dependencies
+    for (const [name, title] of [
+      ['@deepseek-ai/dsh-timeline', '时间线'],
+      ['@deepseek-ai/dsh-deepseek-chat-import', 'DeepSeek 会话导入'],
+    ] as const) {
+      const panel = await openPluginsPanel()
+      expect(await panel.locator(`[data-plugin-package="${name}"]`).count()).toBe(0)
+      await panel.getByRole('button', { name: '更多', exact: true }).click()
+      const card = panel.locator(`[data-plugin-package="${name}"]`)
+      await card.waitFor()
+      expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled).toBe(false)
+      await card.getByRole('switch', { name: `启用 ${title}`, exact: true }).click()
+      // Enabling pins the held-back bundle onto the main list; disabling unpins it again.
+      await panel.getByRole('button', { name: '返回插件', exact: true }).click()
+      const main = panel.locator(`[data-plugin-package="${name}"]`)
+      await main.waitFor()
+      expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled).toBe(true)
+      expect(readProfileManifest('dsh', profileDir).dependencies).toEqual(before)
+      await main.getByRole('switch', { name: `启用 ${title}`, exact: true }).click()
+      await main.waitFor({ state: 'hidden' })
+      expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled).toBe(false)
+    }
+    expect(tripwire.pageErrors).toEqual([])
+  }, 60_000)
   it('keeps off-state switch thumbs light in both themes', async () => {
     // The off-state thumb must stay light so an operable toggle cannot read as
     // disabled, whose only other difference is reduced opacity.
@@ -872,6 +1028,68 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.pageErrors).toEqual([])
   })
 
+  it('updates built-in names and descriptions when the UI language changes', async () => {
+    onTestFinished(closeSettings)
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-locale'))
+    const panel = await openPluginsPanel()
+    // Shipped optional bundles stay held back on the More page until the profile enables them.
+    await panel.getByRole('button', { name: '更多', exact: true }).click()
+    await panel.getByRole('button', { name: '查看 时间线', exact: true }).click()
+    const packageName = panel.locator('[data-plugin-name]')
+    // The header description follows the package-name line; the parts section repeats the row description.
+    const headerDescription = panel.locator('[data-plugin-detail="@deepseek-ai/dsh-timeline"]')
+      .locator('xpath=//p[code[@data-plugin-name]]/following-sibling::p[1]')
+    expect(await headerDescription.textContent()).toBe('在长程任务中替代待办工具。智能体主动维护任务树，你可以通过实时进度条和定时报告跟踪进展。')
+    try {
+      await setLanguage('en')
+      await panel.getByRole('heading', { name: 'Timeline', exact: true }).waitFor()
+      expect(await packageName.textContent()).toBe('@deepseek-ai/dsh-timeline')
+      expect(await headerDescription.textContent()).toBe('Replace Todo in long-running sessions. The agent keeps a task tree up to date. Follow progress with a live progress bar and timed reports.')
+      await panel.getByRole('button', { name: 'Back to Experimental plugins', exact: true }).click()
+      await panel.getByRole('button', { name: 'View Timeline', exact: true }).waitFor()
+      expect(await panel.getByRole('switch', { name: 'Enable Timeline', exact: true }).count()).toBe(1)
+      // Schedule ships in the delivered composition, so no bundle card carries it in either language.
+      expect(await panel.getByRole('button', { name: 'View Automation tasks', exact: true }).count()).toBe(0)
+      // The official configuration pages follow the language too, from their own dictionary; they sit on the main list.
+      await panel.getByRole('button', { name: 'Back to plugins', exact: true }).click()
+      for (const title of ['Agent loop', 'Subagent', 'Web search']) {
+        await panel.getByRole('button', { name: `View ${title}`, exact: true }).waitFor()
+      }
+    } finally {
+      await setLanguage('zh')
+    }
+    await panel.getByRole('button', { name: '更多', exact: true }).click()
+    await panel.getByRole('button', { name: '查看 时间线', exact: true }).waitFor()
+    expect(tripwire.pageErrors).toEqual([])
+  }, 60_000)
+
+  it('provides Team mode per Session without an experimental plugin switch', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-team'))
+    onTestFinished(closeSettings)
+    const panel = await openPluginsPanel()
+    expect(await panel.getByRole('switch', { name: '启用 智能体团队', exact: true }).count()).toBe(0)
+    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-agent-team-profile"]').count()).toBe(0)
+    expect([...scaffold.ctx.loader.entries()].filter(entry =>
+      ['agent-team', 'tool-agent-team', 'ui-agent-team'].includes(entry.options.id)
+        && entry.fiber?.state === FiberState.ACTIVE)).toHaveLength(3)
+    const teamPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const teamTripwire = watchConsole(teamPage)
+    try {
+      await teamPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await connectFreshWorkspaceZh(teamPage, scaffold.workspaceCwd)
+      await teamPage.getByRole('button', { name: /^选择模型/u }).click()
+      await teamPage.getByRole('menuitem', { name: '智能体团队协作 关闭', exact: true }).click()
+      const mode = teamPage.getByRole('switch', { name: '开启智能体团队协作', exact: true })
+      await mode.waitFor()
+      expect(await mode.getAttribute('aria-checked')).toBe('false')
+      await mode.click()
+      await expect.poll(() => mode.getAttribute('aria-checked')).toBe('true')
+      expect(teamTripwire.pageErrors).toEqual([])
+      expect(teamTripwire.warnings).toEqual([])
+    } finally {
+      await teamPage.close()
+    }
+  }, 60_000)
   it('mounts the delivered Automation tasks rows without a bundle switch', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-schedule'))
     const panel = await openPluginsPanel()
@@ -1133,6 +1351,7 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 
+
   it('saves a bundle selection that waits for the next start and keeps its rows read-only', async () => {
     const scaffold = await launchWebScaffold({
       extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
@@ -1181,7 +1400,7 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(SNAPSHOT_DIR, [
       'manager.expected.md', 'live-enabled.expected.md', 'missing-bundle.expected.md', 'exports.expected.md', 'exports-en.expected.md', 'icons.expected.md', 'loading.expected.md', 'refresh.expected.md',
-      'ime-enter.expected.md', 'header-natural-motion.expected.md', 'header-responsive.expected.md', 'touch-tooltips.expected.md',
+      'ime-enter.expected.md', 'header-natural-motion.expected.md', 'header-responsive.expected.md', 'timeline-tracking.expected.md', 'touch-tooltips.expected.md',
     ])
   })
 })

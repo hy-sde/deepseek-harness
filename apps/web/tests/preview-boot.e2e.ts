@@ -47,7 +47,7 @@ import {
   buildVfsExampleFiles,
 } from '../../../packages/experimental/webworker-runtime/tests/vfs-example-fixture.ts'
 import { captureStableAria, compareOrRefreshGolden, webSnapshotMode } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, REPO_ROOT, saveFailureShot } from './support.ts'
+import { expandOwningTurnProcess, hideSessionPanel, newEnglishPage, REPO_ROOT, saveFailureShot, showSessionPanel } from './support.ts'
 
 const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
 
@@ -70,6 +70,23 @@ const TERMINAL_CHUNK = `node_modules/${TERMINAL_PACKAGE}/lib/client.terminal.js`
 const SHOWCASE_TITLE = 'WebWorker Preview Showcase'
 const SHOWCASE_TAIL = 'Preview tour complete'
 const SHOWCASE_OLDEST = 'History checkpoint 01: verify deterministic preview state.'
+
+/**
+ * Console-noise families that a boot leg may emit instead of real page errors:
+ * worker degradation diagnostics for optional tools whose node-only dependencies
+ * cannot load inside the browser worker, and trim-era message families. The
+ * empty leg exercises no tools, so only the trim families are ignored there.
+ */
+const WORKER_NOISE_WITH_TOOLS = new RegExp([
+  'watchFile|failed to watch|node-addon-system\\.probe|sandbox backend is usable|SANDBOX_UNAVAILABLE',
+  'cannot be nested|config reload at|failed to import|cannot resolve|node:sqlite',
+  'memory-extraction|extraction stays off|ambient-resolved-root-include|did not activate',
+].join('|'), 'i')
+
+const WORKER_NOISE_TRIM_ONLY = new RegExp([
+  'failed to import|cannot resolve|node:sqlite',
+  'memory-extraction|extraction stays off|ambient-resolved-root-include|did not activate',
+].join('|'), 'i')
 
 /** Pages the preview needs; the Vite build emits both. */
 const PAGES = ['index.html', 'preview.html']
@@ -191,6 +208,7 @@ function requireVfsAssets(): PreviewAssets {
     version: PREVIEW_FIXTURE_MANIFEST_VERSION,
     defaultFixture: fixtures[0]?.id ?? null,
     fixtures,
+    links: [],
   }
   writeAsset(`preview/${PREVIEW_FIXTURE_MANIFEST_FILE}`, `${JSON.stringify(fixtureManifest, null, 2)}\n`)
   return { overrides, manifest, cleanup: () => { rmSync(directory, { recursive: true, force: true }) } }
@@ -512,7 +530,8 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       await commands.first().scrollIntoViewIfNeeded()
       const geometry = await commands.first().evaluate((element) => {
         const prompt = element.parentElement!
-        const header = element.closest('[class*="_header_"]')!
+        const header = element.closest('[data-terminal-banner]')
+        if (header === null) throw new Error('wrapped preview command has no terminal banner')
         header.scrollTop = 0
         const dot = prompt.querySelector('[data-state="done"]')
         if (dot === null) throw new Error('wrapped preview command has no successful status dot')
@@ -544,13 +563,10 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await preview.getByRole('heading', { name: 'Preview Workspace', exact: true }).waitFor({ state: 'visible' })
     expect(await preview.locator('[data-dockkit-tab-title]').allTextContents()).toEqual(['PREVIEW.md'])
 
-    const subagents = page.getByRole('button', { name: '2 subagents', exact: true })
-    await subagents.waitFor({ timeout: 15_000 })
-    await subagents.hover()
-    const catalog = page.getByRole('tree', { name: 'Subagent sessions' })
+    const catalog = (await showSessionPanel(page)).getByRole('tree', { name: 'Subagent sessions' })
     await catalog.getByRole('treeitem', { name: /Review preview architecture/ }).waitFor()
     await catalog.getByRole('treeitem', { name: /Continue preview verification/ }).waitFor()
-    await catalog.press('Escape')
+    await hideSessionPanel(page)
 
     await page.getByRole('button', { name: 'Load earlier', exact: true }).click()
     await page.getByText(SHOWCASE_OLDEST, { exact: true }).waitFor({ timeout: 15_000 })
@@ -566,8 +582,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       // the browser worker report their own unavailability and stay off. These predate
       // the trim (verified at the pre-trim baseline with the same message families).
       !line.includes('Failed to load resource: the server responded with a status of 404')
-      && !/watchFile|failed to watch|node-addon-system\.probe|sandbox backend is usable|SANDBOX_UNAVAILABLE|cannot be nested|config reload at|failed to import|cannot resolve|node:sqlite|memory-extraction|extraction stays off|ambient-resolved-root-include|did not activate/i
-        .test(line))).toEqual([])
+      && !WORKER_NOISE_WITH_TOOLS.test(line))).toEqual([])
   } catch (error) {
     await saveFailureShot(page, 'preview-boot')
     throw pageErrors.length === 0
@@ -656,6 +671,39 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
       return body.result.value.items.length
     })
     expect(sessionCount).toBe(0)
+    const remoteStatus = await page.evaluate(async () => {
+      const transport = (globalThis as typeof globalThis & {
+        __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+      }).__DSH_TRANSPORT__
+      if (transport === undefined) throw new Error('empty preview transport is absent after boot')
+      const response = await transport.fetch('/api/remoteConnection/status', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          type: 'client-request', rpcId: 'empty-preview-remote-status', method: 'remoteConnection/status',
+          payload: { args: { id: null } },
+        }),
+      })
+      const body = await response.json() as {
+        result: { ok: true; value: { url: string; availability: string; loginUrlAllowed: boolean; ticket: string; pollIntervalMs: number } }
+          | { ok: false; error: { message: string } }
+      }
+      if (!body.result.ok) throw new Error(`empty remoteConnection/status failed: ${body.result.error.message}`)
+      return body.result.value
+    })
+    expect(remoteStatus).toEqual({
+      url: 'http://127.0.0.1:3080', availability: 'unreachable-host', loginUrlAllowed: true, ticket: 'none', pollIntervalMs: 1000,
+    })
+    const pairingScript = await page.evaluate(async () => {
+      const transport = (globalThis as typeof globalThis & {
+        __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+      }).__DSH_TRANSPORT__
+      if (transport === undefined) throw new Error('empty preview transport is absent after boot')
+      const response = await transport.fetch('/pairing/client.js', { method: 'GET' })
+      if (!response.ok) throw new Error(`preview pairing script returned ${String(response.status)}`)
+      return response.text()
+    })
+    await exercisePairingScript(browser, origin, pairingScript)
     expect(pageErrors.map(error => error.message)).toEqual([])
     // One accepted static-host 404: the open-in-app availability read has no
     // host routes — the controller publishes an empty list and the header
@@ -666,13 +714,47 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
     // The same worker degradation diagnostics documented on the first boot leg surface here too.
     expect(consoleErrors.filter(line =>
       !line.includes('Failed to load resource: the server responded with a status of 404')
-      && !/failed to import|cannot resolve|node:sqlite|memory-extraction|extraction stays off|ambient-resolved-root-include|did not activate/i.test(line)))
+      && !WORKER_NOISE_TRIM_ONLY.test(line)))
       .toEqual([])
   } catch (error) {
     await saveFailureShot(page, 'preview-boot-empty')
     throw pageErrors.length === 0
       ? error
       : new AggregateError([error, ...pageErrors], 'empty preview boot failed, with uncaught page errors')
+  } finally {
+    await page.close()
+  }
+}
+
+/**
+ * Execute the script generated inside the packed Worker in an independent browser document.
+ * Its pairing responses are page-local fixtures; no Worker globals or Client loader reach the document.
+ * @param browser - browser running the preview acceptance.
+ * @param origin - unique static fixture origin.
+ * @param script - JavaScript returned by the packed plugin's public route.
+ */
+async function exercisePairingScript(browser: Browser, origin: string, script: string): Promise<void> {
+  const page = await newEnglishPage(browser)
+  const errors: Error[] = []
+  page.on('pageerror', (error) => { errors.push(error) })
+  try {
+    await page.route(`${origin}/pairing-script-check`, route => route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><html><body><dsh-device-pairing></dsh-device-pairing></body></html>',
+    }))
+    await page.route(`${origin}/pairing/request`, route => route.fulfill({ json: {
+      ...(route.request().postDataJSON() as { id: string; secret: string }), code: 'ABCD2345',
+      authority: origin, sourceIp: null, expiresInMs: 30000, pollIntervalMs: 1000,
+    } }))
+    await page.route(`${origin}/pairing/status`, route => route.fulfill({ json: { status: 'pending' } }))
+    await page.route(`${origin}/pairing/cancel`, route => route.fulfill({ json: { status: 'cancelled' } }))
+    await page.goto(`${origin}/pairing-script-check`)
+    await page.addScriptTag({ content: script })
+    expect(await page.evaluate(() => '__ModuleLoader__' in window)).toBe(false)
+    await page.locator('#auth-pair-request').click()
+    await expect.poll(() => page.locator('#auth-pair-code').textContent()).toBe('ABCD 2345')
+    await page.locator('#auth-pair-cancel').click()
+    await expect.poll(() => page.locator('#auth-pair-panel').getAttribute('data-state')).toBe('cancelled')
+    expect(errors.map(error => error.message)).toEqual([])
   } finally {
     await page.close()
   }

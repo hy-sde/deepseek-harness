@@ -2,11 +2,14 @@
 import { readFile } from 'node:fs/promises'
 import { Context } from '@deepseek-ai/cordis'
 import Loader, { interpolate, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
-import { load } from '@deepseek-ai/dsh-yaml'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { expect, it, vi } from 'vitest'
 
-it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s', async (platform) => {
-  const patch = load(await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), { entryList: true }) as { insert: EntryOptions[] }[]
+it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s and selects its native provider', async (platform) => {
+  const patch = parseEntryYaml(await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
+  for (const id of ['cua-windows']) {
+    expect(patch[0]!.insert.find(row => row.id === id)?.name).toBe(`@deepseek-ai/dsh-${id}`)
+  }
   const ctx = new Context()
   await ctx.plugin(Loader)
   if (!ctx.loader.internal) throw new Error('Loader module importer is unavailable')
@@ -21,6 +24,7 @@ it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s',
     const imports = imported.mock.calls.map(call => call[0])
     expect(imports).toContain('@deepseek-ai/dsh-cua')
     expect(imports).toContain('@deepseek-ai/dsh-computer-use')
+    expect(imports.includes('@deepseek-ai/dsh-cua-windows')).toBe(platform === 'win32')
   } finally {
     await ctx.fiber.dispose()
     imported.mockRestore()

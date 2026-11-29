@@ -92,7 +92,7 @@ The browser entry mounts the Remote, then the UI. One stream per Session feeds t
 | [`src/client/mount.ts`](src/client/mount.ts) | Remote mount, slot entries, and action outcome mapping |
 | [`src/client/ChangeRequestCard.tsx`](src/client/ChangeRequestCard.tsx) | Reusable change request card |
 | [`src/client/ChangeRequestOverview.tsx`](src/client/ChangeRequestOverview.tsx) | Checks, review, merge, and linked issue rows with their menus |
-| [`src/client/LocalChangesCard.tsx`](src/client/LocalChangesCard.tsx) | Local changes card |
+| [`src/client/EnvironmentRows.tsx`](src/client/EnvironmentRows.tsx) | Checkout, local changes, and connection rows |
 | [`src/client/ChangesTab.tsx`](src/client/ChangesTab.tsx) | Changes view |
 | [`src/client/BaseMenu.tsx`](src/client/BaseMenu.tsx) | Base branch menu of the Branch scope |
 | [`src/client/DiffFile.tsx`](src/client/DiffFile.tsx) | One file of the changes view |

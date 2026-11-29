@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { Context } from '@deepseek-ai/cordis'
 import Lsp, {
   finalExtension,
   LspError,
-  LspProviderId,
+  type LspProviderId,
   type LspDiagnosticsRequest,
   type LspFormatRequest,
   type LspProvider,
@@ -20,7 +21,7 @@ function makeProvider(
   const seen: LspProviderQuery[] = []
   const seenSignals: (AbortSignal | undefined)[] = []
   return {
-    id: LspProviderId(id),
+    id: brandString<LspProviderId>(id),
     extensionToLanguage,
     seen,
     seenSignals,
@@ -190,7 +191,7 @@ describe('Lsp registration', () => {
   })
 
   it('brands a provider id without altering the string', () => {
-    expect(LspProviderId('ts')).toBe('ts')
+    expect(brandString<LspProviderId>('ts')).toBe('ts')
   })
 })
 
@@ -230,7 +231,7 @@ describe('Lsp write-path routing', () => {
     let seenRequest: LspFormatRequest | undefined
     let seenSignal: AbortSignal | undefined
     const provider: LspProvider = {
-      id: LspProviderId('fmt'),
+      id: brandString<LspProviderId>('fmt'),
       extensionToLanguage: { '.ts': 'typescript' },
       query: () => { throw new Error('unexpected query') },
       format(request, signal) {
@@ -258,7 +259,7 @@ describe('Lsp write-path routing', () => {
     let seenRequest: LspDiagnosticsRequest | undefined
     let seenSignal: AbortSignal | undefined
     const provider: LspProvider = {
-      id: LspProviderId('diag'),
+      id: brandString<LspProviderId>('diag'),
       extensionToLanguage: { '.ts': 'typescript' },
       query: () => { throw new Error('unexpected query') },
       format: () => { throw new Error('unexpected format') },

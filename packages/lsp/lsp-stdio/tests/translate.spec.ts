@@ -14,7 +14,7 @@ import {
   supportsFormatting,
   supportsOperation,
   supportsTransientOpen,
-} from '@deepseek-ai/dsh-lsp-stdio'
+} from '../src/translate.ts'
 import type { WireServerCapabilities } from '@deepseek-ai/dsh-lsp-stdio/src/protocol.ts'
 
 const RANGE = { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } }

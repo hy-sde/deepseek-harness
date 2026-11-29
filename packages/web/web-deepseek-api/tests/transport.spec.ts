@@ -101,6 +101,16 @@ describe('DeepSeek web credential order', () => {
     expect(error.cause).toBe(failure)
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('reports the cancellation when a credential read cancels its caller and then fails', async () => {
+    const { fetchMock } = captureFetch()
+    const controller = new AbortController()
+    await expect(search([keySource(keyRef(() => {
+      controller.abort(new Error('caller stopped'))
+      return Promise.reject(new Error('read failed after the cancellation'))
+    }))], controller.signal)).rejects.toMatchObject({ code: 'WEB_ABORTED' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('DeepSeek web credential availability and readiness', () => {

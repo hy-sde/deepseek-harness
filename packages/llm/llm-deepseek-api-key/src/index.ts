@@ -5,10 +5,9 @@ import type { LlmModelBadge } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import {
-  catalogModelInfo, createModelListingCache, refuseListedModel, registerDeepSeekProvider, requestModelListing, resolveListedCatalog,
-  resolveDeepSeekApiKey,
+  catalogModelInfo, createModelListingCache, refuseListedModel, registerDeepSeekProvider, resolveDeepSeekApiKey, resolveListedCatalog,
 } from '@deepseek-ai/dsh-llm-deepseek'
-import type { CatalogRefusal, DeepSeekCatalogModel, ListingView, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import type { CatalogRefusal, DeepSeekCatalogModel, DeepSeekRequestAuth, ListingView, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 import { Config, plainOptions, resolveAdapterOptions } from './config.ts'
 import type { ResolvedDeepSeekOptions } from './config.ts'
 
@@ -32,30 +31,26 @@ interface OfficialConnection extends ResolvedDeepSeekOptions {
 }
 
 export function apply(ctx: Context, config: Config): void {
+  /** Settings namespace of this mount, which the provider directory lists and credential diagnostics name. */
+  const settingsNs = ctx.fiber.entry?.options.id ?? name
   const options = () => resolveAdapterOptions(plainOptions(config), launchEnvironmentOf(ctx))
   options()
-  const resolveApiKey = async (connection: ResolvedDeepSeekOptions): Promise<string> => {
-    const ref = connection.apiKeyEnv
-    const key = await resolveDeepSeekApiKey(ctx, ref)
-    if (key !== undefined) return key
-    throw new LlmError(
-      `llm-deepseek: no API key for provider route "${PROVIDER}"; store ${ref} through the credentials`
-      + ` service (the web Models page writes it), or export ${ref} in the launching environment`,
-      'MISSING_CREDENTIAL',
-    )
+  /**
+   * The API key `resolveDeepSeekApiKey` releases for the route's deployment, in the header Messages expects; `undefined`
+   * when none is configured. An unusable key fails with the resolver's error; store failures propagate.
+   */
+  const resolveAuth = async (connection: ResolvedDeepSeekOptions, _endpoint: string): Promise<DeepSeekRequestAuth | undefined> => {
+    const key = await resolveDeepSeekApiKey(ctx, connection.apiKeyEnv)
+    return key === undefined ? undefined : { headers: { 'x-api-key': key } }
   }
-  /** The API key, or `undefined` when none is configured; other credential failures propagate. */
-  const presentApiKey = async (connection: ResolvedDeepSeekOptions): Promise<string | undefined> => {
-    try { return await resolveApiKey(connection) }
-    catch (error) {
-      if (error instanceof LlmError && error.code === 'MISSING_CREDENTIAL') return undefined
-      throw error
-    }
-  }
+  const missingCredential = (connection: ResolvedDeepSeekOptions) => new LlmError(
+    `llm-deepseek: no API key for provider route "${PROVIDER}"; store ${connection.apiKeyEnv} through the credentials`
+    + ` service (the web Models page writes it), or export ${connection.apiKeyEnv} in the launching environment`,
+    'MISSING_CREDENTIAL',
+  )
   const listings = createModelListingCache(ctx, name, PROVIDER, {
     settings: () => options().listing,
-    credential: async () => presentApiKey(options()),
-    load: (url, apiKey, signal) => requestModelListing(url, { 'x-api-key': apiKey }, signal),
+    credential: async url => (await resolveAuth(options(), url))?.headers,
   })
   let reportedListing: ModelListing | undefined
   /** Resolve the catalog, reporting each listing's hidden entries and dropped badges once. */
@@ -75,10 +70,10 @@ export function apply(ctx: Context, config: Config): void {
     return { ...connection, models: catalog.resolution, offered: catalog.offered, refusals: catalog.refusals, badges: catalog.badges }
   }
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'DeepSeek API', settingsNs, settingsPath: [] },
   ])
   registerDeepSeekProvider<OfficialConnection>(ctx, PROVIDER, {
-    providerName: 'DeepSeek',
+    providerName: 'DeepSeek API',
     options: () => {
       const connection = options()
       return connectionOf(connection, connection.listing === undefined ? undefined : listings.current())
@@ -96,12 +91,13 @@ export function apply(ctx: Context, config: Config): void {
       }
       return connectionOf(connection, view)
     },
-    resolveAuth: async connection => ({ headers: { 'x-api-key': await resolveApiKey(connection) } }),
+    resolveAuth,
+    missingCredential,
     admit: (connection, model) => { refuseListedModel(model, connection.refusals.get(model)) },
     discoverModels: async (provider) => {
       const connection = options()
       if (connection.listing === undefined) {
-        if (await presentApiKey(connection) === undefined) return []
+        if (await resolveAuth(connection, connection.baseURL) === undefined) return []
         return connection.models.map(model => catalogModelInfo(provider, model))
       }
       const view = await listings.view(connection.listing)

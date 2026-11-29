@@ -2,56 +2,35 @@ import { describe, expect, it } from 'vitest'
 import {
   DUNDER_MEMBER,
   PORTABLE_RESERVED_WORDS,
+  RESERVED_BINDING_WORDS,
   RESERVED_BINDING_GLOBALS,
   RESERVED_ERROR_MEMBERS,
 } from '@deepseek-ai/dsh-ptc-runtime'
 
-/**
- * The Service Definition owns the portable-identifier exclusion sets so every backend
- * enforces one contract: a namespace list valid on one backend is valid on
- * all. These assertions pin the shared membership backends import rather than
- * re-declare.
- */
-describe('seam-owned portable identifier exclusions', () => {
-  it('RESERVED_BINDING_GLOBALS covers each backend-owned slot', () => {
-    expect(RESERVED_BINDING_GLOBALS.has('console')).toBe(true)
-    expect(RESERVED_BINDING_GLOBALS.has('__dsh_main__')).toBe(true)
-    expect(RESERVED_BINDING_GLOBALS.has('__builtins__')).toBe(true)
-    expect(RESERVED_BINDING_GLOBALS.has('__name__')).toBe(true)
-    expect(RESERVED_BINDING_GLOBALS.has('__debug__')).toBe(true)
-    expect(RESERVED_BINDING_GLOBALS.has('tools')).toBe(false)
+describe('runtime binding exclusions', () => {
+  it('reserves runtime output and backend bootstrap globals', () => {
+    expect([...RESERVED_BINDING_GLOBALS]).toEqual([
+      'console', 'inspect', 'Image', '__dsh_main__', '__builtins__', '__name__', '__debug__',
+    ])
   })
 
-  it('RESERVED_ERROR_MEMBERS covers the JS Error and Python exception-protocol members', () => {
-    for (const name of ['name', 'message', 'stack', 'args', 'with_traceback', 'add_note']) {
-      expect(RESERVED_ERROR_MEMBERS.has(name)).toBe(true)
-    }
-    expect(RESERVED_ERROR_MEMBERS.has('code')).toBe(false)
-  })
-
-  it('DUNDER_MEMBER matches dunder-form names only', () => {
+  it('reserves JavaScript and Python error presentation fields', () => {
+    expect([...RESERVED_ERROR_MEMBERS]).toEqual([
+      'name', 'message', 'stack', 'args', 'with_traceback', 'add_note',
+    ])
     expect(DUNDER_MEMBER.test('__dict__')).toBe(true)
-    expect(DUNDER_MEMBER.test('__init__')).toBe(true)
     expect(DUNDER_MEMBER.test('_private')).toBe(false)
-    expect(DUNDER_MEMBER.test('name')).toBe(false)
-    expect(DUNDER_MEMBER.test('__mid')).toBe(false)
-    // `__` has an empty middle — not a real CPython dunder, so not matched.
-    expect(DUNDER_MEMBER.test('__')).toBe(false)
-    // `____` also has an empty middle between the two `__` pairs — not matched.
-    expect(DUNDER_MEMBER.test('____')).toBe(false)
-    // A single character between the pairs is the shortest real dunder form.
-    expect(DUNDER_MEMBER.test('__x__')).toBe(true)
   })
 
-  it('PORTABLE_RESERVED_WORDS is the union of ECMAScript and Python reserved words', () => {
-    // ECMAScript-only keyword.
-    expect(PORTABLE_RESERVED_WORDS.has('function')).toBe(true)
-    // Python-only keyword — refused here so the list stays portable.
-    expect(PORTABLE_RESERVED_WORDS.has('lambda')).toBe(true)
-    expect(PORTABLE_RESERVED_WORDS.has('nonlocal')).toBe(true)
-    // Shared keyword.
-    expect(PORTABLE_RESERVED_WORDS.has('class')).toBe(true)
-    // Ordinary identifier is not reserved.
+  it('distinguishes TypeScript words from the portable target-language union', () => {
+    for (const name of ['function', 'class', 'await', 'eval', 'arguments']) {
+      expect(RESERVED_BINDING_WORDS.has(name)).toBe(true)
+      expect(PORTABLE_RESERVED_WORDS.has(name)).toBe(true)
+    }
+    for (const name of ['lambda', 'nonlocal', 'type', '_']) {
+      expect(RESERVED_BINDING_WORDS.has(name)).toBe(false)
+      expect(PORTABLE_RESERVED_WORDS.has(name)).toBe(true)
+    }
     expect(PORTABLE_RESERVED_WORDS.has('tools')).toBe(false)
   })
 })

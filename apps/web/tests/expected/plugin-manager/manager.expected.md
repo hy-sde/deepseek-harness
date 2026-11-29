@@ -19,6 +19,8 @@
   - listitem:
     - button "查看 终端": 终端
     - text: 限制每条命令最多能跑多久、最多输出多少内容。
+- heading "实验性插件" [level=3]
+- button "更多"
 - heading "已安装插件" [level=3]
 - list:
   - listitem:

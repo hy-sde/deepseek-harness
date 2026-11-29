@@ -27,20 +27,20 @@ id: 2026-11-13-trim-removed-bundle-payload-variants
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-09-25-fork-session-source-attributions"
-    after: "3633c9d355bf1a8d4bfbbc4709adbfb39e83342677e8a8a32a1bda5de4bf3039"
+    previous: "2026-11-19-cua-input-notices"
+    after: "c1ecbfc1068813339e4deee0968a96d40119739cd3b5f5c9fab1f798ab3baafc"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-09-25-fork-session-source-attributions"
-    after: "e35448e7c5d74e6be8a17c036585bd19e55b18d27dbde4180e8f2d2e272e6a35"
+    previous: "2026-11-19-cua-input-notices"
+    after: "8ddb37e8477457f30b5affdda09e8c59b2334cfe3e07fb2879e9ba98b68b64eb"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-09-25-fork-session-source-attributions"
-    after: "e01be48a725f4c8de1b8e3589573e2d5f7c4c21398331742cfe8dcb184817c20"
+    previous: "2026-11-19-cua-input-notices"
+    after: "3552c1cab1a1757af878994a0410dcba9df5c4dd4628332127017eb74c0a6d75"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-09-25-fork-session-source-attributions"
-    after: "7ccc21809887f205941219fd96631b439f05051495b0474002b79ba4c5dbfc67"
+    previous: "2026-11-19-cua-input-notices"
+    after: "b796ac4cbe12c1c3078345af631804cfc04547c0771c97205c3736431b6b42cc"
     decision: same-version
 ```
 

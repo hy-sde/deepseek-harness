@@ -17,27 +17,48 @@ import * as ClientStore from '@deepseek-ai/dsh-client-store'
 import * as UiSlots from '@deepseek-ai/dsh-client-ui-slots'
 import * as UiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
 import * as UiDockkit from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { PlatformModule } from './platform.ts'
+import type { DshClientModuleManifest } from '@deepseek-ai/dsh-package-manifest'
+import { STATIC_MODULE_MANIFEST_EXPORT, type PlatformModule } from './platform.ts'
+import type { ClientModuleCreateOptions } from '@deepseek-ai/dsh-client-modules/client'
+
+/** Wrap a third-party namespace behind one lazy factory registration. */
+function platform(id: string, exports: Record<string, unknown>): DshClientModuleManifest {
+  return { id, factory: () => exports }
+}
+
+/** Read the manifest a `staticLinked` library exports beside its ordinary exports. */
+function compiledModule(id: string, namespace: object): DshClientModuleManifest {
+  const manifest: unknown = Reflect.get(namespace, STATIC_MODULE_MANIFEST_EXPORT)
+  if (typeof manifest !== 'object' || manifest === null
+    || !('id' in manifest) || manifest.id !== id
+    || !('factory' in manifest) || typeof manifest.factory !== 'function'
+    || ('meta' in manifest && manifest.meta !== undefined && typeof manifest.meta !== 'function')) {
+    throw new Error(`web boot: ${id} must be built with staticLinked before shell assembly`)
+  }
+  return manifest as DshClientModuleManifest
+}
 
 /**
- * Build the static table handed to the module loader at boot.
- * @returns module specifier → exported entity (one entry per platform word).
+ * Build the static registrations handed to the module loader at boot. Owned `staticLinked` libraries register
+ * through their exported manifest, carrying the deferred stylesheet metadata; third-party identities register
+ * their namespace behind a lazy factory.
+ * @returns one registration per platform module; factories and metadata are not evaluated here.
  */
-export function getStaticModules(): Record<string, unknown> {
+export function getStaticModules(): ClientModuleCreateOptions['staticModules'] {
   // The satisfies pin is the projection contract: a word added to
   // PLATFORM_MODULES without a static import here (or vice versa) fails to
   // compile instead of drifting into a runtime require miss.
-  return {
-    'react': React,
-    'react/jsx-runtime': ReactJsxRuntime,
-    'react-dom': ReactDom,
-    'react-dom/client': ReactDomClient,
-    '@deepseek-ai/cordis': Cordis,
-    '@deepseek-ai/zod': Zod,
-    '@tanstack/react-virtual': ReactVirtual,
-    '@deepseek-ai/dsh-client-store': ClientStore,
-    '@deepseek-ai/dsh-client-ui-slots': UiSlots,
-    '@deepseek-ai/dsh-client-ui-primitives': UiPrimitives,
-    '@deepseek-ai/dsh-client-ui-dockkit': UiDockkit,
-  } satisfies Record<PlatformModule, unknown>
+  return Object.values({
+    'react': platform('react', React),
+    'react/jsx-runtime': platform('react/jsx-runtime', ReactJsxRuntime),
+    'react-dom': platform('react-dom', ReactDom),
+    'react-dom/client': platform('react-dom/client', ReactDomClient),
+    '@deepseek-ai/cordis': platform('@deepseek-ai/cordis', Cordis),
+    '@deepseek-ai/zod': platform('@deepseek-ai/zod', Zod),
+    '@tanstack/react-virtual': platform('@tanstack/react-virtual', ReactVirtual),
+    '@deepseek-ai/dsh-client-store': compiledModule('@deepseek-ai/dsh-client-store', ClientStore),
+    '@deepseek-ai/dsh-client-ui-slots': compiledModule('@deepseek-ai/dsh-client-ui-slots', UiSlots),
+    '@deepseek-ai/dsh-client-ui-primitives': compiledModule('@deepseek-ai/dsh-client-ui-primitives', UiPrimitives),
+    '@deepseek-ai/dsh-client-ui-dockkit': compiledModule('@deepseek-ai/dsh-client-ui-dockkit', UiDockkit),
+  } satisfies Record<PlatformModule, DshClientModuleManifest>)
 }

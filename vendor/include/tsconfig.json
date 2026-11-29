@@ -22,9 +22,6 @@
     },
     {
       "path": "../loader"
-    },
-    {
-      "path": "../../packages/util/yaml"
     }
   ]
 }

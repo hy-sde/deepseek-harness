@@ -93,4 +93,31 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('17px')
     expect(declarations('.fallbackBrandName')?.get('white-space')).toBe('nowrap')
   })
+
+  it('renders panel trailing content as a badge over each strip row icon', () => {
+    const trailing = declarations('.panelTrailing')
+    expect(trailing?.get('position')).toBe('absolute')
+    expect(trailing?.get('right')).toBe('5px')
+    expect(trailing?.get('top')).toBe('5px')
+    expect(trailing?.get('display')).toBe('inline-flex')
+    expect(trailing?.get('color')).toBe('var(--dsw-alias-label-tertiary)')
+    expect(trailing?.get('font-size')).toBe('12px')
+    expect(trailing?.get('line-height')).toBe('18px')
+    expect(trailing?.get('font-variant-numeric')).toBe('tabular-nums')
+    // The strip's rows are always icon-sized, so no expanded-row flow layout applies.
+    expect(trailing?.has('margin-left')).toBe(false)
+    expect(declarations('.panelRow')?.get('position')).toBe('relative')
+  })
+
+  it('fades the quiet scrollbar thumb after the pointer leaves and keeps the delay under reduced motion', () => {
+    const quiet = declarations('.root.quietBars')
+    expect(quiet?.get('--dsh-scrollbar-thumb')).toBe('transparent')
+    expect(quiet?.get('--dsh-scrollbar-thumb-hover')).toBe('transparent')
+    expect(quiet?.get('transition')).toBe(
+      '--dsh-scrollbar-thumb 200ms linear 500ms, --dsh-scrollbar-thumb-hover 200ms linear 500ms',
+    )
+    expect(css).toMatch(
+      /\/\* The delay is not motion: keep it and drop only the fade\. \*\/\s*\.root\.quietBars\s*\{\s*transition-duration: 0s;\s*\}/,
+    )
+  })
 })

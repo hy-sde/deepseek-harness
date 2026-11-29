@@ -28,7 +28,6 @@ import type {
   PtcBindingNamespace,
   PtcJsonValue,
   PtcRunFailure,
-  PtcRunResult,
 } from '@deepseek-ai/dsh-ptc-runtime'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { TerminalCallView, TerminalResultView, ToolResult } from '@deepseek-ai/dsh-tools'
@@ -180,13 +179,17 @@ export interface KernelRunRequest {
   env?: Record<string, string>
 }
 
-/**
- * The outcome vocabulary of `run_kernel_code` and {@link KernelManager.run}:
- * the code-execution seam's result envelope plus the session execution count
- * (upstream's `PtcRunResult` has no persistent-session fields, so this plugin
- * owns the additive `executionCount` surface).
- */
-export type KernelRunResult = PtcRunResult & { executionCount?: number }
+/** The outcome vocabulary of `run_kernel_code` and {@link KernelManager.run}. */
+export interface KernelRunResult {
+  /** Captured text output in emission order. */
+  logs: string[]
+  /** Lossless JSON completion value, when the program produced one. */
+  value?: PtcJsonValue
+  /** Structured execution failure; absent on success. */
+  error?: PtcRunFailure
+  /** Persistent session execution count after this run. */
+  executionCount?: number
+}
 
 /**
  * Outer-output ledger for one run: admits log entries, the completion value,
@@ -216,7 +219,7 @@ class OutputLedger {
   }
 
   /** Finalize a successful absent-or-JSON completion against the combined cap. */
-  success(logs: string[], value?: PtcJsonValue): PtcRunResult {
+  success(logs: string[], value?: PtcJsonValue): KernelRunResult {
     if (value === undefined) return { logs }
     const valueBytes = this.compactJsonBytes(value)
     if (valueBytes === undefined || this.bytes + valueBytes > this.maxBytes) return this.limit(logs)
@@ -224,14 +227,14 @@ class OutputLedger {
   }
 
   /** Finalize a failure diagnostic, with output-limit taking precedence over the cap. */
-  failure(logs: string[], error: PtcRunFailure): PtcRunResult {
+  failure(logs: string[], error: PtcRunFailure): KernelRunResult {
     const messageBytes = this.textBytes(error.message)
     if (this.bytes + messageBytes <= this.maxBytes) return { logs, error }
     return this.limit(logs)
   }
 
   /** Build the explicit output-limit failure while retaining fitting logs. */
-  limit(logs: string[]): PtcRunResult {
+  limit(logs: string[]): KernelRunResult {
     const fullMessage = `outer output exceeded ${this.maxBytes} bytes`
     const messageBytes = this.textBytes(fullMessage)
     const retained: string[] = []
@@ -258,10 +261,9 @@ class OutputLedger {
 
 /**
  * Owns the two persistent kernel registries and maps one `KernelRunRequest`
- * onto the same outcome vocabulary as the code-execution seam
- * (`PtcRunResult` + `PtcRunFailure` kinds), so programs behave like the
- * seam's persistent backends. Exported for programmatic use and the tests; the
- * model-facing surface is the `run_kernel_code` tool registered in `apply`.
+ * onto the code-execution seam's failure and JSON-value vocabulary. Exported
+ * for programmatic use and the tests; the model-facing surface is the
+ * `run_kernel_code` tool registered in `apply`.
  */
 export class KernelManager {
   readonly #config: ResolvedConfig

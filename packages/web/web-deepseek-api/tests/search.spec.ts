@@ -14,13 +14,14 @@ import {
 import * as webApiPlugin from '@deepseek-ai/dsh-web-deepseek-api'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { customGuidance } from './guidance.ts'
+import { keyCandidate } from './sources.ts'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
 const searchProvider = (options: DeepSeekSearchApiOptions): DeepSeekSearchApiProvider =>
   new DeepSeekSearchApiProvider(() => options)
 
 const BASE = 'https://api.deepseek.test/api/v1/tools'
-const auth = (key: string, baseURL = BASE): DeepSeekSearchApiOptions['auth'] => ({ sources: [{ kind: 'api-key', baseURL, key }] })
+const auth = (key: string): DeepSeekSearchApiOptions['auth'] => ({ sources: [keyCandidate(`${BASE}/search`, key)] })
 
 const options = {
   auth: auth('ds-key'),
@@ -74,8 +75,9 @@ describe('mapSearchResponse', () => {
 })
 
 describe('DeepSeekSearchApiProvider availability', () => {
-  it('is unavailable without a key', () => {
-    expect(searchProvider({ ...options, auth: auth('') }).available()).toBe(false)
+  it('is unavailable without a source, and available with a key whose presence only ready() reads', () => {
+    expect(searchProvider({ ...options, auth: { sources: [] } }).available()).toBe(false)
+    expect(searchProvider({ ...options, auth: auth('') }).available()).toBe(true)
   })
 
   it('is available with a key', () => {
@@ -84,10 +86,6 @@ describe('DeepSeekSearchApiProvider availability', () => {
 
   it('is available with only a misconfigured source, which the search reports', () => {
     expect(searchProvider({ ...options, auth: { sources: [{ kind: 'misconfigured', message: 'route settings do not resolve' }] } }).available()).toBe(true)
-  })
-
-  it('is misconfigured when the base URL is unparseable', () => {
-    expect(searchProvider({ ...options, auth: auth('ds-key', 'not a url') }).available()).toBe(false)
   })
 
   it.each([0, 1.5])('is unavailable with invalid count %j', (count) => {

@@ -3,33 +3,39 @@ import type {
   CompactionSummaryNode, ConversationMatch, ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-compaction/types'
-import { chatNode } from './common.ts'
+import { chatNode, contextLocation } from './common.ts'
 import { compactSource, compactSummary, updateCompactionState } from './command.ts'
 
 declare module '../contract/chat-nodes.ts' {
   interface ChatNodeDataMap {
-    /** Automatic compaction checkpoint marker. */
-    compaction: CompactionSummaryNode
+    /** Automatic compaction progress or committed checkpoint. */
+    compaction: CompactionSummaryNode | CompactionProgress
   }
 }
 
+/** Progress without a committed summary; terminal states never animate. */
+export type CompactionProgress = {
+  readonly kind: 'compaction-progress'
+} & (
+  | { readonly status: 'running' }
+  | { readonly status: 'interrupted' }
+  | { readonly status: 'ended'; readonly error?: string }
+)
+
 interface CompactionState {
-  readonly start?: ConversationMatch
+  readonly ended?: ConversationMatch
   readonly summary?: ConversationMatch
   readonly checkpoint?: ConversationMatch
-  readonly end?: ConversationMatch
 }
 
 function fallbackState(context: ConversationNodeContext<CompactionState>): CompactionState {
-  const start = context.matches.find(match => match.event.type === 'compaction/start')
+  const ended = context.matches.find(match => match.event.type === 'compaction/end')
   const summary = context.matches.find(match => match.event.type === 'compaction/summary')
   const checkpoint = context.matches.find(match => compactSource(match.event) !== undefined)
-  const end = context.matches.find(match => match.event.type === 'compaction/end')
   return {
-    ...start === undefined ? {} : { start },
+    ...ended === undefined ? {} : { ended },
     ...summary === undefined ? {} : { summary },
     ...checkpoint === undefined ? {} : { checkpoint },
-    ...end === undefined ? {} : { end },
   }
 }
 
@@ -53,48 +59,24 @@ export const compactionDefinition: ConversationNodeDefinition<CompactionState> =
     return null
   },
   start: () => ({}),
-  update: (context, match) => updateCompactionState(context.state, match),
+  update: (context, match) => match.event.type === 'compaction/end'
+    ? { ...context.state, ended: match }
+    : updateCompactionState(context.state, match),
   buildViewNode: (context) => {
-    // Merge window-derived evidence under incremental state: the start-role
-    // initialization leaves the state empty until the first update match, so
-    // a window that only holds `compaction/start` must still find it.
-    const state = { ...fallbackState(context), ...context.state }
-    // A landed checkpoint produces the summary marker. Before it — or when the
-    // run ended without one (abort/failure) — the window must still show a
-    // row: automatic compaction is slow (it summarizes the whole transcript)
-    // and an interrupted one is otherwise invisible while the reader sits
-    // waiting on a turn that never steps.
-    if (state.checkpoint !== undefined) {
-      const marker = compactSummary(state.summary, state.checkpoint)
-      return chatNode(context, 'compaction', marker.seq, marker)
+    const state = context.state ?? fallbackState(context)
+    if (state.checkpoint === undefined) {
+      const anchor = context.start ?? state.ended
+      if (anchor === undefined) return null
+      const location = contextLocation(context)
+      const closed = (location.kind === 'turn' || location.kind === 'step') && location.turn.status === 'closed'
+      const ended = state.ended?.event
+      const progress: CompactionProgress = ended?.type === 'compaction/end'
+        ? { kind: 'compaction-progress', status: 'ended', ...ended.data.error === undefined ? {} : { error: ended.data.error } }
+        : { kind: 'compaction-progress', status: closed ? 'interrupted' : 'running' }
+      return chatNode(context, 'compaction', anchor.event.seq, progress)
     }
-    const end = state.end
-    if (end !== undefined) {
-      const error = (end.event.data as { error?: unknown }).error
-      return chatNode(context, 'compaction', end.event.seq, {
-        kind: 'compaction',
-        seq: end.event.seq,
-        time: end.event.time,
-        summary: null,
-        summaryEventSeq: null,
-        shadowedItemCount: null,
-        shadowedTokenCount: null,
-        status: 'interrupted',
-        ...typeof error === 'string' && error !== '' ? { error } : {},
-      })
-    }
-    const start = state.start
-    if (start === undefined) return null
-    return chatNode(context, 'compaction', start.event.seq, {
-      kind: 'compaction',
-      seq: start.event.seq,
-      time: start.event.time,
-      summary: null,
-      summaryEventSeq: null,
-      shadowedItemCount: null,
-      shadowedTokenCount: null,
-      status: 'running',
-    })
+    const marker = compactSummary(state.summary, state.checkpoint)
+    return chatNode(context, 'compaction', marker.seq, marker)
   },
 }
 

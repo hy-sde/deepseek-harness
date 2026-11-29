@@ -58,6 +58,7 @@ harness 由 `packages/` 下的 npm 包组装而成，按能力系列分组：会
 | [`debug/`](debug/README.zh.md) | DAP 能力族：`ctx.dap` seam + 面向模型的 `debug` 工具（断点、单步、求值） |
 | [`codebase-memory/`](codebase-memory/README.zh.md) | 面向模型的 codebase-memory CLI 工具：基于本地守护进程的索引知识图谱查询、追踪与 ADR |
 | [`skill/`](skill/README.zh.md) | skill（技能）能力系列：提供方注册表、本地提供方、面向模型的目录／loader |
+| [`connector/`](connector/README.zh.md) | 通过现有能力接入第三方服务的插件 |
 | [`compaction/`](compaction/README.zh.md) | 压缩（compaction）能力系列：Service Definition + 基础提供方 + 命令 Consumer |
 | [`context/`](context/README.zh.md) | 模型可见请求上下文：workspace 指令、时间上下文、引用 |
 | [`memory/`](memory/README.zh.md) | 长期记忆能力族：`ctx.memory` 记忆库、压缩期抽取与 retain/recall 工具 |

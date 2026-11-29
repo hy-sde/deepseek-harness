@@ -18,7 +18,6 @@
  */
 
 import { Context, FiberState, Service } from '@deepseek-ai/cordis'
-import type { ZodType } from '@deepseek-ai/zod'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type {
   Session,
@@ -72,6 +71,16 @@ export interface ProjectionHandle<S> {
   dispose(): Promise<void>
 }
 
+/** Parser required for persisted projection state and client views. */
+export interface ProjectionSchema<T> {
+  /**
+   * Validate and decode one untrusted persisted or wire value.
+   * @param value - value read from persistence or prepared for transport.
+   * @returns the decoded projection value.
+   */
+  parse(value: unknown): T
+}
+
 /**
  * One domain's state-driven computation unit: a pure synchronous fold plus
  * declarations and an optional client view — never an opaque getter. The framework drives
@@ -84,7 +93,7 @@ export interface ProjectionDefinition<K extends string, S> {
   /** The projection key this unit owns. */
   key: K
   /** Validates persisted state before it seeds a fold. */
-  stateSchema: ZodType<S>
+  stateSchema: ProjectionSchema<S>
   /**
    * State for the empty log and its immutable Session metadata.
    * @param header - immutable metadata for the Session being projected.
@@ -104,7 +113,7 @@ export interface ProjectionDefinition<K extends string, S> {
   /** Client view. Omit for host-only units. */
   wire?: K extends keyof SessionProjectionMap ? {
     /** Validates the wire payload before it leaves the host. */
-    viewSchema: ZodType<SessionProjectionViewValue<SessionProjectionMap[K]>>
+    viewSchema: ProjectionSchema<SessionProjectionViewValue<SessionProjectionMap[K]>>
     /**
      * State → wire payload (the read-side projection). The live drive keeps
      * the two latest raw results and compares them with `Object.is`; an
@@ -381,7 +390,7 @@ export class SessionProjectionRegistry extends Service {
     onEffect: (release: () => Promise<void>) => void,
   ): Promise<ProjectionHandle<S>> {
     const wire = definition.wire as {
-      viewSchema: ZodType
+      viewSchema: ProjectionSchema<unknown>
       view(state: S): unknown
       summary?: boolean
     } | undefined

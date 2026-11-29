@@ -30,7 +30,7 @@ export interface ReadWindow {
 export interface FileTextLine {
   /** 1-based line number in the file. */
   number: number
-  /** Line text without its trailing newline. */
+  /** Line text without its trailing newline; from {@link buildWindow}, it references no string larger than one input chunk. */
   text: string
 }
 
@@ -87,24 +87,29 @@ function newAccumulator(): WindowAccumulator {
   return { lines: [], totalLines: 0, outputBytes: 0, truncatedByBytes: false, wideLineNumbers: [] }
 }
 
-function truncateLine(line: string, maxLineLength: number, truncated: boolean): string {
-  return truncated ? `${line.substring(0, maxLineLength)}... (line truncated to ${maxLineLength} chars)` : line
+function truncateLine(line: string, maxLineLength: number): string {
+  return line.length > maxLineLength ? `${line.substring(0, maxLineLength)}... (line truncated to ${maxLineLength} chars)` : line
 }
 
 function lineByteSize(line: string, currentLineCount: number): number {
   return Buffer.byteLength(line, 'utf8') + (currentLineCount > 0 ? 1 : 0)
 }
 
-function consumeLine(acc: WindowAccumulator, rawLine: string, request: ReadWindow, bufferOverflowed: boolean): void {
-  acc.totalLines += 1
-  if (acc.truncatedByBytes || acc.totalLines < request.offset || acc.lines.length >= request.limit) return
+function wantsNextLine(acc: WindowAccumulator, request: ReadWindow): boolean {
+  return !acc.truncatedByBytes && acc.totalLines + 1 >= request.offset && acc.lines.length < request.limit
+}
 
-  // A buffer that overflowed the column cap proves dropped content even when
-  // stripping a trailing \r brings the measured length back down to the cap (a
-  // lone \r at index maxLineLength), so it marks the line wide — and keeps the
-  // truncation suffix on the display — regardless.
-  const wide = bufferOverflowed || rawLine.length > request.maxLineLength
-  const text = truncateLine(rawLine, request.maxLineLength, wide)
+function consumeLine(acc: WindowAccumulator, rawLine: string, request: ReadWindow): void {
+  const wanted = wantsNextLine(acc, request)
+  acc.totalLines += 1
+  if (!wanted) return
+
+  // A kept line past the column cap displays truncated; recording it wide lets
+  // seen-line callers skip the row so a later edit cannot silently drop the
+  // column-cut tail. The buffer cap one line above guarantees the length check
+  // still fires after a trailing `\r` strip.
+  const wide = rawLine.length > request.maxLineLength
+  const text = truncateLine(rawLine, request.maxLineLength)
   const bytes = lineByteSize(text, acc.lines.length)
   if (acc.outputBytes + bytes > request.maxBytes) {
     acc.truncatedByBytes = true
@@ -132,7 +137,8 @@ function finish(acc: WindowAccumulator, request: ReadWindow, displayPath: string
  * Build one window from streamed or whole-file chunks, enforcing line and byte caps while still
  * scanning to an exact total line count, and throwing `FS_NOT_FOUND` when the requested offset is
  * past EOF.
- * @param chunks - decoded text chunks in file order; chunk boundaries carry no meaning.
+ * @param chunks - decoded text chunks in file order; chunk boundaries carry no meaning. A kept line
+ *   that is a whole chunk is returned as that chunk, so a chunk must not be a substring of a larger string.
  * @param request - the resolved window; the caller has already applied its defaults and caps.
  * @param displayPath - the caller-facing path used in the offset-out-of-range error.
  * @returns the numbered window lines, the total line count seen, the
@@ -145,45 +151,46 @@ export async function buildWindow(
   displayPath: string,
 ): Promise<WindowResult> {
   const acc = newAccumulator()
-  // One char past the truncation point is enough to prove a line overflows.
-  const lineBufferCap = request.maxLineLength + 1
+  // Two chars past the truncation point still prove a line overflows after a trailing `\r` is stripped.
+  const lineBufferCap = request.maxLineLength + 2
   let lineBuffer = ''
-  // Whether content was dropped because the line exceeded the buffer cap. A
-  // trailing-\r strip can hide that overflow from the length check (a lone \r
-  // at index maxLineLength), so it is tracked explicitly per line.
-  let lineBufferOverflowed = false
+  let lineHasText = false
+  let lineHasSlice = false
 
-  function appendToLineBuffer(segment: string): void {
-    if (lineBuffer.length >= lineBufferCap) {
-      // Only real dropped characters prove overflow: an empty segment at an
-      // exact-cap buffer (a chunk boundary right after the cap) drops nothing.
-      if (segment.length > 0) lineBufferOverflowed = true
-      return
-    }
-    lineBuffer += segment
-    if (lineBuffer.length > lineBufferCap) {
-      lineBuffer = lineBuffer.slice(0, lineBufferCap)
-      lineBufferOverflowed = true
+  // Only lines the window still wants are collected, up to the truncation point.
+  function appendToLineBuffer(chunk: string, start: number, end: number): void {
+    const stop = Math.min(end, start + lineBufferCap - lineBuffer.length)
+    if (stop <= start || !wantsNextLine(acc, request)) return
+    if (start === 0 && stop === chunk.length) {
+      lineBuffer += chunk
+    } else {
+      lineBuffer += chunk.slice(start, stop)
+      lineHasSlice = true
     }
   }
 
   function flushLine(): void {
-    consumeLine(acc, stripCarriageReturn(lineBuffer), request, lineBufferOverflowed)
+    // A slice keeps its whole chunk alive, and kept lines outlive the read, so a line built from a
+    // slice is copied once; a UTF-16LE round trip keeps lone surrogates.
+    const line = lineHasSlice ? Buffer.from(lineBuffer, 'utf16le').toString('utf16le') : lineBuffer
+    consumeLine(acc, stripCarriageReturn(line), request)
     lineBuffer = ''
-    lineBufferOverflowed = false
+    lineHasSlice = false
   }
 
   for await (const chunk of chunks) {
     let startPos = 0
     let newlinePos: number
     while ((newlinePos = chunk.indexOf('\n', startPos)) !== -1) {
-      appendToLineBuffer(chunk.slice(startPos, newlinePos))
+      appendToLineBuffer(chunk, startPos, newlinePos)
       flushLine()
+      lineHasText = false
       startPos = newlinePos + 1
     }
-    appendToLineBuffer(chunk.slice(startPos))
+    appendToLineBuffer(chunk, startPos, chunk.length)
+    if (startPos < chunk.length) lineHasText = true
   }
-  if (lineBuffer.length > 0) flushLine()
+  if (lineHasText) flushLine()
   return finish(acc, request, displayPath)
 }
 
