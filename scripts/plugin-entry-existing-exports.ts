@@ -94,9 +94,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'hasUnsafeIntegerToken', 'hostFrameParseCeiling', 'logTruncationMarker', 'readProcessStart',
     'resolvePythonBin', 'validateChildFrame',
   ],
-  '@deepseek-ai/dsh-experimental-worktree': [
-    'CREATED_RECORD', 'createdWorktreeSchema', 'generatedWorktreeName', 'worktreeProjection',
-  ],
   '@deepseek-ai/dsh-file-reference-local': [
     'DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES', 'DEFAULT_FILE_SEARCH_MAX_ENTRIES',
     'DEFAULT_FILE_SEARCH_MAX_RESULTS', 'FILE_REFERENCE_PROMPT', 'WorkspaceFileSearch',

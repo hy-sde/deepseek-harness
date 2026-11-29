@@ -83,7 +83,6 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-credentials': ['credentialKey'],
   // Stateless; a safe classification would turn the forge panel's forge and worktree peers into dependencies.
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
-  '@deepseek-ai/dsh-experimental-worktree': ['generatedWorktreeName', 'CREATED_RECORD', 'createdWorktreeSchema'],
   // Stateless; the injected WebServer remains a peer.
   '@deepseek-ai/dsh-host-webserver': ['normalizeBindAddress'],
   // The forge panel matches ctx.fs failures with `instanceof FsError`.

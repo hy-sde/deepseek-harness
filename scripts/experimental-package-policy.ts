@@ -34,7 +34,6 @@ export const LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[]
   'packages/experimental/browser-use-runtime',
   'packages/experimental/browser-use-stagehand-native',
   'packages/experimental/claude-code-mods',
-  'packages/experimental/client-ui-forge',
   'packages/experimental/client-ui-stats',
   'packages/experimental/computer-use-cua-driver-mcp',
   'packages/experimental/computer-use-cua-driver-native',
@@ -50,7 +49,6 @@ export const LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[]
   'packages/experimental/tool-subagent-oar',
   'packages/experimental/webworker-packer',
   'packages/experimental/webworker-runtime',
-  'packages/experimental/worktree',
 ]
 const unprefixedNames = new Set(Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS))
 

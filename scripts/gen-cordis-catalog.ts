@@ -129,9 +129,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionProjectionCache: 'session-projection.md',
   sessionProjections: 'session-projection.md',
   workingDirectory: 'working-directory.md',
-  sessionWorktrees: 'worktrees.md',
   forge: 'forge.md',
-  forgePanel: 'forge.md',
   forgeSession: 'forge.md',
   sessionController: 'session.md',
   sessionStatus: 'web-client.md',
@@ -236,7 +234,6 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   resources: 'client-side resource model (protocol providers, pins, live sources) — packages/client/resources/README.md owns the API',
   sidebarRight: 'client-side right-Sidebar navigation face — packages/client/ui-sidebar-right/README.md owns the API',
   sidebarRightTabs: 'client-side right-Sidebar tab-type registry — packages/client/ui-sidebar-right/README.md owns the API',
-  forgeChanges: 'client-side changes view face for other plugins — docs/subsystems/forge.md#extension-api owns the API',
   documentPreviews: 'client-side document renderer registry — docs/subsystems/sidebar-right.md owns the API',
 }
 
@@ -286,7 +283,6 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'workflow': 'workflow.md',
   'workspace': 'workspace.md',
   'working-directory': 'working-directory.md',
-  'worktree': 'worktrees.md',
 }
 
 /**
@@ -405,15 +401,6 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   AssistantStreamFrame: 'core.md',
   ContentBlock: 'llm-streaming.md',
   CreateAgentOptions: 'core.md',
-  CreateWorktreeRequest: 'worktrees.md',
-  CreatedWorktree: 'worktrees.md',
-  CreateWorktreePhase: 'worktrees.md',
-  EnterWorktreeRequest: 'worktrees.md',
-  EnteredWorktree: 'worktrees.md',
-  RestoreWorktreeRequest: 'worktrees.md',
-  WorktreeCleanup: 'worktrees.md',
-  WorktreeCreation: 'worktrees.md',
-  RestoredWorktree: 'worktrees.md',
   ChangeRequestBriefListener: 'forge.md',
   ChangeRequestKnownState: 'forge.md',
   ChangeRequestListener: 'forge.md',

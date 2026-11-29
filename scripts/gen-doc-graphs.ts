@@ -299,7 +299,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Code host change requests',
     mode: 'seam',
     implementations: ['experimental-forge-github'],
-    consumers: ['experimental-forge-session', 'experimental-client-ui-forge'],
+    consumers: ['experimental-forge-session'],
     note: 'Providers map remote and change request URLs, look up change requests by head branch, and read status in batches; watchers of one change request share one polling loop.',
   },
   {
@@ -307,24 +307,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-forge-session',
     title: 'Session change request bindings',
     mode: 'service',
-    consumers: ['experimental-client-ui-forge'],
     note: 'A Session projection derives bindings from shell results and binding records and publishes their URLs without status to clients; push results trigger head-branch discovery, and Session watchers poll bound change requests through the forge registry.',
-  },
-  {
-    key: 'forgePanel',
-    pkg: 'experimental-client-ui-forge',
-    title: 'Forge panel Remote',
-    mode: 'service',
-    note: 'Streams one panel state per followed Session: Git inspection using Session permissions, the recognized code host and its sign-in, and the bound change requests with polled status.',
-  },
-  {
-    key: 'sessionWorktrees',
-    pkg: 'experimental-worktree',
-    title: 'Retained Session checkout',
-    mode: 'seam',
-    implementations: ['experimental-worktree'],
-    consumers: ['experimental-client-ui-forge'],
-    note: 'Creates and restores a retained Session checkout from a pinned local commit. Existing write permissions govern the checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
   },
   {
     key: 'workingDirectory',

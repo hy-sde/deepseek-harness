@@ -566,8 +566,8 @@ describe('client bundle purity gate', () => {
 })
 
 describe('client bundle experimental input isolation', () => {
-  const experimental = '@deepseek-ai/dsh-experimental-client-ui-forge'
-  const experimentalDir = packageDir('experimental/client-ui-forge')
+  const experimental = '@deepseek-ai/dsh-experimental-speech-to-text'
+  const experimentalDir = packageDir('experimental/speech-to-text')
 
   function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'dsh-client-inputs-'))

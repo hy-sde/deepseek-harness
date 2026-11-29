@@ -70,13 +70,6 @@
       "[data-files-navigator-row] > :not(.navigator)": 1
     }
   },
-  "packages/client/ui-sidebar/src/client/SidebarRoot.module.css": {
-    "has-outside-subject": {
-      ".panelEntry:has(:focus-visible) .panelUnpin": 1,
-      ".panelEntry:has(.panelUnpin):has(:focus-visible) .panelTrailing": 1,
-      ".panelEntry:has(.panelUnpin):hover .panelTrailing": 1
-    }
-  },
   "packages/client/ui-tool/src/client/tool/components/ToolRow.module.css": {
     "has-outside-subject": {
       ".row:not([aria-expanded=\"true\"]):has(.fileTargetLink:hover) .diffAdded": 1,
@@ -89,11 +82,6 @@
     },
     "unkeyed-costly-subject": {
       ".sessionRow .rowQuickActions > :global([data-slot]) > :not(.pinnedAction)": 1
-    }
-  },
-  "packages/experimental/client-ui-forge/src/client/ChangedFiles.module.css": {
-    "unkeyed-costly-subject": {
-      ".viewed > :not(.chevron):not(.name):not(.threads)": 1
     }
   },
   "packages/experimental/timeline/src/client/timeline.css": {
