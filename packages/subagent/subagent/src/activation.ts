@@ -63,11 +63,19 @@ interface ActivationBase {
   /** Published synchronously before teardown; subsequent callers share this transaction. */
   closing: Promise<void> | undefined
   /**
-   * Whether local input was accepted or external startup completed, including
+  /** Whether local input was accepted or external startup completed, including
    * any required catalog publication. Until then, teardown owes the parent no
    * settlement notice, even if this epoch's start event was already published.
    */
   accepted: boolean
+  /** Epoch ms of the last observed progress (inbox, status, stream, report). */
+  lastProgress: number
+  /** Whether the child is inside a live `llm/stream` call right now. */
+  activeStream: boolean
+  /** Whether a raised wedge decision for this child awaits its parent. */
+  wedgeOutstanding: boolean
+  /** Epoch ms when the parent last resolved this child's wedge decision. */
+  wedgeResolvedAt: number | undefined
 }
 
 /** Resources retained only for the selected execution kind. */

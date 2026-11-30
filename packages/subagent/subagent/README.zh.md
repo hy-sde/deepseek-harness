@@ -48,6 +48,12 @@ kind: "package-reference"
 
 **插件 → 子智能体**页面的限制部分编辑 Host 的 `subagent` 设置分节。用户值覆盖本插件的组合配置；恢复默认会删除用户覆盖。`maxDepth` 默认为 `1`，在委派工具自身未配置深度时提供默认值。工具显式指定的深度（包括 `provider-managed`）优先。深度 `0` 禁止继承此设置的工具委派；深度 `1` 只允许直接子代理。修改在下一次委派时生效。直接调用服务的调用方仍自行提供可选的请求深度。
 
+### 决策与监督
+
+需要答案的后台子代理会报告一条带键决策：报告携带 `decisionKey`、`status`（子代理仍可推进时为 `needs-decision`，无法推进时为 `blocked`）和一段可操作的 `summary`。运行时把决策记录在父会话的持久事件日志上（`subagent/decision`，仅日志），以合并后的通知唤醒父级并列出所有未决键，父级以同一键应答后记录关闭。`ctx.subagents.listOpenDecisions(parent)` 列出未决记录；`ctx.subagents.resolveOpenDecision(parent, childId, key)` 幂等地关闭一条。记录通过日志折叠在主机重启后存续。
+
+楔形监督补上剩余的缺口：驻留子代理若持续运行却无进展且无模型流输出，超过 `wedgeStaleMs`（默认 15 分钟）后，运行时会代它发起一条 `wedge:<childId>` 的 `blocked` 决策，摘要写明空闲时长与主机模型槽位压力。应答该楔形键即确认；应答后经过 `wedgeCoolDownMs`（1 小时）冷却期，同一停滞才会再次发起；未应答的楔形每 `staleDecisionReNotifyMs`（30 分钟）至多再提醒一次。`supervisorTickMs`（15 秒）为监督轮询间隔，`0` 禁用监督器。`wakeCoalesceMs`（150 毫秒）把同时到达的决策唤醒合并为一条父级通知。
+
 ### Activation 容量
 
 在 Host 插件上设置 `maxActiveSubagents`，限制每棵 subagent 树中在线和正在创建的子级数量。默认值为 `8`，接受正安全整数。顶层父级建立由本地和外部后代共享的池，根父级不占名额。新建和冷恢复在让出执行前预留名额，资源释放完成后才归还。有待处理收件箱内容以及正在停止的 activation 仍计入容量；向驻留子级发送消息复用其名额。委派深度是独立策略。

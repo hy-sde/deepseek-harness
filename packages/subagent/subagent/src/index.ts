@@ -76,6 +76,14 @@ import type { SubagentLiveCatalogEntry, SubagentLiveDescendantListEntry } from '
 import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
 import { subagentCatalogProjectionDefinition } from './catalog.ts'
 import { ROOT_AGENT_NAME } from './names.ts'
+import { foldSubagentDecisions, openDecisionLedgerKey } from './decisions.ts'
+import type { SubagentDecisionEventData } from './decisions.ts'
+import type { OpenDecision } from './types.ts'
+import { normalizeDecisionKey } from './types.ts'
+import { diagnoseWedge, wedgeDecisionKey, WEDGE_DECISION_STATUS, wedgeDecisionSummary } from './supervision.ts'
+import { createDecisionsNoticeMessage } from './continuation-messages.ts'
+import { errorChain } from '@deepseek-ai/dsh-llm'
+import type { SupervisionConfig } from './supervision.ts'
 
 export type {} from './catalog.ts'
 export type {} from './projection.ts'
@@ -130,6 +138,20 @@ export {
 } from './child-agent.ts'
 export type { ChildComposition, DelegatedPolicyOverrides } from './child-agent.ts'
 export type { AgentMessageSource, SubagentSettledMessageSource } from './continuation-messages.ts'
+export {
+  diagnoseWedge,
+  isWedgeDecisionKey,
+  wedgeDecisionKey,
+  WEDGE_DECISION_STATUS,
+  wedgeDecisionSummary,
+} from './supervision.ts'
+export type { SupervisionConfig, WedgeProbe, WedgeVerdict } from './supervision.ts'
+export {
+  foldSubagentDecisions,
+  openDecisionLedgerKey,
+  SUBAGENT_DECISION_EVENT_TYPE,
+} from './decisions.ts'
+export type { SubagentDecisionEventData } from './decisions.ts'
 export type * from './control-types.ts'
 export type { SubagentDescendantListEntry, SubagentLiveCatalogEntry, SubagentLiveDescendantListEntry } from './list-children.ts'
 export type { SubagentRunEndInfo, SubagentRunInfo } from './types.ts'
@@ -195,6 +217,16 @@ export interface Config {
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+  /** Coalescing window for decision wakes (ms); 0 wakes immediately. */
+  wakeCoalesceMs: Volatile<number>
+  /** No-progress threshold before a resident running child is flagable (ms). */
+  wedgeStaleMs: Volatile<number>
+  /** Interval between supervision ticks (ms); 0 disables the supervisor. */
+  supervisorTickMs: Volatile<number>
+  /** Suppress re-raising a wedge for a child until this long after resolve (ms). */
+  wedgeCoolDownMs: Volatile<number>
+  /** Minimum interval between stale-decision re-notifications (ms). */
+  staleDecisionReNotifyMs: Volatile<number>
 }
 
 /** Named provider registry with managed activations, durable discovery, and local child messaging. */
@@ -202,10 +234,27 @@ export class SubagentRuntime extends TypertRemoteService {
   static Config = z.object({
     maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1).volatile(),
     maxActiveSubagents: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(8).volatile(),
+    /** Coalescing window for decision wakes (ms); 0 wakes immediately. */
+    wakeCoalesceMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(150).volatile(),
+    /** No-progress threshold before a resident running child is flagable (ms). */
+    wedgeStaleMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(900_000).volatile(),
+    /** Interval between supervision ticks (ms); 0 disables the supervisor. */
+    supervisorTickMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(15_000).volatile(),
+    /** Suppress re-raising a wedge for a child until this long after resolve (ms). */
+    wedgeCoolDownMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(3_600_000).volatile(),
+    /** Re-notify the parent about an unanswered decision once it is this old (ms). */
+    /** Minimum interval between stale-decision re-notifications (ms). */
+    staleDecisionReNotifyMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1_800_000).volatile(),
   })
   static inject = ['workingDirectory', 'sessionProjections']
   private providers = new Map<string, SubagentProvider>()
   private manager: SubagentManager | undefined
+  /** Durable open-decision records by ledger key (`childId\0key`), folded from parent logs. */
+  private readonly openDecisions = new Map<string, OpenDecision>()
+  /** Parent session ids whose event log was already folded into the ledger. */
+  private readonly hydratedParents = new Set<SessionId>()
+  /** Per-child last stale-decision re-notification epoch ms (wedge and report notices). */
+  private readonly lastStaleNotify = new Map<string, number>()
   /**
    * The contained lifecycle-edge publisher. Built here because scoped dispatch
    * keys its carrier by this exact service instance, whose own context filter
@@ -229,7 +278,20 @@ export class SubagentRuntime extends TypertRemoteService {
         identityOf: session => identityProjection.stateOf(session).identity,
         catalogOf: session => subagentCatalogProjectionDefinition.wire.view(catalogProjection.stateOf(session)),
         emitLifecycle: this.emitLifecycle,
-      }, () => this.maxActiveSubagents)
+        onDecisionReport: (childId, parentId, decision) => this.recordOpenDecision(childId, parentId, decision),
+      }, () => this.maxActiveSubagents, { wakeCoalesceMs: this.config.wakeCoalesceMs.get() })
+      ctx.effect(() => {
+        this.attachStreamSupervision(childCtx)
+        return () => undefined
+      }, 'subagents.streamSupervision()')
+      ctx.effect(() => {
+        const tickMs = this.config.supervisorTickMs.get()
+        if (tickMs <= 0) return () => undefined
+        const timer = setInterval(() => {
+          void this.runSupervision(Date.now()).catch(() => undefined)
+        }, tickMs)
+        return () => clearInterval(timer)
+      }, 'subagents.supervisor()')
       this.manager = manager
       childCtx.effect(() => () => {
         /* v8 ignore else -- one injected binding owns the slot until its fiber disposes. */
@@ -676,6 +738,197 @@ export class SubagentRuntime extends TypertRemoteService {
         )
       }
     }
+  }
+
+  // ── Keyed open-decision ledger ────────────────────────────────────────────
+
+  /** Fold a parent's persisted decision events into the ledger once per parent. */
+  private ensureHydrated(parentId: SessionId): void {
+    if (this.hydratedParents.has(parentId)) return
+    this.hydratedParents.add(parentId)
+    const sessions = this.ctx.get('sessions')
+    if (sessions === undefined) return
+    try {
+      const parent = sessions.get(parentId)
+      if (parent === undefined) return
+      // In-process records are newer than the log: they win.
+      const live = new Map(this.openDecisions)
+      // Deprecated synchronous reads are prohibited for new logic, but ledger
+      // hydration is a one-shot fold at first decision access; the snapshot is
+      // reused until the next append.
+      const folded = foldSubagentDecisions(parent.snapshotEvents())
+      for (const [key, decision] of folded) {
+        if (!live.has(key)) this.openDecisions.set(key, decision)
+      }
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`subagent decision ledger hydration for "${parentId}" failed: ${errorChain(error)}`)
+    }
+  }
+
+  /** Record one decision-shaped report durably and in-process. */
+  private recordOpenDecision(childId: SessionId, parentId: SessionId, decision: {
+    readonly key: string
+    readonly status: 'needs-decision' | 'blocked'
+    readonly summary: string
+    readonly label: string
+  }): void {
+    const record: OpenDecision = {
+      childId,
+      key: decision.key,
+      label: decision.label,
+      status: decision.status,
+      summary: decision.summary,
+      openedAt: Date.now(),
+    }
+    this.openDecisions.set(openDecisionLedgerKey(childId, decision.key), record)
+    this.appendDecisionEvent(parentId, { phase: 'open', childId, key: decision.key, status: decision.status, summary: decision.summary, label: decision.label, openedAt: record.openedAt })
+  }
+
+  /** Append one durable decision event; best-effort — the ledger survives without it. */
+  private appendDecisionEvent(parentId: SessionId, data: SubagentDecisionEventData): void {
+    try {
+      const sessions = this.ctx.get('sessions')
+      const parent = sessions?.get(parentId)
+      if (parent === undefined) return
+      parent.append('subagent/decision', data)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`subagent decision event on "${parentId}" was not persisted: ${errorChain(error)}`)
+    }
+  }
+
+  /** List the durable open decisions one exact live parent owes answers to. */
+  listOpenDecisions(parent: Agent): OpenDecision[] {
+    const root = this.manager?.rootOf(parent) ?? parent
+    this.ensureHydrated(root.id)
+    const rootId = root.id
+    const result: OpenDecision[] = []
+    for (const decision of this.openDecisions.values()) {
+      if (decision.childId === rootId) result.push(decision)
+    }
+    return result
+  }
+
+  /** Close one open decision by key; idempotent, returns whether it was open. */
+  resolveOpenDecision(parent: Agent, childId: SessionId, key: string): boolean {
+    const normalized = normalizeDecisionKey(key)
+    if (normalized.length === 0) return false
+    const root = this.manager?.rootOf(parent) ?? parent
+    this.ensureHydrated(root.id)
+    // The root agent's own id keys its ledger; child decisions key by child id.
+    const ledgerKey = openDecisionLedgerKey(childId, normalized)
+    const record = this.openDecisions.get(ledgerKey)
+    if (record === undefined) return false
+    this.openDecisions.delete(ledgerKey)
+    this.lastStaleNotify.delete(childId)
+    this.manager?.markWedgeResolved(childId)
+    this.appendDecisionEvent(parent.id, { phase: 'resolve', childId, key: normalized, openedAt: Date.now() })
+    return true
+  }
+
+  // ── Wedge supervision ─────────────────────────────────────────────────────
+
+  /** Current supervision configuration snapshot. */
+  private get supervisionConfig(): SupervisionConfig {
+    return {
+      wedgeStaleMs: this.config.wedgeStaleMs.get(),
+      wedgeCoolDownMs: this.config.wedgeCoolDownMs.get(),
+      staleDecisionReNotifyMs: this.config.staleDecisionReNotifyMs.get(),
+    }
+  }
+
+  /** Best-effort host model-slot snapshot for wedge summaries. */
+  private readModelSlots(): { running: number; waiting: number; capacity: number } | undefined {
+    try {
+      const stats = this.ctx.get('modelSlots')?.stats()
+      if (stats === undefined) return undefined
+      return { running: stats.running, waiting: stats.waiting, capacity: stats.capacity }
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * One supervision pass: diagnose stalled resident children and raise keyed
+   * wedge decisions with cool-down and stale re-notification. Public for tests.
+   * @param now - the pass's epoch-ms clock.
+   */
+  async runSupervision(now: number): Promise<void> {
+    const manager = this.manager
+    if (manager === undefined) return
+    const config = this.supervisionConfig
+    for (const probe of manager.probeActivations()) {
+      const verdict = diagnoseWedge(probe, now, config)
+      if (verdict.kind !== 'stale') continue
+      const childId = brandString<SessionId>(probe.childId)
+      const key = wedgeDecisionKey(probe.childId)
+      const ledgerKey = openDecisionLedgerKey(childId, key)
+      const existing = this.openDecisions.get(ledgerKey)
+      const summary = wedgeDecisionSummary(probe, verdict.idleForMs, this.readModelSlots())
+      if (existing !== undefined) {
+        if (probe.wedgeResolvedAt !== undefined && now - probe.wedgeResolvedAt < config.wedgeCoolDownMs) continue
+        const last = this.lastStaleNotify.get(probe.childId) ?? 0
+        if (now - last < config.staleDecisionReNotifyMs) continue
+        this.lastStaleNotify.set(childId, now)
+        this.appendDecisionEvent(brandString<SessionId>(probe.parentSession), {
+          phase: 'open', childId: probe.childId, key, status: WEDGE_DECISION_STATUS,
+          summary, label: probe.label, wedge: true as const, openedAt: now,
+        })
+        manager.markWedgeOutstanding(childId)
+        continue
+      }
+      if (probe.wedgeOutstanding) continue
+      this.openDecisions.set(ledgerKey, {
+        childId,
+        key,
+        label: probe.label,
+        status: WEDGE_DECISION_STATUS,
+        summary,
+        openedAt: now,
+        wedge: true,
+      })
+      this.appendDecisionEvent(brandString<SessionId>(probe.parentSession), {
+        phase: 'open', childId: childId, key, status: WEDGE_DECISION_STATUS,
+        summary, label: probe.label, wedge: true as const, openedAt: now,
+      })
+      manager.markWedgeOutstanding(childId)
+      this.lastStaleNotify.set(childId, now)
+      const parent = this.ctx.get('agents')?.get(brandString<SessionId>(probe.parentSession))
+      if (parent === undefined) continue
+      const notice = createDecisionsNoticeMessage([{
+        childId, label: probe.label, status: WEDGE_DECISION_STATUS, key, summary,
+      }])
+      try {
+        manager.wakeParentForDecision(parent, notice)
+      } catch {
+        // A closing parent cannot accept the notice; the ledger still holds it.
+      }
+    }
+  }
+
+  /** Mark one child's stream activity for wedge supervision (process-local). */
+  noteStream(childId: SessionId, active: boolean): void {
+    if (this.manager === undefined) return
+    this.manager.noteStream(childId, active)
+  }
+
+  /** Register the global llm/stream observer marking child stream activity. */
+  private attachStreamSupervision(childCtx: Context): void {
+    const markStream = (childSessionId: SessionId, active: boolean): void => {
+      this.noteStream(childSessionId, active)
+    }
+    childCtx.on('llm/stream', (options, next) => {
+      const raw = String(options.sessionId ?? '')
+      if (raw.length === 0) return next()
+      const callerSessionId = brandString<SessionId>(raw)
+      return (async function* () {
+        markStream(callerSessionId, true)
+        try {
+          yield* next()
+        } finally {
+          markStream(callerSessionId, false)
+        }
+      })()
+    }, { global: true, prepend: true })
   }
 
 }

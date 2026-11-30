@@ -38,10 +38,26 @@ export interface SubagentSettledMessageSource {
   readonly senderSessionId: SessionId
 }
 
+/**
+ * Durable attribution for the runtime's coalesced open-decision wake. One
+ * notice lists every pending keyed decision a parent owes answers to; it is
+ * the manager's own account, never child-authored content.
+ */
+export interface SubagentDecisionsMessageSource {
+  readonly kind: 'subagent-decisions'
+  /** Shown without expanding the row (`notice` context form). */
+  readonly form: 'notice'
+  /** One-line account of how many decisions await answers. */
+  readonly summary: string
+  /** Session ids of the children holding the pending decisions. */
+  readonly childIds: readonly SessionId[]
+}
+
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'agent-message': AgentMessageSource
     'subagent-settled': SubagentSettledMessageSource
+    'subagent-decisions': SubagentDecisionsMessageSource
   }
 }
 
@@ -176,6 +192,50 @@ export function createSettlementMessage(
       summary: boundContextSummary(summary),
       stopReason: terminal.stopReason,
       senderSessionId: childId,
+    },
+  })
+}
+
+/** One pending decision rendered into a coalesced wake notice. */
+export interface PendingDecisionRow {
+  /** The child holding the decision. */
+  readonly childId: SessionId
+  /** Model-facing child label (preset name). */
+  readonly label: string
+  /** Decision status (`needs-decision` or `blocked`). */
+  readonly status: string
+  /** The normalized decision key the parent answers with. */
+  readonly key: string
+  /** Actionable summary of what must be decided. */
+  readonly summary: string
+}
+
+/**
+ * Build the runtime-owned coalesced wake listing every pending decision.
+ * @param rows - pending decisions in wake order.
+ * @returns the durable user-message representation delivered to the parent.
+ */
+export function createDecisionsNoticeMessage(
+  rows: readonly PendingDecisionRow[],
+): ReturnType<typeof createUserMessage> {
+  const summary = `${rows.length} background subagent decision${rows.length === 1 ? '' : 's'} await an answer`
+  return createUserMessage({
+    content: [
+      { type: 'text' as const, text: `${summary}:\n` },
+      ...rows.flatMap(row => [{
+        type: 'text' as const,
+        text: `• ${row.childId} (${row.label}) [${row.status}] "${row.key}": ${row.summary}\n`,
+      }]),
+      {
+        type: 'text' as const,
+        text: 'Answer each key exactly once: send_message to the child with your answer, and the ledger record closes when the child acknowledges it.',
+      },
+    ],
+    source: {
+      kind: 'subagent-decisions' as const,
+      form: 'notice' as const,
+      summary: boundContextSummary(summary),
+      childIds: [...new Set(rows.map(row => row.childId))],
     },
   })
 }

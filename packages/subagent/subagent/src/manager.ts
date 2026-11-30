@@ -28,6 +28,8 @@ import type { ChildComposition, DelegatedPolicyOverrides } from './child-agent.t
 import {
   createAgentMessage, createSettlementMessage, withContinuableReturnGuidance,
 } from './continuation-messages.ts'
+import type { PendingDecisionRow } from './continuation-messages.ts'
+import { createDecisionsNoticeMessage } from './continuation-messages.ts'
 import { installSubagentArchiveAdmission } from './archive-admission.ts'
 import { foldSubagentDescriptor, snapshotSubagentDescriptor } from './descriptor.ts'
 import type { SubagentDescriptorData } from './descriptor.ts'
@@ -38,6 +40,8 @@ import { ROOT_AGENT_NAME, SiblingNameReservations, agentAddress, joinAgentPath, 
 import type { SiblingNameReservation } from './names.ts'
 import type { SubagentCatalogEntry, SubagentIdentityProjection } from './projection-types.ts'
 import type { SubagentRunId } from './types.ts'
+import { normalizeDecisionKey } from './types.ts'
+import type { SubagentReportContent } from './types.ts'
 import type {
   ContinuableCreateRequest, ContinuableCreateSpec, SubagentInterruptAuthority, SubagentCapacity,
   SubagentActivationSpec, SubagentActivation, SubagentMemberNames, SubagentStartRequest, SubagentRun,
@@ -51,6 +55,7 @@ import { SubagentActivationSetupRegistry } from './activation-setup-registry.ts'
 import type { ContinuableSetupContribution } from './activation-setup-registry.ts'
 import { ActivationPool, ChildLock, activationAgent, captureLocalResult, observeLocalFailure, requireLocalActivation } from './activation.ts'
 import type { Activation, ActivationResource, LocalActivation } from './activation.ts'
+import type { WedgeProbe } from './supervision.ts'
 
 /** Inputs shared by model steering and human prompt delivery. */
 type ChildDeliveryOptions = {
@@ -63,6 +68,18 @@ type ChildDeliveryOptions = {
   readonly onAccepted?: () => void
 }
 
+/** A decision-shaped report queued for one coalesced parent wake. */
+interface QueuedDecision extends PendingDecisionRow {
+  /** Epoch ms when the decision was queued. */
+  readonly openedAt: number
+}
+
+/** One parent's pending decision-wake queue and its re-armed timer. */
+interface DecisionWakeQueue {
+  readonly entries: QueuedDecision[]
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
 /** Package-private hooks supplied by the owning service. */
 interface SubagentHost {
   /** Read the current descriptor identity through the service-owned projection. */
@@ -71,6 +88,13 @@ interface SubagentHost {
   catalogOf(session: Session): readonly SubagentCatalogEntry[]
   /** Publish lifecycle events through the owning service's scoped dispatcher. */
   readonly emitLifecycle: LifecycleEmitter
+  /** Runtime callback recording one decision-shaped report in the durable ledger. */
+  readonly onDecisionReport?: (childId: SessionId, parentId: SessionId, decision: {
+    readonly key: string
+    readonly status: 'needs-decision' | 'blocked'
+    readonly summary: string
+    readonly label: string
+  }) => void
 }
 
 /** Inputs shared by fresh and resumed Activation materialization. */
@@ -160,6 +184,10 @@ export class SubagentManager {
   /** Sibling names held by creations that have not committed their catalog entry. */
   private readonly names = new SiblingNameReservations()
   private draining = false
+  /** Per-parent decision-wake queues with re-armed coalescing timers. */
+  private readonly decisionWakes = new Map<SessionId, DecisionWakeQueue>()
+  /** Coalescing window for decision wakes (ms); 0 wakes immediately. */
+  private readonly wakeCoalesceMs: number
 
   /**
    * Build one manager inside the service's Agent-injected context.
@@ -171,7 +199,9 @@ export class SubagentManager {
     private readonly ctx: Context,
     private readonly host: SubagentHost,
     private readonly maxActiveSubagents: () => number,
+    options: { readonly wakeCoalesceMs?: number } = {},
   ) {
+    this.wakeCoalesceMs = options.wakeCoalesceMs ?? 150
     // Drain managed instances before Cordis releases their owning scope.
     const scope = ctx.plugin(function activationOwner() {})
     this.ownerCtx = scope.ctx
@@ -192,6 +222,12 @@ export class SubagentManager {
       yield scope.dispose
       yield () => this.drain()
     }.bind(this), 'subagents.manager()')
+    ctx.effect(() => () => {
+      for (const queue of this.decisionWakes.values()) {
+        if (queue.timer !== undefined) clearTimeout(queue.timer)
+        queue.timer = undefined
+      }
+    }, 'subagents.decisionWakeTimers()')
   }
 
   /**
@@ -246,6 +282,7 @@ export class SubagentManager {
    */
   async drain(): Promise<void> {
     this.draining = true
+    this.flushAllDecisionWakes()
     for (const pending of this.materializations) pending.controller.abort()
     await Promise.all([...this.materializations].map(materialization => materialization.settled))
     await this.disposeRoots([...this.resident.values()], 'activation(s)')
@@ -697,6 +734,24 @@ export class SubagentManager {
         'PARENT_UNAVAILABLE',
       )
     }
+    const decision = decisionShape(options.report)
+    if (decision !== undefined && options.delivery !== 'quiet') {
+      this.sendQuiet(parent, message)
+      this.host.onDecisionReport?.(child.id, parentId as SessionId, decision)
+      this.coalesceDecisionWake(
+        parentId as SessionId,
+        child.id,
+        {
+          childId: child.id,
+          label: decision.label,
+          status: decision.status,
+          key: decision.key,
+          summary: decision.summary,
+          openedAt: Date.now(),
+        },
+      )
+      return message.id
+    }
     if (options.delivery === 'quiet') this.sendQuiet(parent, message)
     else this.sendWaking(parent, message, 'steer')
     return message.id
@@ -864,6 +919,111 @@ export class SubagentManager {
     parent.followup(message)
   }
 
+  /** Record one child progress observation (inbox/status/stream events). */
+  private recordActivity(activation: Activation): void {
+    activation.lastProgress = Date.now()
+  }
+
+  /** Mark/unmark one child's live llm/stream call for wedge supervision. */
+  noteStream(childId: SessionId, active: boolean): void {
+    const activation = this.resident.get(childId)
+    if (activation === undefined) return
+    activation.activeStream = active
+    if (active) activation.lastProgress = Date.now()
+  }
+
+  /** Mark one child's raised wedge decision as answered. */
+  markWedgeResolved(childId: SessionId): void {
+    const activation = this.resident.get(childId)
+    if (activation === undefined) return
+    activation.wedgeOutstanding = false
+    activation.wedgeResolvedAt = Date.now()
+  }
+
+  /** Mark one child's wedge decision as raised and outstanding. */
+  markWedgeOutstanding(childId: SessionId): void {
+    const activation = this.resident.get(childId)
+    if (activation === undefined) return
+    activation.wedgeOutstanding = true
+  }
+
+  /** Detached per-child liveness probes for supervision. */
+  probeActivations(): WedgeProbe[] {
+    const probes: WedgeProbe[] = []
+    for (const activation of this.resident.values()) {
+      if (activation.kind === 'external' || activation.closing !== undefined) continue
+      const parentSession = activation.ancestors.at(-1)
+      if (parentSession === undefined) continue
+      probes.push({
+        childId: activation.childId,
+        parentSession: brandString<SessionId>(parentSession),
+        label: activation.kind === 'local'
+          ? activation.handle.agent.session.header.agentPreset ?? 'subagent'
+          : 'subagent',
+        lastProgress: activation.lastProgress,
+        activeStream: activation.activeStream,
+        running: activation.kind === 'local' && activation.handle.agent.status === 'running',
+        wedgeOutstanding: activation.wedgeOutstanding,
+        ...(activation.wedgeResolvedAt === undefined ? {} : { wedgeResolvedAt: activation.wedgeResolvedAt }),
+      })
+    }
+    return probes
+  }
+
+  /** Queue one decision for a coalesced parent wake (immediate when disabled). */
+  private coalesceDecisionWake(parentId: SessionId, childId: SessionId, decision: QueuedDecision): void {
+    let queue = this.decisionWakes.get(parentId)
+    if (queue === undefined) {
+      queue = { entries: [], timer: undefined }
+      this.decisionWakes.set(parentId, queue)
+    }
+    const existing = queue.entries.findIndex(item => item.childId === childId && item.key === decision.key)
+    if (existing >= 0) queue.entries[existing] = decision
+    else queue.entries.push(decision)
+    if (this.wakeCoalesceMs <= 0) {
+      this.flushDecisionWake(parentId)
+      return
+    }
+    if (queue.timer !== undefined) return
+    queue.timer = setTimeout(() => {
+      queue.timer = undefined
+      this.flushDecisionWake(parentId)
+    }, this.wakeCoalesceMs)
+  }
+
+  /** Deliver one parent's queued decisions notice; swallow unavailable parents. */
+  private flushDecisionWake(parentId: SessionId): void {
+    const queue = this.decisionWakes.get(parentId)
+    if (queue === undefined || queue.entries.length === 0) return
+    const parent = this.ctx.agents.get(parentId)
+    if (parent === undefined) return
+    const notice = createDecisionsNoticeMessage(queue.entries)
+    queue.entries.length = 0
+    try {
+      this.sendWaking(parent, notice, 'steer')
+    } catch {
+      // A closing parent cannot accept the wake; the durable ledger still holds it.
+    }
+  }
+
+  /** Wake one parent immediately with a single supervised decision notice. */
+  wakeParentForDecision(parent: Agent, notice: UserMessage): void {
+    this.sendWaking(parent, notice, 'steer')
+  }
+
+  /** Flush every parent's queued decisions (drain path); unavailable parents are skipped. */
+  private flushAllDecisionWakes(): void {
+    for (const parentId of [...this.decisionWakes.keys()]) {
+      const queue = this.decisionWakes.get(parentId)
+      if (queue === undefined) continue
+      if (queue.timer !== undefined) {
+        clearTimeout(queue.timer)
+        queue.timer = undefined
+      }
+      this.flushDecisionWake(parentId)
+    }
+  }
+
   /**
    * Derive the observational lifecycle phase of one child from the live books.
    * @param childId - child session id to observe.
@@ -1012,6 +1172,10 @@ export class SubagentManager {
       result: Promise.withResolvers<SubagentResult>(),
       closing: undefined,
       accepted: false,
+      lastProgress: Date.now(),
+      activeStream: false,
+      wedgeOutstanding: false,
+      wedgeResolvedAt: undefined,
     }
     void activation.result.promise.catch(() => undefined)
     this.resident.set(childId, activation)
@@ -1021,14 +1185,26 @@ export class SubagentManager {
       const wakeSettlement = (): void => { this.wake(activation) }
       if (activation.kind === 'local') {
         observeLocalFailure(activation, wakeSettlement)
-        activation.handle.agent.ctx.on('agent/inbox/inserted', wakeSettlement)
+        const recordActivity = (): void => this.recordActivity(activation)
+        activation.handle.agent.ctx.on('agent/inbox/inserted', () => {
+          wakeSettlement()
+          recordActivity()
+        })
         activation.handle.agent.ctx.on('agent/inbox/claimed', () => {
           // Claimed input means the closing text may report work the child's
           // last message to its parent did not.
           activation.omitClosingText = false
           wakeSettlement()
+          recordActivity()
         })
-        activation.handle.agent.ctx.on('agent/inbox/discarded', wakeSettlement)
+        activation.handle.agent.ctx.on('agent/inbox/discarded', () => {
+          wakeSettlement()
+          recordActivity()
+        })
+        activation.handle.agent.ctx.on('agent/status', ({ agent, status }) => {
+          if (agent === activation.handle.agent) recordActivity()
+          void status
+        })
         // A tool call logged after the message also voids it; logged calls
         // cannot be skipped by tool policy. `send_message` is not concurrency
         // safe, so a later call in its step is logged after it executes.
@@ -1487,6 +1663,25 @@ export class SubagentManager {
     }
     return query
   }
+}
+
+/**
+ * Extract the durable decision shape from one structured report arm.
+ * @param report - the report arm, when the child supplied one.
+ * @returns the normalized decision fields when the report carries a key, an
+ *   actionable status, and a summary; otherwise undefined.
+ */
+function decisionShape(
+  report: SubagentReportContent | undefined,
+): { key: string; status: 'needs-decision' | 'blocked'; summary: string; label: string } | undefined {
+  if (report === undefined) return undefined
+  const status = report.status
+  if (status !== 'needs-decision' && status !== 'blocked') return undefined
+  if (typeof report.decisionKey !== 'string') return undefined
+  const key = normalizeDecisionKey(report.decisionKey)
+  if (key.length === 0) return undefined
+  if (typeof report.summary !== 'string' || report.summary.trim().length === 0) return undefined
+  return { key, status, summary: report.summary.trim(), label: report.decisionKey }
 }
 
 export default SubagentManager
