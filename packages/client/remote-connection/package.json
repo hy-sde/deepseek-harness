@@ -76,6 +76,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/zod": "workspace:~",
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-host-webserver": "workspace:*"
@@ -95,6 +96,7 @@
     "@deepseek-ai/dsh-remote-mock": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/zod": "workspace:~",
     "react": "^18.2.0",
     "qrcode.react": "^4.2.0",
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
