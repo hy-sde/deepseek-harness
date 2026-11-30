@@ -150,6 +150,7 @@ function userTexts(events: readonly SessionEvent[]): string[] {
     ? event.data.content.flatMap((block, index) => block.type === 'text'
       && !(event.data.source.kind === 'agent-message' && index === 0)
       && !block.text.startsWith('Your final answer is delivered automatically ')
+      && !block.text.startsWith('Your parent agent is ')
       ? [block.text]
       : [])
     : [])
@@ -1275,6 +1276,7 @@ describe('continuable human steering delivery', () => {
     const { ctx, parent, adapter } = await setup([
       textResponse('root answer'), textResponse('child answer'), textResponse('human answer'), textResponse('agent answer'),
     ])
+    await ctx.plugin(SubagentControl)
     try {
       parent.followup(createUserMessage({ content: message('root question'), source: { kind: 'user' } }))
       await parent.whenIdle()
@@ -1304,7 +1306,7 @@ describe('continuable human steering delivery', () => {
         { type: 'text', text: 'child task' },
       ])
       const guidance = task.content[2]!
-      expect(guidance.type === 'text' && guidance.text).toMatch(/^Your final answer is delivered automatically /)
+      expect(guidance.type === 'text' && guidance.text).toMatch(/^Your parent agent is /)
       const received = adapter.requests[2]!.messages.find(item => item.id === id)
       expect(received).toMatchObject({
         role: 'user', source: { kind: 'user' }, content: message('human question'),

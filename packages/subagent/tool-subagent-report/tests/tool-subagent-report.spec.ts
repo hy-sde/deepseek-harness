@@ -327,9 +327,13 @@ describe('dsh-tool-subagent-report', () => {
     // its Activation inbox until that turn reaches its next safe log boundary;
     // the durable user/message splice lands once the held turn releases.
     adapter.release()
-    await vi.waitFor(() => { expect(reports(child)).toHaveLength(1) }, { timeout: 5_000 })
-    expect(reports(child)[0]?.sender).toBe(grandchildStart.childId)
-    expect(reports(child)[0]?.text).toContain('FROM_GRANDCHILD')
+    // The delegated task itself is durably attributed to its sender as an
+    // agent-message (b48cfeedd9), so the routing check scopes to the
+    // grandchild's report arriving at the intermediate child — one edge up.
+    await vi.waitFor(() => {
+      expect(reports(child).filter(report => report.sender === grandchildStart.childId)).toHaveLength(1)
+    }, { timeout: 5_000 })
+    expect(reports(child).find(report => report.sender === grandchildStart.childId)?.text).toContain('FROM_GRANDCHILD')
   })
 
   it('accounts next-step reports delivered to a resident continuable parent', async () => {
@@ -341,9 +345,10 @@ describe('dsh-tool-subagent-report', () => {
     expect(ctx.agents.get(child.id)).toBe(child)
 
     adapter.release()
-    await vi.waitFor(() => { expect(reports(child)).toHaveLength(1) })
-    expect(reports(child)[0]?.sender).toBe(grandchildStart.childId)
-    expect(reports(child)[0]?.text).toContain('WAKE_PARENT_CHILD')
+    await vi.waitFor(() => {
+      expect(reports(child).filter(report => report.sender === grandchildStart.childId)).toHaveLength(1)
+    })
+    expect(reports(child).find(report => report.sender === grandchildStart.childId)?.text).toContain('WAKE_PARENT_CHILD')
   })
 
   it('delivers through the resident parent inbox when the legacy inject path throws', async () => {
@@ -614,9 +619,9 @@ describe('dsh-tool-subagent-report', () => {
   })
 })
 
-/** Prove report delivery uses ordinary logged user messages (runtime-context snapshots excluded). */
+/** Logged user-message texts in a durable session (runtime-context snapshots excluded). */
 function userTexts(events: readonly SessionEvent[]): string[] {
-  return events.flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user'
+  return events.flatMap(event => event.type === 'user/message' && event.data.source.kind !== 'runtime-context'
     ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
     : [])
 }
@@ -634,7 +639,10 @@ describe('dsh-tool-subagent-report result independence', () => {
     // continuation service's, carried under its own `subagent-settled` source.
     // Nothing turns the child's final answer into a report it did not send.
     expect(reports(parent)).toEqual([])
-    expect(userTexts((await loadStoredSession(ctx.sessionPersistence, started.childId)).events)).toEqual(['child task'])
+    // The delegated task itself is durably attributed to its sender as an
+    // agent-message (b48cfeedd9); nothing beyond that task was logged.
+    expect(userTexts((await loadStoredSession(ctx.sessionPersistence, started.childId)).events))
+      .toEqual(['Agent lead sent a message: ', 'child task'])
     expect(ctx.get('jobs')).toBeUndefined()
   })
 })

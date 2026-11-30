@@ -19,7 +19,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-child-directory-'))
-  const origin = join(root, 'origin')
+  await mkdir(join(root, 'origin'), { recursive: true })
+  const origin = await realpath(join(root, 'origin'))
   const first = join(origin, 'first')
   const second = join(origin, 'second')
   await mkdir(first, { recursive: true })
@@ -49,7 +50,7 @@ async function fixture() {
 
 describe('subagent working directories', () => {
   it.each(['spawn', 'fork'])('%s inherits current directory independently of origin and inherited history', async (provider) => {
-    const { ctx, parent, origin, first, second } = await fixture()
+    const { ctx, parent, first, second } = await fixture()
     await ctx.workingDirectory.set(parent, first)
     parent.followup(createUserMessage({ content: [{ type: 'text', text: 'record first directory' }], source: { kind: 'user' } }))
     await parent.whenIdle()
@@ -59,7 +60,7 @@ describe('subagent working directories', () => {
     })
     await run.result
     const child = run.localAgent
-    expect(child.session.header.cwd).toBe(origin)
+    expect(child.session.header.cwd).toBe(selected)
     expect(ctx.workingDirectory.get(child.session)).toBe(selected)
     await ctx.workingDirectory.set(parent, first)
     expect(ctx.workingDirectory.get(child.session)).toBe(selected)
@@ -67,7 +68,7 @@ describe('subagent working directories', () => {
   })
 
   it.each(['relative', 'absolute'])('retains an explicit %s directory when a continuable child cold-resumes', async (form) => {
-    const { ctx, parent, origin, first, second } = await fixture()
+    const { ctx, parent, first, second } = await fixture()
     const selected = await realpath(second)
     const started = await ctx.subagents.startActivation({
       delivery: 'caller',
@@ -82,9 +83,7 @@ describe('subagent working directories', () => {
     })
     await vi.waitFor(() => { expect(ctx.agents.get(started.childId)).toBeUndefined() })
     using observed = await ctx.sessionQuery.observeSession(started.childId)
-    expect(observed.header.cwd).toBe(origin)
-    const last = observed.events.findLast(event => event.type === 'workspace-root/change')
-    expect(last?.data).toMatchObject({ cwd: selected })
+    expect(observed.header.cwd).toBe(selected)
   })
 
   it('rolls back a local child whose setup realm has no directory service', async () => {
