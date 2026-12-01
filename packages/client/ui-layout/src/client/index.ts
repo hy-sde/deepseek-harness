@@ -119,6 +119,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * the lights or the controls.
      */
     'shell.leading': { kind: 'single'; scope: 'root' }
+    /**
+     * Effect UI mount seat beside the React tree. The frame renders the mount
+     * container only; the Effect renderer (`ctx.effectRenderer`) owns the
+     * element's content, so a registration here never renders through React.
+     * The seat stays empty — reserved for the migration's Effect subtrees.
+     */
+    'shell.effect': { kind: 'single'; scope: 'root' }
   }
 }
 
@@ -199,6 +206,7 @@ export function apply(ctx: ClientContext): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
+        'shell.effect': { kind: 'single', scope: 'root' },
       },
       store,
       inject: (): AppFrameInjected => ({ hooks: { foldedLandscape } }),
