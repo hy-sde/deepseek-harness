@@ -113,3 +113,5 @@ export interface Resources {
    */
   source(address: string): ObservableSnapshot<ResourceSnapshot<unknown>>
 }
+
+export { resourceSource } from './effect-seat.ts'

@@ -38,6 +38,8 @@ export type { BuiltInLocaleId, LocaleId, LocaleSettings } from '../locale-settin
 // the seat); re-exported here so dictionary owners import one package.
 // TranslateNS<'model'> is the namespace-addressed developer-facing form.
 export type { Translate, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+export type { LocaleSeat } from './effect-seat.ts'
+export { localeSource } from './effect-seat.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

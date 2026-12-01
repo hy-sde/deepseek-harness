@@ -649,3 +649,5 @@ function samePendingInteractions(
   }
   return true
 }
+
+export { sessionBindingSource } from './effect-seat.ts'
