@@ -100,7 +100,8 @@ export const EffectSlotOutlet = Html.component({
     return [
       Subscription.make(
         'effect-outlet',
-        revalidationStream((key, listener) => face.subscribe(key, listener), $.props.key),
+        $.props.key,
+        key => revalidationStream((k, listener) => face.subscribe(k, listener), key),
       ),
     ]
   },
