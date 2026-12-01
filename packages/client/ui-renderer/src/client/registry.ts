@@ -420,6 +420,24 @@ export class SlotRegistry extends Service {
   }
 
   /**
+   * Erased host face for the Effect mount path ({@link EffectRenderer}): the
+   * same entries, root binding, locale seat, and store resolution the React
+   * renderer reads, projected without React values.
+   * @returns the host face for effect-renderer mounts.
+   */
+  effectHostFace() {
+    return {
+      entries: (key: keyof SlotMap & string) => this.entries(key),
+      rootBinding: (): StandardSourceBinding => this._rootBinding,
+      localeSeat: (ns: string) => this._locale?.bind(ns),
+      storeSnapshotOf: (entry: StoredEntry): unknown => {
+        if (entry.store === undefined) return undefined
+        return this.resolveStore(entry.store as EngineStoreHandle, undefined)
+      },
+    }
+  }
+
+  /**
    * Snapshot entries for a key (render-erased view; stable reference between mutations).
    * @param key - SlotMap key.
    * @returns registered entries.
