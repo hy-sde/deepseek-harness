@@ -14,6 +14,7 @@
 import { BrowserHost } from '@effect/ui/html'
 import { Effect, Exit, Scope } from 'effect'
 import type { Effect as EffectType } from 'effect/Effect'
+import type { Fiber } from 'effect/Fiber'
 import type { StandardSourceBinding, StoredEntry, Translate } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Unmount face for one mounted Effect subtree. */
@@ -38,6 +39,12 @@ export interface EffectRendererService {
    * @returns mount handle.
    */
   mount(key: string, container: HTMLElement): EffectMount
+  /**
+   * Whether the slot has a registered entry the Effect path could mount —
+   * compositions without an Effect entry skip the mount silently.
+   * @param key - declared SlotMap key.
+   */
+  hasEntry(key: string): boolean
 }
 
 /** Registry reads the Effect path needs (erased view over SlotRegistry). */
@@ -63,6 +70,7 @@ interface EffectRootLike {
 interface MountRecord {
   container: HTMLElement
   scope: Scope.Closeable
+  fiber: Fiber<void>
   root: EffectRootLike | undefined
   releasing: boolean
 }
@@ -78,7 +86,7 @@ export class EffectRenderer implements EffectRendererService {
   private readonly mounts = new Map<string, MountRecord>()
   private disposed = false
 
-  constructor(private readonly host: EffectHostFace) {}
+  constructor(private readonly host: EffectHostFace) { }
 
   mount(key: string, container: HTMLElement): EffectMount {
     if (this.disposed) throw new Error('effect-renderer: cannot mount after dispose')
@@ -94,9 +102,11 @@ export class EffectRenderer implements EffectRendererService {
       ...(entry.locale === undefined ? {} : { t: this.requireLocaleSeat(entry.locale) }),
       ...storeProps(entry),
     }
+    const scope = Scope.makeUnsafe()
     const record: MountRecord = {
       container,
-      scope: Scope.makeUnsafe(),
+      scope,
+      fiber: undefined as never,
       root: undefined,
       releasing: false,
     }
@@ -109,7 +119,7 @@ export class EffectRenderer implements EffectRendererService {
             head: false,
             key: `slot:${key}`,
           })
-          record.root = root as unknown as EffectRootLike
+          record.root = root
           // Hold the mount open for the record's lifetime; teardown closes the
           // record scope, which interrupts this fiber through its scope finalizer.
           yield* Effect.never
@@ -118,6 +128,7 @@ export class EffectRenderer implements EffectRendererService {
         record.scope,
       ),
     )
+    record.fiber = fiber
     fiber.addObserver(() => {
       if (this.mounts.get(key) === record && !record.releasing) {
         // The mount fiber died on its own (component crash): drop the record
@@ -129,8 +140,14 @@ export class EffectRenderer implements EffectRendererService {
       model: () => record.root?.model(),
       send: message => record.root?.send(message),
       setProps: next => record.root?.setProps({ ...props, ...next }),
-      dispose: () => { void this.disposeMount(key, record) },
+      dispose: () => {
+        this.disposeMount(key, record)
+      },
     }
+  }
+
+  hasEntry(key: string): boolean {
+    return this.host.entries(key).length > 0
   }
 
   /** Close the renderer and every live mount. */
@@ -154,7 +171,18 @@ export class EffectRenderer implements EffectRendererService {
     record.releasing = true
     this.mounts.delete(key)
     record.root = undefined
-    Scope.closeUnsafe(record.scope, Exit.void)
+    // `closeUnsafe` returns the finalizer-running effect; discarding it would
+    // skip the DOM unmount, so the closer always runs. The mount fiber is
+    // interrupted after its scope is closed.
+    const close = Scope.closeUnsafe(record.scope, Exit.void)
+    if (close !== undefined) {
+      try {
+        Effect.runSync(close)
+      } catch (error) {
+        throw new AggregateError([error], `effect-renderer: mount "${key}" finalizer failed`)
+      }
+    }
+    record.fiber.interruptUnsafe()
   }
 
   /** The locale binder for a declared namespace; missing face fails loud. */
