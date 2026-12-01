@@ -1,6 +1,26 @@
 {
   "extends": "../../../tsconfig.base.client.json",
   "compilerOptions": {
+    "paths": {
+      "@effect/ui": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"
+      ],
+      "@effect/ui/html": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/html/index.d.ts"
+      ],
+      "@effect/ui/html/testing": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/html/testing/index.d.ts"
+      ],
+      "@effect/ui/*": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"
+      ],
+      "@effect/ui-kit": [
+        "/Users/hui/Documents/github/ui/packages/ui-kit/dist/index.d.ts"
+      ],
+      "@effect/ui-kit/*": [
+        "/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"
+      ]
+    },
     "rootDir": "src",
     "outDir": "lib/types"
   },
@@ -23,7 +43,9 @@
     {
       "path": "../modules"
     },
-    { "path": "../../util/package-manifest" },
+    {
+      "path": "../../util/package-manifest"
+    },
     {
       "path": "../ui-slots"
     },
