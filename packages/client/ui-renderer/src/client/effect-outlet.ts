@@ -30,7 +30,7 @@ import {
  * registry adapter wraps `SlotRegistry` directly.
  */
 export interface EffectOutletFace {
-  specOf(key: string): SlotSpec<never> | undefined
+  specOf(key: string): SlotSpec<never> | { kind: string; scope: string } | undefined
   entriesOfSlot(key: string): readonly StoredEntry[]
   rootBinding(): StandardSourceBinding
   localeSeat(ns: string): Translate | undefined
@@ -47,13 +47,12 @@ const OutletMessage = UiSchema.TaggedEnum({
 /**
  * Stream of revalidation messages driven by the registry subscription. The
  * subscription fires (microtask-batched) on every manifest mutation of the slot;
- * `Stream.callback` attaches inside the subscription's scope, and the
- * `acquireRelease` disposer unbinds the listener when the subscription closes.
+ * the acquire-release disposer unbinds the listener when the subscription closes.
  */
 const revalidationStream = (
   subscribe: EffectOutletFace['subscribe'],
   key: string,
-): Stream.Stream<ReturnType<typeof OutletMessage.Revalidated>, never, never> =>
+): Stream.Stream<ReturnType<typeof OutletMessage.Revalidated>> =>
   Stream.callback(queue =>
     Effect.acquireRelease(
       Effect.sync(() => subscribe(key, () => Queue.offerUnsafe(queue, OutletMessage.Revalidated()))),
@@ -82,22 +81,29 @@ export const EffectSlotOutlet = Html.component({
   }),
   model: Schema.Struct({
     version: Schema.Number,
+    keys: Schema.Array(Schema.String),
   }),
   message: OutletMessage,
 }).make({
-  init: () => ({ version: 0 }),
+  init: () => ({ version: 0, keys: [] }),
   update: {
-    Revalidated: $ => $.evolve({ version: $.model.version + 1 }),
+    Revalidated: $ =>
+      $.evolve({
+        version: $.model.version + 1,
+        keys: ($.props.face as EffectOutletFace).entriesOfSlot($.props.key).map(
+          (entry, index) => entry.options.key ?? `entry-${index}`,
+        ),
+      }),
   },
-  subscriptions: $ => [
-    Subscription.make(
-      'effect-outlet',
-      revalidationStream(
-        ($.props.face as EffectOutletFace).subscribe,
-        $.props.key,
+  subscriptions: ($) => {
+    const face = $.props.face as EffectOutletFace
+    return [
+      Subscription.make(
+        'effect-outlet',
+        revalidationStream((key, listener) => face.subscribe(key, listener), $.props.key),
       ),
-    ),
-  ],
+    ]
+  },
   view: (h, model) => {
     const face = h.props.face as EffectOutletFace
     const key = h.props.key
@@ -111,15 +117,14 @@ export const EffectSlotOutlet = Html.component({
     }
 
     const binding = face.rootBinding()
-    const entryKeys = new Set(
-      entries.map((entry, index) => entry.options.key ?? `entry-${index}`),
-    )
+    const entryKeys = new Set(model.keys)
     return h.el('div')
       .attr('data-slot', key)
       .attr('data-slot-version', String(model.version))
       .children(
         h.keepAlive(
-          ({ key: childKey }) => entryKeys.has(childKey),
+          ({ model: kept }) =>
+            kept.keys.length === entryKeys.size && kept.keys.every(k => entryKeys.has(k)),
           s =>
             entries.map((entry, index) => {
               const store = face.storeSnapshotOf(entry)

@@ -432,7 +432,7 @@ export class SlotRegistry extends Service {
     // but the face serves cross-program keys where K is wider.
     const wide = (key: string) => key as keyof SlotMap & string
     return {
-      specOf: key => this.spec(wide(key)) as SlotSpec<never> | undefined,
+      specOf: key => this.spec(wide(key)),
       entriesOfSlot: key => this.entriesOfSlot(wide(key)),
       rootBinding: () => this._rootBinding,
       localeSeat: ns => this._locale?.bind(ns),
