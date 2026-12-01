@@ -3,20 +3,27 @@
  * Effect mount path: mounts a registered slot entry through `EffectRenderer`,
  * proving the five-shares-derived props pass (root standard props, `t` seat,
  * store snapshot as data) and the mount/dispose discipline (duplicate mount,
- * stale dispose, renderer dispose, missing-entry fail loud).
+ * stale dispose, renderer dispose, missing-entry fail loud). The store-share
+ * cases cover both the stub host face and a real `SlotRegistry` registration
+ * whose entry declares a store handle, exercising the registry's
+ * `storeSnapshotOf` resolution.
  */
 import { describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { defineStore } from '@deepseek-ai/dsh-client-store'
+import type { StandardSourceBinding, StoredEntry, Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotRegistry } from '../src/client/registry.ts'
+import { EffectRenderer } from '../src/client/effect-renderer.ts'
+import type { EffectHostFace } from '../src/client/effect-renderer.ts'
 import { Effect, Schema } from 'effect'
 import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { EffectRenderer } from '../src/client/effect-renderer.ts'
-import type { EffectHostFace } from '../src/client/effect-renderer.ts'
-import type { StandardSourceBinding, StoredEntry, Translate } from '@deepseek-ai/dsh-client-ui-slots'
 
-// Test-only slot key (merged so the typed face accepts it).
+// Test-only slot keys (merged so the typed face accepts them).
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     't.effect': { kind: 'single'; scope: 'root' }
+    't.effect.store': { kind: 'single'; scope: 'root' }
   }
 }
 
@@ -24,12 +31,17 @@ const CounterMessage = UiSchema.TaggedEnum({
   ClickedIncrement: {},
 })
 const CounterModel = Schema.Struct({ count: Schema.Number })
+const CounterProps = Schema.Struct({
+  greeting: Schema.optional(Schema.String),
+  store: Schema.Unknown,
+})
 
 /** Mountable Effect component counting clicks; props carry the derived data. */
 const Counter = Html.component({
   name: 'Counter',
   model: CounterModel,
   message: CounterMessage,
+  props: CounterProps,
 }).make({
   init: () => ({ count: 0 }),
   update: {
@@ -38,8 +50,17 @@ const Counter = Html.component({
   view: (h, model) =>
     h.main(
       h.button.class('count').on('click', CounterMessage.ClickedIncrement()).children(`Count ${model.count}`),
-      h.p.class('props').children(`locale ${String(model.count)}`),
+      h.p.class('props').children(`greeting ${String(h.props.greeting)} snapshot ${JSON.stringify(h.props.store)}`),
     ),
+})
+
+/** Minimal parent component so the real-registry test can declare children. */
+const AppFrameStub = Html.component({
+  name: 'AppFrameStub',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({
+  view: () => null,
 })
 
 interface HostOptions {
@@ -60,8 +81,18 @@ function host(options: HostOptions = {}): EffectHostFace {
     entries: () => [entry],
     rootBinding: () => binding,
     localeSeat: () => options.locale,
-    storeSnapshotOf: () => options.storeSnapshot,
+    storeSnapshotOf: () => options.storeSnapshot === undefined ? undefined : { getSnapshot: () => options.storeSnapshot },
   }
+}
+
+/** Mount the Counter, settle the mount fiber, and return the container. */
+async function mountCounter(renderer: EffectRenderer, options: HostOptions = {}, key = 't.effect'): Promise<HTMLDivElement> {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const mount = renderer.mount(key, container)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(mount.model()).toBeDefined()
+  return container
 }
 
 describe('EffectRenderer', () => {
@@ -81,17 +112,16 @@ describe('EffectRenderer', () => {
   })
 
   it('passes root standard props and store snapshot as data props', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
     const renderer = new EffectRenderer(host({
       props: { greeting: 'hello' },
       storeSnapshot: { selection: 'a' },
     }))
-    const mount = renderer.mount('t.effect', container)
+    const container = await mountCounter(renderer)
+    expect(container.querySelector('p.props')?.textContent).toContain('greeting hello')
+    expect(container.querySelector('p.props')?.textContent).toContain('snapshot {"selection":"a"}')
+    renderer.dispose()
     await new Promise(resolve => setTimeout(resolve, 20))
-    expect(mount.model()).toBeDefined()
-    expect(container.innerHTML).toContain('Count')
-    mount.dispose()
+    expect(container.querySelector('button.count')).toBeNull()
   })
 
   it('binds the t seat from the host locale face', async () => {
@@ -103,6 +133,29 @@ describe('EffectRenderer', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(mount.model()).toBeDefined()
     mount.dispose()
+  })
+
+  it('resolves the store snapshot from a real registry entry declaring a store', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SlotRegistry)
+    const slots = ctx.slots
+    const handle = defineStore<number, { bump: (draft: number, by: number) => void }>({
+      init: () => 7,
+      actions: {
+        bump: (draft, by) => {
+          // The engine runs this against a draft copy; assignment is the write.
+          return draft + by
+        },
+      },
+    })
+    slots.register({ name: 'root', children: { 't.effect.store': { kind: 'single', scope: 'root' } } }, AppFrameStub)
+    slots.register({ name: 't.effect.store', store: handle }, Counter)
+    const renderer = new EffectRenderer(slots.effectHostFace())
+    const container = await mountCounter(renderer, {}, 't.effect.store')
+    // The registry resolved the handle's instance: the mount derived the
+    // store data prop from storeSnapshotOf → resolveStore → getSnapshot().
+    expect(container.querySelector('p.props')?.textContent).toContain('snapshot 7')
+    renderer.dispose()
   })
 
   it('rejects a duplicate live mount of the same slot', async () => {
