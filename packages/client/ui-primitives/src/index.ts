@@ -142,3 +142,13 @@ export type { QuotePreviewProps, QuotePreviewRemoval, QuoteSummary } from './Quo
 export { formatQuoteText } from './markdown/quote-text.ts'
 
 export type { MarkdownMenuTarget } from './markdown/MarkdownDelegate.tsx'
+
+// Effect UI ports (dual runtime until M6): same DOM shapes as the React twins above.
+export { TagEffect, TagToneEffect } from './Tag.component.ts'
+export type { TagEffectProps } from './Tag.component.ts'
+export { PillEffect } from './Pill.component.ts'
+export type { PillEffectProps } from './Pill.component.ts'
+export { StateDotEffect, StateDotStateEffect } from './StateDot.component.ts'
+export type { StateDotEffectProps, StateDotState as StateDotStateEffectType } from './StateDot.component.ts'
+export { ShortcutKeysEffect } from './ShortcutKeys.component.ts'
+export type { ShortcutKeysEffectProps } from './ShortcutKeys.component.ts'

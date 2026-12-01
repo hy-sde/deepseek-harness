@@ -6046,6 +6046,12 @@ importers:
       '@deepseek-ai/dsh-client-store':
         specifier: workspace:*
         version: link:../store
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
       '@deepseek-ai/dsh-util-code-language':
         specifier: workspace:*
         version: link:../../util/code-language
@@ -6055,6 +6061,9 @@ importers:
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
       '@shikijs/langs':
         specifier: ^4.4.3
         version: 4.4.3
@@ -6337,6 +6346,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
