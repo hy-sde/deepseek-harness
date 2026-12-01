@@ -430,7 +430,7 @@ export class SlotRegistry extends Service {
       entries: (key: keyof SlotMap & string) => this.entries(key),
       rootBinding: (): StandardSourceBinding => this._rootBinding,
       localeSeat: (ns: string) => this._locale?.bind(ns),
-      storeSnapshotOf: (entry: StoredEntry): unknown => {
+      storeSnapshotOf: (entry: StoredEntry): { getSnapshot(): unknown } | undefined => {
         if (entry.store === undefined) return undefined
         return this.resolveStore(entry.store as EngineStoreHandle, undefined)
       },

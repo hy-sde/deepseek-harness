@@ -55,8 +55,8 @@ export interface EffectHostFace {
   rootBinding(): StandardSourceBinding
   /** The installed locale face's namespace binder, or undefined when absent. */
   localeSeat(ns: string): Translate | undefined
-  /** The entry's resolved store instance snapshot, or undefined without a store. */
-  storeSnapshotOf(entry: StoredEntry): unknown
+  /** The entry's resolved store instance, or undefined without a store. */
+  storeSnapshotOf(entry: StoredEntry): { getSnapshot(): unknown } | undefined
 }
 
 /** Type-erased view of one mounted BrowserHost root. */
@@ -100,7 +100,7 @@ export class EffectRenderer implements EffectRendererService {
     const props: Record<string, unknown> = {
       ...binding.props,
       ...(entry.locale === undefined ? {} : { t: this.requireLocaleSeat(entry.locale) }),
-      ...storeProps(entry),
+      ...storeProps(entry, this.host),
     }
     const scope = Scope.makeUnsafe()
     const record: MountRecord = {
@@ -193,14 +193,13 @@ export class EffectRenderer implements EffectRendererService {
   }
 }
 
-/** Store snapshot as a data prop (`store` key), when the entry declares one. */
-function storeProps(entry: StoredEntry): Record<string, unknown> {
-  const instance = storeInstanceOf(entry)
+/**
+ * Store snapshot as a data prop (`store` key), when the entry declares one.
+ * Resolution rides the host face: `entry.store` is a store declaration
+ * (handle or factory) with no `getSnapshot`, so the instance comes from the
+ * registry's store-instance axis.
+ */
+function storeProps(entry: StoredEntry, host: EffectHostFace): Record<string, unknown> {
+  const instance = host.storeSnapshotOf(entry)
   return instance === undefined ? {} : { store: instance.getSnapshot() }
-}
-
-/** Erased store resolution: the renderer host resolves instances at mount time. */
-function storeInstanceOf(entry: StoredEntry): { getSnapshot(): unknown } | undefined {
-  const declared = entry.store as { getSnapshot(): unknown } | undefined
-  return declared
 }
