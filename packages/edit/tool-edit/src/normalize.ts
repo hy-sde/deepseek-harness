@@ -170,6 +170,21 @@ export function convertLeadingTabsToSpaces(text: string, spacesPerTab: number): 
     .join('\n')
 }
 
+/** The symmetric inverse of {@link convertLeadingTabsToSpaces}: pure-space leading runs → tabs. */
+export function convertLeadingSpacesToTabs(text: string, spacesPerTab: number): string {
+  if (spacesPerTab <= 0) return text
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trimStart()
+      if (trimmed.length === 0) return line
+      const leading = getLeadingWhitespace(line)
+      if (leading.includes('\t') || leading.length < spacesPerTab) return line
+      return '\t'.repeat(Math.floor(leading.length / spacesPerTab)) + ' '.repeat(leading.length % spacesPerTab) + trimmed
+    })
+    .join('\n')
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Unicode Normalization
 // ═══════════════════════════════════════════════════════════════════════════
@@ -254,6 +269,39 @@ function maybeConvertTabIndentation(
   return convertLeadingTabsToSpaces(newText, actualProfile.unit)
 }
 
+/**
+ * The mirror of {@link maybeConvertTabIndentation}: the file is tab-indented
+ * but the patch text arrived space-indented (issue #1 F5's unhandled
+ * direction). Requires every non-empty old-line indent to be exactly
+ * `actualIndent.length * oldProfile.unit` spaces for the same tab depth, then
+ * converts the new text's leading spaces to tabs.
+ */
+function maybeConvertSpaceIndentation(
+  oldProfile: IndentProfile,
+  actualProfile: IndentProfile,
+  newProfile: IndentProfile,
+  newText: string,
+): string | undefined {
+  if (!actualProfile.tabOnly || !oldProfile.spaceOnly || !newProfile.spaceOnly || oldProfile.unit <= 0) {
+    return undefined
+  }
+
+  const lineCount = Math.min(oldProfile.lines.length, actualProfile.lines.length)
+  for (let i = 0; i < lineCount; i++) {
+    const oldLine = oldProfile.lines[i]
+    const actualLine = actualProfile.lines[i]
+    if (!isNonEmptyLine(oldLine ?? '') || !isNonEmptyLine(actualLine ?? '')) continue
+    const oldIndent = getLeadingWhitespace(oldLine ?? '')
+    if (oldIndent.length === 0) continue
+    const actualIndent = getLeadingWhitespace(actualLine ?? '')
+    if (oldIndent.length !== actualIndent.length * oldProfile.unit) {
+      return undefined
+    }
+  }
+
+  return convertLeadingSpacesToTabs(newText, oldProfile.unit)
+}
+
 function computeUniformIndentDelta(oldProfile: IndentProfile, actualProfile: IndentProfile): number | undefined {
   const lineCount = Math.min(oldProfile.lines.length, actualProfile.lines.length)
   const deltas: number[] = []
@@ -330,9 +378,18 @@ export function adjustIndentation(oldText: string, actualText: string, newText: 
   }
 
   if (oldProfile.char && actualProfile.char && oldProfile.char !== actualProfile.char) {
-    const converted = maybeConvertTabIndentation(oldProfile, actualProfile, newProfile, newText)
-    if (converted !== undefined) {
-      return converted
+    if (actualProfile.char === ' ') {
+      // File is space-indented, patch arrived tab-indented.
+      const converted = maybeConvertTabIndentation(oldProfile, actualProfile, newProfile, newText)
+      if (converted !== undefined) {
+        return converted
+      }
+    } else {
+      // File is tab-indented, patch arrived space-indented — the symmetric case.
+      const converted = maybeConvertSpaceIndentation(oldProfile, actualProfile, newProfile, newText)
+      if (converted !== undefined) {
+        return converted
+      }
     }
     return newText
   }

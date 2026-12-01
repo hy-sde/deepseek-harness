@@ -76,6 +76,12 @@ export interface EditSession {
   writethrough: WritethroughCallback
   reader: FileReader
   writer: FileWriter
+  /**
+   * Per-call sandbox policy override resolved by the tool (issue #1 F6: a
+   * user-approved escalation must scope to THIS call, not leak into the
+   * session's standing policy). Undefined → use the standing policy.
+   */
+  sandboxPolicyOverride?: SandboxExecutionPolicy
 }
 
 /** Creation args for {@link createEditSession}. */
@@ -117,11 +123,6 @@ export function createEditSession(args: CreateEditSessionArgs): EditSession {
   const cwd = toolCwdFromExec(exec)
   const sandboxPolicy: SandboxPolicyService | undefined =
     ctx.fs.sandboxMode === undefined ? undefined : ctx.get('sandboxPolicy')
-
-  const resolveSandbox = (): SandboxExecutionPolicy | undefined =>
-    sandboxPolicy?.resolve({
-      ...(exec.agent === undefined ? {} : { session: exec.agent.session }),
-    })
 
   const reader: FileReader = {
     async resolve(rawPath, signal): Promise<FsTarget> {
@@ -187,7 +188,7 @@ export function createEditSession(args: CreateEditSessionArgs): EditSession {
     },
   }
 
-  return {
+  const session: EditSession = {
     cwd,
     sessionKey: exec.agent?.session,
     enabledFeatures: {
@@ -202,5 +203,26 @@ export function createEditSession(args: CreateEditSessionArgs): EditSession {
     writethrough: createWritethrough({ lsp, cwd, config }),
     reader,
     writer,
+  }
+
+  // Declared after `session` so the closure can prefer the per-call escalation
+  // override (issue #1 F6) over the standing policy.
+  const resolveSandbox = (): SandboxExecutionPolicy | undefined =>
+    session.sandboxPolicyOverride ?? sandboxPolicy?.resolve({
+      ...(exec.agent === undefined ? {} : { session: exec.agent.session }),
+    })
+
+  return {
+    ...session,
+    writer: {
+      ...writer,
+      async write(target, content, signal): Promise<FsVersion> {
+        const intent = await ctx.waterfall('fs/edit-intent', target, exec, () => undefined as { version: FsVersion } | undefined)
+        const expected = intent === undefined ? undefined : { kind: 'replaceIfVersion' as const, version: intent.version }
+        const outcome = await fs.writeText(target, content, expected, signal, resolveSandbox())
+        ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, exec)
+        return outcome.version
+      },
+    },
   }
 }

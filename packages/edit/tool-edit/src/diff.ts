@@ -10,6 +10,7 @@
  */
 import { withErrorKind } from '@deepseek-ai/dsh-hashline'
 import { findMatch } from './replace.ts'
+import type { ReplaceStrategy } from './replace.ts'
 import { DEFAULT_FUZZY_THRESHOLD } from './replace.ts'
 import type { BlockContextSource } from './block-context.ts'
 import { findBlockContextLines } from './block-context.ts'
@@ -590,6 +591,15 @@ export interface ReplaceResult {
   content: string
   /** Number of replacements made */
   count: number
+  /**
+   * How the anchor was located: 'exact' for a literal match, 'fuzzy' when the
+   * fuzzy scorer accepted, 'fuzzy-dominant' when a fuzzy match won over
+   * competing candidates. Present on success so callers can surface the
+   * strategy; absent when nothing matched (count 0).
+   */
+  strategy?: ReplaceStrategy
+  /** Match confidence (0..1); 1 for exact matches. Present on success. */
+  confidence?: number
 }
 
 /**
@@ -1112,11 +1122,15 @@ export function replaceText(content: string, oldText: string, newText: string, o
       return {
         content: normalizedContent.split(normalizedOldText).join(normalizedNewText),
         count: exactCount,
+        strategy: 'exact',
+        confidence: 1,
       }
     }
 
     // Match against the immutable source so inserted replacement text cannot become a later candidate.
     const replacements: Array<{ startIndex: number; endIndex: number; text: string }> = []
+    let strategy: ReplaceStrategy | undefined
+    let confidence: number | undefined
     while (true) {
       const matchOutcome = findMatch(normalizedContent, normalizedOldText, {
         allowFuzzy: options.fuzzy,
@@ -1137,6 +1151,14 @@ export function replaceText(content: string, oldText: string, newText: string, o
       if (adjustedNewText === match.actualText) {
         break
       }
+      // Record the loosest acceptance across the batch: a dominant fuzzy match
+      // outranks a plain fuzzy one, and any exact pass would have returned early.
+      if (matchOutcome.dominantFuzzy === true) {
+        strategy = 'fuzzy-dominant'
+      } else if (strategy === undefined) {
+        strategy = 'fuzzy'
+      }
+      confidence = Math.min(confidence ?? match.confidence, match.confidence)
       replacements.push({
         startIndex: match.startIndex,
         endIndex: match.startIndex + Math.max(match.actualText.length, 1),
@@ -1152,7 +1174,12 @@ export function replaceText(content: string, oldText: string, newText: string, o
       sourceIndex = replacement.endIndex
     }
     parts.push(normalizedContent.substring(sourceIndex))
-    return { content: parts.join(''), count: replacements.length }
+    return {
+      content: parts.join(''),
+      count: replacements.length,
+      ...(strategy === undefined ? {} : { strategy }),
+      ...(confidence === undefined ? {} : { confidence }),
+    }
   }
 
   // Single replacement mode
@@ -1176,7 +1203,17 @@ export function replaceText(content: string, oldText: string, newText: string, o
     adjustedNewText +
     normalizedContent.substring(match.startIndex + match.actualText.length)
 
-  return { content: normalizedContent, count: 1 }
+  // An exact anchor means the matched slice IS the target text: the literal
+  // indexOf path. A fuzzy acceptance with confidence 1 (identical after
+  // whitespace normalization) must still report 'fuzzy', so classification
+  // compares the matched slice, not the confidence value.
+  const strategy: ReplaceStrategy = match.actualText === normalizedOldText ? 'exact' : matchOutcome.dominantFuzzy === true ? 'fuzzy-dominant' : 'fuzzy'
+  return {
+    content: normalizedContent,
+    count: 1,
+    strategy,
+    confidence: match.confidence,
+  }
 }
 
 /** Resolve a file path against the tool working directory (local resolver). */
