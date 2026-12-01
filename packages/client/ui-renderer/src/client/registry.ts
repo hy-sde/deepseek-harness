@@ -24,6 +24,7 @@ import type {
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotAssemblyError } from './errors.ts'
+import type { EffectOutletFace } from './effect-outlet.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -417,6 +418,31 @@ export class SlotRegistry extends Service {
       throw new Error("'root' has no registration — a layout entry must register into 'root' before the shell renders it")
     }
     return this._renderer.renderRoot(this.hostFace(), owner)
+  }
+
+  /**
+   * Effect slot-outlet face ({@link EffectOutletFace}) over this registry: the
+   * same winning-entry resolution the React outlets read (`entriesOfSlot`),
+   * plus spec lookup, subscription, and version pairing for the outlet's
+   * keep-alive identity discipline.
+   * @returns the outlet face for the Effect slot-outlet component.
+   */
+  slotOutletFace(): EffectOutletFace {
+    // Widened like renderSlot above: this program's SlotMap holds only 'root',
+    // but the face serves cross-program keys where K is wider.
+    const wide = (key: string) => key as keyof SlotMap & string
+    return {
+      specOf: key => this.spec(wide(key)) as SlotSpec<never> | undefined,
+      entriesOfSlot: key => this.entriesOfSlot(wide(key)),
+      rootBinding: () => this._rootBinding,
+      localeSeat: ns => this._locale?.bind(ns),
+      storeSnapshotOf: (entry) => {
+        if (entry.store === undefined) return undefined
+        return this.resolveStore(entry.store as EngineStoreHandle, undefined)
+      },
+      subscribe: (key, listener) => this.subscribe(wide(key), listener),
+      getVersion: key => this.getVersion(wide(key)),
+    }
   }
 
   /**

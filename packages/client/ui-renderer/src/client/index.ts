@@ -12,6 +12,8 @@ import { EffectRenderer, type EffectRendererService } from './effect-renderer.ts
 export { SlotRegistry } from './registry.ts'
 export type { RootOwnerProps } from './registry.ts'
 export type { EffectMount, EffectRendererService } from './effect-renderer.ts'
+export { EffectSlotOutlet } from './effect-outlet.ts'
+export type { EffectOutletFace } from './effect-outlet.ts'
 
 export type {
   ChainRenderOpts, HostObservable, RenderOpts, SnapshotSelectorHook, SlotRenderer,
