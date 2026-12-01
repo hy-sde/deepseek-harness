@@ -250,6 +250,9 @@ export default defineConfig({
     // so the filesystem resolver is never invoked in the browser.
     alias: [
       { find: /^node:module$/, replacement: src('./src/node-module-stub.ts') },
+      { find: /^@effect\/ui$/, replacement: '/Users/hui/Documents/github/ui/packages/ui/src/index.ts' },
+      { find: /^@effect\/ui\/html$/, replacement: '/Users/hui/Documents/github/ui/packages/ui/src/html/index.ts' },
+      { find: /^@effect\/ui-kit/, replacement: '/Users/hui/Documents/github/ui/packages/ui-kit/src/index.ts' },
     ],
   },
   define: {
