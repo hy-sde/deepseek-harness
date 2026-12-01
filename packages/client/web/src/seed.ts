@@ -13,6 +13,9 @@ import * as ReactDomClient from 'react-dom/client'
 import * as Cordis from '@deepseek-ai/cordis'
 import * as Zod from '@deepseek-ai/zod'
 import * as ReactVirtual from '@tanstack/react-virtual'
+import * as EffectLib from 'effect'
+import * as EffectUi from '@effect/ui'
+import * as EffectUiHtml from '@effect/ui/html'
 import * as ClientStore from '@deepseek-ai/dsh-client-store'
 import * as UiSlots from '@deepseek-ai/dsh-client-ui-slots'
 import * as UiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
@@ -56,6 +59,9 @@ export function getStaticModules(): ClientModuleCreateOptions['staticModules'] {
     '@deepseek-ai/cordis': platform('@deepseek-ai/cordis', Cordis),
     '@deepseek-ai/zod': platform('@deepseek-ai/zod', Zod),
     '@tanstack/react-virtual': platform('@tanstack/react-virtual', ReactVirtual),
+    'effect': platform('effect', EffectLib),
+    '@effect/ui': platform('@effect/ui', EffectUi),
+    '@effect/ui/html': platform('@effect/ui/html', EffectUiHtml),
     '@deepseek-ai/dsh-client-store': compiledModule('@deepseek-ai/dsh-client-store', ClientStore),
     '@deepseek-ai/dsh-client-ui-slots': compiledModule('@deepseek-ai/dsh-client-ui-slots', UiSlots),
     '@deepseek-ai/dsh-client-ui-primitives': compiledModule('@deepseek-ai/dsh-client-ui-primitives', UiPrimitives),

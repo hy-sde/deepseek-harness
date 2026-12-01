@@ -34,6 +34,8 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "zod": "4.6.6",
     "@deepseek-ai/zod": "workspace:~",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "@effect/ui-kit": "link:/Users/hui/Documents/github/ui/packages/ui-kit",
     "@tanstack/react-virtual": "3.14.10",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/cordis-plugin-group": "workspace:~",

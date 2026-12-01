@@ -1065,6 +1065,12 @@ importers:
       '@deepseek-ai/zod':
         specifier: workspace:~
         version: link:../../vendor/zod
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../Documents/github/ui/packages/ui
+      '@effect/ui-kit':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
+        version: link:../../../../../../Documents/github/ui/packages/ui-kit
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
