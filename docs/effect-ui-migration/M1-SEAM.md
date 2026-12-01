@@ -103,3 +103,49 @@ React renderer.
    props; live re-render on source changes needs the M2 shared-value design.
 3. **Bundler.** If a static bundle (not the linked-source tsconfig paths) needs
    `@effect/ui` at bundle time, add the Vite alias row per the M0 note.
+
+## Review fixes (range review round 1)
+
+The range review rejected the first pass with two blockers and one P3; all
+three are fixed in this milestone's final state.
+
+- **Store share resolution (P1).** `storeProps` read `entry.store` directly and
+  called `getSnapshot()` on it, but an entry's `store` is a store declaration
+  (`StoreHandle | StoreFactory`, `packages/client/store/src/contract.ts:117`)
+  whose handle face carries no `getSnapshot` (instance face only,
+  `contract.ts:72`). The fix routes resolution through the registry's
+  `effectHostFace().storeSnapshotOf(entry)` (`registry.ts:433`), which
+  resolves the registered handle to its instance via `resolveStore`; the mount
+  then calls `.getSnapshot()` on the returned instance. The host face's return
+  type is now `{ getSnapshot(): unknown } | undefined` so the compiler holds
+  both sides to the instance contract. The previously dead-code
+  `storeSnapshotOf` is now the only store-share path.
+- **Seat element acquisition (P1).** `mountEffectSeat` queried
+  `document.querySelector('[data-shell-effect]')` immediately after the mount
+  fiber resolved, but React 18 hydration commits on a Scheduler macrotask
+  while the fiber settles in microtasks — in production boot (hydrating over
+  BootPage DOM) the seat did not exist yet and the Effect mount silently never
+  ran. The fix waits across macrotasks
+  (`SEAT_WAIT_MACROTASKS = 20` in `packages/client/web/src/mount.ts`) until
+  the element exists; after the cap it reports
+  `web boot: effect seat element [data-shell-effect] not found after 20
+  macrotasks` and skips. **Chosen option:** the bounded macrotask wait, not
+  the callback-ref handoff — a handoff needs a new standard-prop channel
+  (GlobalStandardProps merge + AppFrame prop + framework binding machinery),
+  three additive contract surfaces beyond M1's budget, while the wait is
+  contract-free, resolves on the first macrotask after the hydration commit,
+  and fails loud at the cap instead of silently skipping.
+- **Props-delivery test (P3).** The derived-props test asserted only that the
+  mount produced a model, masking the store-share defect. The scratch Counter
+  now declares `props: Schema.Struct({ greeting: …, store: Schema.Unknown })`
+  and renders both, and the test asserts the rendered text carries the root
+  prop (`greeting hello`) and the snapshot (`snapshot {"selection":"a"}`). A
+  second case registers a real `SlotRegistry` entry declaring a
+  `defineStore` handle and asserts the registry-resolved instance snapshot
+  (`snapshot 7`) reaches the view, exercising `storeSnapshotOf` end to end.
+  The spec is now 8 tests, all green.
+
+Re-verification after the fixes: effect-renderer.client.spec.ts 8/8;
+registry.client.spec.ts + mount.client.spec.ts 47/47; full ui-renderer lane
+197/197 (16 files); `tsc -b` web exit 0; per-package `tsc --noEmit` exit 0
+across ui-renderer, ui-theme, locale, resources, ui-session.
