@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSlotRenderer } from './scoped-slots.tsx'
 import { SlotRegistry } from './registry.ts'
 import { UiRenderer } from './renderer.ts'
+import { SlotProbe, probeStore } from './effect-probe.ts'
 import { EffectRenderer, type EffectRendererService } from './effect-renderer.ts'
 
 export { SlotRegistry } from './registry.ts'
@@ -63,6 +64,20 @@ export function apply(ctx: Context): void {
   slots.install(createSlotRenderer())
   const renderer = new UiRenderer(ctx)
   const effectRenderer = new EffectRenderer(slots.effectHostFace())
+  // The M3 proof subtree: one real slot entry ('shell.effect', declared by
+  // ui-layout's root registration) resolved and mounted as an Effect component
+  // through the registry-driven M2 store path. `slots.inject` waits for the
+  // declaration, disposes with it, and reruns after redeclaration; the entry's
+  // store handle resolves through `resolveStore` and reaches the component as
+  // the `store` data share. The ui-renderer SlotMap holds only 'root'; the
+  // seat key is ui-layout's declaration, so the erased cross-program register
+  // face applies (the spec lane's pattern). Object shape preserves the method
+  // receiver.
+  const erasedRegister = ctx.slots as unknown as {
+    register: (options: { name: string; store?: unknown }, component: unknown) => () => void
+  }
+  ctx.slots.inject('shell.effect' as 'root', () =>
+    erasedRegister.register({ name: 'shell.effect', store: probeStore }, SlotProbe))
   ctx.effect(function* () {
     yield ctx.effect(() => () => { renderer.dispose() }, 'ui-renderer: application lifetime')
     yield ctx.effect(() => () => { effectRenderer.dispose() }, 'ui-renderer: effect path lifetime')
