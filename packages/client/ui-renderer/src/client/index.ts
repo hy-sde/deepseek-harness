@@ -7,9 +7,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSlotRenderer } from './scoped-slots.tsx'
 import { SlotRegistry } from './registry.ts'
 import { UiRenderer } from './renderer.ts'
+import { EffectRenderer, type EffectRendererService } from './effect-renderer.ts'
 
 export { SlotRegistry } from './registry.ts'
 export type { RootOwnerProps } from './registry.ts'
+export type { EffectMount, EffectRendererService } from './effect-renderer.ts'
 
 export type {
   ChainRenderOpts, HostObservable, RenderOpts, SnapshotSelectorHook, SlotRenderer,
@@ -42,6 +44,8 @@ declare module '@deepseek-ai/cordis' {
     slots: SlotRegistry
     /** Mount face provided after the UI renderer activates. */
     uiRenderer: UiRendererService
+    /** Effect-UI mount face provided after the UI renderer activates. */
+    effectRenderer: EffectRendererService
   }
 }
 
@@ -56,8 +60,11 @@ export function apply(ctx: Context): void {
   const slots = new SlotRegistry(ctx)
   slots.install(createSlotRenderer())
   const renderer = new UiRenderer(ctx)
+  const effectRenderer = new EffectRenderer(slots.effectHostFace())
   ctx.effect(function* () {
     yield ctx.effect(() => () => { renderer.dispose() }, 'ui-renderer: application lifetime')
+    yield ctx.effect(() => () => { effectRenderer.dispose() }, 'ui-renderer: effect path lifetime')
     yield ctx.reflect.provide('uiRenderer', renderer)
+    yield ctx.reflect.provide('effectRenderer', effectRenderer)
   }, 'ui-renderer: service lifetime')
 }
