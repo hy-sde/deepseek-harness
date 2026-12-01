@@ -7,6 +7,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { } from '@deepseek-ai/dsh-client-ui-renderer/client'
 
 /**
+ * Macrotasks the seat wait allows before giving up. React 18 commits
+ * hydration on a Scheduler macrotask while the mount fiber settles in
+ * microtasks, so the seat element appears one macrotask after the inject
+ * fiber resolves; the cap covers slow compositions, not indefinite waiting.
+ */
+const SEAT_WAIT_MACROTASKS = 20
+
+/**
  * Mount the UI renderer into `container` through a dependency fiber on
  * `uiRenderer`: the mount effect installs when the service is provided and
  * reinstalls when it is replaced.
@@ -28,13 +36,32 @@ export async function mountClient(ctx: Context, container: HTMLElement): Promise
  * Mount the Effect seat ('shell.effect') after the React application, through
  * the same dependency-fiber discipline: the mount installs when the
  * `effectRenderer` service is provided and dies with the boot fiber.
+ *
+ * The seat element is rendered by the React tree, whose hydration commit
+ * lands on a later macrotask, so the wait polls macrotasks until the element
+ * exists and gives up loudly once the cap is spent.
  * @param ctx - booted root Context.
  */
 async function mountEffectSeat(ctx: Context): Promise<void> {
-  const container = document.querySelector<HTMLElement>('[data-shell-effect]')
+  const container = await seatElement()
   if (container === null) return
   if (ctx.get('effectRenderer')?.hasEntry('shell.effect') === false) return
   await ctx.inject(['effectRenderer'], (scope) => {
     scope.effect(() => scope.effectRenderer.mount('shell.effect', container).dispose, 'web boot: effect seat mount')
   })
+}
+
+/**
+ * Wait for the Effect seat element across macrotasks.
+ * @returns the seat element, or null once `SEAT_WAIT_MACROTASKS` macrotasks
+ * pass without one (reported in development).
+ */
+async function seatElement(): Promise<HTMLElement | null> {
+  for (let attempt = 0; attempt < SEAT_WAIT_MACROTASKS; attempt += 1) {
+    const found = document.querySelector<HTMLElement>('[data-shell-effect]')
+    if (found !== null) return found
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+  console.error(`web boot: effect seat element [data-shell-effect] not found after ${SEAT_WAIT_MACROTASKS} macrotasks`)
+  return null
 }
