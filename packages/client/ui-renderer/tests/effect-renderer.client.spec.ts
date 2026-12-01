@@ -60,7 +60,9 @@ const AppFrameStub = Html.component({
   model: Schema.Struct({}),
   message: Schema.Struct({}),
 }).make({
-  view: () => null,
+  init: () => ({}),
+  update: {},
+  view: h => h.el('div'),
 })
 
 interface HostOptions {
@@ -86,7 +88,7 @@ function host(options: HostOptions = {}): EffectHostFace {
 }
 
 /** Mount the Counter, settle the mount fiber, and return the container. */
-async function mountCounter(renderer: EffectRenderer, options: HostOptions = {}, key = 't.effect'): Promise<HTMLDivElement> {
+async function mountCounter(renderer: EffectRenderer, key = 't.effect'): Promise<HTMLDivElement> {
   const container = document.createElement('div')
   document.body.append(container)
   const mount = renderer.mount(key, container)
@@ -148,10 +150,17 @@ describe('EffectRenderer', () => {
         },
       },
     })
-    slots.register({ name: 'root', children: { 't.effect.store': { kind: 'single', scope: 'root' } } }, AppFrameStub)
-    slots.register({ name: 't.effect.store', store: handle }, Counter)
+    // Runtime-erased registration: SlotRegistry.register is typed against the
+    // React SlotComponent face, but stores the component value verbatim; the
+    // Effect mount path reads it unchanged. The declared children table makes
+    // the 't.effect.store' cell legitimate.
+    type ErasedRegister = (options: { name: string; store?: unknown; children?: Record<string, unknown> }, component: unknown) => () => void
+    // Method-call form keeps the cordis proxy's `this` intact: extracting the
+    // function first detaches it from the service and loses the context.
+    ;(slots as unknown as { register: ErasedRegister }).register({ name: 'root', children: { 't.effect.store': { kind: 'single', scope: 'root' } } }, AppFrameStub)
+    ;(slots as unknown as { register: ErasedRegister }).register({ name: 't.effect.store', store: handle }, Counter)
     const renderer = new EffectRenderer(slots.effectHostFace())
-    const container = await mountCounter(renderer, {}, 't.effect.store')
+    const container = await mountCounter(renderer, 't.effect.store')
     // The registry resolved the handle's instance: the mount derived the
     // store data prop from storeSnapshotOf → resolveStore → getSnapshot().
     expect(container.querySelector('p.props')?.textContent).toContain('snapshot 7')

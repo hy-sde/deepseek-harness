@@ -56,6 +56,10 @@ export function bindSubagentActivation(
     result,
     closing: undefined,
     accepted: false,
+    lastProgress: Date.now(),
+    activeStream: false,
+    wedgeOutstanding: false,
+    wedgeResolvedAt: undefined,
   }
   resident.set(child.id, activation)
   child.ctx.effect(() => () => {

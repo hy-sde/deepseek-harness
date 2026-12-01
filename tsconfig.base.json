@@ -715,7 +715,13 @@
       "@deepseek-ai/dsh-working-directory": ["./packages/session/working-directory/src"],
       "@deepseek-ai/dsh-workspace": ["./packages/workspace/workspace/src"],
       "@deepseek-ai/dsh-workspace-changes": ["./packages/deliverables/workspace-changes/src"],
-      "@deepseek-ai/dsh-yaml": ["./packages/util/yaml/src"]
+      "@deepseek-ai/dsh-yaml": ["./packages/util/yaml/src"],
+      "@effect/ui": ["/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"],
+      "@effect/ui/html": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/index.d.ts"],
+      "@effect/ui/html/testing": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/testing/index.d.ts"],
+      "@effect/ui/*": ["/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"],
+      "@effect/ui-kit": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/index.d.ts"],
+      "@effect/ui-kit/*": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"]
       // END generated package aliases
     }
   }
