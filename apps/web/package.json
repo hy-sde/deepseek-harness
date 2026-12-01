@@ -66,6 +66,7 @@
     "sharp": "0.35.5",
     "typescript": "^6.0.3",
     "vite": "^6.4.3",
+    "effect": "4.1.6",
     "vitest": "^4.1.11",
     "ws": "8.22.0",
     "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
