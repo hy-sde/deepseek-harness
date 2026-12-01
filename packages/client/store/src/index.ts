@@ -5,7 +5,10 @@
  * into a {@link StoreHandle}, the registration-side store seat of slot
  * terminals. Engine products are bare observables — subscribe/getSnapshot/
  * update/set, NO selector hook. Hook synthesis is ui-renderer's (the one
- * uSES bridge, cached per source at the binding site).
+ * uSES bridge, cached per source at the binding site). The Effect engine
+ * ({@link defineEffectStore}, headless-owner-Component implementation, see
+ * ./effect/store.component.ts) shares the same contract and re-exports
+ * beside the React engine; the React path is behaviorally unchanged.
  */
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { subscribeWithSelector } from 'zustand/middleware'
@@ -14,6 +17,9 @@ import { freeze, produce } from 'immer'
 import type {
   ActionsDecl, BakedActions, ObservableSnapshot, StoreHandle, StoreInstance, StoreSpec,
 } from './contract.ts'
+import { attachPersistence } from './persist.ts'
+
+export { type EffectStoreHandle, type EffectStoreInstance, defineEffectStore } from './effect/store.component.ts'
 
 // Store contract types are ui-slots authority; re-exported beside the engine
 // so store consumers get one import path.
@@ -106,7 +112,16 @@ export function createSnapshotStore<T>(
   // the immer middleware without its setState-signature mutator generics).
   const withSelector = subscribeWithSelector(() => init)
   const api: StoreApi<T> = createStore<T>()(withSelector)
-  if (opts?.persist) attachPersistence(api, opts.persist.name)
+  if (opts?.persist) {
+    attachPersistence(
+      {
+        getSnapshot: () => api.getState(),
+        set: (next) => { api.setState(next, true) },
+        subscribe: fn => api.subscribe(fn),
+      },
+      opts.persist.name,
+    )
+  }
 
   let subscribe = (fn: () => void) => api.subscribe(() => {
     notifySubscribers([fn], '[client-store]')
@@ -135,35 +150,6 @@ export function createSnapshotStore<T>(
   }
 }
 
-/**
- * Whole-value JSON persistence to localStorage. Hand-rolled instead of the
- * zustand persist middleware: its write path spreads state into an object
- * (`partialize({ ...get() })`), exploding primitive state (a persisted string
- * draft becomes {0:'h',1:'e',...}) — not fixable via merge/deserialize options
- * because the corruption happens before serialization. Storage failures
- * (quota, private mode) only disable persistence, never break the store.
- */
-function attachPersistence<T>(api: StoreApi<T>, name: string): void {
-  // Non-browser runs (node e2e booting the client tree) have no localStorage:
-  // persistence silently disables — same contract as a storage failure, minus
-  // the per-store console noise a ReferenceError would produce.
-  if (typeof localStorage === 'undefined') return
-  try {
-    const raw = localStorage.getItem(name)
-    if (raw !== null) {
-      api.setState(devFreeze(JSON.parse(raw) as T), true)
-    }
-  } catch (error) {
-    console.error(`snapshot store '${name}' rehydration failed:`, error)
-  }
-  api.subscribe((state) => {
-    try {
-      localStorage.setItem(name, JSON.stringify(state))
-    } catch (error) {
-      console.error(`snapshot store '${name}' persistence failed:`, error)
-    }
-  })
-}
 
 /** Deep-freeze draftable wholesale-set state outside production: set() bypasses immer's freeze. */
 function devFreeze<T>(value: T): T {

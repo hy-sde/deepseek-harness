@@ -2,7 +2,18 @@
   "extends": "../../../tsconfig.base.client.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "lib/types"
+    "outDir": "lib/types",
+    "paths": {
+      "@effect/ui": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"
+      ],
+      "@effect/ui/html": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/html/index.d.ts"
+      ],
+      "@effect/ui/*": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"
+      ]
+    }
   },
   "include": [
     "src"
