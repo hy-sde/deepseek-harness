@@ -123,7 +123,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * Effect UI mount seat beside the React tree. The frame renders the mount
      * container only; the Effect renderer (`ctx.effectRenderer`) owns the
      * element's content, so a registration here never renders through React.
-     * The seat stays empty — reserved for the migration's Effect subtrees.
+     * ui-renderer registers the M3 probe subtree (an Effect component fed by
+     * its M2 store) here through `slots.inject`; later milestones replace the
+     * probe with real Effect subtrees.
      */
     'shell.effect': { kind: 'single'; scope: 'root' }
   }
