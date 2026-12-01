@@ -8,6 +8,7 @@
  * persistence, never break the store.
  * @module
  */
+import { freeze } from 'immer'
 import type { ObservableSnapshot } from './contract.ts'
 
 /** The read/write faces persistence needs, over any engine's state holder. */
@@ -17,6 +18,12 @@ export interface PersistenceSource<T> extends ObservableSnapshot<T> {
    * @param next - next state.
    */
   set(next: T): void
+}
+
+/** Deep-freeze draftable wholesale state outside production: set() paths bypass immer's freeze. */
+export function devFreeze<T>(value: T): T {
+  if (process.env.NODE_ENV === 'production') return value
+  return freeze(value, true)
 }
 
 /**
@@ -34,7 +41,7 @@ export function attachPersistence<T>(source: PersistenceSource<T>, name: string)
   try {
     const raw = localStorage.getItem(name)
     if (raw !== null) {
-      source.set(JSON.parse(raw) as T)
+      source.set(devFreeze(JSON.parse(raw) as T))
     }
   } catch (error) {
     console.error(`snapshot store '${name}' rehydration failed:`, error)

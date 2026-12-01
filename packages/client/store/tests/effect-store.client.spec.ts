@@ -122,3 +122,22 @@ describe('defineEffectStore', () => {
     expect(() => { inst.clearPersisted() }).not.toThrow()
   })
 })
+
+describe('defineEffectStore rehydration freeze', () => {
+  it('deep-freezes rehydrated state outside production (dev invariant over the shared persist lane)', () => {
+    const backing = new Map<string, string>()
+    backing.set('spec.rehydrate.freeze', JSON.stringify({ a: { n: 1 } }))
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => { backing.set(k, v) },
+      removeItem: (k: string) => { backing.delete(k) },
+    })
+    const store = defineEffectStore<{ a: { n: number } }, { noop: (d: { a: { n: number } }) => void }>({
+      init: () => ({ a: { n: 0 } }),
+      persist: 'spec.rehydrate.freeze',
+      actions: { noop: () => {} },
+    }).create()
+    expect(store.getSnapshot().a.n).toBe(1)
+    expect(() => { store.getSnapshot().a.n = 9 }).toThrow()
+  })
+})

@@ -13,11 +13,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { shallow } from 'zustand/shallow'
-import { freeze, produce } from 'immer'
+import { produce } from 'immer'
 import type {
   ActionsDecl, BakedActions, ObservableSnapshot, StoreHandle, StoreInstance, StoreSpec,
 } from './contract.ts'
-import { attachPersistence } from './persist.ts'
+import { attachPersistence, devFreeze } from './persist.ts'
 
 export { type EffectStoreHandle, type EffectStoreInstance, defineEffectStore } from './effect/store.component.ts'
 
@@ -151,11 +151,6 @@ export function createSnapshotStore<T>(
 }
 
 
-/** Deep-freeze draftable wholesale-set state outside production: set() bypasses immer's freeze. */
-function devFreeze<T>(value: T): T {
-  if (process.env.NODE_ENV === 'production') return value
-  return freeze(value, true)
-}
 
 // ui-slots owns the contract; this module supplies the engine implementation.
 
