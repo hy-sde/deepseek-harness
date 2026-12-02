@@ -196,6 +196,122 @@ describe('EffectRenderer', () => {
     renderer.dispose()
     expect(() => { mount.dispose() }).not.toThrow()
   })
+  it('parks a pending mount and completes it through onEntryChange', async () => {
+    const base = host()
+    const listeners: Array<() => void> = []
+    const face: EffectHostFace = {
+      ...base,
+      entries: () => [],
+      onEntryChange: (_key, fn) => {
+        listeners.push(fn)
+        return () => {
+          const index = listeners.indexOf(fn)
+          if (index >= 0) listeners.splice(index, 1)
+        }
+      },
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const renderer = new EffectRenderer(face)
+    const mount = renderer.mount('t.effect', container)
+    // Pending phase: no entry yet, the handle is inert but must not throw.
+    expect(mount.model()).toBeUndefined()
+    expect(() => { mount.send(CounterMessage.ClickedIncrement()) }).not.toThrow()
+    expect(() => { mount.setProps({ greeting: 'late' }) }).not.toThrow()
+    expect(listeners).toHaveLength(1)
+    // Registration arrives: the callback-ref completes the parked mount.
+    face.entries = () => [{ component: Counter, options: {} }]
+    for (const notify of [...listeners]) notify()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
+    expect(mount.model()).toBeDefined()
+    mount.send(CounterMessage.ClickedIncrement())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')?.textContent).toContain('Count 1')
+    mount.dispose()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')).toBeNull()
+    expect(listeners).toHaveLength(0)
+  })
+
+  it('completes a pending mount with a dispose captured before the entry registers', async () => {
+    const base = host()
+    let notify: (() => void) | undefined
+    const face: EffectHostFace = {
+      ...base,
+      entries: () => [],
+      onEntryChange: (_key, fn) => {
+        notify = fn
+        return () => {
+          notify = undefined
+        }
+      },
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const renderer = new EffectRenderer(face)
+    const mount = renderer.mount('t.effect', container)
+    // The mount never completes: dispose parks off, unsubscribes, stays inert.
+    mount.dispose()
+    face.entries = () => [{ component: Counter, options: {} }]
+    notify?.()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')).toBeNull()
+    expect(renderer.hasEntry('t.effect')).toBe(true)
+    expect(mount.model()).toBeUndefined()
+  })
+
+  it('still parks when a later registration notification has no entry', () => {
+    const base = host()
+    const listeners: Array<() => void> = []
+    const face: EffectHostFace = {
+      ...base,
+      entries: () => [],
+      onEntryChange: (_key, fn) => {
+        listeners.push(fn)
+        return () => {
+          const index = listeners.indexOf(fn)
+          if (index >= 0) listeners.splice(index, 1)
+        }
+      },
+    }
+    const renderer = new EffectRenderer(face)
+    const container = document.createElement('div')
+    const mount = renderer.mount('t.effect', container)
+    // A change notification without a registered entry keeps the mount parked.
+    for (const fn of [...listeners]) fn()
+    expect(renderer.hasEntry('t.effect')).toBe(false)
+    expect(mount.model()).toBeUndefined()
+  })
+
+  it('drains pending subscriptions on renderer dispose', () => {
+    const base = host()
+    const listeners: Array<() => void> = []
+    const face: EffectHostFace = {
+      ...base,
+      entries: () => [],
+      onEntryChange: (_key, fn) => {
+        listeners.push(fn)
+        return () => {
+          const index = listeners.indexOf(fn)
+          if (index >= 0) listeners.splice(index, 1)
+        }
+      },
+    }
+    const renderer = new EffectRenderer(face)
+    renderer.mount('t.effect', document.createElement('div'))
+    expect(listeners).toHaveLength(1)
+    renderer.dispose()
+    expect(listeners).toHaveLength(0)
+  })
+
+  it('fails loud on an empty slot without onEntryChange', () => {
+    const renderer = new EffectRenderer({
+      ...host(),
+      entries: () => [],
+    })
+    expect(() => renderer.mount('t.effect', document.createElement('div'))).toThrow(/no registered entry/)
+  })
 
   it('runs inside an Effect runtime through Effect.runFork launch discipline', async () => {
     const container = document.createElement('div')

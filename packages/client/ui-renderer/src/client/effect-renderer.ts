@@ -25,7 +25,7 @@ export interface EffectMount {
   send: (message: unknown) => void
   /** Give the mounted root new data props without remounting. */
   setProps: (props: Readonly<Record<string, unknown>>) => void
-  /** Unmount the subtree and release its scope. */
+  /** Unmount the subtree (or cancel a still-pending one) and release its scope. */
   dispose: () => void
 }
 
@@ -33,10 +33,14 @@ export interface EffectMount {
 export interface EffectRendererService {
   /**
    * Mount the registered entry of one declared slot into a container element.
+   * With no registered entry yet, the mount parks as pending and completes
+   * through the host's registration-change subscription
+   * ({@link EffectHostFace.onEntryChange}); faces without that subscription
+   * fail loud on an empty slot.
    * @param key - declared SlotMap key; mounts the first registered entry.
    * @param container - element the Effect tree owns; the React tree must keep
    * this element out of its own render output.
-   * @returns mount handle.
+   * @returns mount handle, valid across the pending and mounted phases.
    */
   mount(key: string, container: HTMLElement): EffectMount
   /**
@@ -57,6 +61,12 @@ export interface EffectHostFace {
   localeSeat(ns: string): Translate | undefined
   /** The entry's resolved store instance, or undefined without a store. */
   storeSnapshotOf(entry: StoredEntry): { getSnapshot(): unknown } | undefined
+  /**
+   * Registration-change subscription for one key (microtask-batched, safe
+   * ahead of declaration). Completes pending mounts when an entry registers;
+   * the registry face derives it from `SlotRegistry.subscribe`.
+   */
+  onEntryChange?(key: string, fn: () => void): () => void
 }
 
 /** Type-erased view of one mounted BrowserHost root. */
@@ -72,7 +82,15 @@ interface MountRecord {
   scope: Scope.Closeable
   fiber: Fiber<void>
   root: EffectRootLike | undefined
+  /** Mount-time data props; `setProps` merges caller updates over them. */
+  props: Record<string, unknown>
   releasing: boolean
+}
+
+/** Validated mount inputs: the entry's component and its derived data props. */
+interface PreparedMount {
+  component: Parameters<typeof BrowserHost.mount>[0]
+  props: Record<string, unknown>
 }
 
 /**
@@ -80,20 +98,138 @@ interface MountRecord {
  * `Effect.runFork` fibers are unparented, so teardown closes the scope, which
  * interrupts the mount fiber through its scope finalizers), keep their
  * `Root` for `setProps`/`send`, and are keyed per slot so a stale dispose
- * cannot affect a later mount.
+ * cannot affect a later mount. A mount whose slot has no entry yet parks as
+ * pending and completes through the registry callback-ref, so boot ordering
+ * between seat acquisition and composition registration cannot race.
  */
 export class EffectRenderer implements EffectRendererService {
   private readonly mounts = new Map<string, MountRecord>()
+  /** Parked mounts waiting for their slot's first entry (key → unsubscribe). */
+  private readonly pending = new Map<string, () => void>()
   private disposed = false
 
   constructor(private readonly host: EffectHostFace) { }
 
   mount(key: string, container: HTMLElement): EffectMount {
     if (this.disposed) throw new Error('effect-renderer: cannot mount after dispose')
-    const previous = this.mounts.get(key)
-    if (previous !== undefined) throw new Error(`effect-renderer: slot "${key}" already has a live mount`)
-    const entries = this.host.entries(key)
-    const entry = entries[0]
+    if (this.mounts.has(key) || this.pending.has(key)) {
+      throw new Error(`effect-renderer: slot "${key}" already has a live mount`)
+    }
+    if (this.host.entries(key)[0] === undefined) {
+      return this.mountPending(key, container)
+    }
+    // Fail loud before any record exists (missing locale face, empty slot).
+    const prepared = this.prepare(key)
+    const record: MountRecord = {
+      container,
+      scope: undefined as never,
+      fiber: undefined as never,
+      root: undefined,
+      props: prepared.props,
+      releasing: false,
+    }
+    this.mounts.set(key, record)
+    this.startMount(key, record, prepared)
+    return this.mountHandle(key, () => record)
+  }
+
+  hasEntry(key: string): boolean {
+    return this.host.entries(key).length > 0
+  }
+
+  /** Close the renderer and every live or pending mount. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    const failures: unknown[] = []
+    for (const [key, record] of [...this.mounts]) {
+      try {
+        this.disposeMount(key, record)
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    for (const [key, unsubscribe] of [...this.pending]) {
+      this.pending.delete(key)
+      unsubscribe()
+    }
+    if (failures.length > 0) throw new AggregateError(failures, 'effect-renderer: dispose cleanup failed')
+  }
+
+  /**
+   * Park the mount until the slot's first entry registers (boot ordering: the
+   * seat mount can start before its composition registers). The registry
+   * callback-ref completes it; the same handle serves both phases, so a
+   * `dispose` captured before completion still tears down the live mount.
+   */
+  private mountPending(key: string, container: HTMLElement): EffectMount {
+    // The face supplies arrow closures bound at construction; the property
+    // read keeps them this-safe (unbound-method suppressed for the local).
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- face closures are bound at construction
+    const wait = this.host.onEntryChange
+    if (wait === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
+    const unsubscribe = wait(key, () => {
+      const cancel = this.pending.get(key)
+      if (cancel === undefined) return
+      cancel()
+      this.pending.delete(key)
+      try {
+        const prepared = this.prepare(key)
+        const record: MountRecord = {
+          container,
+          scope: undefined as never,
+          fiber: undefined as never,
+          root: undefined,
+          props: prepared.props,
+          releasing: false,
+        }
+        this.mounts.set(key, record)
+        this.startMount(key, record, prepared)
+      } catch (error) {
+        this.mounts.delete(key)
+        console.error(`effect-renderer: pending mount of "${key}" failed`, error)
+      }
+    })
+    this.pending.set(key, unsubscribe)
+    return this.mountHandle(key, () => this.mounts.get(key))
+  }
+
+  /**
+   * One handle for both phases: reads the record through `current`, so a
+   * handle captured while pending drives the live mount after completion.
+   * @param key - mounted slot key (stale-dispose guard).
+   * @param current - the record reader for this handle's phase.
+   */
+  private mountHandle(key: string, current: () => MountRecord | undefined): EffectMount {
+    return {
+      model: () => current()?.root?.model(),
+      send: message => current()?.root?.send(message),
+      setProps: (next) => {
+        const record = current()
+        record?.root?.setProps({ ...record.props, ...next })
+      },
+      dispose: () => {
+        const record = current()
+        if (record !== undefined) {
+          this.disposeMount(key, record)
+          return
+        }
+        // Still pending: park off and unsubscribe; a later registration
+        // notification completes nothing.
+        const cancel = this.pending.get(key)
+        if (cancel !== undefined) {
+          this.pending.delete(key)
+          cancel()
+        }
+      },
+    }
+  }
+  /**
+   * Validate the slot's first entry and derive its mount-time props. All
+   * failure modes throw here, before any record or scope exists.
+   */
+  private prepare(key: string): PreparedMount {
+    const entry = this.host.entries(key)[0]
     if (entry === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
     const component = entry.component as Parameters<typeof BrowserHost.mount>[0]
     const binding = this.host.rootBinding()
@@ -102,20 +238,19 @@ export class EffectRenderer implements EffectRendererService {
       ...(entry.locale === undefined ? {} : { t: this.requireLocaleSeat(entry.locale) }),
       ...storeProps(entry, this.host),
     }
+    return { component, props }
+  }
+
+  /** Start the live mount into `record`: scope, mount fiber, root tracking. */
+  private startMount(key: string, record: MountRecord, prepared: PreparedMount): void {
     const scope = Scope.makeUnsafe()
-    const record: MountRecord = {
-      container,
-      scope,
-      fiber: undefined as never,
-      root: undefined,
-      releasing: false,
-    }
-    this.mounts.set(key, record)
+    record.scope = scope
+    record.props = prepared.props
     const fiber = Effect.runFork(
       Effect.provideService(
         (Effect.gen(function*() {
           record.root = undefined
-          const root = yield* BrowserHost.mountEffect(component, props, container, {
+          const root = yield* BrowserHost.mountEffect(prepared.component, prepared.props, record.container, {
             head: false,
             key: `slot:${key}`,
           })
@@ -136,33 +271,6 @@ export class EffectRenderer implements EffectRendererService {
         this.mounts.delete(key)
       }
     })
-    return {
-      model: () => record.root?.model(),
-      send: message => record.root?.send(message),
-      setProps: next => record.root?.setProps({ ...props, ...next }),
-      dispose: () => {
-        this.disposeMount(key, record)
-      },
-    }
-  }
-
-  hasEntry(key: string): boolean {
-    return this.host.entries(key).length > 0
-  }
-
-  /** Close the renderer and every live mount. */
-  dispose(): void {
-    if (this.disposed) return
-    this.disposed = true
-    const failures: unknown[] = []
-    for (const [key, record] of [...this.mounts]) {
-      try {
-        this.disposeMount(key, record)
-      } catch (error) {
-        failures.push(error)
-      }
-    }
-    if (failures.length > 0) throw new AggregateError(failures, 'effect-renderer: dispose cleanup failed')
   }
 
   /** Close one mount's scope and drop its record; safe against stale handles. */

@@ -127,7 +127,7 @@ type SlotInjectionEffect = (() => void) | Iterable<() => void, void, void>
 function entryName(ctx: Context): string | undefined {
   // The Loader augments fibers with `entry`; this package does not depend on the Loader's types.
   let fiber = ctx.fiber as EntryFiber
-  for (;;) {
+  for (; ;) {
     if (fiber.entry !== undefined) return fiber.entry.options.name
     const parent = fiber.parent.fiber
     if (parent === fiber) return undefined
@@ -237,7 +237,7 @@ export class SlotRegistry extends Service {
       let active: (() => void) | undefined
       let activeEpoch: number | undefined
       let stopped = false
-      let unsubscribe = (): void => {}
+      let unsubscribe = (): void => { }
 
       const stop = (): void => {
         if (stopped) return
@@ -448,7 +448,8 @@ export class SlotRegistry extends Service {
   /**
    * Erased host face for the Effect mount path ({@link EffectRenderer}): the
    * same entries, root binding, locale seat, and store resolution the React
-   * renderer reads, projected without React values.
+   * renderer reads, projected without React values, plus the registration-
+   * change subscription the Effect path parks pending mounts on.
    * @returns the host face for effect-renderer mounts.
    */
   effectHostFace() {
@@ -460,6 +461,7 @@ export class SlotRegistry extends Service {
         if (entry.store === undefined) return undefined
         return this.resolveStore(entry.store as EngineStoreHandle, undefined)
       },
+      onEntryChange: (key: string, fn: () => void) => this.subscribe(key as keyof SlotMap & string, fn),
     }
   }
 
@@ -735,8 +737,8 @@ export class SlotRegistry extends Service {
   }
 
   private retainFactoryOccurrence(definition: StoredFactory, occurrence: object): () => void {
-    if (!this._core.isFactoryLive(definition)) return () => {}
-    if (typeof definition.store !== 'function') return () => {}
+    if (!this._core.isFactoryLive(definition)) return () => { }
+    if (typeof definition.store !== 'function') return () => { }
     const axis = this._factoryStores.get(definition) as FactoryStoreAxis
     const record = axis.occurrences.get(occurrence) as FactoryStoreOccurrence
     record.retainers += 1
@@ -807,7 +809,7 @@ function copyUnique<T>(
 // inside the class — see its JSDoc for why it must live on the prototype).
 // Element access reaches the private _register legally and keeps it a
 // TS-visible read.
-;(SlotRegistry.prototype as { register: (options: object, component: unknown) => () => void }).register
+; (SlotRegistry.prototype as { register: (options: object, component: unknown) => () => void }).register
   = function register(this: SlotRegistry, rawOptions: object, component: unknown): () => void {
     // The core's overloads proved the shares; the implementation works on
     // the erased view (same pattern as the core's own implementation arm).
@@ -816,7 +818,7 @@ function copyUnique<T>(
     return this.ctx.effect(() => this['_register'](options, component), 'slots.register()')
   }
 
-;(SlotRegistry.prototype as { registerFactory: (options: object, component: unknown) => () => void }).registerFactory
+; (SlotRegistry.prototype as { registerFactory: (options: object, component: unknown) => () => void }).registerFactory
   = function registerFactory(this: SlotRegistry, rawOptions: object, component: unknown): () => void {
     const options = rawOptions as ErasedFactoryOptions
     // oxlint-disable-next-line typescript/no-misused-promises -- synchronous cleanup; direct return preserves disposer identity
