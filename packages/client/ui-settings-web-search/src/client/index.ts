@@ -58,7 +58,7 @@ export function apply(ctx: ClientContext): void {
   // no scope publishes when one is written. This is the only signal
   // that a key written on another surface reached the Host.
   ctx.effect(
-    () => ctx.remote.$on('credentials/reference-updated', (ref) => { card.refreshCredential(ref) }),
+    () => ctx.remote.$on('credentials/reference-updated', (ref: string) => { card.refreshCredential(ref) }),
     'ui-settings-web-search: credential invalidations',
   )
   ctx.effect(() => ctx.configForms.whileServed([WEB_SEARCH_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
