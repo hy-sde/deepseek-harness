@@ -42,6 +42,11 @@ interface StoreMessage {
 export interface EffectStoreInstance<T, A extends ActionsDecl<T>> extends StoreInstance<T, A> {
   /** The owning Component definition — the Effect-native state machine face. */
   readonly effect: Component.Headless.Any
+  /**
+   * Replace the state wholesale (the persistence rehydration path).
+   * @param next - next state.
+   */
+  set(next: T): void
 }
 
 /** The Effect-engine handle: create() narrowed to the Effect instance. */
@@ -188,17 +193,17 @@ class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<
     if (this.#persistKey !== undefined) attachPersistence(this, this.#persistKey)
   }
 
-  getSnapshot(): T {
-    return this.#model
-  }
+  // Method-reference safe: React faces pass getSnapshot/subscribe as bare
+  // values (useSyncExternalStore), so they bind through closure fields.
+  readonly getSnapshot = (): T => this.#model
 
   /** Wholesale state replacement (the persistence rehydration path). */
-  set(next: T): void {
+  readonly set = (next: T): void => {
     this.#model = next
     notifySubscribers(this.#listeners, '[effect-store]')
   }
 
-  subscribe(fn: () => void): () => void {
+  readonly subscribe = (fn: () => void): (() => void) => {
     this.#listeners.add(fn)
     return () => { this.#listeners.delete(fn) }
   }

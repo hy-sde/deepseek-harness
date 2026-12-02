@@ -252,7 +252,7 @@ describe('sidebar focus targets', () => {
     expect(h.controller.isTargetCurrent(empty)).toBe(true)
     expect(h.controller.closeTarget(empty)).toBe('unavailable')
     const surface = h.store.getSnapshot().bySession[SESSION]!
-    h.store.store.set({ bySession: { [SESSION]: { ...surface, layout: { ...surface.layout, expanded: true } } } })
+    h.store.set({ bySession: { [SESSION]: { ...surface, layout: { ...surface.layout, expanded: true } } } })
     expect(sidebarTargetFromElement(pane, SESSION, h.layout(), vi.fn())?.tabId).toBeUndefined()
     expect(h.controller.splitBlock(empty)).toBe('empty')
     h.controller.openTabFromTarget('files', empty)
@@ -421,7 +421,7 @@ describe('sidebar keyboard commands', () => {
     h.controller.openTabFromTarget('files', h.controller.commandTarget(null)!)
     h.controller.close(h.controller.active()!.id)
     const surface = h.store.getSnapshot().bySession[SESSION]!
-    h.store.store.set({ bySession: { [SESSION]: { ...surface, layout: { ...surface.layout, expanded: true } } } })
+    h.store.set({ bySession: { [SESSION]: { ...surface, layout: { ...surface.layout, expanded: true } } } })
     const target = h.paneElement()
     const context = { target, region: 'page', modal: null } as const
     const pending = commands.get('page.close')!.resolve(context)

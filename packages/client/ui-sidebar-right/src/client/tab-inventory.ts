@@ -1,5 +1,5 @@
 /** Metadata inventory of saved and adopted layouts without mounting their content. */
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { readSidebarLayout, sidebarPersistence } from './persistence.ts'
@@ -12,12 +12,30 @@ export interface SidebarRightOpenTab {
   readonly contentId: string
 }
 
+/** The empty tab list; the store keeps this identity between publishes of nothing. */
+const NO_TABS: readonly SidebarRightOpenTab[] = []
+/** The inventory store's state: open tab metadata across every Session. */
+type TabInventoryState = { tabs: readonly SidebarRightOpenTab[] }
+/** The inventory store's actions: wholesale replacement is the only mutation. */
+type TabInventoryActions = { setTabs(draft: TabInventoryState, tabs: readonly SidebarRightOpenTab[]): void }
+
+/** The inventory store: open tab metadata across every adopted or saved Session, replaced wholesale. */
+const inventoryStore = defineEffectStore<TabInventoryState, TabInventoryActions>({
+  init: (): TabInventoryState => ({ tabs: NO_TABS }),
+  actions: {
+    setTabs: (draft, tabs) => { draft.tabs = tabs },
+  },
+})
+
 /** Derived membership only; layout stores remain the persisted authority. */
 export class SidebarTabInventory {
   private readonly sessions = new Map<SessionId, readonly SidebarRightOpenTab[]>()
-  private readonly snapshot = createSnapshotStore<readonly SidebarRightOpenTab[]>([])
+  private readonly tabsInstance = inventoryStore.create()
   /** Read-only metadata observable shared with content providers. */
-  readonly source: ObservableSnapshot<readonly SidebarRightOpenTab[]> = this.snapshot
+  readonly source: ObservableSnapshot<readonly SidebarRightOpenTab[]> = {
+    getSnapshot: () => this.tabsInstance.getSnapshot().tabs,
+    subscribe: listener => this.tabsInstance.subscribe(listener),
+  }
 
   /** Read saved layouts once before the root service is published. */
   constructor() {
@@ -56,6 +74,6 @@ export class SidebarTabInventory {
 
   private publish(): void {
     const next = [...this.sessions.values()].flat()
-    if (JSON.stringify(next) !== JSON.stringify(this.snapshot.getSnapshot())) this.snapshot.set(next)
+    if (JSON.stringify(next) !== JSON.stringify(this.tabsInstance.getSnapshot().tabs)) this.tabsInstance.actions.setTabs(next)
   }
 }

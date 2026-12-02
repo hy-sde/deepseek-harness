@@ -1,5 +1,6 @@
 /** In-memory pin choices for the guide's tool cards. */
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SidebarRightGuideBox } from '../../tab-registry.ts'
 
 /** Tab kind whose card always shows and never enters the customization list. */
@@ -16,7 +17,22 @@ export function guideEntryId(entry: Pick<SidebarRightGuideBox, 'kind' | 'id'>): 
   return `${entry.kind}:${entry.id}`
 }
 
-/** Unpinned guide card ids and their only mutation. */
+/** The pin store's state: the unpinned card list. */
+type GuidePinsState = { unpinned: readonly string[] }
+/** The pin store's actions: pinning one card is the only mutation. */
+type GuidePinsActions = { setPinned(draft: GuidePinsState, id: string, pinned: boolean): void }
+
+/** The guide pin store: unpinned card ids are the only state; the guard skips fixed kinds and no-ops. */
+const guidePinsStore = defineEffectStore<GuidePinsState, GuidePinsActions>({
+  init: (): GuidePinsState => ({ unpinned: NO_CARDS }),
+  actions: {
+    setPinned: (draft, id, pinned) => {
+      if (id.startsWith(`${FIXED_GUIDE_KIND}:`) || pinned !== draft.unpinned.includes(id)) return
+      draft.unpinned = pinned ? draft.unpinned.filter(entry => entry !== id) : [...draft.unpinned, id]
+    },
+  },
+})
+
 export interface GuidePins {
   /** Unpinned `kind:id` card ids; ids of cards that are not registered stay listed. */
   readonly unpinned: ObservableSnapshot<readonly string[]>
@@ -33,13 +49,9 @@ export interface GuidePins {
  * @returns Unpinned card ids and the pin mutation.
  */
 export function createGuidePins(): GuidePins {
-  const store = createSnapshotStore<{ readonly unpinned: readonly string[] }>({ unpinned: NO_CARDS })
+  const instance = guidePinsStore.create()
   return {
-    unpinned: { getSnapshot: () => store.getSnapshot().unpinned, subscribe: listener => store.subscribe(listener) },
-    setPinned: (id, pinned) => {
-      const current = store.getSnapshot().unpinned
-      if (id.startsWith(`${FIXED_GUIDE_KIND}:`) || pinned !== current.includes(id)) return
-      store.set({ unpinned: pinned ? current.filter(entry => entry !== id) : [...current, id] })
-    },
+    unpinned: { getSnapshot: () => instance.getSnapshot().unpinned, subscribe: listener => instance.subscribe(listener) },
+    setPinned: (id, pinned) => { instance.actions.setPinned(id, pinned) },
   }
 }

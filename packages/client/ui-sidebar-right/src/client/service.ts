@@ -35,7 +35,7 @@
  */
 import { sidebarTargetFromElement, type SidebarRightTarget } from './focus.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { FloatRect, LayoutState, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
@@ -79,7 +79,7 @@ interface SidebarRightSessions {
   /** Open tab metadata across saved and adopted Sessions. */
   readonly openTabs: SidebarTabInventory['source']
   /** Each Session's flash source, created on first use and released when the Session is forgotten. */
-  readonly flashes: Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>
+  readonly flashes: Map<SessionId, SidebarRightFlashChannel>
 }
 
 /**
@@ -99,9 +99,19 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
 } {
   const adopted = new Map<SessionId, Adoption>()
   const rooms = new Map<SessionId, RoomRule>()
-  const onScreen = createSnapshotStore<SessionId | undefined>(undefined)
+  const onScreenStore = defineEffectStore<OnScreenState, OnScreenActions>({
+    init: (): OnScreenState => ({ sessionId: undefined }),
+    actions: {
+      setShow: (draft, sessionId) => { draft.sessionId = sessionId },
+    },
+  })
+  const onScreenInstance = onScreenStore.create()
+  const onScreen: ObservableSnapshot<SessionId | undefined> = {
+    getSnapshot: () => onScreenInstance.getSnapshot().sessionId,
+    subscribe: listener => onScreenInstance.subscribe(listener),
+  }
   const inventory = new SidebarTabInventory()
-  const flashes = new Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>()
+  const flashes = new Map<SessionId, SidebarRightFlashChannel>()
   const controller = new SidebarRightController(tabs, pin, host, { adopted, rooms, onScreen, openTabs: inventory.source, flashes })
   return {
     controller,
@@ -110,7 +120,7 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
       rooms.delete(sessionId)
       flashes.delete(sessionId)
     },
-    show: (sessionId) => { if (onScreen.getSnapshot() !== sessionId) onScreen.set(sessionId) },
+    show: (sessionId) => { if (onScreen.getSnapshot() !== sessionId) onScreenInstance.actions.setShow(sessionId) },
     measure: (sessionId, canSplitPane) => { rooms.set(sessionId, canSplitPane) },
     adopt(sessionId, store) {
       adopted.get(sessionId)?.unsubscribe()
@@ -216,6 +226,30 @@ export interface SidebarRightFlash {
   readonly paneId: PaneId
   readonly serial: number
 }
+
+/** The flash store's state: one flash request or none. */
+type FlashState = { flash: SidebarRightFlash | undefined }
+/** The flash store's actions: wholesale replacement is the only mutation. */
+type FlashActions = { setFlash(draft: FlashState, flash: SidebarRightFlash | undefined): void }
+
+/** The flash store: one request to highlight a pane; each Session's instance is created on first use. */
+const flashStore = defineEffectStore<FlashState, FlashActions>({
+  init: (): FlashState => ({ flash: undefined }),
+  actions: {
+    setFlash: (draft, flash) => { draft.flash = flash },
+  },
+})
+
+/** One Session's flash channel: the observable the seat reads and the instance the controller writes. */
+interface SidebarRightFlashChannel {
+  readonly source: ObservableSnapshot<SidebarRightFlash | undefined>
+  readonly instance: ReturnType<typeof flashStore.create>
+}
+
+/** The on-screen store's state: the Session the plugin names as on screen. */
+type OnScreenState = { sessionId: SessionId | undefined }
+/** The on-screen store's actions: naming the Session is the only mutation. */
+type OnScreenActions = { setShow(draft: OnScreenState, sessionId: SessionId | undefined): void }
 
 /** Synchronous close/replacement hook; resource owners retain any background cleanup. */
 export type SidebarRightCloseHandler = (sessionId: SessionId, tab: TabRecord) => void
@@ -323,7 +357,7 @@ export class SidebarRightController implements ISidebarRight {
   private readonly adopted: ReadonlyMap<SessionId, Adoption>
   private readonly rooms: ReadonlyMap<SessionId, RoomRule>
   private readonly closeHandlers = new Map<string, SidebarRightCloseHandler>()
-  private readonly flashes: Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>
+  private readonly flashes: Map<SessionId, SidebarRightFlashChannel>
 
   /**
    * Register resource cleanup before explicit removal. Failure preserves the tab.
@@ -563,16 +597,23 @@ export class SidebarRightController implements ISidebarRight {
    * @returns the Session's stable source.
    */
   flashOf(sessionId: SessionId): ObservableSnapshot<SidebarRightFlash | undefined> {
-    return this.flashSource(sessionId)
+    return this.flashChannel(sessionId).source
   }
 
-  private flashSource(sessionId: SessionId): SnapshotStore<SidebarRightFlash | undefined> {
-    let source = this.flashes.get(sessionId)
-    if (source === undefined) {
-      source = createSnapshotStore<SidebarRightFlash | undefined>(undefined)
-      this.flashes.set(sessionId, source)
+  private flashChannel(sessionId: SessionId): SidebarRightFlashChannel {
+    let channel = this.flashes.get(sessionId)
+    if (channel === undefined) {
+      const instance = flashStore.create()
+      channel = {
+        source: {
+          getSnapshot: () => instance.getSnapshot().flash,
+          subscribe: listener => instance.subscribe(listener),
+        },
+        instance,
+      }
+      this.flashes.set(sessionId, channel)
     }
-    return source
+    return channel
   }
 
   /**
@@ -586,8 +627,8 @@ export class SidebarRightController implements ISidebarRight {
 
   /** Ask a Session's seat to highlight the pane holding a revealed tab. */
   private flash(sessionId: SessionId, paneId: PaneId): void {
-    const source = this.flashSource(sessionId)
-    source.set({ paneId, serial: (source.getSnapshot()?.serial ?? 0) + 1 })
+    const channel = this.flashChannel(sessionId)
+    channel.instance.actions.setFlash({ paneId, serial: (channel.source.getSnapshot()?.serial ?? 0) + 1 })
   }
 
   /**

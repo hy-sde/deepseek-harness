@@ -26,7 +26,7 @@
  * into the pane's own — the arriving tab closes and the pane's own is focused.
  * The kit plans none of this; it is decided here before its planners run.
  */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle, type EffectStoreInstance } from '@deepseek-ai/dsh-client-store'
 import { clearSidebarLayout, readSidebarLayout, writeSidebarLayout } from './persistence.ts'
 import type {
   DockMode, DockZone, FloatRect, History, LayoutOp, LayoutState, Mint, PaneId, PlannedTab, SplitId, TabId, TabRecord,
@@ -324,8 +324,8 @@ function stepped(surface: SurfaceState, step: HistoryStepper): SurfaceState {
  */
 export function createSidebarRightStore(
   seed: () => SidebarRightSeed,
-): EngineStoreHandle<SidebarRightState, SidebarRightActions> {
-  const handle = defineStore<SidebarRightState, SidebarRightActions>({
+): EffectStoreHandle<SidebarRightState, SidebarRightActions> {
+  const handle = defineEffectStore<SidebarRightState, SidebarRightActions>({
     init: (): SidebarRightState => ({ bySession: {} }),
     actions: {
       // Materialize a session's surface without changing it, so the first read
@@ -513,11 +513,21 @@ export function createSidebarRightStore(
     const instance = handle.create(scopeKey)
     if (scopeKey === undefined) return instance
     const saved = readSidebarLayout(scopeKey)
-    if (saved !== undefined) instance.store.set({ bySession: { [scopeKey]: saved } })
+    if (saved !== undefined) instance.set({ bySession: { [scopeKey]: saved } })
     instance.subscribe(() => {
       const surface = instance.getSnapshot().bySession[scopeKey]
       if (surface !== undefined) writeSidebarLayout(scopeKey, surface)
     })
-    return { ...instance, clearPersisted: () => { clearSidebarLayout(scopeKey) } }
+    // The Effect adapter keeps its methods on the prototype, so a spread
+    // drops them; the scoped face delegates to the live instance instead.
+    const scoped: EffectStoreInstance<SidebarRightState, SidebarRightActions> = {
+      effect: instance.effect,
+      actions: instance.actions,
+      getSnapshot: () => instance.getSnapshot(),
+      subscribe: listener => instance.subscribe(listener),
+      set: (next) => { instance.set(next) },
+      clearPersisted: () => { clearSidebarLayout(scopeKey) },
+    }
+    return scoped
   } }
 }
