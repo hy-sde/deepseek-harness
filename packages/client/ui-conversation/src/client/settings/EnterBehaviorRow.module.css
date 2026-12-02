@@ -61,6 +61,10 @@
   }
 }
 
+.chevron {
+  flex: none;
+}
+
 /* Effect twin only: inline restated menu list under the selector pill (no
    portal/anchored layer — see EnterBehaviorRow.component.ts deviation note). */
 .selectorWrap {
