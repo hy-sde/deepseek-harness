@@ -7,12 +7,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { } from '@deepseek-ai/dsh-client-ui-renderer/client'
 
 /**
- * Macrotasks the seat wait allows before giving up. React 18 commits
- * hydration on a Scheduler macrotask while the mount fiber settles in
- * microtasks, so the seat element appears one macrotask after the inject
- * fiber resolves; the cap covers slow compositions, not indefinite waiting.
+ * Milliseconds the seat wait allows before giving up. Hydration normally
+ * commits within the first animation frame; the cap covers slow compositions,
+ * not indefinite waiting.
  */
-const SEAT_WAIT_MACROTASKS = 20
+const SEAT_WAIT_TIMEOUT_MS = 5_000
 
 /**
  * Mount the UI renderer into `container` through a dependency fiber on
@@ -38,8 +37,9 @@ export async function mountClient(ctx: Context, container: HTMLElement): Promise
  * `effectRenderer` service is provided and dies with the boot fiber.
  *
  * The seat element is rendered by the React tree, whose hydration commit
- * lands on a later macrotask, so the wait polls macrotasks until the element
- * exists and gives up loudly once the cap is spent.
+ * lands after the inject fiber resolves, so the wait observes the DOM with a
+ * MutationObserver (event-driven, no macrotask polling) and gives up loudly
+ * once `SEAT_WAIT_TIMEOUT_MS` passes.
  * @param ctx - booted root Context.
  */
 async function mountEffectSeat(ctx: Context): Promise<void> {
@@ -52,16 +52,30 @@ async function mountEffectSeat(ctx: Context): Promise<void> {
 }
 
 /**
- * Wait for the Effect seat element across macrotasks.
- * @returns the seat element, or null once `SEAT_WAIT_MACROTASKS` macrotasks
- * pass without one (reported in development).
+ * Wait for the Effect seat element through a MutationObserver over
+ * `documentElement`, covering elements present now and added later.
+ * @returns the seat element, or null once `SEAT_WAIT_TIMEOUT_MS` passes
+ * without one (reported in development).
  */
-async function seatElement(): Promise<HTMLElement | null> {
-  for (let attempt = 0; attempt < SEAT_WAIT_MACROTASKS; attempt += 1) {
+function seatElement(): Promise<HTMLElement | null> {
+  return new Promise((resolvePromise) => {
     const found = document.querySelector<HTMLElement>('[data-shell-effect]')
-    if (found !== null) return found
-    await new Promise(resolve => setTimeout(resolve, 0))
-  }
-  console.error(`web boot: effect seat element [data-shell-effect] not found after ${SEAT_WAIT_MACROTASKS} macrotasks`)
-  return null
+    if (found !== null) {
+      resolvePromise(found)
+      return
+    }
+    const observer = new MutationObserver(() => {
+      const added = document.querySelector<HTMLElement>('[data-shell-effect]')
+      if (added === null) return
+      observer.disconnect()
+      clearTimeout(timer)
+      resolvePromise(added)
+    })
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    const timer = setTimeout(() => {
+      observer.disconnect()
+      console.error(`web boot: effect seat element [data-shell-effect] not found within ${SEAT_WAIT_TIMEOUT_MS}ms`)
+      resolvePromise(null)
+    }, SEAT_WAIT_TIMEOUT_MS)
+  })
 }
