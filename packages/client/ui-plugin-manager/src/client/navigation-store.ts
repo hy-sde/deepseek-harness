@@ -1,5 +1,5 @@
 /** Plugin page selection shared by the page and cross-plugin navigation. */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 
 /**
  * The main or additional plugin list, or one bundle, official item, or bundle row of the Installed tab. A bundle or row
@@ -20,11 +20,11 @@ type NavigationActions = {
 }
 
 /**
- * Create plugin page selection before the first page render.
+ * Create plugin page selection before the first page render, on the Effect store engine.
  * @returns the registration-owned navigation store handle.
  */
-export function createNavigationStore(): EngineStoreHandle<NavigationState, NavigationActions> {
-  return defineStore({
+export function createNavigationStore(): EffectStoreHandle<NavigationState, NavigationActions> {
+  return defineEffectStore({
     init: (): NavigationState => ({ view: { kind: 'list' }, tab: 'installed' }),
     actions: {
       setView: (draft, view: View) => { draft.view = view },
