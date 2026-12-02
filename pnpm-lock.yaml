@@ -5015,6 +5015,9 @@ importers:
       '@deepseek-ai/zod':
         specifier: workspace:~
         version: link:../../../vendor/zod
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
       '@lexical/headless':
         specifier: ^0.49.0
         version: 0.49.0(typescript@6.0.3)
@@ -5033,6 +5036,9 @@ importers:
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       lexical:
         specifier: ^0.49.0
         version: 0.49.0(patch_hash=54c4413db208cf234cb68c6a837f2523d3b319aa17911f1da385af08362e1356)(typescript@6.0.3)
