@@ -52,7 +52,7 @@ async function mountWebSearch(state: Partial<WebSearchCardState> = {}) {
   containers.push(container)
   const host: EffectHostFace = {
     entries: () => [{ component: WebSearchCardEffect, options: {} }],
-    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props }),
+    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as Record<string, unknown> }),
     localeSeat: () => undefined,
     storeSnapshotOf: () => undefined,
   }
@@ -90,7 +90,7 @@ describe('WebSearchCard effect', () => {
     containers.push(container)
     const host: EffectHostFace = {
       entries: () => [{ component: WebSearchCardEffect, options: {} }],
-      rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props }),
+      rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as Record<string, unknown> }),
       localeSeat: () => undefined,
       storeSnapshotOf: () => undefined,
     }
