@@ -18,8 +18,9 @@
 import { Component, UiSchema } from '@effect/ui'
 import { Schema } from 'effect'
 import { produce } from 'immer'
-import { notifySubscribers } from '../index.ts'
 import { attachPersistence } from '../persist.ts'
+import { notifySubscribers } from '../index.ts'
+import type { SnapshotStore } from '../index.ts'
 import type {
   ActionsDecl,
   BakedActions,
@@ -42,6 +43,8 @@ interface StoreMessage {
 export interface EffectStoreInstance<T, A extends ActionsDecl<T>> extends StoreInstance<T, A> {
   /** The owning Component definition — the Effect-native state machine face. */
   readonly effect: Component.Headless.Any
+  /** The underlying engine store (framework/test API; components never see it). */
+  readonly store: SnapshotStore<T>
 }
 
 /** The Effect-engine handle: create() narrowed to the Effect instance. */
@@ -79,7 +82,7 @@ const applyAction = <T>(
   action: (draft: T, ...params: never[]) => void,
   msg: StoreMessage,
 ): T => produce(state, (draft) => {
-  ;(action as (draft: T, ...params: unknown[]) => void)(draft as unknown as T, ...actionParams(msg))
+  ; (action as (draft: T, ...params: unknown[]) => void)(draft as unknown as T, ...actionParams(msg))
 })
 
 /** Action parameters from a message: the `argN` fields, in declaration order. */
@@ -151,12 +154,16 @@ export function defineEffectStore<T, A extends ActionsDecl<T>>(
  * Adapter: {@link StoreInstance} semantics over the Component's state machine.
  * Seeding runs the component's own `init`; writes run its update record and
  * publish on a Model identity change (the runtime's publish gate); listeners
- * dispatch through {@link notifySubscribers}.
+ * dispatch through {@link notifySubscribers}. The `store` member mirrors the
+ * React engine's `EngineStoreInstance.store`: a raw {@link SnapshotStore} view
+ * over the same state for framework/test reads.
  */
 class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<T, A> {
   readonly effect: Component.Headless.Any
 
   readonly actions: BakedActions<T, A>
+
+  readonly store: SnapshotStore<T>
 
   #listeners = new Set<() => void>()
   #model: T
@@ -185,6 +192,20 @@ class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<
       }
     }
     this.actions = baked as BakedActions<T, A>
+    this.store = {
+      getSnapshot: () => this.getSnapshot(),
+      subscribe: fn => this.subscribe(fn),
+      update: (mutator) => {
+        // Same produce path as the actions lane (immer freezes in dev); an
+        // identity-preserving mutator publishes nothing, like dispatch().
+        const next = produce(this.#model, (draft) => { mutator(draft as T) })
+        if (next !== this.#model) {
+          this.#model = next
+          notifySubscribers(this.#listeners, '[effect-store]')
+        }
+      },
+      set: (next) => { this.set(next) },
+    }
     if (this.#persistKey !== undefined) attachPersistence(this, this.#persistKey)
   }
 
