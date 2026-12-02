@@ -163,9 +163,8 @@ export class EffectRenderer implements EffectRendererService {
    * `dispose` captured before completion still tears down the live mount.
    */
   private mountPending(key: string, container: HTMLElement): EffectMount {
-    // The face supplies arrow closures bound at construction; the property
-    // read keeps them this-safe (unbound-method suppressed for the local).
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- face closures are bound at construction
+    // The face supplies closures bound at construction; the property read
+    // keeps them this-safe for the local below.
     const wait = this.host.onEntryChange
     if (wait === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
     const unsubscribe = wait(key, () => {
