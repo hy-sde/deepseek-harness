@@ -4,7 +4,7 @@
  * reviews in one session keep their own choices; the bucket ends with the
  * tab record's signal.
  */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 
 /** One review tab's choices. */
@@ -44,8 +44,8 @@ type ReviewActions = {
  * exclusive store, so the framework mints one instance per session.
  * @returns the store handle to declare on the registration.
  */
-export function createReviewStore(): EngineStoreHandle<ReviewState, ReviewActions> {
-  return defineStore({
+export function createReviewStore(): EffectStoreHandle<ReviewState, ReviewActions> {
+  return defineEffectStore({
     init: (): ReviewState => ({ byTab: {} }),
     actions: {
       /**
