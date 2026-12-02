@@ -164,7 +164,8 @@ export class EffectRenderer implements EffectRendererService {
    */
   private mountPending(key: string, container: HTMLElement): EffectMount {
     // The face supplies closures bound at construction; the property read
-    // keeps them this-safe for the local below.
+    // keeps them this-safe (unbound-method suppressed for the local).
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- face closures are bound at construction
     const wait = this.host.onEntryChange
     if (wait === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
     const unsubscribe = wait(key, () => {
