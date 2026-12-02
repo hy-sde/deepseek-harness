@@ -16,6 +16,7 @@
  * @module
  */
 import { Schema } from 'effect'
+import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import css from './Switch.module.css'
 
@@ -40,6 +41,7 @@ export const SwitchEffect = Html.component({
   name: 'Switch',
   model: Schema.Struct({}),
   message: Schema.Struct({ _tag: Schema.Literal('Toggle') }),
+  events: UiSchema.TaggedEnum({ Toggled: { checked: Schema.Boolean } }),
   props: Schema.Struct({
     checked: Schema.Boolean,
     label: Schema.String,
@@ -51,7 +53,7 @@ export const SwitchEffect = Html.component({
   }),
 }).make({
   init: () => ({}),
-  update: $ => $.model,
+  update: $ => $.emit({ _tag: 'Toggled', checked: !$.props.checked }),
   view: h =>
     h.button
       .class(css.switch, h.props.className ?? false)

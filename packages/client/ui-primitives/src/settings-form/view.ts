@@ -73,8 +73,8 @@ export interface SettingsFieldBaseEffect {
 export interface SettingsValueFieldEffectProps extends SettingsFieldBaseEffect {
   /** One-line explanation rendered under the control. */
   readonly hint?: string
-  /** Rules disclosed by the information button beside the label. */
-  readonly help?: { label: string; content: string }
+  /** Rules disclosed by the information button beside the label, as one line of text or a structured render. */
+  readonly help?: { label: string; content: string | ((h: Html.H<never>) => unknown) }
   /** Hints a numeric keypad without narrowing what the control accepts. */
   readonly numeric?: boolean
   /** Placeholder shown while the draft is empty. */
@@ -106,11 +106,6 @@ export interface SettingsSecretFieldEffectProps extends SettingsFieldBaseEffect 
 type Element<M = never> =
   | ReturnType<Html.H<M>['div']>
   | ReturnType<Html.H<M>['p']>
-  | ReturnType<Html.H<M>['span']>
-  | ReturnType<Html.H<M>['label']>
-  | ReturnType<Html.H<M>['button']>
-  | ReturnType<Html.H<M>['form']>
-type Children<M = never> = Element<M> | string | false | Array<Element<M> | string | false>
 
 const ICON_INFO_D =
   'M8 1.5C4.4 1.5 1.5 4.4 1.5 8C1.5 11.6 4.4 14.5 8 14.5C11.6 14.5 14.5 11.6 14.5 8C14.5 4.4 11.6 1.5 8 1.5Z'
@@ -130,7 +125,7 @@ export function settingsFormFrame<M>(
     readonly labels: SettingsFormLabelsEffect
     readonly state: SettingsFormShellEffect
     readonly onSave: () => void
-    readonly children: Children<M>
+    readonly children: unknown
   },
 ): Element<M> {
   if (!props.state.available) {
@@ -141,7 +136,7 @@ export function settingsFormFrame<M>(
     !props.state.writable
       ? h.p.class(cssForm.readOnly).attr('role', 'status').children(props.labels.readOnly)
       : false,
-    props.children,
+    props.children as never,
     h.div.class(cssForm.footer).children(
       props.state.failed
         ? h.p.class(cssForm.failed).attr('role', 'status').children(props.labels.saveFailed)
@@ -155,12 +150,8 @@ export function settingsFormFrame<M>(
     ),
   )
 }
-
 /**
- * Render one staged value field: its label, the override badge with the reset
- * that stages a clear, and the labelled input. Nothing here writes — the
- * control reports what the user typed and the reset press; the form's save is
- * the single point where a draft becomes a document mutation.
+ * Render one staged text field with its override badge, reset affordance, message line, and optional rules region.
  * @param h - the Effect view vocabulary.
  * @param props - the field's copy, staged text, and edit actions.
  * @returns the labelled control.
@@ -177,32 +168,32 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
       h.div.class(css.labelGroup).children(
         h.label.class(css.label).attr('for', props.id).children(props.label),
         props.help !== undefined &&
-          h.button
-            .class(css.helpButton)
-            .attr('type', 'button')
-            .attr('aria-label', props.help.label)
-            .attr('aria-expanded', 'false')
-            .attr('aria-controls', helpId)
-            .children(
-              h.svg
-                .attr('width', '12')
-                .attr('height', '12')
-                .attr('viewBox', '0 0 16 16')
-                .attr('fill', 'currentColor')
-                .attr('aria-hidden', 'true')
-                .children(h.path.attr('d', ICON_INFO_D)),
-            ),
+        h.button
+          .class(css.helpButton)
+          .attr('type', 'button')
+          .attr('aria-label', props.help.label)
+          .attr('aria-expanded', 'false')
+          .attr('aria-controls', helpId)
+          .children(
+            h.svg
+              .attr('width', '12')
+              .attr('height', '12')
+              .attr('viewBox', '0 0 16 16')
+              .attr('fill', 'currentColor')
+              .attr('aria-hidden', 'true')
+              .children(h.path.attr('d', ICON_INFO_D)),
+          ),
       ),
       props.overridden &&
-        h.span.class(css.badges).children(
-          TagEffect(h, { key: props.id + '-overridden', props: { tone: 'neutral', label: props.overriddenLabel } }),
-          h.button
-            .class(css.reset)
-            .attr('type', 'button')
-            .prop('disabled', props.disabled)
-            .on('click', () => { props.onReset() })
-            .children(props.resetLabel),
-        ),
+      h.span.class(css.badges).children(
+        TagEffect(h, { key: props.id + '-overridden', props: { tone: 'neutral', label: props.overriddenLabel } }),
+        h.button
+          .class(css.reset)
+          .attr('type', 'button')
+          .prop('disabled', props.disabled)
+          .on('click', () => { props.onReset() })
+          .children(props.resetLabel),
+      ),
     ),
     h.input
       .class(css.input)
@@ -230,7 +221,11 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
         .attr('id', helpId)
         .attr('role', 'region')
         .attr('aria-label', props.help.label)
-        .children(props.help.content)
+        .children(
+          typeof props.help.content === 'function'
+            ? ((props.help.content as (h: never) => unknown)(h as never) as never)
+            : props.help.content,
+        )
       : false,
   )
   return root
