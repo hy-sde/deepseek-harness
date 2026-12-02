@@ -67,7 +67,6 @@ const t = (key: string, values?: Record<string, unknown>) => {
     'message.stopped': 'Stopped',
     'message.turnProcess.took': 'Worked for {duration}',
     'message.turnProcess.failed': 'Failed',
-    'message.turnProcess.worked': 'Worked',
     'number.thousand': '{value}K',
     'number.million': '{value}M',
     'message.turnUsage.input': 'Input',
