@@ -68,3 +68,12 @@ export { FloatLayer } from './components/FloatLayer.tsx'
 export type { FloatLayerProps } from './components/FloatLayer.tsx'
 export { DockLayout } from './components/DockSurface.tsx'
 export type { DockLayoutProps } from './components/DockSurface.tsx'
+
+// Effect UI ports (dual runtime until M6): same DOM shapes as the React twins above.
+export { TabTitleEffect } from './components/TabTitle.component.ts'
+export type { TabTitleEffectProps } from './components/TabTitle.component.ts'
+export { DockHintsEffect, DockZoneEffect } from './components/DockHints.component.ts'
+export type { DockHintsEffectProps, DockHintsEffectMessage } from './components/DockHints.component.ts'
+export { PaneTreeEffect } from './components/PaneTree.component.ts'
+export type { PaneTreeEffectNode, PaneTreeEffectProps, PaneTreeEffectMessage } from './components/PaneTree.component.ts'
+export { PaneTreeEffectNodeProps } from './components/PaneTree.component.ts'
