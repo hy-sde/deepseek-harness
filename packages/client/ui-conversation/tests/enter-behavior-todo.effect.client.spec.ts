@@ -150,7 +150,7 @@ describe('TodoPanelEffect', () => {
     expect(items).toHaveLength(3)
     expect(items[0]?.getAttribute('data-status')).toBe('completed')
     expect(items[1]?.getAttribute('data-status')).toBe('in_progress')
-    expect(items[1]?.querySelector(`span.${cssDot.dot}[data-state=ongoing]`)).not.toBeNull()
+    expect(items[1]?.querySelector(`svg.${cssDot.spinner}[data-state=ongoing]`)).not.toBeNull()
     expect(items[2]?.querySelector(`.${cssTodo.content}`)?.textContent).toBe('File the report')
     expect(items[1]?.querySelector(`span.${cssTodo.glyph}`)?.getAttribute('aria-label')).toBe(en['todo.status.inProgress'])
     mount.dispose()

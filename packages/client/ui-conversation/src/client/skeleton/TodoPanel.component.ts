@@ -148,14 +148,25 @@ export const TodoPanelEffect = Html.component({
                           .attr('role', 'img')
                           .attr('aria-label', statusLabel(item.status, t))
                           .children(
-                            h.span
-                              .class(cssDot.dot)
-                              .attr('data-state', dotState)
-                              .attr(
-                                'style',
-                                `width:${dotState === 'ongoing' ? 14 : 10}px;height:${dotState === 'ongoing' ? 14 : 10}px`,
-                              )
-                              .attr('aria-hidden', 'true'),
+                            dotState === 'ongoing'
+                              ? h.svg
+                                .class(cssDot.spinner)
+                                .attr('data-state', 'ongoing')
+                                .attr('width', '14')
+                                .attr('height', '14')
+                                .attr('viewBox', '0 0 24 24')
+                                .attr('aria-hidden', 'true')
+                                .children(
+                                  h.g.class(cssDot.spinnerMotion).children(
+                                    h.circle.class(cssDot.spinnerTrack).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+                                    h.circle.class(cssDot.spinnerArc).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+                                  ),
+                                )
+                              : h.span
+                                .class(cssDot.dot)
+                                .attr('data-state', dotState)
+                                .attr('style', 'width:10px;height:10px')
+                                .attr('aria-hidden', 'true'),
                           ),
                         h.span.class(css.content).children(item.content),
                       )
