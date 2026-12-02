@@ -107,10 +107,13 @@ const groupCandidates = (candidates: readonly ModelCandidate[]): ModelGroups => 
 
 export const SubagentCardEffect = Html.component({
   name: 'SubagentCard',
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    depthHelpOpen: Schema.optional(Schema.Boolean),
+    capacityHelpOpen: Schema.optional(Schema.Boolean),
+  }),
   message: Schema.Struct({
     _tag: Schema.Literals([
-      'EditLimit', 'ResetLimit', 'ToggleEnabled', 'ToggleModel', 'RetryCatalog', 'Saved', 'Discarded',
+      'EditLimit', 'ResetLimit', 'ToggleEnabled', 'ToggleModel', 'ToggleHelp', 'RetryCatalog', 'Saved', 'Discarded',
     ]),
     field: Schema.optional(Schema.String),
     text: Schema.optional(Schema.String),
@@ -127,6 +130,11 @@ export const SubagentCardEffect = Html.component({
   init: () => ({}),
   update: ($, message) => {
     const actions = $.props.actions as SubagentCardEffectActions
+    if (message._tag === 'ToggleHelp') {
+      return $.evolve(message.field === 'depth'
+        ? { depthHelpOpen: $.model.depthHelpOpen !== true }
+        : { capacityHelpOpen: $.model.capacityHelpOpen !== true })
+    }
     if (message._tag === 'EditLimit') actions.editLimit(message.field as string, message.text as string)
     else if (message._tag === 'ResetLimit') actions.resetLimit(message.field as string)
     else if (message._tag === 'ToggleEnabled') actions.toggleEnabled()
@@ -136,7 +144,7 @@ export const SubagentCardEffect = Html.component({
     else actions.discard()
     return $.model
   },
-  view: (h, _model) => {
+  view: (h, model) => {
     const limits = h.props.limits as SubagentLimitsCardState
     const models = h.props.models as SubagentModelSelectionCardState
     const actions = h.props.actions as SubagentCardEffectActions
@@ -163,6 +171,8 @@ export const SubagentCardEffect = Html.component({
                 h.p.children(t('subagentDepthOverride')),
               ]),
           },
+          helpOpen: model.depthHelpOpen === true,
+          onToggleHelp: () => ({ _tag: 'ToggleHelp', field: 'depth' }),
           overriddenLabel: t('overridden'),
           resetLabel: t('reset'),
           invalidLabel: t('subagentDepthInvalid'),
@@ -184,6 +194,8 @@ export const SubagentCardEffect = Html.component({
             label: t('subagentCapacityHelpLabel'),
             content: (h: Html.H<never>) => h.div.children(h.p.children(t('subagentCapacityHelp'))),
           },
+          helpOpen: model.capacityHelpOpen === true,
+          onToggleHelp: () => ({ _tag: 'ToggleHelp', field: 'capacity' }),
           overriddenLabel: t('overridden'),
           resetLabel: t('reset'),
           invalidLabel: t('subagentCapacityInvalid'),

@@ -70,11 +70,15 @@ export interface SettingsFieldBaseEffect {
 }
 
 /** Value-field copy: override badge, reset, and the invalid-draft line. */
-export interface SettingsValueFieldEffectProps extends SettingsFieldBaseEffect {
+export interface SettingsValueFieldEffectProps<M = never> extends SettingsFieldBaseEffect {
   /** One-line explanation rendered under the control. */
   readonly hint?: string
   /** Rules disclosed by the information button beside the label, as one line of text or a structured render. */
   readonly help?: { label: string; content: string | ((h: Html.H<never>) => unknown) }
+  /** Whether the help region stands open; omit to keep it closed. The owner owns the toggle state. */
+  readonly helpOpen?: boolean
+  /** Return the owner's help-toggle message, or nothing to leave the region alone. */
+  readonly onToggleHelp?: () => M | undefined
   /** Hints a numeric keypad without narrowing what the control accepts. */
   readonly numeric?: boolean
   /** Placeholder shown while the draft is empty. */
@@ -156,11 +160,12 @@ export function settingsFormFrame<M>(
  * @param props - the field's copy, staged text, and edit actions.
  * @returns the labelled control.
  */
-export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEffectProps & { readonly key?: string }): Element<M> {
+export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEffectProps<M> & { readonly key?: string }): Element<M> {
   const helpId = `${props.id}-help`
   const messageId = `${props.id}-message`
   const hasMessage = props.invalid || Boolean(props.hint)
-  const description = [hasMessage ? messageId : '', props.help !== undefined ? helpId : '']
+  const helpOpen = props.helpOpen === true
+  const description = [hasMessage ? messageId : '', props.help !== undefined && helpOpen ? helpId : '']
     .filter(Boolean)
     .join(' ')
   const root = h.div.class(css.field).key(props.key ?? props.id).children(
@@ -172,8 +177,9 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
           .class(css.helpButton)
           .attr('type', 'button')
           .attr('aria-label', props.help.label)
-          .attr('aria-expanded', 'false')
+          .attr('aria-expanded', helpOpen ? 'true' : 'false')
           .attr('aria-controls', helpId)
+          .on('click', () => props.onToggleHelp?.())
           .children(
             h.svg
               .attr('width', '12')
@@ -214,7 +220,7 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
         .attr('id', messageId)
         .children(props.invalid ? props.invalidLabel : props.hint)
       : false,
-    props.help !== undefined
+    props.help !== undefined && helpOpen
       ? h.div
         .class(css.help)
         .key(helpId)

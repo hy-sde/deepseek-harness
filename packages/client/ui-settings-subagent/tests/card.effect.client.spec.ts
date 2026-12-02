@@ -104,13 +104,36 @@ describe('Subagent settings page (Effect)', () => {
     expect((capacity as HTMLInputElement | null)?.value).toBe('8')
   })
 
-  it('renders the depth help table copy', async () => {
+  it('keeps help closed until the field button toggles it open', async () => {
     const { container } = mountSubagent()
     await new Promise(resolve => setTimeout(resolve, 50))
-    expect(text(container, en.subagentDepthHelp)).not.toBeNull()
+    expect(container.querySelector('#plugin-config-subagent-depth-help')).toBeNull()
+    expect(container.querySelector('#plugin-config-subagent-capacity-help')).toBeNull()
+    const depthButton = [...container.querySelectorAll('button')].find(el => el.getAttribute('aria-controls') === 'plugin-config-subagent-depth-help')
+    expect(depthButton?.getAttribute('aria-expanded')).toBe('false')
+    depthButton?.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(container.querySelector('#plugin-config-subagent-depth-help')).not.toBeNull()
     expect(container.querySelector('table')).not.toBeNull()
     expect(text(container, en.subagentDepthZero)).not.toBeNull()
     expect(text(container, en.subagentDepthOne)).not.toBeNull()
+    const depthButtonOpen = [...container.querySelectorAll('button')].find(el => el.getAttribute('aria-controls') === 'plugin-config-subagent-depth-help')
+    expect(depthButtonOpen?.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('#plugin-config-subagent-capacity-help')).toBeNull()
+  })
+
+  it('closes the depth help again after a second toggle', async () => {
+    const { container, mount } = mountSubagent()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    mount.send({ _tag: 'ToggleHelp', field: 'depth' })
+    mount.send({ _tag: 'ToggleHelp', field: 'capacity' })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(container.querySelector('#plugin-config-subagent-depth-help')).not.toBeNull()
+    expect(container.querySelector('#plugin-config-subagent-capacity-help')).not.toBeNull()
+    mount.send({ _tag: 'ToggleHelp', field: 'capacity' })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(container.querySelector('#plugin-config-subagent-capacity-help')).toBeNull()
+    expect(container.querySelector('#plugin-config-subagent-depth-help')).not.toBeNull()
   })
 
   it('reports staged limit edits and resets to the owner actions', async () => {
