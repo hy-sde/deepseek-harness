@@ -114,6 +114,7 @@ export const WebSearchCardEffect = Html.component({
                 label: t('useSearchApi'),
                 disabled: disabled || state.apiSwitchBlocked,
               },
+              onEmit: event => ({ _tag: 'SearchApiSet', enabled: event.checked }),
             }),
           ),
           h.p.class(styles.hint).children(
