@@ -6634,6 +6634,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6704,9 +6710,15 @@ importers:
       '@deepseek-ai/dsh-settings':
         specifier: workspace:*
         version: link:../../settings/settings
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6837,6 +6849,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6873,6 +6891,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6909,6 +6933,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1

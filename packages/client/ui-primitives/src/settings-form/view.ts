@@ -1,0 +1,266 @@
+/**
+ * Effect UI view builders for the settings form: the frame, the value field,
+ * and the secret field, matching the React {@link ./SettingsForm.tsx | SettingsForm}
+ * and {@link ./fields.tsx | fields} DOM shape class-for-class so both engines
+ * render identically.
+ *
+ * These are plain functions over the Effect view vocabulary, not components:
+ * a settings card composes one frame and its fields inline, owns the field
+ * state, and translates each control's report into its own messages — no
+ * child-component plumbing for what is one tree. The React frame's
+ * discard-on-unmount has no Effect contract here: the owner card sends
+ * `Discard` as a message when its mount leaves the page (M6 wiring).
+ *
+ * @module
+ */
+import type { Html } from '@effect/ui/html'
+
+import { TagEffect } from '../Tag.component.ts'
+import css from './fields.module.css'
+import cssForm from './SettingsForm.module.css'
+
+/** The copy the form frame renders, from the owning plugin's dictionary. */
+export interface SettingsFormLabelsEffect {
+  /** Shown in place of the controls while the namespace is not served. */
+  readonly unavailable: string
+  /** Shown over the controls while the document is read-only. */
+  readonly readOnly: string
+  /** Shown beside the save after a save the Host did not accept. */
+  readonly saveFailed: string
+  /** The save control. */
+  readonly save: string
+  /** The save control while a save is crossing the wire. */
+  readonly saving: string
+}
+
+/** The shell state every settings form frame renders. */
+export interface SettingsFormShellEffect {
+  /** False while the namespace is not served to this client. */
+  readonly available: boolean
+  /** Whether the Host document accepts writes. */
+  readonly writable: boolean
+  /** Whether the form holds edits that a save would write. */
+  readonly dirty: boolean
+  /** Whether any staged draft is invalid, which blocks the save. */
+  readonly invalid: boolean
+  /** Whether a save is crossing the wire. */
+  readonly saving: boolean
+  /** Whether the last save did not land as staged. */
+  readonly failed: boolean
+}
+
+/** Frame actions the owning card binds to its own messages. */
+export interface SettingsFormFrameActions {
+  /** Write every staged edit. */
+  readonly onSave: () => void
+}
+
+/** Shared copy and state of one settings field control. */
+export interface SettingsFieldBaseEffect {
+  /** Stable id associating the label with its control. */
+  readonly id: string
+  /** Visible label. */
+  readonly label: string
+  /** Draft text this control renders. */
+  readonly text: string
+  /** Disables every control (read-only document, or an unavailable namespace). */
+  readonly disabled: boolean
+  /** Stage draft text. */
+  readonly onEdit: (text: string) => void
+}
+
+/** Value-field copy: override badge, reset, and the invalid-draft line. */
+export interface SettingsValueFieldEffectProps extends SettingsFieldBaseEffect {
+  /** One-line explanation rendered under the control. */
+  readonly hint?: string
+  /** Rules disclosed by the information button beside the label, as one line of text or a structured render. */
+  readonly help?: { label: string; content: string | ((h: Html.H<never>) => unknown) }
+  /** Hints a numeric keypad without narrowing what the control accepts. */
+  readonly numeric?: boolean
+  /** Placeholder shown while the draft is empty. */
+  readonly placeholder?: string
+  /** True when saving would leave a user-layer entry for this field. */
+  readonly overridden: boolean
+  /** Copy for the overridden badge. */
+  readonly overriddenLabel: string
+  /** Copy for the reset control. */
+  readonly resetLabel: string
+  /** True when the staged draft breaks the field's rule. */
+  readonly invalid?: boolean
+  /** Copy shown in place of the hint while the draft is invalid. */
+  readonly invalidLabel: string
+  /** Stage a clear so the field re-inherits the composition layer. */
+  readonly onReset: () => void
+}
+
+/** Secret-field state: whether a credential stands, as its badge says. */
+export interface SettingsSecretFieldEffectProps extends SettingsFieldBaseEffect {
+  /** Whether the Host reports a configured credential for this reference. */
+  readonly configured: boolean
+  /** Copy describing the configured state. */
+  readonly stateLabel: string
+  /** One-line explanation rendered under the control. */
+  readonly hint: string
+}
+
+type Element<M = never> =
+  | ReturnType<Html.H<M>['div']>
+  | ReturnType<Html.H<M>['p']>
+
+const ICON_INFO_D =
+  'M8 1.5C4.4 1.5 1.5 4.4 1.5 8C1.5 11.6 4.4 14.5 8 14.5C11.6 14.5 14.5 11.6 14.5 8C14.5 4.4 11.6 1.5 8 1.5Z'
+  + 'M8.65 12.2H7.35V7.3H8.65V12.2ZM8.65 5.9H7.35V4.6H8.65V5.9Z'
+
+/**
+ * Render one plugin's settings form frame, or the unavailable line while the
+ * namespace is not served. The owner renders the controls between the
+ * read-only notice and the footer, then reports the save press.
+ * @param h - the Effect view vocabulary.
+ * @param props - the form's copy, shell state, save action, and controls.
+ * @returns the form, or the unavailable line.
+ */
+export function settingsFormFrame<M>(
+  h: Html.H<M>,
+  props: {
+    readonly labels: SettingsFormLabelsEffect
+    readonly state: SettingsFormShellEffect
+    readonly onSave: () => void
+    readonly children: unknown
+  },
+): Element<M> {
+  if (!props.state.available) {
+    return h.p.class(cssForm.unavailable).attr('role', 'status').children(props.labels.unavailable)
+  }
+  const blocked = !props.state.dirty || props.state.invalid || props.state.saving
+  return h.div.class(cssForm.form).children(
+    !props.state.writable
+      ? h.p.class(cssForm.readOnly).attr('role', 'status').children(props.labels.readOnly)
+      : false,
+    props.children as never,
+    h.div.class(cssForm.footer).children(
+      props.state.failed
+        ? h.p.class(cssForm.failed).attr('role', 'status').children(props.labels.saveFailed)
+        : false,
+      h.button
+        .class(cssForm.save)
+        .attr('type', 'button')
+        .prop('disabled', blocked)
+        .on('click', () => { props.onSave() })
+        .children(props.state.saving ? props.labels.saving : props.labels.save),
+    ),
+  )
+}
+/**
+ * Render one staged text field with its override badge, reset affordance, message line, and optional rules region.
+ * @param h - the Effect view vocabulary.
+ * @param props - the field's copy, staged text, and edit actions.
+ * @returns the labelled control.
+ */
+export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEffectProps & { readonly key?: string }): Element<M> {
+  const helpId = `${props.id}-help`
+  const messageId = `${props.id}-message`
+  const hasMessage = props.invalid || Boolean(props.hint)
+  const description = [hasMessage ? messageId : '', props.help !== undefined ? helpId : '']
+    .filter(Boolean)
+    .join(' ')
+  const root = h.div.class(css.field).key(props.key ?? props.id).children(
+    h.div.class(css.head).children(
+      h.div.class(css.labelGroup).children(
+        h.label.class(css.label).attr('for', props.id).children(props.label),
+        props.help !== undefined &&
+        h.button
+          .class(css.helpButton)
+          .attr('type', 'button')
+          .attr('aria-label', props.help.label)
+          .attr('aria-expanded', 'false')
+          .attr('aria-controls', helpId)
+          .children(
+            h.svg
+              .attr('width', '12')
+              .attr('height', '12')
+              .attr('viewBox', '0 0 16 16')
+              .attr('fill', 'currentColor')
+              .attr('aria-hidden', 'true')
+              .children(h.path.attr('d', ICON_INFO_D)),
+          ),
+      ),
+      props.overridden &&
+      h.span.class(css.badges).children(
+        TagEffect(h, { key: props.id + '-overridden', props: { tone: 'neutral', label: props.overriddenLabel } }),
+        h.button
+          .class(css.reset)
+          .attr('type', 'button')
+          .prop('disabled', props.disabled)
+          .on('click', () => { props.onReset() })
+          .children(props.resetLabel),
+      ),
+    ),
+    h.input
+      .class(css.input)
+      .key(props.id)
+      .attr('id', props.id)
+      .attr('type', 'text')
+      .attr('inputmode', props.numeric === true ? 'numeric' : undefined)
+      .attr('aria-invalid', props.invalid ? 'true' : undefined)
+      .attr('aria-describedby', description || undefined)
+      .value(props.text)
+      .attr('placeholder', props.placeholder ?? '')
+      .prop('disabled', props.disabled)
+      .on('input', ({ value }: { readonly value: string }) => { props.onEdit(value) }),
+    hasMessage
+      ? h.p
+        .class(props.invalid ? css.invalid : css.hint)
+        .key(messageId)
+        .attr('id', messageId)
+        .children(props.invalid ? props.invalidLabel : props.hint)
+      : false,
+    props.help !== undefined
+      ? h.div
+        .class(css.help)
+        .key(helpId)
+        .attr('id', helpId)
+        .attr('role', 'region')
+        .attr('aria-label', props.help.label)
+        .children(
+          typeof props.help.content === 'function'
+            ? ((props.help.content as (h: never) => unknown)(h as never) as never)
+            : props.help.content,
+        )
+      : false,
+  )
+  return root
+}
+
+/**
+ * Render one write-only credential control. The value never rides a response,
+ * so the control reports only whether one is configured and starts blank; a
+ * blank draft writes nothing, which keeps the stored key rather than clearing
+ * it. The control asks browsers not to autofill saved login passwords.
+ * @param h - the Effect view vocabulary.
+ * @param props - the field's copy, staged text, and configured state.
+ * @returns the labelled control.
+ */
+export function settingsSecretField<M>(h: Html.H<M>, props: SettingsSecretFieldEffectProps & { readonly key?: string }): Element<M> {
+  const root = h.div.class(css.field).key(props.key ?? props.id).children(
+    h.div.class(css.head).children(
+      h.label.class(css.label).attr('for', props.id).children(props.label),
+      h.span.class(css.badges).children(
+        TagEffect(h, {
+          key: props.id + '-configured',
+          props: { tone: props.configured ? 'neutral' : 'quiet', label: props.stateLabel },
+        }),
+      ),
+    ),
+    h.input
+      .class(css.input)
+      .key(props.id)
+      .attr('id', props.id)
+      .attr('type', 'password')
+      .attr('autocomplete', 'new-password')
+      .value(props.text)
+      .prop('disabled', props.disabled)
+      .on('input', ({ value }: { readonly value: string }) => { props.onEdit(value) }),
+    h.p.class(css.hint).children(props.hint),
+  )
+  return root
+}
