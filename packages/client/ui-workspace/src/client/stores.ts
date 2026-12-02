@@ -5,7 +5,7 @@
  * register() receives the factory and the browser derives its PropsStore
  * share from the return type.
  */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { reconcileManualOrder, type ArchivedFilter, type SessionRowState } from './tree.ts'
@@ -38,7 +38,7 @@ type SessionOrderSource = {
 
 /**
  * Annotation twin of the actions literal below (the export needs a declared
- * return type); drift fails assignability at the defineStore call.
+ * return type); drift fails assignability at the defineEffectStore call.
  */
 type WorkspaceViewActions = {
   setGroupBy: (draft: WorkspaceViewState, mode: SessionGroupBy) => void
@@ -76,11 +76,14 @@ function copySessionOrders(
 }
 
 /**
- * Create the workspace browser viewing store handle.
+ * Create the workspace browser viewing store handle on the Effect engine
+ * (MIGRATION-MAP M5, store lane): the state machine is a headless owner
+ * Component and the ObservableSnapshot adapter keeps React consumers
+ * unchanged.
  * @returns the store handle (spec + type + identity + factory in one).
  */
-export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState, WorkspaceViewActions> {
-  return defineStore({
+export function createWorkspaceViewStore(): EffectStoreHandle<WorkspaceViewState, WorkspaceViewActions> {
+  return defineEffectStore({
     init: (): WorkspaceViewState => ({
       groupBy: 'workspace',
       orderBy: 'updated',
