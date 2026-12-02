@@ -113,36 +113,41 @@ export const ReasoningRowEffect = Html.component({
     const summaryText = running ? latestCompletedParagraphFirstLine(text) : firstLine(text)
     const summary = summaryText.replaceAll('**', '')
     const open = expanded
-    const collapsedContent = h.span
-      .class(css.summary)
-      .attr('data-streaming', running ? 'true' : '')
-      .children(
-        h.span.class(css.separator).attr('data-shimmer-decoration', '').attr('aria-hidden', 'true'),
-        h.span
-          .class(css.summaryText)
-          .children(
-            h.span
-              .class(cssShimmer.root)
-              .attr('data-shimmer', running ? 'true' : '')
-              .children(
-                h.span
-                  .class(cssShimmer.content)
-                  .children(h.span.class(cssShimmer.text).attr('data-shimmer-text', running ? summary : '').children(running ? '' : summary)),
-                running
-                  ? h.span
-                    .class(cssShimmer.decoration)
-                    .attr('aria-hidden', 'true')
-                    .children(
-                      h.span.class(cssShimmer.sweep).children(
-                        h.span.class(`${cssShimmer.content} ${cssShimmer.highlight}`).children(
-                          h.span.class(cssShimmer.text).attr('data-shimmer-text', summary).children(''),
+    // React renders the separator span as a sibling before the summary span
+    // (not nested): nesting loses the summary's flex sizing and the streaming
+    // mask covers the separator.
+    const collapsedContent = [
+      h.span.class(css.separator).attr('data-shimmer-decoration', '').attr('aria-hidden', 'true'),
+      h.span
+        .class(css.summary)
+        .attr('data-streaming', running ? 'true' : undefined)
+        .children(
+          h.span
+            .class(css.summaryText)
+            .children(
+              h.span
+                .class(cssShimmer.root)
+                .attr('data-shimmer', running ? 'true' : '')
+                .children(
+                  h.span
+                    .class(cssShimmer.content)
+                    .children(h.span.class(cssShimmer.text).attr('data-shimmer-text', running ? summary : '').children(running ? '' : summary)),
+                  running
+                    ? h.span
+                      .class(cssShimmer.decoration)
+                      .attr('aria-hidden', 'true')
+                      .children(
+                        h.span.class(cssShimmer.sweep).children(
+                          h.span.class(`${cssShimmer.content} ${cssShimmer.highlight}`).children(
+                            h.span.class(cssShimmer.text).attr('data-shimmer-text', summary).children(''),
+                          ),
                         ),
-                      ),
-                    )
-                  : undefined,
-              ),
-          ),
-      )
+                      )
+                    : undefined,
+                ),
+            ),
+        ),
+    ]
     const content = expanded
       ? h.div
         .class(css.thinkBody)
@@ -156,13 +161,13 @@ export const ReasoningRowEffect = Html.component({
       .class(css.root)
       .attr('data-variant', 'think')
       .attr('data-state', running ? 'running' : 'ok')
-      .attr('data-expanded', open ? 'true' : '')
-      .attr('data-preview', preview ? 'true' : '')
+      .attr('data-expanded', open ? 'true' : undefined)
+      .attr('data-preview', preview ? 'true' : undefined)
       .children(
         running ? h.span.class(a11yCss.visuallyHidden).children(t('row.running')) : undefined,
         h.div
           .class(cssDisclosure.root)
-          .attr('data-open', open ? 'true' : '')
+          .attr('data-open', open ? 'true' : undefined)
           .children(
             h.div
               .class(cssDisclosure.header)
@@ -176,6 +181,10 @@ export const ReasoningRowEffect = Html.component({
                   .attr('tabindex', '0')
                   .attr('aria-expanded', open ? 'true' : 'false')
                   .on('click', () => ({ _tag: 'Toggle' }))
+                  .on('keydown', (event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return undefined
+                    return { _tag: 'Toggle' }
+                  })
                   .children(
                     h.span.class(`${cssDisclosure.leading} ${css.leading}`).children(leading),
                     h.span
@@ -189,7 +198,7 @@ export const ReasoningRowEffect = Html.component({
                               .class(`${cssDisclosure.title} ${css.title} ${cssShimmer.text}`)
                               .attr('data-shimmer-text', running ? t('message.think') : undefined)
                               .children(running ? '' : t('message.think')),
-                            open ? undefined : collapsedContent,
+                            ...(open ? [] : collapsedContent),
                           ),
                         running
                           ? h.span
@@ -202,7 +211,7 @@ export const ReasoningRowEffect = Html.component({
                                     .class(`${cssDisclosure.title} ${css.title} ${cssShimmer.text}`)
                                     .attr('data-shimmer-text', t('message.think'))
                                     .children(''),
-                                  open ? undefined : collapsedContent,
+                                  ...(open ? [] : collapsedContent),
                                 ),
                               ),
                             )

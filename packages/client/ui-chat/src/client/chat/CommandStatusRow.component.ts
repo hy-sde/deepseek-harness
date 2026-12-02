@@ -83,7 +83,7 @@ export const CommandStatusRowEffect = Html.component({
     const leading = open ? svgIcon(CHEVRON_UP_ID) : h.span.class(cssDisclosure.iconIdle).children(svgIcon(API_ICON_ID))
     const summarySpan = h.span
       .class(css.summary)
-      .attr('data-error', state === 'error' ? 'true' : '')
+      .attr('data-error', state === 'error' ? 'true' : undefined)
       .children(
         h.span.class(css.separator).attr('data-shimmer-decoration', '').attr('aria-hidden', 'true'),
         shimmerText('', props.summary, running),
@@ -97,7 +97,7 @@ export const CommandStatusRowEffect = Html.component({
         state === 'error' ? h.span.class(a11yCss.visuallyHidden).children(t('row.failed')) : undefined,
         h.div
           .class(cssDisclosure.root)
-          .attr('data-open', open ? 'true' : '')
+          .attr('data-open', open ? 'true' : undefined)
           .children(
             h.div
               .class(cssDisclosure.header)
@@ -106,11 +106,16 @@ export const CommandStatusRowEffect = Html.component({
                 h.div
                   .class(cssDisclosure.row)
                   .attr('data-disclosure-row', '')
-                  .attr('data-expandable', expandable ? 'true' : '')
+                  .attr('data-expandable', expandable ? 'true' : undefined)
                   .attr('role', expandable ? 'button' : undefined)
                   .attr('tabindex', expandable ? '0' : undefined)
                   .attr('aria-expanded', expandable ? (open ? 'true' : 'false') : undefined)
                   .on('click', () => { if (expandable) return { _tag: 'Toggle' } })
+                  .on('keydown', (event) => {
+                    if (!expandable) return undefined
+                    if (event.key !== 'Enter' && event.key !== ' ') return undefined
+                    return { _tag: 'Toggle' }
+                  })
                   .children(
                     h.span.class(`${cssDisclosure.leading} ${css.leading}`).children(leading),
                     h.span
@@ -142,7 +147,7 @@ export const CommandStatusRowEffect = Html.component({
                       ),
                   ),
               ),
-            open ? h.pre.class(css.body).attr('data-error', state === 'error' ? 'true' : '').children(body) : undefined,
+            open ? h.pre.class(css.body).attr('data-error', state === 'error' ? 'true' : undefined).children(body) : undefined,
           ),
       )
   },

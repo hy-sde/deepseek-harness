@@ -170,6 +170,7 @@ describe('CommandStatusRowEffect', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     const row2 = container.querySelector('[data-disclosure-row]')
     expect(row2?.getAttribute('aria-expanded')).toBe('true')
+    expect(row2?.getAttribute('data-error')).toBeNull()
     expect(container.textContent).toContain('Full command output')
   })
 
@@ -210,17 +211,17 @@ describe('CompactionItemEffect', () => {
     expect(button?.getAttribute('aria-busy')).toBeNull()
   })
 
-  it('renders the owner-fed failure paragraph', async () => {
+  it('renders the failure paragraph after the face rejects', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    await mountEffect(container, CompactionItemEffect, {
-      node: compactionNode,
-      openCompaction: undefined,
-      failure: 'Sidebar unavailable',
-      t,
-    })
+    const openCompaction = vi.fn(async () => { throw new Error('Sidebar unavailable') })
+    await mountEffect(container, CompactionItemEffect, { node: compactionNode, openCompaction, t })
+    const button = container.querySelector(`.${cssMia.compactionButton}`)
+    click(button)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(openCompaction).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[role=alert]')?.textContent).toBe('Sidebar unavailable')
-    expect(container.querySelector(`.${cssMia.compactionButton}`)?.getAttribute('disabled')).toBe('true')
+    expect(button?.getAttribute('aria-busy')).toBeNull()
   })
 
   it('shows the completed summary when counts exist', async () => {
@@ -429,6 +430,7 @@ describe('ReasoningRowEffect', () => {
     })
     const root = container.querySelector('[data-variant="think"]')
     expect(root?.getAttribute('data-preview')).toBe('true')
+    expect(root?.getAttribute('data-streaming')).toBeNull()
     expect(container.textContent).toContain('First line of thought')
     expect(container.querySelector(`.${cssReasoning.thinkBody}`)).toBeNull()
   })

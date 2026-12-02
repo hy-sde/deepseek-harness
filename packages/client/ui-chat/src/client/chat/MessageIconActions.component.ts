@@ -129,7 +129,7 @@ export const MessageIconActionsEffect = Html.component({
             .attr('aria-label', t('message.branch'))
             .attr('aria-disabled', branchUnavailable ? 'true' : undefined)
             .attr('aria-describedby', branchUnavailable ? 'message-icon-actions-branch-reason' : undefined)
-            .attr('data-unavailable', branchUnavailable ? 'true' : '')
+            .attr('data-unavailable', branchUnavailable ? 'true' : undefined)
             .on('click', () => {
               if (branchUnavailable) return undefined
               onBranch()

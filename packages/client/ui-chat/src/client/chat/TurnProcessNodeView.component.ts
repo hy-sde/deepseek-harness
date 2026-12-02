@@ -77,12 +77,12 @@ export const TurnProcessNodeViewEffect = Html.component({
         h.button
           .class(css.root)
           .attr('type', 'button')
-          .attr('data-open', open ? 'true' : '')
+          .attr('data-open', open ? 'true' : undefined)
           .attr('data-turn-process', String(node.data.turn))
           .attr('data-turn-process-messages', String(node.data.messageCount))
           .attr('data-turn-process-tool-calls', String(node.data.toolCallCount))
           .attr('data-turn-process-subagents', String(node.data.subagentCount))
-          .attr('disabled', !canCollapse ? 'true' : '')
+          .attr('disabled', !canCollapse ? 'true' : undefined)
           .attr('aria-expanded', turnProcess.hasContent ? (open ? 'true' : 'false') : undefined)
           .on('click', () => {
             turnProcess.setOpen(!open)
