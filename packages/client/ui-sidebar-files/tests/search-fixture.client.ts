@@ -2,7 +2,7 @@
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore } from '@deepseek-ai/dsh-client-store'
 import { createSearchPreferenceBook } from '../src/client/search-preferences.ts'
 import type { WorkspaceSearchPreferenceBook } from '../src/client/search-preferences.ts'
 import type { SearchMatch } from '../src/client/search-tree.ts'
@@ -87,5 +87,5 @@ export async function searchesSettled(): Promise<void> {
  * @returns the book.
  */
 export function memoryBook(): WorkspaceSearchPreferenceBook {
-  return createSearchPreferenceBook(createSnapshotStore<unknown>({}))
+  return createSearchPreferenceBook(defineEffectStore<unknown, Record<string, never>>({ init: () => ({}), actions: {} }).create())
 }

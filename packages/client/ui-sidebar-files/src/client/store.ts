@@ -8,7 +8,7 @@
  * the drawings: path keys, where a tab's file sits in the listed tree, and the
  * navigator's geometry.
  */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { WorkspaceDirectoryEntry } from '@deepseek-ai/dsh-api-workspace-files/types'
@@ -308,8 +308,8 @@ type FilesActions = {
  * exclusive store, so the framework mints one instance per session.
  * @returns the store handle to declare on the registration.
  */
-export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> {
-  return defineStore({
+export function createFilesStore(): EffectStoreHandle<FilesState, FilesActions> {
+  return defineEffectStore({
     init: (): FilesState => ({ byPane: {} }),
     actions: {
       autoRefresh: (d, paneId: PaneId, enabled: boolean) => { tree(d, paneId).autoRefresh = enabled },

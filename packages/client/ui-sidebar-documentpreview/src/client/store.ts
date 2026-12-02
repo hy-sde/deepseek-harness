@@ -13,7 +13,7 @@
  * ends, and a tab that never read has no bucket to forget.
  */
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { DocumentFileBytes } from './rpc.ts'
@@ -119,8 +119,8 @@ type TextActions = {
  * which the slot runtime allows because both are session-scoped.
  * @returns the store handle to declare on both registrations.
  */
-export function createTextStore(): EngineStoreHandle<TextState, TextActions> {
-  return defineStore({
+export function createTextStore(): EffectStoreHandle<TextState, TextActions> {
+  return defineEffectStore({
     init: (): TextState => ({ byTab: {} }),
     actions: {
       toggledAutoRefresh: (d, tabId: TabId) => {

@@ -1,7 +1,7 @@
 /** Selection and retention policy for independently owned Sidebar Session views. */
 import type { ISessions, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { SidebarSessionView } from './session-view.ts'
 
 /** The reference is exclusively a framework SessionProvider target, not a business-component service. */
@@ -13,16 +13,37 @@ export interface SidebarSessionViewSnapshot {
   readonly retainTab: SidebarSessionView['retainTab']
 }
 
+/** The empty view list; the store keeps this identity between publishes of nothing. */
+const NO_VIEWS: readonly SidebarSessionViewSnapshot[] = []
+/** The views store's state: the selected and retained View targets. */
+type SidebarSessionViewsState = { views: readonly SidebarSessionViewSnapshot[] }
+/** The views store's actions: wholesale replacement is the only mutation. */
+type SidebarSessionViewsActions = { setViews(draft: SidebarSessionViewsState, views: readonly SidebarSessionViewSnapshot[]): void }
+
+/** The views store: the selected and retained View targets, replaced wholesale on every publish. */
+const viewsStore = defineEffectStore<SidebarSessionViewsState, SidebarSessionViewsActions>({
+  init: (): SidebarSessionViewsState => ({ views: NO_VIEWS }),
+  actions: {
+    setViews: (draft, views) => { draft.views = views },
+  },
+})
+
 /** Selects and retires views; the Sidebar plugin's injected dependencies own global teardown. */
 export class SidebarSessionViews {
   /** Selected and retained View targets observed by the root renderer. */
-  readonly source = createSnapshotStore<readonly SidebarSessionViewSnapshot[]>([])
+  readonly source: ObservableSnapshot<readonly SidebarSessionViewSnapshot[]>
+  private readonly viewsInstance = viewsStore.create()
   private readonly views = new Map<SessionId, SidebarSessionView>()
   private readonly viewsByReference = new Map<SessionReference, SidebarSessionView>()
   private selected: SessionId | undefined
   private closed = false
 
-  constructor(private readonly sessions: ISessions) {}
+  constructor(private readonly sessions: ISessions) {
+    this.source = {
+      getSnapshot: () => this.viewsInstance.getSnapshot().views,
+      subscribe: listener => this.viewsInstance.subscribe(listener),
+    }
+  }
 
   /**
    * Change the foreground Session while preserving retained background Views.
@@ -60,7 +81,7 @@ export class SidebarSessionViews {
   dispose(): void {
     this.closed = true
     this.views.clear()
-    this.source.set([])
+    this.viewsInstance.actions.setViews(NO_VIEWS)
     for (const view of this.viewsByReference.values()) view.dispose()
   }
 
@@ -73,7 +94,7 @@ export class SidebarSessionViews {
   }
 
   private publish(): void {
-    this.source.set([...this.views.values()].sort((a, b) => a.sessionId.localeCompare(b.sessionId)).map(view => ({
+    this.viewsInstance.actions.setViews([...this.views.values()].sort((a, b) => a.sessionId.localeCompare(b.sessionId)).map(view => ({
       sessionId: view.sessionId, reference: view.reference, selected: view.sessionId === this.selected, retainTab: view.retainTab,
     })))
   }

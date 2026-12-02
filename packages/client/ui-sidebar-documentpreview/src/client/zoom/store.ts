@@ -1,5 +1,5 @@
 /** Tab-local zoom preferences for renderers without additional view state. */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { FIT_WIDTH, type ZoomPreference } from './types.ts'
 
@@ -23,8 +23,8 @@ type ZoomActions = {
  * Create tab-local zoom state for a document renderer registration.
  * @returns a store declaration retaining zoom until its tab closes.
  */
-export function createZoomStore(): EngineStoreHandle<ZoomState, ZoomActions> {
-  return defineStore({
+export function createZoomStore(): EffectStoreHandle<ZoomState, ZoomActions> {
+  return defineEffectStore({
     init: (): ZoomState => ({ byTab: {} }),
     actions: {
       zoom: (draft, tabId: TabId, preference: ZoomPreference) => { draft.byTab[tabId] = preference },

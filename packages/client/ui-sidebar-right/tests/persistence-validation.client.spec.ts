@@ -105,7 +105,7 @@ it('contains inaccessible storage and failed removal while keeping memory state 
 
 it('does not persist a scope until the live store has a surface for it', () => {
   const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create(session)
-  instance.store.set({ bySession: {} })
+  instance.set({ bySession: {} })
   expect(localStorage.getItem(key)).toBeNull()
   instance.actions.setExpanded(session, true)
   expect(readSidebarLayout(session)?.layout.expanded).toBe(true)

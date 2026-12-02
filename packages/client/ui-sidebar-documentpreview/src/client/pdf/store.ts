@@ -1,5 +1,5 @@
 /** Restorable PDF viewing preferences; document objects and canvases remain component-local. */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { ZoomPreference } from '../zoom/types.ts'
 
@@ -24,8 +24,8 @@ type PdfActions = {
  * Declare the last visible page and zoom preference isolated by tab identity.
  * @returns a store declaration instantiated by the document slot for each Session.
  */
-export function createPdfStore(): EngineStoreHandle<PdfState, PdfActions> {
-  return defineStore({
+export function createPdfStore(): EffectStoreHandle<PdfState, PdfActions> {
+  return defineEffectStore({
     init: (): PdfState => ({ byTab: {} }),
     actions: {
       /** @param draft - view state. @param tabId - owning tab. @param page - selected 1-based page. */

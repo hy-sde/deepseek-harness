@@ -1,5 +1,6 @@
 /** In-memory pin choices for the global panel launchers. */
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 
 /** Panel whose launcher always shows and never enters the customization list. */
 export const FIXED_PANEL_ID = 'plugins'
@@ -18,18 +19,36 @@ export interface PanelPins {
   readonly setPinned: (id: string, pinned: boolean) => void
 }
 
+type PanelPinsState = { unpinned: readonly string[] }
+type PanelPinsActions = {
+  /**
+   * Pin or unpin one panel launcher; the fixed panel and no-change calls are ignored.
+   * @param draft - Pin list draft.
+   * @param id - Panel id.
+   * @param pinned - Whether the launcher is manually pinned.
+   */
+  setPinned(draft: PanelPinsState, id: string, pinned: boolean): void
+}
+
+/** Store declaration behind the pin list; the action guards are the only write path. */
+const pinsStore: EffectStoreHandle<PanelPinsState, PanelPinsActions> = defineEffectStore({
+  init: (): PanelPinsState => ({ unpinned: NO_PANELS }),
+  actions: {
+    setPinned: (draft, id, pinned) => {
+      if (id === FIXED_PANEL_ID || pinned !== draft.unpinned.includes(id)) return
+      draft.unpinned = pinned ? draft.unpinned.filter(entry => entry !== id) : [...draft.unpinned, id]
+    },
+  },
+})
+
 /**
  * Create the in-memory panel pin list; the snapshot keeps its reference until the list changes.
  * @returns Unpinned panel ids and the pin mutation.
  */
 export function createPanelPins(): PanelPins {
-  const store = createSnapshotStore<{ readonly unpinned: readonly string[] }>({ unpinned: NO_PANELS })
+  const instance = pinsStore.create()
   return {
-    unpinned: { getSnapshot: () => store.getSnapshot().unpinned, subscribe: listener => store.subscribe(listener) },
-    setPinned: (id, pinned) => {
-      const current = store.getSnapshot().unpinned
-      if (id === FIXED_PANEL_ID || pinned !== current.includes(id)) return
-      store.set({ unpinned: pinned ? current.filter(entry => entry !== id) : [...current, id] })
-    },
+    unpinned: { getSnapshot: () => instance.getSnapshot().unpinned, subscribe: listener => instance.subscribe(listener) },
+    setPinned: (id, pinned) => { instance.actions.setPinned(id, pinned) },
   }
 }

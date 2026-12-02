@@ -1,5 +1,5 @@
 /** Loaded Office previews survive body remounts until reload or tab closure. */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { OfficeFileBytes } from './cache.ts'
 
@@ -26,8 +26,8 @@ type OfficeActions = {
  * Retain Office contents across body remounts within a Session.
  * @returns the tab-content store declaration.
  */
-export function createOfficeStore(): EngineStoreHandle<OfficeState, OfficeActions> {
-  return defineStore({
+export function createOfficeStore(): EffectStoreHandle<OfficeState, OfficeActions> {
+  return defineEffectStore({
     init: (): OfficeState => ({ byTab: {} }),
     actions: {
       /** @param state - draft. @param tab - owning tab. @param revision - new content revision. */
