@@ -1,5 +1,5 @@
 /** Unsaved task forms survive navigation without persisting business records. */
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ScheduleCatalogEntry } from '@deepseek-ai/dsh-schedule/client'
 import type { TaskEditorDraft } from './TaskEditorFields.tsx'
@@ -27,11 +27,13 @@ const editorActions = {
 }
 
 /**
- * Declare drafts retained by the framework for one entry's scope.
+ * Declare drafts retained by the framework for one entry's scope. The state
+ * machine runs on the Effect engine (M2 store port, MIGRATION-MAP); the
+ * ObservableSnapshot adapter keeps React consumers unchanged.
  * @returns the entry's store handle.
  */
-export function createEditorStore(): EngineStoreHandle<EditorState, typeof editorActions> {
-  return defineStore({
+export function createEditorStore(): EffectStoreHandle<EditorState, typeof editorActions> {
+  return defineEffectStore({
     init: (): EditorState => ({ drafts: {} }),
     actions: editorActions,
   })
