@@ -19,7 +19,7 @@ export type SessionGroupBy = 'workspace' | 'workspace-tree' | 'flat'
 export type SessionOrderBy = 'manual' | 'updated'
 
 /** Workspace browser viewing state persisted across surface remounts and reloads. */
-type WorkspaceViewState = {
+export type WorkspaceViewState = {
   groupBy: SessionGroupBy
   orderBy: SessionOrderBy
   /** Explicit group expansion keyed by Workspace identity, including descendants in tree mode. */
@@ -40,7 +40,7 @@ type SessionOrderSource = {
  * Annotation twin of the actions literal below (the export needs a declared
  * return type); drift fails assignability at the defineEffectStore call.
  */
-type WorkspaceViewActions = {
+export type WorkspaceViewActions = {
   setGroupBy: (draft: WorkspaceViewState, mode: SessionGroupBy) => void
   setOrderBy: (
     draft: WorkspaceViewState,

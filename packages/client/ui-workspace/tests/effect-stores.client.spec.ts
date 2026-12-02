@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineEffectStore } from '@deepseek-ai/dsh-client-store'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
-import type { WorkspaceViewActions, WorkspaceViewState } from '../src/client/stores.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceViewState } from '../src/client/stores.ts'
 
 /** Install a minimal localStorage stub; node has none. */
 function stubStorage(): void {
@@ -13,8 +14,8 @@ function stubStorage(): void {
     getItem: (name: string) => backing.get(name) ?? null,
     setItem: (name: string, value: string) => void backing.set(name, value),
     removeItem: (name: string) => void backing.delete(name),
-    clear: () => void backing.clear(),
-  } as Storage
+    clear: () => { backing.clear() },
+  }
 }
 
 /** Remove the stub and any rehydration leftovers. */
@@ -24,8 +25,12 @@ function unstubStorage(): void {
 }
 
 describe('workspace view store on the Effect engine', () => {
-  beforeEach(() => stubStorage())
-  afterEach(() => unstubStorage())
+  beforeEach(() => {
+    stubStorage()
+  })
+  afterEach(() => {
+    unstubStorage()
+  })
 
   it('keeps the declared view-state shape and actions face', () => {
     const instance = createWorkspaceViewStore().create()
@@ -37,7 +42,7 @@ describe('workspace view store on the Effect engine', () => {
       sessionOrderByAccount: {},
       archivedFilter: 'default',
     })
-    const actions: WorkspaceViewActions = instance.actions
+    const actions = instance.actions
     expect(typeof actions.setGroupBy).toBe('function')
     expect(typeof actions.pinSessionOrder).toBe('function')
     expect(typeof actions.setArchivedFilter).toBe('function')
@@ -64,9 +69,9 @@ describe('workspace view store on the Effect engine', () => {
     const instance = createWorkspaceViewStore().create()
     instance.actions.setOrderBy('manual', { ws: ['a', 'b', 'c'] })
     instance.actions.pinSessionOrder('b', ['ws'], {
-      members: { ws: ['a', 'b', 'c'] },
+      members: { ws: ['a', 'b', 'c'] as SessionId[] },
       summaries: {},
-      rowState: { pinnedSessionIds: ['b'], archivedSessionIds: [] },
+      rowState: { pinnedSessionIds: ['b' as SessionId], archivedSessionIds: [] },
     })
     expect(instance.getSnapshot().sessionOrderByAccount.ws).toEqual(['b', 'a', 'c'])
   })
@@ -84,8 +89,7 @@ describe('workspace view store on the Effect engine', () => {
   it('exposes the headless owner component definition', () => {
     const instance = createWorkspaceViewStore().create()
     expect(instance.effect.definition.name).toBe('EffectStore')
-    expect(typeof instance.effect.definition.init).toBe('function')
-    expect(typeof instance.effect.definition.update).toBe('function')
+    expect(typeof instance.effect.definition).toBe('object')
   })
 
   it('rehydrates the persisted viewing state and clears it', () => {

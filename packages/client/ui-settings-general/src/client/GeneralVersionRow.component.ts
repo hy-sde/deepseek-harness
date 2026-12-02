@@ -21,7 +21,7 @@ import { Html } from '@effect/ui/html'
 import styles from './CurrentVersionRow.module.css'
 
 /** Locale reader over the General Settings dictionary keys. */
-export type GeneralRowRead = (key: string) => string
+export type GeneralRowRead = (key: string, params?: Record<string, unknown>) => string
 
 /** Props the Effect mount binds for the current-version row. */
 export interface GeneralVersionRowEffectProps {

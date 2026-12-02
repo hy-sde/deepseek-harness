@@ -523,6 +523,7 @@ export function createSidebarRightStore(
     const scoped: EffectStoreInstance<SidebarRightState, SidebarRightActions> = {
       effect: instance.effect,
       actions: instance.actions,
+      store: instance.store,
       getSnapshot: () => instance.getSnapshot(),
       subscribe: listener => instance.subscribe(listener),
       set: (next) => { instance.set(next) },

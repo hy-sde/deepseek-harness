@@ -180,7 +180,7 @@ describe('Subagent settings page (Effect)', () => {
     const fast = [...container.querySelectorAll('input[type=checkbox]')].find(el =>
       el.closest('label')?.textContent?.includes('Fast'))
     expect(fast).not.toBeNull()
-    expect(fast?.getAttribute('aria-checked') ?? fast?.checked).toBeTruthy()
+    expect(fast?.getAttribute('aria-checked') ?? (fast as HTMLInputElement | undefined)?.checked).toBeTruthy()
     expect([...container.querySelectorAll('input[type=checkbox]')]).toHaveLength(2)
   })
 

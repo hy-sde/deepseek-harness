@@ -80,7 +80,7 @@ async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): P
   return { root, clicks, search }
 }
 
-const scopes: Array<Scope.Scope> = []
+const scopes: Array<Scope.Closeable> = []
 
 afterEach(() => {
   for (const scope of scopes.splice(0)) {

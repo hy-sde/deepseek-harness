@@ -7,13 +7,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import type { SettingsFieldState, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives'
-import { WebSearchCardEffect } from '../src/client/WebSearchCard.component.ts'
+import { WebSearchCardEffect, type WebSearchCardEffectProps, type WebSearchCardRead } from '../src/client/WebSearchCard.component.ts'
 import type { WebSearchCardState } from '../src/client/web-search-card-controller.ts'
 import { en, zh } from '../src/client/locales.ts'
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 50))
 
-const t = (key: keyof typeof en) => en[key]
+const t = ((key: keyof typeof en) => en[key]) as WebSearchCardRead
 
 const settled: SettingsFormShell = { available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false }
 
@@ -52,7 +52,7 @@ async function mountWebSearch(state: Partial<WebSearchCardState> = {}) {
   containers.push(container)
   const host: EffectHostFace = {
     entries: () => [{ component: WebSearchCardEffect, options: {} }],
-    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as Record<string, unknown> }),
+    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as unknown as Record<string, unknown> }),
     localeSeat: () => undefined,
     storeSnapshotOf: () => undefined,
   }
@@ -90,7 +90,7 @@ describe('WebSearchCard effect', () => {
     containers.push(container)
     const host: EffectHostFace = {
       entries: () => [{ component: WebSearchCardEffect, options: {} }],
-      rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as Record<string, unknown> }),
+      rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as unknown as Record<string, unknown> }),
       localeSeat: () => undefined,
       storeSnapshotOf: () => undefined,
     }

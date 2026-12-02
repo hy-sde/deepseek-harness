@@ -7,13 +7,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import type { SettingsFieldState, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ShellCardEffect } from '../src/client/ShellCard.component.ts'
+import { ShellCardEffect, type ShellCardEffectProps, type ShellCardRead } from '../src/client/ShellCard.component.ts'
 import type { ShellCardState } from '../src/client/shell-card-controller.ts'
 import { en } from '../src/client/locales.ts'
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 50))
 
-const t = (key: keyof typeof en) => en[key]
+const t = ((key: keyof typeof en) => en[key]) as ShellCardRead
 
 const settled: SettingsFormShell = { available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false }
 
@@ -35,7 +35,7 @@ async function mountShell(state: Partial<ShellCardState> = {}, view: 'summary' |
   containers.push(container)
   const host: EffectHostFace = {
     entries: () => [{ component: ShellCardEffect, options: {} }],
-    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as Record<string, unknown> }),
+    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props: props as unknown as Record<string, unknown> }),
     localeSeat: () => undefined,
     storeSnapshotOf: () => undefined,
   }

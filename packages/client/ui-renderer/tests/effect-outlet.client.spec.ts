@@ -43,7 +43,9 @@ const Probe = Html.component({
   props: ProbeProps,
 }).make({
   init: () => ({}),
-  update: {},
+  update: {
+    Revalidated: $ => $.model,
+  },
   view: h =>
     h.p.class('shares').children(
       `greeting ${String(h.props.greeting)} snapshot ${JSON.stringify(h.props.store)}`,
