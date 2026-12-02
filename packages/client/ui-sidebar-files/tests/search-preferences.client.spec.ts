@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /** The workspace search preferences kept in browser storage, read back without trusting what storage holds. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore } from '@deepseek-ai/dsh-client-store'
 import { createSearchPreferenceBook, SEARCH_PREFERENCES_KEY, workspaceKey } from '../src/client/search-preferences.ts'
 import { defaultSearchPreferences } from '../src/client/search-rules.ts'
 
 /** A book over browser storage, as the plugin's `apply` builds it. */
 function persisted() {
-  return createSearchPreferenceBook(createSnapshotStore<unknown>({}, { persist: { name: SEARCH_PREFERENCES_KEY } }))
+  const store = defineEffectStore<unknown, Record<string, never>>({ init: () => ({}), persist: SEARCH_PREFERENCES_KEY, actions: {} })
+  return createSearchPreferenceBook(store.create())
 }
 const stored = (): unknown => JSON.parse(localStorage.getItem(SEARCH_PREFERENCES_KEY) ?? 'null')
 

@@ -10,7 +10,7 @@
  * holds whatever an earlier build or the reader wrote: each entry is read
  * through {@link readSearchPreferences} rather than trusted.
  */
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { PersistenceSource } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   changedSearchPreferences, defaultSearchPreferences, readSearchPreferences, type WorkspaceSearchPreferences,
@@ -79,7 +79,7 @@ export interface WorkspaceSearchPreferenceBook {
  * @param store - the persisted store; its rehydrated value may be anything JSON can hold.
  * @returns the preferences by workspace root.
  */
-export function createSearchPreferenceBook(store: SnapshotStore<unknown>): WorkspaceSearchPreferenceBook {
+export function createSearchPreferenceBook(store: PersistenceSource<unknown>): WorkspaceSearchPreferenceBook {
   const sources = new Map<string, HostObservable<WorkspaceSearchPreferences>>()
   const source = (cwd: string): HostObservable<WorkspaceSearchPreferences> => {
     const key = workspaceKey(cwd)
