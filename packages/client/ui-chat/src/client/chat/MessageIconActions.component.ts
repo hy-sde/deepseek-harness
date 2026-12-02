@@ -9,12 +9,19 @@
  * (tooltip labels stay in the locale surface via `aria-label`), resolves the
  * calendar day through a plain prop, and reports `Copy` / `Branch` messages
  * for the owner to dispatch (the owner supplies the write-to-clipboard and
- * fork faces, mirroring the React hook faces).
+ * fork faces, mirroring the React hook faces). Slot-rendered `extraActions`
+ * and the Turn-usage `usageAction` arrive as pre-rendered elements and seat
+ * exactly where React seats them: between the copy and branch controls, and
+ * inside the end-clock cluster. The React row clears its copied state after
+ * one second through `useClipboardCopy`; no Effect timer seam exists yet, so
+ * this twin keeps the copied state until the owner re-renders with changed
+ * props (M6 deviation).
  *
  * @module
  */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
 import { formatMessageClock } from './message-chrome.ts'
 import css from './MessageIconActions.module.css'
 
@@ -36,6 +43,10 @@ export interface MessageIconActionsEffectProps {
   readonly branchUnavailable?: boolean | undefined
   /** Parent layout class composed onto the actions row. */
   readonly className?: string | undefined
+  /** Slot-rendered actions seated between the copy and branch controls. */
+  readonly extraActions?: View.Input<never, never> | undefined
+  /** Turn-usage pill seated inside the end-clock cluster. */
+  readonly usageAction?: View.Input<never, never> | undefined
   /** Today's local calendar day number for the clock label. */
   readonly day?: number | undefined
   /** Write the copy text; owner face for the React `useClipboardCopy` hook. */
@@ -60,6 +71,8 @@ export const MessageIconActionsEffect = Html.component({
     onBranch: Schema.Unknown,
     branchUnavailable: Schema.optional(Schema.Boolean),
     className: Schema.optional(Schema.String),
+    extraActions: Schema.optional(Schema.Unknown),
+    usageAction: Schema.optional(Schema.Unknown),
     day: Schema.optional(Schema.Number),
     writeCopy: Schema.Unknown,
     t: Schema.Unknown,
@@ -105,6 +118,7 @@ export const MessageIconActionsEffect = Html.component({
               .attr('height', '14')
               .children(h.use.attr('href', `#${copyIconId}`)),
           ),
+        h.props.extraActions === undefined ? undefined : h.props.extraActions as MessageIconActionsEffectProps['extraActions'],
         onBranch !== undefined
           ? h.button
             .class(css.action)
@@ -137,8 +151,11 @@ export const MessageIconActionsEffect = Html.component({
             .children(t('message.branchUnavailable'))
           : undefined,
         clock === 'end'
-          ? h.span.class(css.endInfo).children(clockEl)
-          : undefined,
+          ? h.span.class(css.endInfo).children(
+            h.props.usageAction === undefined ? undefined : h.props.usageAction as MessageIconActionsEffectProps['usageAction'],
+            clockEl,
+          )
+          : h.props.usageAction === undefined ? undefined : h.props.usageAction as MessageIconActionsEffectProps['usageAction'],
       )
   },
 })

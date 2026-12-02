@@ -7,9 +7,9 @@
  * in the shared Tooltip primitive (portal + hover timers); no Effect twin of
  * that primitive exists yet, so this twin renders the bare button and drops
  * the hover tooltip layer. The open flow keeps the same ownership: the click
- * reports an `Open` message and the owner (the mount path) performs
- * `openCompaction` and feeds the settled `opening` / `failure` back through
- * props, matching the React row's `useState` ownership.
+ * dispatches an `Open` message and the update invokes the injected
+ * `openCompaction` face (the owner feeds the settled `opening` / `failure`
+ * back through props, matching the React row's `useState` ownership).
  *
  * @module
  */
@@ -40,6 +40,7 @@ export interface CompactionItemEffectProps {
 /** Messages the marker reports to the owner. */
 export type CompactionItemEffectMessage = { readonly _tag: 'Open'; readonly seq: number | undefined }
 
+/** Click intent the marker's update handles: `Open` invokes the owner's `openCompaction` face. */
 const API_ICON_ID = 'dsw-icon-api-outline-regular'
 const CHEVRON_RIGHT_ID = 'dsw-icon-chevron-right-outline-regular'
 
@@ -58,7 +59,15 @@ export const CompactionItemEffect = Html.component({
   }),
 }).make({
   init: () => ({}),
-  update: $ => $.model,
+  update: ($, message) => {
+    if (message._tag === 'Open' && message.seq !== undefined) {
+      const openCompaction = $.props.openCompaction as CompactionItemEffectProps['openCompaction']
+      if (openCompaction !== undefined) {
+        void openCompaction(message.seq, new AbortController().signal)
+      }
+    }
+    return $.model
+  },
   view: (h) => {
     const node = h.props.node as CompactionSummaryNode
     const t = h.props.t as CompactionItemEffectProps['t']

@@ -193,9 +193,12 @@ describe('CompactionItemEffect', () => {
   it('dispatches Open with the checkpoint seq and reflects owner state', async () => {
     const container = document.createElement('div')
     document.body.append(container)
+    // The update invokes the injected openCompaction face with the summary
+    // checkpoint seq; the owner feeds the settled opening state back as props.
+    const openCompaction = vi.fn(async () => null)
     await mountEffect(container, CompactionItemEffect, {
       node: compactionNode,
-      openCompaction: async () => null,
+      openCompaction,
       t,
     })
     const button = container.querySelector(`.${cssMia.compactionButton}`)
@@ -203,8 +206,7 @@ describe('CompactionItemEffect', () => {
     expect(button?.getAttribute('disabled')).toBeNull()
     click(button)
     await new Promise(resolve => setTimeout(resolve, 20))
-    // Owner-facing dispatch is observable through the message contract; the
-    // twin itself renders the settled props the owner feeds back.
+    expect(openCompaction).toHaveBeenCalledWith(9, expect.any(AbortSignal))
     expect(button?.getAttribute('aria-busy')).toBeNull()
   })
 

@@ -10,8 +10,10 @@
  * them with the identical `lastContent` walk re-exported from the React
  * module. Slot rendering (`conversation.chat.turnTail`,
  * `conversation.chat.assistant-actions`) stays with the owner: the twin
- * renders the tail slot's `Element` through a plain prop, keeping the
- * slot-first rule (no cross-plugin imports).
+ * renders the tail slot's `Element` through a plain prop and routes the
+ * assistant-actions slot through the actions row's `extraActions` seat and
+ * the usage pill through its `usageAction` seat, matching the React
+ * placement while keeping the slot-first rule (no cross-plugin imports).
  *
  * @module
  */
@@ -51,7 +53,7 @@ export interface TurnTailNodeViewEffectProps {
   readonly hasLaterChatNode: boolean
   /** Rendered `conversation.chat.turnTail` slot element, or undefined. */
   readonly tail: View.Input<never, never> | undefined
-  /** Rendered `conversation.chat.assistant-actions` slot element, or undefined. */
+  /** Rendered `conversation.chat.assistant-actions` slot element, seated as the actions row's extraActions. */
   readonly assistantActions: View.Input<never, never> | undefined
   /** Today's local calendar day number for the clock label. */
   readonly day?: number | undefined
@@ -111,15 +113,18 @@ export const TurnTailNodeViewEffect = Html.component({
             text: assistantText(closing.blocks),
             time: closing.time,
             clock: 'end',
-            onBranch: forkAllowed ? props.forkAt : undefined,
+            // The branch action owns boundary resolution: it sends the real
+            // turn/end seq it already has, and the Host cuts exactly there.
+            onBranch: forkAllowed ? () => { props.forkAt?.(data.seq) } : undefined,
             branchUnavailable: data.branchUnavailable === true || branchUnavailable,
             className: css.actions,
+            extraActions: props.assistantActions,
+            usageAction,
             day: props.day,
             writeCopy: props.writeCopy,
             t: props.t,
           },
         }),
-        usageAction,
       )
   },
 })
