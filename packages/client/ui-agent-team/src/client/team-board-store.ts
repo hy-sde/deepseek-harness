@@ -4,7 +4,7 @@
  * own while its scope is retained, across hiding and showing the panel.
  */
 
-import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 
 /** The fold of one Session's shared tasks list. */
 export interface TeamBoardState {
@@ -21,8 +21,8 @@ type TeamBoardActions = {
  * Declare the shared tasks section's store.
  * @returns the store handle to declare on the registration.
  */
-export function createTeamBoardStore(): EngineStoreHandle<TeamBoardState, TeamBoardActions> {
-  return defineStore({
+export function createTeamBoardStore(): EffectStoreHandle<TeamBoardState, TeamBoardActions> {
+  return defineEffectStore({
     init: (): TeamBoardState => ({ unfolded: false }),
     actions: {
       /**

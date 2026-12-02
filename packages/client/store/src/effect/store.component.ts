@@ -234,7 +234,7 @@ class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<
    * publish on a Model identity change (kernel equivalence).
    * @param msg - the `{_tag, argN}` message.
    */
-  dispatch(msg: StoreMessage): void {
+  dispatch = (msg: StoreMessage): void => {
     const state = this.#model
     const next = this.#update(state, msg, undefined).model
     if (next !== state) {
@@ -243,7 +243,7 @@ class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<
     }
   }
 
-  clearPersisted(): void {
+  clearPersisted = (): void => {
     if (this.#persistKey === undefined || typeof localStorage === 'undefined') return
     try {
       localStorage.removeItem(this.#persistKey)
