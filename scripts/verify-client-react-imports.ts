@@ -39,7 +39,7 @@ function countReactImports(file: string): number {
 
 const violations: Violation[] = []
 for (const root of roots) {
-  const files = globSync(`${root}/**/src/**/*.{ts,tsx}`, { nodir: true })
+  const files = globSync(`${root}/**/src/**/*.{ts,tsx}`, { exclude: d => String(d).split(sep).includes('node_modules') })
   for (const raw of files) {
     const file = raw.split(sep).join('/')
     if (file.includes('.legacy.')) continue
