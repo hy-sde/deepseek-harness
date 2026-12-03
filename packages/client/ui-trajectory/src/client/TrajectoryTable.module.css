@@ -2084,3 +2084,66 @@
   white-space: pre;
   overflow-x: auto;
 }
+
+/* StateDot-equivalent loader artwork (TwinTableRow spinner). */
+.spinner {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.spinnerMotion {
+  transform-origin: center;
+  animation: dsh-trajectory-dot-spin 1.5s linear infinite;
+}
+
+.spinnerTrack,
+.spinnerArc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.spinnerTrack {
+  opacity: 0.25;
+}
+
+.spinnerArc {
+  stroke-dasharray: 12 150;
+  animation: dsh-trajectory-dot-dash 1.5s ease-in-out infinite;
+}
+
+@keyframes dsh-trajectory-dot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dsh-trajectory-dot-dash {
+  0% {
+    stroke-dasharray: 12 150;
+    stroke-dashoffset: 0;
+  }
+
+  50% {
+    stroke-dasharray: 24 150;
+    stroke-dashoffset: -6;
+  }
+
+  100% {
+    stroke-dasharray: 12 150;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinnerMotion,
+  .spinnerArc {
+    animation: none;
+  }
+
+  .spinnerArc {
+    stroke-dasharray: 18 150;
+    stroke-dashoffset: -3;
+  }
+}
