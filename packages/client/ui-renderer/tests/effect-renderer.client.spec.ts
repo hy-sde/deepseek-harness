@@ -322,7 +322,9 @@ describe('EffectRenderer', () => {
     // The mount fiber dies on its own (component crash): the record drops so
     // the slot can mount again. The stale handle must stay bound to the dead
     // mount — the remount takes over the slot and the old handle reaches it.
-    renderer.mounts.get('t.effect')?.fiber.interruptUnsafe()
+    const record = renderer.mountRecord('t.effect')
+    expect(record).toBeDefined()
+    ;(record as { fiber: { interruptUnsafe(): void } }).fiber.interruptUnsafe()
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(renderer.hasEntry('t.effect')).toBe(true)
 
