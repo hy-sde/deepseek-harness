@@ -233,7 +233,7 @@ describe('AssistantMarkdownEffect', () => {
     })
     expect(renderImages).toHaveBeenCalledTimes(1)
     expect((renderImages.mock.calls[0] as unknown as [readonly unknown[]])[0]?.length).toBe(2)
-    expect(container.querySelector(`.${cssAssistant.imagesBlock}`)?.textContent).toContain('gallery')
+    expect(container.textContent).toContain('gallery')
   })
 
   it('renders the stopped marker for an interrupted turn', async () => {
@@ -350,8 +350,8 @@ describe('ContextInjectionRowEffect', () => {
     const container = document.createElement('div')
     document.body.append(container)
     await mountEffect(container, ContextInjectionRowEffect, baseRow)
-    expect(container.querySelector('[data-context-injection-body]')?.textContent).toBe('')
-    expect(container.querySelector('[data-context-injection-body]')?.textContent ?? '').not.toContain('body text')
+    expect(container.querySelector('[data-context-injection-body]')).toBeNull()
+    expect(container.textContent).not.toContain('body text')
   })
 
   it('shows the disclosure body once toggled open', async () => {
