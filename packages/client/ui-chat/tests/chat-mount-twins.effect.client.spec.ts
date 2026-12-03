@@ -261,7 +261,7 @@ describe('UserMessageNodeViewEffect', () => {
     seq: 11,
     location: { kind: 'turn', turn: 1 },
     data: {
-      content: [{ kind: 'text', text: 'Plan the migration' }],
+      content: [{ type: 'text', text: 'Plan the migration' }],
       source: { kind: 'user', rpcId: 'rpc-1' },
       time: 1700000000000,
     },
@@ -295,6 +295,65 @@ describe('UserMessageNodeViewEffect', () => {
       t,
     })
     expect(container.querySelector(`.${cssUser.userRow}`)?.getAttribute('data-chat-steering-batch')).toBe('start')
+  })
+  it('forwards writeCopy to the icon actions row and fires it with the message text', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const copied: string[] = []
+    await mountEffect(container, UserMessageNodeViewEffect, {
+      node: userNode,
+      renderSlotChain: () => null,
+      renderFactorySlot: () => 'user-content-seat',
+      loadImage: () => 'img',
+      writeCopy: (text: string) => copied.push(text),
+      t,
+    })
+    const copyIcon = container.querySelector('svg[data-icon="dsw-icon-copy-outline-regular"]')
+    expect(copyIcon).not.toBeNull()
+    const copyButton = copyIcon?.closest('button')
+    expect(copyButton).not.toBeNull()
+    click(copyButton)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(copied).toEqual(['Plan the migration'])
+  })
+})
+
+/** Base props for AssistantMarkdown mounts outside the main describe's baseProps scope. */
+const assistantBaseProps = () => ({
+  streaming: false,
+  interrupted: false,
+  groupPart: undefined,
+  reasoningHidden: false,
+  expandedByIndex: {},
+  preview: false,
+  revealProcess: undefined,
+  renderText: (text: string, index: number) => ['text:', index, ':', text].join(''),
+  renderBody: (row: { rawText: string; text?: string | undefined; running: boolean }) =>
+    ['row:', String(row.rawText.length), ':', String(row.running)].join(''),
+  renderImages: () => undefined,
+  t,
+})
+
+describe('AssistantMarkdownEffect reasoning hiding', () => {
+  it('renders the process wrapper hidden until-found while reasoningHidden and visible otherwise', async () => {
+    const hiddenContainer = document.createElement('div')
+    document.body.append(hiddenContainer)
+    await mountEffect(hiddenContainer, AssistantMarkdownEffect, {
+      ...assistantBaseProps(),
+      blocks: [{ kind: 'reasoning', text: 'thinking out loud' }],
+      reasoningHidden: true,
+    })
+    const hidden = hiddenContainer.querySelector('[data-turn-process-inline]')
+    expect(hidden).not.toBeNull()
+    expect(hidden?.getAttribute('hidden')).toBe('until-found')
+
+    const visibleContainer = document.createElement('div')
+    document.body.append(visibleContainer)
+    await mountEffect(visibleContainer, AssistantMarkdownEffect, {
+      ...assistantBaseProps(),
+      blocks: [{ kind: 'reasoning', text: 'thinking out loud' }],
+    })
+    expect(visibleContainer.querySelector('[data-turn-process-inline]')?.getAttribute('hidden')).toBeNull()
   })
 })
 
