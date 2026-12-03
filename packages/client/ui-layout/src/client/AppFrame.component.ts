@@ -1,0 +1,299 @@
+import { Effect, Schema } from 'effect'
+import { Command, Component } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import css from './AppFrame.module.css'
+import { CENTER_MIN, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, clampWidth } from './columns.ts'
+import { DocumentTitleEffect } from './DocumentTitle.component.ts'
+
+/**
+ * Effect twin of {@link ./AppFrame.tsx | AppFrame} for the M6 close-out.
+ *
+ * The React twin derives the layout from stores, observers and platform
+ * attributes, then renders the three-column shell. An Effect component holds
+ * no React hooks, so this twin receives every derived fact as a plain prop
+ * (the owner-side wiring reads the same sources) and owns only the
+ * presentation: the grid frame, its data attributes, the seat containers, the
+ * drawer mask, and the drag handles. Seat renderers and drag callbacks arrive
+ * as opaque values — the slot machinery stays owner-side until the close-out
+ * flip wave wires the renderer contract.
+ */
+
+/** Column widths solved by {@link computeColumns}. */
+export interface AppFrameEffectColumns {
+  readonly sidebar: number
+  readonly center: number
+  readonly rightbar: number
+}
+
+/** Everything the frame view needs, already resolved by the owner. */
+export interface AppFrameEffectProps {
+  readonly viewport: number
+  readonly sidebarCollapsed: boolean
+  readonly drawer: boolean
+  readonly drawerOpen: boolean
+  readonly centeredSidebar: boolean
+  readonly windowsTitlebar: boolean
+  readonly darwin: boolean
+  /** Sidebar column width while a drawer is open. */
+  readonly sidebarWidth: number
+  /** Undragged rightbar width preference solved against the viewport. */
+  readonly rightbarPreference: number
+  readonly cols: AppFrameEffectColumns
+  readonly normal: AppFrameEffectColumns
+  readonly rightbarShown: boolean
+  readonly rightbarFullscreen: boolean
+  readonly rightbarInstant: boolean
+  readonly sidebarInstant: boolean
+  readonly dragging: boolean
+  readonly animating: boolean
+  readonly leadingMounted: boolean
+  readonly panelId: string | null
+  readonly productTitle: string
+  /** Seat renderers stay opaque until the close-out flip wires the real contract. */
+  readonly renderSidebar: () => unknown
+  readonly renderMain: () => unknown
+  readonly renderRightbar: () => unknown
+  readonly renderBottom: () => unknown
+  readonly renderOverlay: () => unknown
+  readonly renderLeading: () => unknown
+  /** Owner callbacks; drag start/end stay twin-internal. */
+  readonly onToggleSidebar: () => void
+  readonly onSidebarDrag: (dx: number) => void
+  readonly onRightbarDrag: (dx: number) => void
+}
+
+/** One drag handle: pointer capture is framework-managed, dx is host-coalesced. */
+export interface AppFrameDragHandleProps {
+  readonly side: 'sidebar' | 'rightbar'
+  readonly left: number
+  readonly onDrag: (dx: number) => void
+}
+
+export type AppFrameDragHandleMessage =
+  | { readonly _tag: 'Start'; readonly pointerId: number; readonly x: number }
+  | { readonly _tag: 'Move'; readonly pointerId: number; readonly x: number }
+  | { readonly _tag: 'End'; readonly pointerId: number; readonly x: number | null }
+
+export interface AppFrameDragHandleModel {
+  readonly dragging: boolean
+  readonly pointerId: number | null
+  readonly origin: number | null
+}
+
+/** Forwards one coalesced move to the owner callback as a silent side effect. */
+const forwardDrag = (onDrag: (dx: number) => void, dx: number) =>
+  Command.make('ForwardDrag', { args: { dx: Schema.Number } }, ({ dx: value }) =>
+    Effect.as(Effect.sync(() => { onDrag(value) }), Component.noop)).make({ dx })
+
+/** Drag handle twin mirroring the React DragHandle's DOM and pointer contract. */
+export const AppFrameDragHandle = Html.component({
+  name: 'AppFrameDragHandle',
+  props: Schema.Struct({
+    side: Schema.Literals(['sidebar', 'rightbar']),
+    left: Schema.Number,
+    onDrag: Schema.Unknown,
+  }),
+  model: Schema.Struct({
+    dragging: Schema.Boolean,
+    pointerId: Schema.NullOr(Schema.Number),
+    origin: Schema.NullOr(Schema.Number),
+  }),
+  message: Schema.Union([
+    Schema.Struct({ _tag: Schema.Literals(['Start']), pointerId: Schema.Number, x: Schema.Number }),
+    Schema.Struct({ _tag: Schema.Literals(['Move']), pointerId: Schema.Number, x: Schema.Number }),
+    Schema.Struct({ _tag: Schema.Literals(['End']), pointerId: Schema.Number, x: Schema.NullOr(Schema.Number) }),
+  ]),
+}).make({
+  init: () => ({ dragging: false, pointerId: null, origin: null }),
+  update: ($, message) => {
+    const onDrag = $.props.onDrag as ((dx: number) => void) | undefined
+    if (message._tag === 'Start') return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
+    if (message._tag === 'Move' && message.pointerId === $.model.pointerId) {
+      if (onDrag === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
+      return $.run(forwardDrag(onDrag, message.x - ($.model.origin ?? message.x)))
+    }
+    if (message._tag === 'End' && message.pointerId === $.model.pointerId) {
+      const dx = message.x === null ? undefined : message.x - ($.model.origin ?? message.x)
+      if (onDrag === undefined || dx === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
+      return $.set({ dragging: false, pointerId: null, origin: null }).run(forwardDrag(onDrag, dx))
+    }
+    return $.model
+  },
+  view: (h, model) => {
+    const props = h.props as unknown as AppFrameDragHandleProps
+    return h
+      .div
+      .class(css.handle)
+      .style({ left: `${props.left}px` })
+      .attr('data-side', props.side)
+      .attr('data-dragging', model.dragging ? '' : undefined)
+      .on('pointerdown', (payload) => {
+        if (payload.button !== 0) return undefined
+        return { _tag: 'Start', pointerId: payload.pointerId, x: payload.x }
+      }, { capturePointer: true, preventDefault: true })
+      .on('pointermove', payload => ({ _tag: 'Move', pointerId: payload.pointerId, x: payload.x }))
+      .on('pointerup', payload => ({ _tag: 'End', pointerId: payload.pointerId, x: payload.x }))
+      .on('pointercancel', payload => ({ _tag: 'End', pointerId: payload.pointerId, x: null }))
+      .children()
+  },
+})
+
+export type AppFrameEffectMessage =
+  | { readonly _tag: 'ToggleSidebar' }
+  | { readonly _tag: 'SidebarDragStart' }
+  | { readonly _tag: 'SidebarDragMove'; readonly dx: number }
+  | { readonly _tag: 'SidebarDragEnd'; readonly dx: number | undefined }
+  | { readonly _tag: 'RightbarDragStart' }
+  | { readonly _tag: 'RightbarDragMove'; readonly dx: number }
+  | { readonly _tag: 'RightbarDragEnd'; readonly dx: number | undefined }
+
+/** AppFrame twin; the derived facts and seat renderers arrive as props. */
+export const AppFrameEffect = Html.component({
+  name: 'AppFrame',
+  props: Schema.Struct({
+    viewport: Schema.Number,
+    sidebarCollapsed: Schema.Boolean,
+    drawer: Schema.Boolean,
+    drawerOpen: Schema.Boolean,
+    centeredSidebar: Schema.Boolean,
+    windowsTitlebar: Schema.Boolean,
+    darwin: Schema.Boolean,
+    sidebarWidth: Schema.Number,
+    rightbarPreference: Schema.Number,
+    cols: Schema.Unknown,
+    normal: Schema.Unknown,
+    rightbarShown: Schema.Boolean,
+    rightbarFullscreen: Schema.Boolean,
+    rightbarInstant: Schema.Boolean,
+    sidebarInstant: Schema.Boolean,
+    dragging: Schema.Boolean,
+    animating: Schema.Boolean,
+    leadingMounted: Schema.Boolean,
+    panelId: Schema.NullOr(Schema.String),
+    productTitle: Schema.String,
+    renderSidebar: Schema.Unknown,
+    renderMain: Schema.Unknown,
+    renderRightbar: Schema.Unknown,
+    renderBottom: Schema.Unknown,
+    renderOverlay: Schema.Unknown,
+    renderLeading: Schema.Unknown,
+    onToggleSidebar: Schema.Unknown,
+    onSidebarDrag: Schema.Unknown,
+    onRightbarDrag: Schema.Unknown,
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Union([
+    Schema.Struct({ _tag: Schema.Literals(['ToggleSidebar']) }),
+    Schema.Struct({ _tag: Schema.Literals(['SidebarDragStart']) }),
+    Schema.Struct({ _tag: Schema.Literals(['SidebarDragMove']), dx: Schema.Number }),
+    Schema.Struct({ _tag: Schema.Literals(['SidebarDragEnd']), dx: Schema.NullOr(Schema.Number) }),
+    Schema.Struct({ _tag: Schema.Literals(['RightbarDragStart']) }),
+    Schema.Struct({ _tag: Schema.Literals(['RightbarDragMove']), dx: Schema.Number }),
+    Schema.Struct({ _tag: Schema.Literals(['RightbarDragEnd']), dx: Schema.NullOr(Schema.Number) }),
+  ]),
+}).make({
+  init: () => ({}),
+  update: ($, message) => {
+    if (message._tag === 'ToggleSidebar') {
+      const onToggleSidebar = $.props.onToggleSidebar as (() => void) | undefined
+      if (onToggleSidebar === undefined) return $.model
+      return $.run(Command.make('ForwardToggle', { args: {} }, () => Effect.as(Effect.sync(() => { onToggleSidebar() }), Component.noop)).make({}))
+    }
+    const isSidebar = message._tag.startsWith('Sidebar')
+    const onDrag = (isSidebar ? $.props.onSidebarDrag : $.props.onRightbarDrag) as ((dx: number) => void) | undefined
+    if (onDrag === undefined) return $.model
+    const dx = message._tag.endsWith('Move') || message._tag.endsWith('End')
+      ? (message as { readonly dx?: number }).dx
+      : undefined
+    if (dx === undefined) return $.model
+    return $.run(forwardDrag(onDrag, dx))
+  },
+  view: (h) => {
+    const props = h.props as unknown as AppFrameEffectProps
+    const cols = props.cols
+    const normal = props.normal
+    const rightbarMax = cols.rightbar === 0
+      ? 0
+      : clampWidth(props.rightbarPreference, RIGHTBAR_MIN, props.viewport * RIGHTBAR_MAX_RATIO)
+    const sidebarHandle = !props.drawer && !props.centeredSidebar && !props.sidebarCollapsed
+    const rightbarHandle = props.rightbarShown && !props.rightbarFullscreen && normal.rightbar > 0
+    const drawerMask = props.drawer
+      ? h
+        .div
+        .class(css.drawerMask)
+        .attr('data-sidebar-mask', '')
+        .attr('aria-hidden', 'true')
+        .on('click', () => ({ _tag: 'ToggleSidebar' }))
+        .children()
+      : undefined
+    const sidebarCol = h
+      .div
+      .class(css.sidebarCol)
+      .style(props.drawer ? { width: `${props.sidebarWidth}px` } : {})
+      .attr('inert', props.drawer && props.sidebarCollapsed ? '' : undefined)
+      .children(props.renderSidebar() as never)
+    const mainPanel = h
+      .div
+      .class(css.mainPanel)
+      .attr('data-global-panel', props.panelId !== null ? '' : undefined)
+      .children(props.renderMain() as never)
+    const rightbarCol = h
+      .div
+      .class(css.rightbarCol)
+      .attr('data-rightbar-col', '')
+      .attr('inert', props.drawerOpen ? '' : undefined)
+      .children(props.renderRightbar() as never)
+    const frame = h
+      .div
+      .class(css.frame)
+      .style({
+        ...(props.windowsTitlebar ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
+        gridTemplateColumns: `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
+      })
+      .attr('data-sidebar-collapsed', props.sidebarCollapsed ? '' : undefined)
+      .attr('data-sidebar-drawer', props.drawer ? '' : undefined)
+      .attr('data-sidebar-instant', props.drawer && props.sidebarCollapsed && props.sidebarInstant ? '' : undefined)
+      .attr('data-rightbar-collapsed', cols.rightbar === 0 ? '' : undefined)
+      .attr('data-rightbar-fullscreen', props.rightbarFullscreen ? '' : undefined)
+      .attr('data-rightbar-instant', props.rightbarInstant ? '' : undefined)
+      .attr('data-dragging', props.dragging ? '' : undefined)
+      .attr('data-animating', props.animating ? '' : undefined)
+      .children(
+        DocumentTitleEffect(h, { key: 'document-title', props: { productTitle: props.productTitle } }),
+        drawerMask,
+        sidebarCol,
+        h.div.class(css.centerCol).attr('inert', props.drawerOpen ? '' : undefined).children(mainPanel),
+        rightbarCol,
+        h.div.class(css.bottomRow).attr('data-shell-bottom', '').attr('inert', props.drawerOpen ? '' : undefined)
+          .children(props.renderBottom() as never),
+        h.div.class(css.overlayLayer).attr('data-shell-overlay', '')
+          .children(props.renderOverlay() as never),
+        h.div.attr('data-shell-effect', '').children(),
+        props.leadingMounted
+          ? h.div.class(css.leadingSeat).attr('data-shell-leading', '').attr('inert', props.drawerOpen ? '' : undefined)
+            .children(props.renderLeading() as never)
+          : undefined,
+        sidebarHandle
+          ? AppFrameDragHandle(h, {
+            key: 'drag-sidebar',
+            props: {
+              side: 'sidebar',
+              left: cols.sidebar,
+              onDrag: props.onSidebarDrag,
+            },
+          })
+          : undefined,
+        rightbarHandle
+          ? AppFrameDragHandle(h, {
+            key: 'drag-rightbar',
+            props: {
+              side: 'rightbar',
+              left: props.viewport - normal.rightbar,
+              onDrag: props.onRightbarDrag,
+            },
+          })
+          : undefined,
+      )
+    return frame
+  },
+})
