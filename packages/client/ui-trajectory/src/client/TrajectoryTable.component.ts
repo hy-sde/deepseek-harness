@@ -222,19 +222,27 @@ export const TrajectoryTableEffect = Html.component({
     const requestBoundaryRuns = indexRequestBoundaryRuns(records, requestGroups)
     const projectedVirtualRows = groupTrajectoryVirtualRows(records)
     const virtualizationEnabled = p.hasOlderRecords || records.length > VIRTUALIZATION_THRESHOLD
-    const virtualScrollMargin = p.hasOlderRecords ? HISTORY_LOAD_ROW_HEIGHT_PX : 0
-    const historyRowOffset = p.hasOlderRecords ? 1 : 0
+    // The history rail above the ledger shifts every ladder offset: virtual-core
+    // folds `scrollMargin` into its measurements, so the effective ladder offset
+    // is the pane scrollTop minus the rail height. Searching the rail-free ledger
+    // at that effective offset keeps the window identical to React's, and the top
+    // spacer (a raw row start, never clamped) stays continuous across the flip
+    const virtualScrollMargin = p.hasOlderRecords === true ? HISTORY_LOAD_ROW_HEIGHT_PX : 0
+    const ledgerScrollTop = Math.max(0, model.scrollTop - virtualScrollMargin)
     const ledger = trajectoryLedger(projectedVirtualRows)
     const window = virtualizationEnabled
-      ? trajectoryLedgerWindow(ledger, model.scrollTop, p.viewportHeight, projectedVirtualRows.length)
+      ? trajectoryLedgerWindow(ledger, ledgerScrollTop, p.viewportHeight, projectedVirtualRows.length)
       : ({ startIndex: 0, endIndex: -1 } satisfies LedgerWindow)
     const renderedRows: readonly WindowRow[] = virtualizationEnabled
       ? windowRange(projectedVirtualRows, window)
       : projectedVirtualRows.map((row, index) => ({ row, index }))
     const firstRow = renderedRows[0]
     const lastRow = renderedRows.at(-1)
+    // Spacers span the rows outside the window: the top spacer is a raw row
+    // start (>= 0 by construction, matching React's `start - scrollMargin`), and
+    // the bottom one covers the ledger tail plus the history rail.
     const virtualTop = virtualizationEnabled && firstRow !== undefined
-      ? Math.max(0, (ledger.starts[firstRow.index] ?? 0) - virtualScrollMargin)
+      ? ledger.starts[firstRow.index] ?? 0
       : 0
     const virtualBottom = virtualizationEnabled && lastRow !== undefined
       ? Math.max(
@@ -251,6 +259,7 @@ export const TrajectoryTableEffect = Html.component({
     const activeTurn = selectedRecord?.turn ?? null
     const activeSection = selectedRecord?.section ?? -1
 
+    const historyRowOffset = p.hasOlderRecords === true ? 1 : 0
     const rowArgs = {
       records,
       allRecords,
@@ -471,18 +480,25 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TableMessage> 
     ? undefined
     : args.timelineFocusIndexes.has(cell.index) ? 'inside' : 'outside'
   const selectMessage = { _tag: 'Select', index: cell.index } as const
-  const clickMessage = isRequestOnly
-    ? undefined
-    : isCollapsedSummary ? expandMessage(summaryKind, record) : selectMessage
+  // React keeps context rows carrying exactly one tool-addition/tool-removal
+  // block non-interactive: they display a notice, not a selectable record.
+  const singleToolNotice = cell.kind === 'context'
+    && cell.sourceBlocks !== undefined
+    && cell.sourceBlocks.length === 1
+    && (cell.sourceBlocks[0]?.type === 'tool-addition' || cell.sourceBlocks[0]?.type === 'tool-removal')
+  const interactive = !isRequestOnly && !singleToolNotice
+  const clickMessage = interactive
+    ? isCollapsedSummary ? expandMessage(summaryKind, record) : selectMessage
+    : undefined
   const keyMessage = (payload: { key: string }) => {
-    if (isRequestOnly || (payload.key !== 'Enter' && payload.key !== ' ')) return undefined
+    if (!interactive || (payload.key !== 'Enter' && payload.key !== ' ')) return undefined
     return isCollapsedSummary ? expandMessage(summaryKind, record) : selectMessage
   }
 
   return h.tr
     .key(rowKey)
     .class('')
-    .attr('tabindex', isRequestOnly ? '-1' : '0')
+    .attr('tabindex', interactive ? '0' : '-1')
     .attr('aria-rowindex', `${args.position + 1 + args.historyRowOffset}`)
     .attr('aria-label', isCollapsedSummary
       ? args.t('request.collapsedSummary', {
@@ -939,10 +955,10 @@ function recordDisplayText(cell: TrajectoryCellLike, t: TranslateNS<typeof NS>):
   if (isToolCallOnly(cell, t)) return ''
   const program = codeProgram(cell as never)
   if (program !== undefined) return `${cell.toolName} · ${program.description.replace(/\s+/g, ' ')}`
-  const previewSource = cell.resultPreviewMarkdown ?? cell.previewMarkdown
-  const preview = previewSource === undefined ? '' : trajectoryPreviewText(previewSource)
+  const preview = cell.previewMarkdown === undefined ? '' : trajectoryPreviewText(cell.previewMarkdown)
   if (cell.text === '') return preview
-  return preview === '' ? cell.text : `${cell.text} · ${preview}`
+  if (preview === '') return cell.text
+  return `${cell.text} · ${preview}`
 }
 
 /** `recordResultText` parity. */
@@ -980,14 +996,20 @@ function isToolCallOnly(cell: TrajectoryCellLike, t: TranslateNS<typeof NS>): bo
     && cell.text === t('layout.toolCallOnly')
 }
 
-/** Spinner SVG standing in for the ui-primitives StateDot loader. */
+/** Spinner SVG matching the ui-primitives StateDot loader artwork. */
 function spinner(h: TableViewHelper): View.Input<TableMessage> {
   return h.svg
+    .class(css.spinner)
     .attr('width', '14')
     .attr('height', '14')
     .attr('viewBox', '0 0 24 24')
     .attr('aria-hidden', 'true')
-    .children([])
+    .children([
+      h.g.class(css.spinnerMotion).children([
+        h.circle.class(css.spinnerTrack).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+        h.circle.class(css.spinnerArc).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+      ]),
+    ])
 }
 
 /** Program icon matching `IconCodeOutlineRegular`. */
@@ -1023,7 +1045,7 @@ function kindIcon(h: TableViewHelper, kind: TrajectoryCellLike['kind']): unknown
       .attr('strokeWidth', '1.5')
       .attr('data-icon', 'settings-outline')
       .attr('aria-hidden', 'true')
-      .children([h.use.attr('href', '#dsh-icon-settings-outline')])
+      .children([h.use.attr('href', '#dsw-icon-settings-outline-regular')])
   }
   if (kind === 'user') {
     return h.svg
@@ -1035,7 +1057,7 @@ function kindIcon(h: TableViewHelper, kind: TrajectoryCellLike['kind']): unknown
       .attr('strokeWidth', '1.5')
       .attr('data-icon', 'user-outline')
       .attr('aria-hidden', 'true')
-      .children([h.use.attr('href', '#dsh-icon-user-outline')])
+      .children([h.use.attr('href', '#dsw-icon-user-outline-regular')])
   }
   if (kind === 'context') {
     return h.svg
@@ -1081,7 +1103,7 @@ function kindIcon(h: TableViewHelper, kind: TrajectoryCellLike['kind']): unknown
       .attr('fill', 'currentColor')
       .attr('data-icon', 'sparkle')
       .attr('aria-hidden', 'true')
-      .children([h.use.attr('href', '#dsh-icon-sparkle')])
+      .children([h.use.attr('href', '#dsw-icon-sparkle-regular')])
   }
   return h.svg
     .attr('width', '13')
