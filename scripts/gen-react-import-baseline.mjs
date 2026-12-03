@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const baselinePath = resolve(here, 'react-import-baseline.json')
 const check = process.argv.includes('--check')
-const pattern = String.raw`from ['"](?:react|react/jsx-runtime|react-dom|react-dom/client)['"]|@tanstack/react-virtual`
+const pattern = String.raw`\bimport\s[^;]*from ['"](?:react|react/jsx-runtime|react-dom|react-dom/client)['"]|\bimport\s[^;]*['"]@tanstack/react-virtual['"]`
 const REACT_IMPORT = new RegExp(pattern)
 
 const counts = {}

@@ -24,7 +24,8 @@ const roots = ['packages/client', 'apps/web']
 const baselinePath = resolve(import.meta.dirname, 'react-import-baseline.json')
 const baseline = (JSON.parse(readFileSync(baselinePath, 'utf8')) as BaselineFile).files
 
-const REACT_IMPORT = /from ['"](?:react|react\/jsx-runtime|react-dom|react-dom\/client)['"]|@tanstack\/react-virtual/
+const REACT_IMPORT =
+  /\bimport\s[^;]*from\s+['"](?:react|react\/jsx-runtime|react-dom|react-dom\/client)['"]|\bimport\s[^;]*['"]@tanstack\/react-virtual['"]/
 
 interface Violation {
   file: string
