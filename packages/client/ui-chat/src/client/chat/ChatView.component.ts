@@ -150,6 +150,7 @@ export const ChatViewEffect = Html.component({
     inspectCall: Schema.Unknown,
     forkAt: Schema.Unknown,
     loadImage: Schema.Unknown,
+    interactionActive: Schema.Boolean,
     chatMotion: Schema.Boolean,
     renderFlow: Schema.Unknown,
   }),
@@ -248,7 +249,7 @@ export const ChatViewEffect = Html.component({
       .class(css.column)
       .attr('data-chat-flow', '')
       .attr('data-chat-motion', props.chatMotion ? 'true' : undefined)
-      .children([openStateHint, graphRow, historyEdge, flowSeat, interaction, view.div.class(css.turnSpacer).attr('data-chat-turn-spacer', '').attr('aria-hidden', 'true')])
+      .children([openStateHint, graphRow, historyEdge, flowSeat, interaction])
 
     const toBottom = props.followingTail
       ? undefined
@@ -272,7 +273,7 @@ export const ChatViewEffect = Html.component({
         .class(css.root)
         .attr('data-chat-following-tail', props.followingTail ? 'true' : undefined)
         .children(
-          view.div.class(css.scroll).children(column),
+          view.div.class(css.scroll).children(column, view.div.class(css.turnSpacer).attr('data-chat-turn-spacer', '').attr('aria-hidden', 'true')),
           toBottom,
         ),
     )

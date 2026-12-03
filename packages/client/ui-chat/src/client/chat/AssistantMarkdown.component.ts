@@ -16,7 +16,12 @@
  * JsonBlock DOM (same classes, toggle + truncation) as
  * {@link ./ContextBody.component.ts | ContextBodyEffect} does. The React
  * `useDisclosure` / `usePresentation` / `useGroupAction` seats arrive as
- * plain owner-resolved props.
+ * plain owner-resolved props. The process-hidden wrapper renders
+ * `hidden="until-found"` (React parity at AssistantMarkdown.tsx:152); the
+ * `beforematch` reveal listener that React wires through useSearchableHidden
+ * stays owner-side: the current Html event vocabulary has no `beforematch`,
+ * so the twin renders the attribute only and the owner flips
+ * `reasoningHidden` when the browser finds the block.
  *
  * @module
  */
@@ -212,10 +217,11 @@ export const AssistantMarkdownEffect = Html.component({
           const rawText = block.text
           if (typeof rawText !== 'string' || rawText.trim() === '') break
           rendered.push(
-            (h.div
+            h.div
               .key(`reasoning-${i}`)
               .class(css.reasoning)
-              .attr('data-turn-process-inline', reasoningHidden ? 'true' : undefined)
+              .attr('data-turn-process-inline', 'true')
+              .attr('hidden', reasoningHidden ? 'until-found' : undefined)
               .children(
                 ReasoningRowEffect(h, {
                   key: `reasoning-row-${i}`,
@@ -231,7 +237,7 @@ export const AssistantMarkdownEffect = Html.component({
                   },
                   onEmit: () => ({ _tag: 'ToggleReasoning', index: i }),
                 }),
-              ) as View.Input<AssistantMarkdownEffectMessage>),
+              ) as View.Input<AssistantMarkdownEffectMessage>,
           )
           break
         }
@@ -259,10 +265,11 @@ export const AssistantMarkdownEffect = Html.component({
         // Grouped into tool rows by ChatView; hasVisible above skips an empty shell.
         case 'tool-call':
           break
-        default:
+        default: {
           const unknownKey = `unknown-${i}`
           const unknownOpen = (model.unknownOpen ?? {}) as Record<string, boolean>
           rendered.push(unknownJsonBlock(h, unknownKey, block.block, unknownOpen[unknownKey] === true, t))
+        }
       }
     }
     const stopped = interrupted

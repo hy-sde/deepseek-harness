@@ -87,6 +87,7 @@ export interface UserMessageNodeViewEffectProps {
   readonly renderFactorySlot: unknown
   readonly loadImage: unknown
   readonly t: Translate
+  readonly writeCopy: unknown
 }
 
 export const UserMessageNodeViewEffect = Html.component({
@@ -99,6 +100,7 @@ export const UserMessageNodeViewEffect = Html.component({
     renderFactorySlot: Schema.Unknown,
     loadImage: Schema.Unknown,
     t: Schema.Unknown,
+    writeCopy: Schema.Unknown,
   }),
 }).make({
   init: () => ({}),
@@ -133,8 +135,8 @@ export const UserMessageNodeViewEffect = Html.component({
       .attr('data-chat-steering-batch', node.kind === 'steering' && node.data.batchStart === true ? 'start' : undefined)
     const children: unknown[] = []
     const seat = (props.renderSlotChain as
-      | ((name: string, input: unknown, options?: unknown) => unknown)
-      | undefined)?.(
+        | ((name: string, input: unknown, options?: unknown) => unknown)
+        | undefined)?.(
       'conversation.chat.user.before',
       { source: node.data.source, kind: node.kind },
       { fallback: null },
@@ -155,7 +157,7 @@ export const UserMessageNodeViewEffect = Html.component({
           clock: 'start' as const,
           className: css.actions,
           onBranch: undefined,
-          writeCopy: undefined,
+          writeCopy: props.writeCopy as ((text: string) => void) | undefined,
           t,
         },
       }),
@@ -170,6 +172,7 @@ export interface PendingSteeringBubbleEffectProps {
   readonly renderFactorySlot: unknown
   readonly loadImage: unknown
   readonly t: Translate
+  readonly writeCopy: unknown
 }
 
 export const PendingSteeringBubbleEffect = Html.component({
@@ -181,6 +184,7 @@ export const PendingSteeringBubbleEffect = Html.component({
     renderFactorySlot: Schema.Unknown,
     loadImage: Schema.Unknown,
     t: Schema.Unknown,
+    writeCopy: Schema.Unknown,
   }),
 }).make({
   init: () => ({}),
@@ -212,7 +216,7 @@ export const PendingSteeringBubbleEffect = Html.component({
           clock: 'start' as const,
           className: css.actions,
           onBranch: undefined,
-          writeCopy: undefined,
+          writeCopy: props.writeCopy as ((text: string) => void) | undefined,
           t,
         },
       }),
@@ -242,6 +246,7 @@ export interface PendingSubmissionBubbleEffectProps {
   readonly renderFactorySlot: unknown
   readonly loadImage: unknown
   readonly t: Translate
+  readonly writeCopy: unknown
 }
 
 export const PendingSubmissionBubbleEffect = Html.component({
@@ -253,6 +258,7 @@ export const PendingSubmissionBubbleEffect = Html.component({
     renderFactorySlot: Schema.Unknown,
     loadImage: Schema.Unknown,
     t: Schema.Unknown,
+    writeCopy: Schema.Unknown,
   }),
 }).make({
   init: () => ({}),
@@ -295,7 +301,7 @@ export const PendingSubmissionBubbleEffect = Html.component({
           clock: 'start' as const,
           className: css.actions,
           onBranch: undefined,
-          writeCopy: undefined,
+          writeCopy: props.writeCopy as ((text: string) => void) | undefined,
           t: props.t,
         },
       }),
