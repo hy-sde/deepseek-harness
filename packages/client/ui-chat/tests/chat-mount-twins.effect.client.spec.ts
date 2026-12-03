@@ -7,12 +7,16 @@
  */
 import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import cssNav from '../src/client/chat/TurnNavigator.module.css'
 import cssReasoning from '../src/client/chat/ReasoningRow.module.css'
 import cssAssistant from '../src/client/chat/AssistantMarkdown.module.css'
 import cssUser from '../src/client/chat/MessageItem.module.css'
 import { TurnNavigatorEffect } from '../src/client/chat/TurnNavigator.component.ts'
+import { CompactionItemEffect } from '../src/client/chat/CompactionItem.component.ts'
+import { ContextInjectionRowEffect } from '../src/client/chat/MessageItem.component.ts'
 import { AssistantMarkdownEffect } from '../src/client/chat/AssistantMarkdown.component.ts'
 import {
   UserMessageNodeViewEffect,
@@ -34,9 +38,18 @@ const t = (key: string, values?: Record<string, unknown>) => {
     'message.think': 'Thinking',
     'copy': 'Copy',
     'message.branch': 'Branch',
+    'message.compaction': 'Context checkpoint',
+    'message.compaction.completed': 'Compacted {items} inputs / {tokens} tokens',
+    'message.toolsAdded': 'Added {names}',
+    'message.toolsRemoved': 'Removed {names}',
+    'message.contextInjection': 'Context',
+    'message.contextRecall': 'Recall',
+    'message.toolsAddedCount': 'Added {count} tools',
+    'message.toolsRemovedCount': 'Removed {count} tools',
+    'message.toolsChanged': 'Changed {added} / {removed}',
   }
   return (table[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) =>
-    typeof values?.[name] === 'string' ? values[name] : `{${name}}`)
+    values?.[name] === undefined ? `{${name}}` : typeof values[name] === 'string' ? values[name] : JSON.stringify(values[name]))
 }
 
 function stubHost(component: unknown, props: Record<string, unknown>): EffectHostFace {
@@ -103,7 +116,43 @@ describe('TurnNavigatorEffect', () => {
   it('emits Navigate on mark click', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const mount = await mountEffect(container, TurnNavigatorEffect, {
+    const seen: unknown[] = []
+    const NavigationHost = Html.component({
+      name: 'NavigationHost',
+      model: Schema.Struct({}),
+      message: Schema.Never,
+      props: Schema.Struct({
+        items: Schema.Array(Schema.Unknown),
+        activeTurn: Schema.Unknown,
+        busyTurn: Schema.Unknown,
+        t: Schema.Unknown,
+      }),
+    }).make({
+      init: () => ({}),
+      update: $ => $.model,
+      view: (h) => {
+        const props = h.props as unknown as {
+          items: readonly unknown[]
+          activeTurn: unknown
+          busyTurn: unknown
+          t: (key: string) => string
+        }
+        return TurnNavigatorEffect(h, {
+          key: 'turn-navigator',
+          props: {
+            items: props.items,
+            activeTurn: props.activeTurn,
+            busyTurn: props.busyTurn,
+            t: props.t,
+          },
+          onEmit: (event) => {
+            seen.push(event)
+            return undefined
+          },
+        })
+      },
+    })
+    await mountEffect(container, NavigationHost, {
       items: railItems,
       activeTurn: null,
       busyTurn: null,
@@ -112,10 +161,7 @@ describe('TurnNavigatorEffect', () => {
     const marks = [...container.querySelectorAll(`.${ cssNav.mark }`)]
     click(marks[1])
     await new Promise(resolve => setTimeout(resolve, 20))
-    // The owner receives the navigation through the mount's message channel.
-    mount.send({ _tag: 'Navigate', item: railItems[1] })
-    await new Promise(resolve => setTimeout(resolve, 20))
-    expect(container.querySelector(`.${ cssNav.frame }`)).not.toBeNull()
+    expect(seen).toEqual([{ _tag: 'Navigate', item: railItems[1] }])
   })
 
   it('hides the rail under two turns', async () => {
@@ -136,7 +182,8 @@ describe('AssistantMarkdownEffect', () => {
     preview: false,
     revealProcess: undefined,
     renderText: (text: string, index: number) => ['text:', index, ':', text].join(''),
-    renderBody: () => undefined,
+    renderBody: (row: { rawText: string; text?: string | undefined; running: boolean }) =>
+      ['row:', String(row.rawText.length), ':', String(row.running)].join(''),
     renderImages: () => undefined,
     t,
   }
@@ -199,7 +246,8 @@ describe('AssistantMarkdownEffect', () => {
       blocks: [{ kind: 'mystery', block: { alpha: 1 } }],
     })
     expect(container.textContent).toContain('Unknown block')
-    expect(container.textContent).toContain('"alpha": 1')
+    expect(container.textContent).toContain('Unknown block')
+    expect(container.querySelector('[data-json-block-open="unknown-0"]')).toBeNull()
   })
 })
 
@@ -259,6 +307,88 @@ describe('UnknownNodeViewEffect', () => {
     click(container.querySelector('[data-json-block-toggle]'))
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(container.querySelector('[data-json-block-open]')?.textContent).toContain('"beta": 2')
+  })
+})
+
+describe('CompactionItemEffect', () => {
+  const summaryNode = {
+    kind: 'compaction',
+    seq: 21,
+    time: 1700000060000,
+    summaryEventSeq: 20,
+    shadowedItemCount: 3,
+    shadowedTokenCount: 512,
+  } as const
+
+  it('renders a compaction summary marker row', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, CompactionItemEffect, {
+      node: summaryNode,
+      openCompaction: undefined,
+      t,
+    })
+    expect(container.querySelector('[data-compaction-seq="21"]')).not.toBeNull()
+    expect(container.textContent).toContain('3')
+  })
+})
+
+describe('ContextInjectionRowEffect', () => {
+  const baseRow = {
+    content: [{ type: 'tool-result', toolName: 'read' }],
+    source: { changes: [{ path: 'AGENTS.md', action: 'set', digest: 'd1' }] },
+    producer: { role: 'injection', label: 'docs' },
+    form: 'instructions',
+    t,
+  }
+
+  it('hides the disclosure body while collapsed', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ContextInjectionRowEffect, baseRow)
+    expect(container.querySelector('[data-context-injection-body]')?.textContent).toBe('')
+    expect(container.querySelector('[data-context-injection-body]')?.textContent ?? '').not.toContain('body text')
+  })
+
+  it('shows the disclosure body once toggled open', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ContextInjectionRowEffect, baseRow)
+    click(container.querySelector('[data-disclosure-row]'))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('[data-context-injection-body]')?.textContent).toContain('AGENTS.md')
+  })
+})
+
+describe('AssistantMarkdownEffect unknown blocks', () => {
+  it('toggles an unknown JSON block without wiping the row and truncates oversized bodies', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const oversized = { alpha: 1, beta: 'x'.repeat(24_000) }
+    await mountEffect(container, AssistantMarkdownEffect, {
+      streaming: false,
+      interrupted: false,
+      groupPart: undefined,
+      reasoningHidden: false,
+      expandedByIndex: {},
+      preview: false,
+      revealProcess: undefined,
+      renderText: () => undefined,
+      renderBody: () => undefined,
+      renderImages: () => undefined,
+      t,
+      blocks: [{ kind: 'unknown', block: oversized }],
+    })
+    const toggle = () => container.querySelector('[data-json-block-toggle="unknown-0"]')
+    expect(toggle()).not.toBeNull()
+    expect(container.querySelector('[data-json-block-open="unknown-0"]')).toBeNull()
+    click(toggle())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('[data-json-block-open="unknown-0"]')?.textContent).toContain('Truncated (24030 characters)')
+    click(toggle())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('[data-json-block-open="unknown-0"]')).toBeNull()
+    expect(toggle()).not.toBeNull()
   })
 })
 
