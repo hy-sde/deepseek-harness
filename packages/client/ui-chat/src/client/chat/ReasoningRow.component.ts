@@ -7,7 +7,8 @@
  * `usePresentation` seats arrive as plain props read by the owner (expanded
  * state and preview policy are owner inputs here, and the write face is the
  * same dispatch: toggling reports a `Toggle` message, expanded content keeps
- * rendering the reasoning body children passed by the owner). The React row
+ * rendering the reasoning body children the owner's `renderBody` seat builds
+ * from this row's payload). The React row
  * composes the DisclosureRow and TextShimmer primitives; this twin restates
  * their DOM inline against the primitives' own CSS modules, exactly like
  * {@link ./CommandStatusRow.component.ts | CommandStatusRowEffect}.
@@ -33,8 +34,9 @@ export interface ReasoningRowEffectProps {
   readonly expanded: boolean
   /** Owner-resolved preview policy (React twin reads the usePresentation seat). */
   readonly preview: boolean
-  /** Render the reasoning body slot children (owner composes the slot). */
-  readonly renderBody: () => View.Input<ReasoningRowEffectMessage, never> | undefined
+  /** Render the reasoning body slot children (owner composes the slot; the row closure carries the per-row payload). */
+  readonly renderBody: (row?: { readonly rawText: string; readonly text?: string | undefined; readonly running: boolean }) =>
+    View.Input<ReasoningRowEffectMessage, never> | undefined
   /** Locale reader. */
   readonly t: (key: string) => string
 }
@@ -152,7 +154,7 @@ export const ReasoningRowEffect = Html.component({
       ? h.div
         .class(css.thinkBody)
         .attr('data-text-interaction-source', '')
-        .children(renderBody())
+        .children(renderBody({ rawText, text, running }))
       : undefined
     const leading = open
       ? svgIcon(CHEVRON_UP_ID)

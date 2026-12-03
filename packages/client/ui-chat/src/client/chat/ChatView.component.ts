@@ -2,6 +2,7 @@ import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
 import css from './ChatView.module.css'
 import { TurnNavigatorEffect } from './TurnNavigator.component.ts'
+import { AgentGraphItemEffect } from './AgentGraphItem.component.ts'
 
 /**
  * Effect UI port of the root chat view, mirroring the React
@@ -47,8 +48,8 @@ export interface ChatViewEffectProps {
   readonly openError: { readonly message: string; readonly code: string } | undefined
   /** Retry callback for a failed session open. */
   readonly retryOpen: (() => void) | undefined
-  /** Graph projection summary row, or null when absent. */
-  readonly graphMarker: { readonly title: string; readonly summary: string } | undefined
+  /** The session's `graph` projection: undefined when absent, null before the first publish. */
+  readonly graph: unknown
   /** Whether older history remains loadable. */
   readonly hasMore: boolean
   /** Whether the current history window is partial. */
@@ -63,6 +64,8 @@ export interface ChatViewEffectProps {
   readonly historyProcessing: boolean
   /** Load-earlier callback from the scroll controller. */
   readonly loadEarlier: (() => void) | undefined
+  /** Return-to-tail callback from the scroll controller. */
+  readonly returnToBottom: (() => void) | undefined
   /** Flow entries (grouped or flat) passed to the flow seat. */
   readonly entries: readonly unknown[]
   /** Pending submissions and steering items passed to the flow seat. */
@@ -127,7 +130,7 @@ export const ChatViewEffect = Html.component({
     openState: Schema.Literals(['loading', 'open', 'error']),
     openError: Schema.Unknown,
     retryOpen: Schema.Unknown,
-    graphMarker: Schema.Unknown,
+    graph: Schema.Unknown,
     hasMore: Schema.Boolean,
     historyWasPartial: Schema.Boolean,
     historyLoadStatus: Schema.Literals(['idle', 'loading', 'error', 'complete']),
@@ -135,6 +138,7 @@ export const ChatViewEffect = Html.component({
     historyInputHeld: Schema.Boolean,
     historyProcessing: Schema.Boolean,
     loadEarlier: Schema.Unknown,
+    returnToBottom: Schema.Unknown,
     entries: Schema.Array(Schema.Unknown),
     pendingInputs: Schema.Array(Schema.Unknown),
     lastInputTurn: Schema.Unknown,
@@ -226,19 +230,12 @@ export const ChatViewEffect = Html.component({
         .attr('data-text-interaction-surface', '')
         .attr('aria-hidden', 'true')
 
-    const graphRow = props.graphMarker === undefined
+    const graphRow = props.graph === undefined
       ? undefined
-      : view.div.class(css.flowItem).children(
-        view.el('button')
-          .class('compactionButton')
-          .attr('disabled', '')
-          .attr('data-agent-graph-item', '')
-          .children(
-            view.span.class('compactionTitle').children(props.graphMarker.title),
-            view.span.class('compactionSep').children('·'),
-            view.span.class('compactionSummary').children(props.graphMarker.summary),
-          ),
-      )
+      : AgentGraphItemEffect(h, {
+        key: 'agent-graph',
+        props: { graph: props.graph, t },
+      })
 
     const column = view.div
       .class(css.column)
@@ -252,7 +249,7 @@ export const ChatViewEffect = Html.component({
           .class(css.toBottom)
           .attr('type', 'button')
           .attr('aria-label', t('chat.toBottom'))
-          .on('click', () => undefined)
+          .on('click', () => props.returnToBottom?.() ?? undefined)
           .children(
             view.svg.attr('width', '16').attr('height', '16').attr('aria-hidden', 'true').children(
               view.use.attr('href', '#dsw-icon-chevron-down-outline-regular'),

@@ -18,6 +18,9 @@ import { Html } from '@effect/ui/html'
 import css from './TurnNavigator.module.css'
 import type { TurnRailItem } from './turn-rail-items.ts'
 
+/** Locale reader face passed down from the mount-path props. */
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
 /** Props the Effect mount binds for the turn rail. */
 export interface TurnNavigatorEffectProps {
   /** Merged rail ladder (loaded window + host outline), ascending by turn. */
@@ -27,8 +30,13 @@ export interface TurnNavigatorEffectProps {
   /** Turn waiting on a history page (null when none). */
   readonly busyTurn: number | null
   /** Locale reader. */
-  readonly t: (key: string) => string
+  readonly t: Translate
 }
+
+/** Fixed pitch between neighbouring marks, matching the React rail. */
+const TURN_MARK_SPACING_PX = 10
+/** Top inset of the mark ladder inside the rail, matching the React rail. */
+const TURN_MARK_INSET_PX = 6
 
 /** DOM-driven updates the rail's handlers send. */
 export type TurnNavigatorEffectMessage =
@@ -82,7 +90,7 @@ export const TurnNavigatorEffect = Html.component({
             .join(' '),
         )
         .attr('data-index', String(index))
-        .attr('aria-label', unloaded ? t('chat.turnNavigation.jumpLoad') : t('chat.turnNavigation.jump'))
+        .attr('aria-label', unloaded ? t('chat.turnNavigation.jumpLoad', { turn: item.turn }) : t('chat.turnNavigation.jump', { turn: item.turn }))
         .attr('aria-current', item.turn === activeTurn ? 'true' : undefined)
         .attr('aria-busy', item.turn === busyTurn ? 'true' : undefined)
         .attr('aria-describedby', previewed ? 'turn-navigator-preview' : undefined)
@@ -93,16 +101,24 @@ export const TurnNavigatorEffect = Html.component({
         .children('')
     })
     const preview = items.find(item => item.turn === previewTurn)
-    const previewTooltip = preview === undefined
+    // The preview is a sibling of the scroller under the frame (React parity):
+    // the scroller clips overflow, so a nested tooltip would never be visible.
+    // Marks render at a fixed pitch, so the hovered mark's center offset is
+    // index * spacing + inset from the marks origin.
+    const previewIndex = preview === undefined ? undefined : items.indexOf(preview)
+    const previewTooltip = preview === undefined || previewIndex === undefined
       ? undefined
       : h.div
         .key('preview')
         .id('turn-navigator-preview')
         .class(css.preview)
         .attr('role', 'tooltip')
+        .style({
+          '--turn-preview-center': `${String(previewIndex * TURN_MARK_SPACING_PX + TURN_MARK_INSET_PX)}px`,
+        })
         .children(
           h.div.class(css.previewPrompt).children(
-            preview.prompt === '' ? t('chat.turnNavigation.turn') : preview.prompt,
+            preview.prompt === '' ? t('chat.turnNavigation.turn', { turn: preview.turn }) : preview.prompt,
           ),
           preview.response === '' ? undefined : h.div.class(css.previewResponse).children(preview.response),
         )
@@ -114,10 +130,8 @@ export const TurnNavigatorEffect = Html.component({
           .attr('aria-label', t('chat.turnNavigation.label'))
           .on('pointerleave', { _tag: 'Preview', turn: null })
           .children(
-            h.div.class(css.scroller).children(
-              h.div.class(css.marks).children(...marks),
-              previewTooltip,
-            ),
+            h.div.class(css.scroller).children(h.div.class(css.marks).children(...marks)),
+            previewTooltip,
           ),
       )
   },

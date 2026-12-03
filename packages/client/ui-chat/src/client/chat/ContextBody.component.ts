@@ -346,7 +346,7 @@ function bodyView(
         .class(cssJson.toggle)
         .attr('type', 'button')
         .attr('data-json-block-toggle', key)
-        .on('click', () => h.send({ _tag: 'ToggleBlock', key }))
+        .on('click', () => ({ _tag: 'ToggleBlock', key }))
         .children(`▸ ${t('message.unknownBlock')}`),
       open[key] === true
         ? h.pre.key(`${key}-body`).class(cssJson.body).attr('data-json-block-open', key).children(body)

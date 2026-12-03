@@ -29,6 +29,8 @@ import type {
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { ContextMessageNode, ModelRetryNode, TurnErrorNode } from '../contract/snapshot.ts'
+import type { CompactionProgress } from '../conversation-nodes/compaction.ts'
+import type { CompactionSummaryNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { StateDotEffect } from '@deepseek-ai/dsh-client-ui-primitives/src/StateDot.component.ts'
 import { MessageIconActionsEffect } from './MessageIconActions.component.ts'
 import { CommandStatusRowEffect } from './CommandStatusRow.component.ts'
@@ -444,7 +446,7 @@ export const ContextInjectionRowEffect = Html.component({
               .class(cssContextInjection.body)
               .attr('data-context-injection-body', '')
               .attr('data-context-form', resolved.rendered ?? undefined)
-              .children(body),
+              .children(open ? body : undefined),
           ),
       )
   },
@@ -504,9 +506,7 @@ export const CompactionNodeViewEffect = Html.component({
   view: (h) => {
     const props = h.props as unknown as CompactionNodeViewEffectProps
     const t = props.t
-    const data = props.node.data as
-      | { kind: 'compaction-progress'; status: 'running' | 'interrupted' | 'done'; error?: string }
-      | { kind: 'compaction-item'; node: unknown }
+    const data = props.node.data as CompactionSummaryNode | CompactionProgress
     if (data.kind === 'compaction-progress') {
       const title = t('message.compaction.commandTitle')
       if (data.status === 'running') {
@@ -528,9 +528,9 @@ export const CompactionNodeViewEffect = Html.component({
       })
     }
     return CompactionItemEffect(h, {
-      key: `compaction-${String((data.node as { seq?: number }).seq ?? '')}`,
+      key: `compaction-${String(data.seq ?? '')}`,
       props: {
-        node: data.node,
+        node: data,
         openCompaction: props.openCompaction,
         title: undefined,
         fallbackSummary: undefined,

@@ -8,11 +8,12 @@
  * MarkdownText and JsonBlock primitives through renderSlot seats; this twin
  * receives the same content through owner-supplied render callbacks
  * (`renderText` seats the MarkdownText element, `renderImages` seats the
- * message-images slot, `renderBody` seats the reasoning body slot) because an
- * Effect view cannot host React children. Reasoning blocks mount the
+ * message-images slot, `renderBody` seats the reasoning body slot with the
+ * per-row payload React passes the slot) because an Effect view cannot host
+ * React children. Reasoning blocks mount the
  * {@link ./ReasoningRow.component.ts | ReasoningRowEffect} child directly and
  * restate the process wrapper inline; unknown blocks restate the shared
- * JsonBlock DOM (same classes) as
+ * JsonBlock DOM (same classes, toggle + truncation) as
  * {@link ./ContextBody.component.ts | ContextBodyEffect} does. The React
  * `useDisclosure` / `usePresentation` / `useGroupAction` seats arrive as
  * plain owner-resolved props.
@@ -24,10 +25,23 @@ import { Html } from '@effect/ui/html'
 import type { View } from '@effect/ui'
 import { ReasoningRowEffect } from './ReasoningRow.component.ts'
 import css from './AssistantMarkdown.module.css'
+
+/** Locale reader face passed down from the mount-path props. */
+type Translate = (key: string, values?: Record<string, unknown>) => string
 import cssJson from '@deepseek-ai/dsh-client-ui-primitives/src/markdown/JsonBlock.module.css'
+import { reasoningText } from '../reasoning-text.ts'
+
+/** Per-row payload the reasoning body slot receives (React parity at ReasoningRow.tsx:80). */
+export interface ReasoningBodyRow {
+  readonly rawText: string
+  readonly text?: string | undefined
+  readonly running: boolean
+}
 
 /** Render the reasoning body slot children for one expanded row (owner composes the slot). */
-export type AssistantMarkdownRenderBody = () => View.Input<AssistantMarkdownEffectMessage, never> | undefined
+export type AssistantMarkdownRenderBody = (
+  row: ReasoningBodyRow,
+) => View.Input<AssistantMarkdownEffectMessage, never> | undefined
 
 /** Render one text block (owner seats the MarkdownText primitive). */
 export type AssistantMarkdownRenderText = (
@@ -66,7 +80,7 @@ export interface AssistantMarkdownEffectProps {
   /** Seat the message-images slot for one consecutive group. */
   readonly renderImages: AssistantMarkdownRenderImages
   /** Locale reader. */
-  readonly t: (key: string) => string
+  readonly t: Translate
 }
 
 /** Messages the body's controls report. */
@@ -88,12 +102,16 @@ const asBlocks = (raw: readonly unknown[]): readonly AssistantBlockLike[] =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AssistantMarkdownViewHelper = any
 
-/** Build the unknown-block restatement (same classes as the shared JsonBlock primitive). */
+/** Char cap before the JSON body truncates (shared with JsonBlock). */
+const MAX_JSON_CHARS = 20_000
+
+/** Build the unknown-block restatement (same classes and toggle behavior as the shared JsonBlock primitive). */
 function unknownJsonBlock(
   h: AssistantMarkdownViewHelper,
   key: string,
   block: unknown,
-  t: (key: string) => string,
+  open: boolean,
+  t: (key: string, values?: Record<string, unknown>) => string,
 ): View.Input<AssistantMarkdownEffectMessage> {
   let body: string
   try {
@@ -101,18 +119,30 @@ function unknownJsonBlock(
   } catch {
     body = String(block)
   }
+  if (body.length > MAX_JSON_CHARS) {
+    body = `${body.slice(0, MAX_JSON_CHARS)}
+${t('json.truncated', { total: body.length })}`
+  }
   return h.div.key(key).class(cssJson.root).children(
-    h.div.class(cssJson.label).children(`▸ ${t('message.unknownBlock')}`),
-    h.pre.class(cssJson.body).attr('data-json-block-open', key).children(body),
+    h.button
+      .class(cssJson.toggle)
+      .attr('type', 'button')
+      .attr('data-json-block-toggle', key)
+      .on('click', () => ({ _tag: 'ToggleUnknownBlock', key }))
+      .children(`${open ? '▾' : '▸'} ${t('message.unknownBlock')}`),
+    open ? h.pre.class(cssJson.body).attr('data-json-block-open', key).children(body) : undefined,
   )
 }
 
 export const AssistantMarkdownEffect = Html.component({
   name: 'AssistantMarkdown',
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    unknownOpen: Schema.optional(Schema.Unknown),
+  }),
   message: Schema.Struct({
-    _tag: Schema.Literal('ToggleReasoning'),
-    index: Schema.Number,
+    _tag: Schema.Literals(['ToggleReasoning', 'ToggleUnknownBlock']),
+    index: Schema.optional(Schema.Number),
+    key: Schema.optional(Schema.String),
   }),
   events: Schema.Struct({
     _tag: Schema.Literal('ReasoningToggled'),
@@ -136,11 +166,18 @@ export const AssistantMarkdownEffect = Html.component({
   init: () => ({}),
   update: ($, message) => {
     if (message._tag === 'ToggleReasoning') {
-      return $.emit({ _tag: 'ReasoningToggled', index: message.index })
+      return message.index === undefined ? $.model : $.emit({ _tag: 'ReasoningToggled', index: message.index })
+    }
+    if (message._tag === 'ToggleUnknownBlock') {
+      const key = message.key ?? ''
+      const open = ($.model.unknownOpen as Record<string, boolean> | undefined)?.[key] === true
+      return $.evolve({
+        unknownOpen: { ...(($.model.unknownOpen ?? {}) as Record<string, boolean>), [key]: !open },
+      })
     }
     return $.model
   },
-  view: (h) => {
+  view: (h, model) => {
     const props = h.props as AssistantMarkdownEffectProps
     const { streaming, interrupted, groupPart, reasoningHidden, preview, t } = props
     const renderText = props.renderText as AssistantMarkdownRenderText
@@ -164,14 +201,16 @@ export const AssistantMarkdownEffect = Html.component({
         case 'text': {
           const text = block.text
           if (typeof text !== 'string') break
-          rendered.push(h.div.key(`text-${i}`).class(css.textBlock).children(renderText(text, i)))
+          rendered.push(
+            (h.div.key(`text-${i}`).class(css.textBlock).children(renderText(text, i))) as View.Input<AssistantMarkdownEffectMessage>,
+          )
           break
         }
         case 'reasoning': {
           const rawText = block.text
           if (typeof rawText !== 'string' || rawText.trim() === '') break
           rendered.push(
-            h.div
+            (h.div
               .key(`reasoning-${i}`)
               .class(css.reasoning)
               .attr('data-turn-process-inline', reasoningHidden ? 'true' : undefined)
@@ -183,12 +222,13 @@ export const AssistantMarkdownEffect = Html.component({
                     running: streaming && i === last,
                     expanded: expandedByIndex[i] === true,
                     preview,
-                    renderBody,
+                    renderBody: () =>
+                      renderBody({ rawText, text: reasoningText(rawText), running: streaming && i === last }),
                     t,
                   },
                   onEmit: () => ({ _tag: 'ToggleReasoning', index: i }),
                 }),
-              ),
+              ) as View.Input<AssistantMarkdownEffectMessage>),
           )
           break
         }
@@ -208,14 +248,18 @@ export const AssistantMarkdownEffect = Html.component({
             next = following.attachment
             i += 1
           }
-          rendered.push(h.div.key(`images-${start}`).class(css.imagesBlock).children(renderImages(group, start)))
+          rendered.push(
+            (h.div.key(`images-${start}`).class(css.imagesBlock).children(renderImages(group, start))) as View.Input<AssistantMarkdownEffectMessage>,
+          )
           break
         }
         // Grouped into tool rows by ChatView; hasVisible above skips an empty shell.
         case 'tool-call':
           break
         default:
-          rendered.push(unknownJsonBlock(h, `unknown-${i}`, block.block, t))
+          const unknownKey = `unknown-${i}`
+          const unknownOpen = (model.unknownOpen ?? {}) as Record<string, boolean>
+          rendered.push(unknownJsonBlock(h, unknownKey, block.block, unknownOpen[unknownKey] === true, t))
       }
     }
     const stopped = interrupted
