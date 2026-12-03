@@ -93,13 +93,13 @@ describe('mountClient', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
 
-    // The seat element arrives after mountClient started waiting — the
-    // MutationObserver picks it up instead of racing the React commit.
-    queueMicrotask(() => {
+    // The seat element lands after mountClient's initial query misses — a
+    // macrotask, not a microtask, so the MutationObserver branch resolves it.
+    setTimeout(() => {
       const seat = document.createElement('div')
       seat.dataset.shellEffect = ''
       container.appendChild(seat)
-    })
+    }, 0)
 
     await mountClient(ctx, container)
 
