@@ -42,6 +42,25 @@ ${body}
 
 if (!check) {
   writeFileSync(baselinePath, next)
-  console.log(`wrote ${baselinePath} (${Object.keys(counts).length} files)`)
+  console.log(`gen-react-import-baseline: wrote ${baselinePath} (${Object.keys(counts).length} files)`)
   process.exit(0)
 }
+
+const current = readFileSync(baselinePath, 'utf8')
+if (current === next) {
+  console.log('gen-react-import-baseline: react-import-baseline.json is current.')
+  process.exit(0)
+}
+
+console.error('gen-react-import-baseline: react-import-baseline.json is stale; changes beyond the recomputed counts:')
+const currentFiles = JSON.parse(current)
+for (const file of Object.keys({ ...currentFiles.files, ...counts })) {
+  const before = currentFiles.files[file]
+  const after = counts[file]
+  if (before === after) continue
+  if (before === undefined) console.error(`  ${file}: added row (${after} import line(s))`)
+  else if (after === undefined) console.error(`  ${file}: row removed`)
+  else console.error(`  ${file}: ${before} -> ${after} import line(s)`)
+}
+console.error('  run `node scripts/gen-react-import-baseline.mjs` to regenerate, then commit the result.')
+process.exitCode = 1
