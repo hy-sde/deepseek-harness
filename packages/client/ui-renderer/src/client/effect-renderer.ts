@@ -169,6 +169,10 @@ export class EffectRenderer implements EffectRendererService {
     const wait = this.host.onEntryChange
     if (wait === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
     const unsubscribe = wait(key, () => {
+      // Stay subscribed while the slot is still empty: registration churn can
+      // fire notifications without an entry, and consuming the subscription on
+      // one would strand the pending mount with no listener for later ones.
+      if (this.host.entries(key)[0] === undefined) return
       const cancel = this.pending.get(key)
       if (cancel === undefined) return
       cancel()

@@ -261,7 +261,7 @@ describe('EffectRenderer', () => {
     expect(mount.model()).toBeUndefined()
   })
 
-  it('still parks when a later registration notification has no entry', () => {
+  it('still parks when a later registration notification has no entry', async () => {
     const base = host()
     const listeners: Array<() => void> = []
     const face: EffectHostFace = {
@@ -275,13 +275,25 @@ describe('EffectRenderer', () => {
         }
       },
     }
-    const renderer = new EffectRenderer(face)
     const container = document.createElement('div')
+    document.body.append(container)
+    const renderer = new EffectRenderer(face)
     const mount = renderer.mount('t.effect', container)
-    // A change notification without a registered entry keeps the mount parked.
+    // Registration churn: a notification without a registered entry must not
+    // consume the subscription — later notifications still complete the mount.
     for (const fn of [...listeners]) fn()
     expect(renderer.hasEntry('t.effect')).toBe(false)
     expect(mount.model()).toBeUndefined()
+    expect(listeners).toHaveLength(1)
+
+    face.entries = () => [{ component: Counter, options: {} }]
+    for (const notify of [...listeners]) notify()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
+    expect(mount.model()).toBeDefined()
+    mount.dispose()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')).toBeNull()
   })
 
   it('drains pending subscriptions on renderer dispose', () => {
