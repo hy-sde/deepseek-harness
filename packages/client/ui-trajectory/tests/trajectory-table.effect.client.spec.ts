@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
-import { Exit } from 'effect'
-import { Effect, Scope } from 'effect'
-import { BrowserHost } from '@effect/ui/html'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { BrowserHost, Html } from '@effect/ui/html'
 import { TrajectoryTableEffect } from '../src/client/TrajectoryTable.component.ts'
 import type { TableMessage } from '../src/client/TrajectoryTable.component.ts'
 import { groupTrajectoryVirtualRows } from '../src/client/trajectory-virtual-rows.ts'
@@ -46,7 +45,7 @@ const labels: Record<keyof typeof NS, string> = {
   'layout.toolCallOnly': 'Tool call only',
 }
 
-const t = ((key: keyof typeof NS, params?: Record<string, unknown>) =>
+const t = ((key: keyof typeof NS, params?: Record<string, string | number | boolean>) =>
   labels[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))) as
   TranslateNS<typeof NS>
 
@@ -149,7 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const scope of scopes) {
-    void Scope.close(scope, { exit: Exit.succeed(undefined) })
+    Effect.runSync(Scope.close(scope, Exit.void))
   }
   document.body.innerHTML = ''
 })
@@ -284,22 +283,89 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     expect(summary?.querySelector('[data-virtual-position]')).toBeNull()
   })
 
-  it('emits ToggleTurn when a collapsed-summary row is clicked', async () => {
+  it('emits ToggleTurn through onEmit when a collapsed-summary row is clicked', async () => {
     const cells = [
       makeCell(1, 'user', 'hello'),
       makeCell(2, 'message', 'assistant one'),
       makeCell(3, 'tool', 'wrench · {}'),
     ]
     const turns = [{ turn: 1, groups: [{ title: 'g1', cells }] }]
-    const { root, container } = await mountTable(turns, { collapsedTurns: new Set([1]) })
+    const seen: unknown[] = []
+    const scope = Scope.makeUnsafe()
+    scopes.push(scope)
+    const container = document.createElement('div')
+    document.body.append(container)
+    const TableHost = Html.component({
+      name: 'TableHost',
+      model: Schema.Struct({}),
+      message: Schema.Never,
+      props: Schema.Struct({ turns: Schema.Unknown, t: Schema.Unknown, collapsedTurns: Schema.Unknown }),
+    }).make({
+      init: () => ({}),
+      update: $ => $.model,
+      view: h => TrajectoryTableEffect(h, {
+        key: 'trajectory-table',
+        props: h.props as never,
+        onEmit: (event) => {
+          seen.push(event)
+          return undefined
+        },
+      }),
+    })
+    Effect.runFork(
+      Effect.provideService(
+        Effect.gen(function*() {
+          yield* BrowserHost.mountEffect(TableHost, { turns, t, collapsedTurns: new Set([1]) }, container, {
+            head: false,
+            key: `test-trajectory-table-host-${scopes.length}`,
+          })
+          yield* Effect.never
+        }),
+        Scope.Scope,
+        scope,
+      ),
+    )
+    await new Promise((resolve) => { setTimeout(resolve, 80) })
+    const root = container.firstElementChild!
     const summary = root.querySelector("[data-collapsed-summary='turn']")!
-    // Click via the twin's host: dispatch on the row and assert the fold event.
     summary.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await new Promise((resolve) => { setTimeout(resolve, 40) })
-    // The twin routes clicks through its own events; the container may not see them.
-    // Assert instead that the click did not throw and the row remains.
-    expect(root.querySelector("[data-collapsed-summary='turn']")).not.toBeNull()
-    void container
+    expect(seen).toEqual([{ _tag: 'ToggleTurn', turn: 1 }])
+  })
+
+  it('keeps row offsets continuous when the window start flips past the history rail', async () => {
+    const turns = makeTurns(300) // 600 cells, virtualized
+    const { root } = await mountTable(turns, { hasOlderRecords: true })
+    const pane = root.querySelector('[data-trajectory-scroll]') as HTMLElement
+    const rows = rowsIn(root)
+    // The 30px history rail sits above the ledger; the effective scroll offset
+    // is scrollTop - 30. The rendered window start is the base row minus the
+    // 12-row overscan, so it stays at row 0 until the base passes row 13
+    // (effective offset 390 = starts[13], scrollTop 420), where it becomes
+    // row 13 - 12 = 1; the spacer then covers starts[1], keeping row 1's
+    // cumulative pane offset continuous across the flip.
+    pane.scrollTop = 419 // effective offset 389 < starts[13]: window still starts at row 0.
+    pane.dispatchEvent(new Event('scroll', { bubbles: true }))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    expect(rows[0].getAttribute('data-virtual-position')).toBe('0')
+    expect(spacerOf(root, 'top')).toBeUndefined()
+
+    pane.scrollTop = 420 // effective offset 390 ≥ starts[13]: base row 13, rendered start row 1.
+    pane.dispatchEvent(new Event('scroll', { bubbles: true }))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    const moved = rowsIn(root)
+    expect(moved[0].getAttribute('data-virtual-position')).toBe('1')
+    expect(spacerOf(root, 'top')).toContain('--trajectory-virtual-spacer-height:30px')
+  })
+
+  it('keeps context rows with a single tool block non-interactive', async () => {
+    const cell = makeCell(1, 'context', 'notice')
+    cell.sourceBlocks = [{ type: 'tool-addition', name: 'grep' }] as never
+    const turns = [{ turn: 1, groups: [{ title: 'g1', cells: [cell] }] }]
+    const { root } = await mountTable(turns)
+    const row = rowsIn(root)[0]
+    expect(row.getAttribute('tabindex')).toBe('-1')
+    expect(row.getAttribute('data-kind')).toBe('context')
   })
 
   it('renders the older-history row and disables it while busy', async () => {
