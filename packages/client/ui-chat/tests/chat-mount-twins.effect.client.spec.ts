@@ -15,6 +15,8 @@ import cssReasoning from '../src/client/chat/ReasoningRow.module.css'
 import cssAssistant from '../src/client/chat/AssistantMarkdown.module.css'
 import cssUser from '../src/client/chat/MessageItem.module.css'
 import { TurnNavigatorEffect } from '../src/client/chat/TurnNavigator.component.ts'
+import type { TurnRailItem } from '../src/client/chat/turn-rail-items.ts'
+import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { CompactionItemEffect } from '../src/client/chat/CompactionItem.component.ts'
 import { ContextInjectionRowEffect } from '../src/client/chat/MessageItem.component.ts'
 import { AssistantMarkdownEffect } from '../src/client/chat/AssistantMarkdown.component.ts'
@@ -48,8 +50,11 @@ const t = (key: string, values?: Record<string, unknown>) => {
     'message.toolsRemovedCount': 'Removed {count} tools',
     'message.toolsChanged': 'Changed {added} / {removed}',
   }
-  return (table[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) =>
-    values?.[name] === undefined ? `{${name}}` : typeof values[name] === 'string' ? values[name] : JSON.stringify(values[name]))
+  return (table[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value: unknown = values?.[name]
+    if (value === undefined) return `{${name}}`
+    return typeof value === 'string' ? value : JSON.stringify(value)
+  })
 }
 
 function stubHost(component: unknown, props: Record<string, unknown>): EffectHostFace {
@@ -81,17 +86,17 @@ function click(element: Element | null | undefined): void {
 const railItems = [
   {
     turn: 1,
-    anchor: { kind: 'loaded', seq: 10 },
+    anchor: { kind: 'loaded', key: 'row-10' },
     prompt: 'First question',
     response: 'First answer',
   },
   {
     turn: 2,
-    anchor: { kind: 'unloaded', seq: 0 },
+    anchor: { kind: 'unloaded', seq: 0 as SessionSeq },
     prompt: '',
     response: '',
   },
-] as const
+] satisfies readonly TurnRailItem[]
 
 describe('TurnNavigatorEffect', () => {
   it('renders one mark per rail item with presence attrs and preview text', async () => {
@@ -103,14 +108,14 @@ describe('TurnNavigatorEffect', () => {
       busyTurn: null,
       t,
     })
-    const marks = [...container.querySelectorAll(`.${ cssNav.mark }`)]
+    const marks = [...container.querySelectorAll(`.${cssNav.mark}`)] as HTMLElement[]
     expect(marks).toHaveLength(2)
     expect(marks[0]?.getAttribute('aria-current')).toBe('true')
     expect(marks[0]?.getAttribute('aria-busy')).toBeNull()
-    expect(marks[0]?.getAttribute('aria-label')).toBe('Jump to turn')
-    expect(marks[1]?.classList.contains(cssNav.markUnloaded)).toBe(true)
+    expect(marks[0]?.getAttribute('aria-label')).toBe(t('chat.turnNavigation.jump', { turn: 1 }))
+    expect(marks[1]?.classList.contains(cssNav.markUnloaded ?? '')).toBe(true)
     expect(marks[1]?.getAttribute('aria-current')).toBeNull()
-    expect(marks[1]?.getAttribute('aria-label')).toBe('Load and jump to turn')
+    expect(marks[1]?.getAttribute('aria-label')).toBe(t('chat.turnNavigation.jumpLoad', { turn: 2 }))
   })
 
   it('emits Navigate on mark click', async () => {
@@ -158,7 +163,7 @@ describe('TurnNavigatorEffect', () => {
       busyTurn: null,
       t,
     })
-    const marks = [...container.querySelectorAll(`.${ cssNav.mark }`)]
+    const marks = [...container.querySelectorAll(`.${cssNav.mark}`)] as HTMLElement[]
     click(marks[1])
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(seen).toEqual([{ _tag: 'Navigate', item: railItems[1] }])
@@ -168,7 +173,7 @@ describe('TurnNavigatorEffect', () => {
     const container = document.createElement('div')
     document.body.append(container)
     await mountEffect(container, TurnNavigatorEffect, { items: [railItems[0]], activeTurn: null, busyTurn: null, t })
-    expect(container.querySelector(`.${ cssNav.frame }`)).toBeNull()
+    expect(container.querySelector(`.${cssNav.frame}`)).toBeNull()
   })
 })
 
@@ -196,7 +201,7 @@ describe('AssistantMarkdownEffect', () => {
       blocks: [{ kind: 'text', text: 'Hello world' }],
       streaming: true,
     })
-    const root = container.querySelector(`.${ cssAssistant.root }`)
+    const root = container.querySelector(`.${cssAssistant.root}`)
     expect(root?.getAttribute('data-streaming')).toBe('true')
     expect(container.textContent).toContain('text:0:Hello world')
   })
@@ -209,7 +214,7 @@ describe('AssistantMarkdownEffect', () => {
       blocks: [{ kind: 'reasoning', text: 'thinking out loud' }],
       expandedByIndex: { 0: true },
     })
-    const root = container.querySelector(`.${ cssReasoning.root }`)
+    const root = container.querySelector(`.${cssReasoning.root}`)
     expect(root).not.toBeNull()
     expect(container.textContent).toContain('Thinking')
   })
@@ -227,15 +232,15 @@ describe('AssistantMarkdownEffect', () => {
       renderImages,
     })
     expect(renderImages).toHaveBeenCalledTimes(1)
-    expect((renderImages.mock.calls[0]?.[0] as readonly unknown[]).length).toBe(2)
-    expect(container.querySelector(`.${ cssAssistant.imagesBlock }`)?.textContent).toContain('gallery')
+    expect((renderImages.mock.calls[0] as unknown as [readonly unknown[]])[0]?.length).toBe(2)
+    expect(container.querySelector(`.${cssAssistant.imagesBlock}`)?.textContent).toContain('gallery')
   })
 
   it('renders the stopped marker for an interrupted turn', async () => {
     const container = document.createElement('div')
     document.body.append(container)
     await mountEffect(container, AssistantMarkdownEffect, { ...baseProps, blocks: [], interrupted: true })
-    expect(container.querySelector(`.${ cssAssistant.stopped }`)?.textContent).toBe('Stopped')
+    expect(container.querySelector(`.${cssAssistant.stopped}`)?.textContent).toBe('Stopped')
   })
 
   it('restates unknown blocks as JSON fallbacks', async () => {
@@ -245,7 +250,6 @@ describe('AssistantMarkdownEffect', () => {
       ...baseProps,
       blocks: [{ kind: 'mystery', block: { alpha: 1 } }],
     })
-    expect(container.textContent).toContain('Unknown block')
     expect(container.textContent).toContain('Unknown block')
     expect(container.querySelector('[data-json-block-open="unknown-0"]')).toBeNull()
   })
@@ -273,10 +277,10 @@ describe('UserMessageNodeViewEffect', () => {
       loadImage: () => 'img',
       t,
     })
-    const row = container.querySelector(`.${ cssUser.userRow }`)
+    const row = container.querySelector(`.${cssUser.userRow}`)
     expect(row).not.toBeNull()
     expect(container.textContent).toContain('user-content-seat')
-    expect(container.querySelector(`.${ cssUser.actions }`)).not.toBeNull()
+    expect(container.querySelector(`.${cssUser.actions}`)).not.toBeNull()
     expect(row?.getAttribute('data-chat-steering-batch')).toBeNull()
   })
 
@@ -290,7 +294,7 @@ describe('UserMessageNodeViewEffect', () => {
       loadImage: () => 'img',
       t,
     })
-    expect(container.querySelector(`.${ cssUser.userRow }`)?.getAttribute('data-chat-steering-batch')).toBe('start')
+    expect(container.querySelector(`.${cssUser.userRow}`)?.getAttribute('data-chat-steering-batch')).toBe('start')
   })
 })
 
@@ -394,4 +398,4 @@ describe('AssistantMarkdownEffect unknown blocks', () => {
 
 // Keyed node renderers receive the mount-path props through casts; keep the
 // spec's stub honest for the facts the mount path owns.
-declare module 'vitest' {}
+declare module 'vitest' { }

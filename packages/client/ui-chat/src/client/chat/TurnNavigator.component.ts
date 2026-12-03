@@ -6,10 +6,13 @@
  * Differences from React (documented for M6): the React component virtualizes
  * the rail with `@tanstack/react-virtual`, owns a follow-active-mark scroll
  * effect, and exposes an imperative handle (`activateTurn` / `scrollToTurn`).
- * This twin renders every mark plainly (windowing is deferred to the
- * close-out wave), keeps the hover/focus preview state as component-local
- * model state, and reports navigation through the `Navigate` event — the
- * owner owns scrolling.
+ * This twin renders every mark at the same fixed pitch (`edge pad +
+ * index * spacing`, the React direct-DOM `start - scrollMargin` parity) inside
+ * a ladder sized `marks * spacing + both edge pads` (the React `getTotalSize`
+ * parity), keeps the hover/focus preview state as component-local model state,
+ * tracks the scroller offset so the preview stays anchored while the ladder
+ * scrolls, and reports navigation through the `Navigate` event — the owner
+ * owns scrolling.
  *
  * @module
  */
@@ -35,12 +38,15 @@ export interface TurnNavigatorEffectProps {
 
 /** Fixed pitch between neighbouring marks, matching the React rail. */
 const TURN_MARK_SPACING_PX = 10
-/** Top inset of the mark ladder inside the rail, matching the React rail. */
-const TURN_MARK_INSET_PX = 6
+/** Padding React adds above/below the ladder (`RAIL_INSET_PX - TURN_SPACING_PX / 2`). */
+const TURN_MARK_EDGE_PAD_PX = 1
+/** Height of the fixed-pitch mark ladder (React `getTotalSize`: marks plus both edge pads). */
+const marksLadderHeight = (count: number): number => count * TURN_MARK_SPACING_PX + 2 * TURN_MARK_EDGE_PAD_PX
 
 /** DOM-driven updates the rail's handlers send. */
 export type TurnNavigatorEffectMessage =
   | { readonly _tag: 'Preview'; readonly turn: number | null }
+  | { readonly _tag: 'Scroll'; readonly top: number }
   | { readonly _tag: 'Navigate'; readonly item: TurnRailItem }
 
 /** Events the rail reports to its owner. */
@@ -49,9 +55,10 @@ export type TurnNavigatorEffectEvent =
 
 export const TurnNavigatorEffect = Html.component({
   name: 'TurnNavigator',
-  model: Schema.Struct({ previewTurn: Schema.NullOr(Schema.Number) }),
+  model: Schema.Struct({ previewTurn: Schema.NullOr(Schema.Number), scrollTop: Schema.Number }),
   message: Schema.Union([
     Schema.Struct({ _tag: Schema.Literal('Preview'), turn: Schema.NullOr(Schema.Number) }),
+    Schema.Struct({ _tag: Schema.Literal('Scroll'), top: Schema.Number }),
     Schema.Struct({ _tag: Schema.Literal('Navigate'), item: Schema.Unknown }),
   ]),
   events: Schema.Struct({ _tag: Schema.Literal('Navigate'), item: Schema.Unknown }),
@@ -62,18 +69,20 @@ export const TurnNavigatorEffect = Html.component({
     t: Schema.Unknown,
   }),
 }).make({
-  init: () => ({ previewTurn: null }),
+  init: () => ({ previewTurn: null, scrollTop: 0 }),
   update: ($, message) => {
-    if (message._tag === 'Navigate') {
-      return $.emit({ _tag: 'Navigate', item: message.item })
-    }
-    return $.set({ previewTurn: message.turn })
+    if (message._tag === 'Navigate') return $.emit({ _tag: 'Navigate', item: message.item })
+    const previewTurn = $.model.previewTurn as number | null
+    const scrollTop = $.model.scrollTop as number
+    if (message._tag === 'Scroll') return $.set({ previewTurn, scrollTop: message.top })
+    return $.set({ previewTurn: message.turn, scrollTop })
   },
   view: (h, model) => {
     const props = h.props as TurnNavigatorEffectProps
     const { items, activeTurn, busyTurn, t } = props
     if (items.length < 2) return h.span.attr('class', '')
     const previewTurn = (model.previewTurn as number | null | undefined) ?? null
+    const scrollTop = model.scrollTop as number
     const marks = items.map((item, index) => {
       const unloaded = item.anchor.kind === 'unloaded'
       const previewed = item.turn === previewTurn
@@ -90,6 +99,10 @@ export const TurnNavigatorEffect = Html.component({
             .join(' '),
         )
         .attr('data-index', String(index))
+      // React positions each mark at `start - scrollMargin` through the
+      // virtualizer's direct DOM updates; the fixed pitch makes that
+      // `edge pad + index * spacing`.
+        .style({ top: `${String(TURN_MARK_EDGE_PAD_PX + index * TURN_MARK_SPACING_PX)}px` })
         .attr('aria-label', unloaded ? t('chat.turnNavigation.jumpLoad', { turn: item.turn }) : t('chat.turnNavigation.jump', { turn: item.turn }))
         .attr('aria-current', item.turn === activeTurn ? 'true' : undefined)
         .attr('aria-busy', item.turn === busyTurn ? 'true' : undefined)
@@ -103,8 +116,8 @@ export const TurnNavigatorEffect = Html.component({
     const preview = items.find(item => item.turn === previewTurn)
     // The preview is a sibling of the scroller under the frame (React parity):
     // the scroller clips overflow, so a nested tooltip would never be visible.
-    // Marks render at a fixed pitch, so the hovered mark's center offset is
-    // index * spacing + inset from the marks origin.
+    // React anchors it at `start + size / 2 - scrollTop`; the fixed pitch makes
+    // the center `index * spacing + spacing / 2 + edge pad`.
     const previewIndex = preview === undefined ? undefined : items.indexOf(preview)
     const previewTooltip = preview === undefined || previewIndex === undefined
       ? undefined
@@ -114,7 +127,7 @@ export const TurnNavigatorEffect = Html.component({
         .class(css.preview)
         .attr('role', 'tooltip')
         .style({
-          '--turn-preview-center': `${String(previewIndex * TURN_MARK_SPACING_PX + TURN_MARK_INSET_PX)}px`,
+          '--turn-preview-center': `${String(previewIndex * TURN_MARK_SPACING_PX + TURN_MARK_SPACING_PX / 2 + TURN_MARK_EDGE_PAD_PX - scrollTop)}px`,
         })
         .children(
           h.div.class(css.previewPrompt).children(
@@ -130,7 +143,15 @@ export const TurnNavigatorEffect = Html.component({
           .attr('aria-label', t('chat.turnNavigation.label'))
           .on('pointerleave', { _tag: 'Preview', turn: null })
           .children(
-            h.div.class(css.scroller).children(h.div.class(css.marks).children(...marks)),
+            h.div
+              .class(css.scroller)
+              .on('scroll', ({ top }) => ({ _tag: 'Scroll', top }))
+              .children(
+                h.div
+                  .class(css.marks)
+                  .style({ height: `${String(marksLadderHeight(items.length))}px` })
+                  .children(...marks),
+              ),
             previewTooltip,
           ),
       )

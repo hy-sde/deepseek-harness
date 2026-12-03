@@ -86,20 +86,22 @@ export interface ChatViewEffectProps {
   readonly loadImage: ((ref: unknown) => unknown) | undefined
   /** Whether a selection interaction surface is active. */
   readonly interactionActive: boolean
+  /** Whether completed-turn collapse motion is active (owner-computed). */
+  readonly chatMotion: boolean
   /** Opaque flow seat renderer (owner-supplied, React-side). */
   readonly renderFlow:
-    | ((input: {
-      entries: readonly unknown[]
-      pendingInputs: readonly unknown[]
-      lastInputTurn: number | undefined
-      deferCollapse: boolean
-      cwd: string | undefined
-      openFile: ((path: string) => void) | undefined
-      inspectCall: ((call: unknown) => void) | undefined
-      forkAt: ((location: unknown) => void) | undefined
-      loadImage: ((ref: unknown) => unknown) | undefined
-    }) => unknown)
-    | undefined
+  | ((input: {
+    entries: readonly unknown[]
+    pendingInputs: readonly unknown[]
+    lastInputTurn: number | undefined
+    deferCollapse: boolean
+    cwd: string | undefined
+    openFile: ((path: string) => void) | undefined
+    inspectCall: ((call: unknown) => void) | undefined
+    forkAt: ((location: unknown) => void) | undefined
+    loadImage: ((ref: unknown) => unknown) | undefined
+  }) => unknown)
+  | undefined
 }
 
 const historySpans = [
@@ -148,7 +150,7 @@ export const ChatViewEffect = Html.component({
     inspectCall: Schema.Unknown,
     forkAt: Schema.Unknown,
     loadImage: Schema.Unknown,
-    interactionActive: Schema.Boolean,
+    chatMotion: Schema.Boolean,
     renderFlow: Schema.Unknown,
   }),
 }).make({
@@ -240,6 +242,7 @@ export const ChatViewEffect = Html.component({
     const column = view.div
       .class(css.column)
       .attr('data-chat-flow', '')
+      .attr('data-chat-motion', props.chatMotion ? 'true' : undefined)
       .children([openStateHint, graphRow, historyEdge, flowSeat, interaction, view.div.class(css.turnSpacer).attr('data-chat-turn-spacer', '').attr('aria-hidden', 'true')])
 
     const toBottom = props.followingTail
