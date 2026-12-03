@@ -7,8 +7,8 @@
  *
  * Baseline: scripts/react-import-baseline.json (per-file import-line counts at
  * the close-out start; regenerate only when a wave intentionally moves it —
- *   node scripts/gen-react-import-baseline.mjs > scripts/react-import-baseline.json
- * ).
+ *   node scripts/gen-react-import-baseline.mjs
+ * rewrites the baseline file in place).
  *
  * Run: pnpm exec tsx scripts/verify-client-react-imports.ts
  */

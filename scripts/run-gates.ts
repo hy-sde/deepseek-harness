@@ -431,6 +431,8 @@ function sharedHygieneGates(): Gate[] {
     ...i18nGates(false),
     pnpmScript('client-ui-i18n', 'verify-client-ui-i18n', { label: 'client UI i18n' }),
     pnpmScript('client-route-resolution', 'verify-client-route-resolution', { label: 'client route resolution' }),
+    pnpmScript('client-react-imports', 'verify-client-react-imports', { label: 'client React imports' }),
+    pnpmScript('react-import-baseline', 'verify-react-import-baseline', { label: 'React import baseline' }),
     pnpmScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
     pnpmScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
     pnpmScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),

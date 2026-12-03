@@ -5,7 +5,7 @@
  * `verify-client-react-imports` fails on files whose count grows past the
  * baseline; regenerate only when a wave intentionally moves it.
  *
- * Run: node scripts/gen-react-import-baseline.mjs            (write stdout)
+ * Run: node scripts/gen-react-import-baseline.mjs            (rewrite the baseline file in place)
  *      node scripts/gen-react-import-baseline.mjs --check    (diff vs baseline)
  */
 import { execFileSync } from 'node:child_process'
