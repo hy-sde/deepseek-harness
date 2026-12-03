@@ -296,6 +296,53 @@ describe('EffectRenderer', () => {
     expect(container.querySelector('button.count')).toBeNull()
   })
 
+  it('keeps a completed pending handle stale against a later remount', async () => {
+    const base = host()
+    const listeners: Array<() => void> = []
+    const face: EffectHostFace = {
+      ...base,
+      entries: () => [],
+      onEntryChange: (_key, fn) => {
+        listeners.push(fn)
+        return () => {
+          const index = listeners.indexOf(fn)
+          if (index >= 0) listeners.splice(index, 1)
+        }
+      },
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const renderer = new EffectRenderer(face)
+    const stale = renderer.mount('t.effect', container)
+    face.entries = () => [{ component: Counter, options: {} }]
+    for (const notify of [...listeners]) notify()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(stale.model()).toBeDefined()
+
+    // The mount fiber dies on its own (component crash): the record drops so
+    // the slot can mount again. The stale handle must stay bound to the dead
+    // mount — the remount takes over the slot and the old handle reaches it.
+    renderer.mounts.get('t.effect')?.fiber.interruptUnsafe()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(renderer.hasEntry('t.effect')).toBe(true)
+
+    const fresh = renderer.mount('t.effect', container)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
+    expect(fresh.model()).toBeDefined()
+
+    // Dispose through the stale (pending-era) handle: the identity guard makes
+    // it a no-op on the remount's record — the fresh mount stays live.
+    stale.dispose()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
+    expect(fresh.model()).toBeDefined()
+
+    fresh.dispose()
+    await new Promise(resolve => setTimeout(resolve, 20))
+
+  })
+
   it('drains pending subscriptions on renderer dispose', () => {
     const base = host()
     const listeners: Array<() => void> = []

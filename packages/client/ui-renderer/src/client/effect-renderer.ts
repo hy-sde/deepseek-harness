@@ -168,7 +168,31 @@ export class EffectRenderer implements EffectRendererService {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- face closures are bound at construction
     const wait = this.host.onEntryChange
     if (wait === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
-    const unsubscribe = wait(key, () => {
+    // The pending handle binds to this completion's record only: `bound` is
+    // written once by the completion, never re-read from the live map, so a
+    // fiber self-death plus a later remount leaves the old handle stale —
+    // disposeMount's identity guard keeps later mounts out of its reach.
+    let bound: MountRecord | undefined
+    const completion = this.completion(key, container, (record) => {
+      bound = record
+    })
+    const unsubscribe = wait(key, completion)
+    this.pending.set(key, unsubscribe)
+    return this.mountHandle(key, () => bound)
+  }
+
+  /**
+   * The pending-mount completion: on the first notification that carries an
+   * entry, park off and mount, then hand the record to `capture`. Churn
+   * notifications without an entry return early, keeping the subscription for
+   * later registrations.
+   * @param key - pending slot key.
+   * @param container - seat container shared with the handle's later phase.
+   * @param capture - receives the completed record exactly once, binding the
+   *   pending handle to this mount and to no later one.
+   */
+  private completion(key: string, container: HTMLElement, capture: (record: MountRecord) => void): () => void {
+    return () => {
       // Stay subscribed while the slot is still empty: registration churn can
       // fire notifications without an entry, and consuming the subscription on
       // one would strand the pending mount with no listener for later ones.
@@ -189,13 +213,12 @@ export class EffectRenderer implements EffectRendererService {
         }
         this.mounts.set(key, record)
         this.startMount(key, record, prepared)
+        capture(record)
       } catch (error) {
         this.mounts.delete(key)
         console.error(`effect-renderer: pending mount of "${key}" failed`, error)
       }
-    })
-    this.pending.set(key, unsubscribe)
-    return this.mountHandle(key, () => this.mounts.get(key))
+    }
   }
 
   /**
