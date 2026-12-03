@@ -9,7 +9,7 @@ import { trajectoryLedger, trajectoryLedgerWindow } from '../src/client/trajecto
 import { NS } from '../src/client/locales.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 
-const labels: Record<keyof typeof NS, string> = {
+const labels = {
   'history.loadEarlier': 'Load earlier',
   'history.loadingEarlier': 'Loading…',
   'history.loadingEarlierAria': 'Loading earlier entries',
@@ -45,7 +45,7 @@ const labels: Record<keyof typeof NS, string> = {
   'layout.toolCallOnly': 'Tool call only',
 }
 
-const t = ((key: keyof typeof NS, params?: Record<string, string | number | boolean>) =>
+const t = ((key: keyof typeof labels, params?: Record<string, string | number | boolean>) =>
   labels[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))) as
   TranslateNS<typeof NS>
 
