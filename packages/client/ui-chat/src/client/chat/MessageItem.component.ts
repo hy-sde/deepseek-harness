@@ -442,11 +442,13 @@ export const ContextInjectionRowEffect = Html.component({
                       : undefined,
                   ),
               ),
-            h.div
-              .class(cssContextInjection.body)
-              .attr('data-context-injection-body', '')
-              .attr('data-context-form', resolved.rendered ?? undefined)
-              .children(open ? body : undefined),
+            ...(open
+              ? [h.div
+                .class(cssContextInjection.body)
+                .attr('data-context-injection-body', '')
+                .attr('data-context-form', resolved.rendered ?? undefined)
+                .children(body)]
+              : []),
           ),
       )
   },
@@ -613,6 +615,11 @@ export const RetryNodeViewEffect = Html.component({
     const seconds = active ? 0 : retrySeconds(node.delayMs)
     const maximum = node.mode === 'normal' ? String(node.maxRetries) : '∞'
     const statusText = t('message.retry.status', { label, retry: node.retry, maximum, seconds })
+    const shimmerText = (className: string, text: string, isRunning: boolean) =>
+      h.span
+        .attr('class', `${className} ${cssShimmer.text}`.trim())
+        .attr('data-shimmer-text', isRunning ? text : undefined)
+        .children(isRunning ? '' : text)
     return h.details
       .class(css.retryRow)
       .attr('data-active', active ? 'true' : undefined)
@@ -627,7 +634,14 @@ export const RetryNodeViewEffect = Html.component({
                 ...(active
                   ? [h.span
                     .class(cssShimmer.decoration)
-                    .attr('aria-hidden', 'true')]
+                    .attr('aria-hidden', 'true')
+                    .children(
+                      h.span.class(cssShimmer.sweep).children(
+                        h.span.class(`${cssShimmer.content} ${cssShimmer.highlight}`).children(
+                          shimmerText('', statusText, true),
+                        ),
+                      ),
+                    )]
                   : []),
               ),
           ),

@@ -57,6 +57,8 @@ export type AssistantMarkdownRenderImages = (
 
 /** Props the Effect mount binds for the assistant markdown body. */
 export interface AssistantMarkdownEffectProps {
+  /** Whether the owner resolved this message as a select-to-ask target (React default false). */
+  readonly textInteractionSource: boolean
   /** Rendered blocks of one Assistant message. */
   readonly blocks: readonly unknown[]
   /** Whether the producing Assistant run is still streaming. */
@@ -149,8 +151,8 @@ export const AssistantMarkdownEffect = Html.component({
     index: Schema.Number,
   }),
   props: Schema.Struct({
+    textInteractionSource: Schema.Boolean,
     blocks: Schema.Array(Schema.Unknown),
-    streaming: Schema.Boolean,
     interrupted: Schema.Boolean,
     groupPart: Schema.Unknown,
     reasoningHidden: Schema.Boolean,
@@ -202,7 +204,7 @@ export const AssistantMarkdownEffect = Html.component({
           const text = block.text
           if (typeof text !== 'string') break
           rendered.push(
-            (h.div.key(`text-${i}`).class(css.textBlock).children(renderText(text, i))) as View.Input<AssistantMarkdownEffectMessage>,
+            (h.div.key(`text-${i}`).children(renderText(text, i))) as View.Input<AssistantMarkdownEffectMessage>,
           )
           break
         }
@@ -220,6 +222,7 @@ export const AssistantMarkdownEffect = Html.component({
                   props: {
                     text: rawText,
                     running: streaming && i === last,
+                    textInteractionSource: props.textInteractionSource,
                     expanded: expandedByIndex[i] === true,
                     preview,
                     renderBody: () =>
@@ -249,7 +252,7 @@ export const AssistantMarkdownEffect = Html.component({
             i += 1
           }
           rendered.push(
-            (h.div.key(`images-${start}`).class(css.imagesBlock).children(renderImages(group, start))) as View.Input<AssistantMarkdownEffectMessage>,
+            (h.div.key(`images-${start}`).children(renderImages(group, start))) as View.Input<AssistantMarkdownEffectMessage>,
           )
           break
         }

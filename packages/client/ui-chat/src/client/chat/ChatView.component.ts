@@ -175,9 +175,9 @@ export const ChatViewEffect = Html.component({
       })
       : undefined
 
-    const aside = props.hasAside && props.renderAside !== undefined
-      ? view.div.class(css.asideSlot).attr('data-chat-aside', '').children(props.renderAside({}) as never)
-      : undefined
+    const aside = view.div.class(css.asideSlot).attr('data-chat-aside', '').children(
+      props.hasAside && props.renderAside !== undefined ? (props.renderAside({}) as never) : undefined,
+    )
 
     const openStateHint = props.openState === 'loading'
       ? view.div.class(css.hint).children(t('chat.loadingHistory'))
@@ -210,17 +210,22 @@ export const ChatViewEffect = Html.component({
 
     const flowSeat = props.renderFlow === undefined
       ? undefined
-      : view.div.children(props.renderFlow({
-        entries: props.entries,
-        pendingInputs: props.pendingInputs,
-        lastInputTurn: props.lastInputTurn,
-        deferCollapse: props.deferCollapse,
-        cwd: props.cwd,
-        openFile: props.openFile,
-        inspectCall: props.inspectCall,
-        forkAt: props.forkAt,
-        loadImage: props.loadImage,
-      }) as never)
+      : view.div
+        .attr('data-slot', 'conversation.chat.flow')
+        .style({ display: 'contents' })
+        .children(
+          props.renderFlow({
+            entries: props.entries,
+            pendingInputs: props.pendingInputs,
+            lastInputTurn: props.lastInputTurn,
+            deferCollapse: props.deferCollapse,
+            cwd: props.cwd,
+            openFile: props.openFile,
+            inspectCall: props.inspectCall,
+            forkAt: props.forkAt,
+            loadImage: props.loadImage,
+          }) as never,
+        )
 
     const interaction = props.interactionActive
       ? view.div

@@ -30,7 +30,8 @@ export interface ReasoningRowEffectProps {
   readonly text: string
   /** Whether this block is the streaming tail. */
   readonly running: boolean
-  /** Owner-resolved disclosure state (React twin reads the useDisclosure seat). */
+  /** Whether the owner resolved this row as a select-to-ask target (React gate: settled && message-bound). */
+  readonly textInteractionSource: boolean
   readonly expanded: boolean
   /** Owner-resolved preview policy (React twin reads the usePresentation seat). */
   readonly preview: boolean
@@ -86,6 +87,7 @@ export const ReasoningRowEffect = Html.component({
     running: Schema.Boolean,
     expanded: Schema.Boolean,
     preview: Schema.Boolean,
+    textInteractionSource: Schema.Boolean,
     renderBody: Schema.Unknown,
     t: Schema.Unknown,
   }),
@@ -96,12 +98,14 @@ export const ReasoningRowEffect = Html.component({
     return $.model
   },
   view: (h) => {
-    const rawText = h.props.text
-    const running = h.props.running
-    const expanded = h.props.expanded
-    const preview = h.props.preview
-    const renderBody = h.props.renderBody as ReasoningRowEffectProps['renderBody']
-    const t = h.props.t as ReasoningRowEffectProps['t']
+    const props = h.props as ReasoningRowEffectProps
+    const rawText = props.text
+    const running = props.running
+    const expanded = props.expanded
+    const preview = props.preview
+    const textInteractionSource = props.textInteractionSource
+    const renderBody = props.renderBody as ReasoningRowEffectProps['renderBody']
+    const t = props.t as ReasoningRowEffectProps['t']
     const svgIcon = (id: string) =>
       h.svg
         .attr('data-icon', id)
@@ -153,7 +157,7 @@ export const ReasoningRowEffect = Html.component({
     const content = expanded
       ? h.div
         .class(css.thinkBody)
-        .attr('data-text-interaction-source', '')
+        .attr('data-text-interaction-source', textInteractionSource && !running ? '' : undefined)
         .children(renderBody({ rawText, text, running }))
       : undefined
     const leading = open
