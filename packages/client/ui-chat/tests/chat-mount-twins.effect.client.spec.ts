@@ -24,6 +24,8 @@ import {
   UserMessageNodeViewEffect,
   UnknownNodeViewEffect,
 } from '../src/client/chat/MessageItem.component.ts'
+import { ChatViewEffect } from '../src/client/chat/ChatView.component.ts'
+import cssView from '../src/client/chat/ChatView.module.css'
 
 afterEach(cleanup)
 
@@ -49,6 +51,14 @@ const t = (key: string, values?: Record<string, unknown>) => {
     'message.toolsAddedCount': 'Added {count} tools',
     'message.toolsRemovedCount': 'Removed {count} tools',
     'message.toolsChanged': 'Changed {added} / {removed}',
+    'chat.loadingHistory': 'Loading history',
+    'chat.loadError': 'Failed to load history: {message} ({code})',
+    'chat.toBottom': 'Back to bottom',
+    'chat.loadOlder': 'Load older',
+    'chat.loadingOlder': 'Loading older',
+    'chat.processingOlder': 'Processing older',
+    'chat.retryOlder': 'Retry older',
+    'chat.historyStart': 'History start',
   }
   return (table[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => {
     const value: unknown = values?.[name]
@@ -458,3 +468,151 @@ describe('AssistantMarkdownEffect unknown blocks', () => {
 // Keyed node renderers receive the mount-path props through casts; keep the
 // spec's stub honest for the facts the mount path owns.
 declare module 'vitest' { }
+
+describe('ChatViewEffect', () => {
+  const baseProps = {
+    sessionId: 'session-1',
+    t,
+    scrollInitialized: false,
+    followingTail: true,
+    activeTurn: null,
+    busyTurn: null,
+    railItems: [],
+    navigateToTurn: undefined,
+    hasAside: false,
+    renderAside: undefined,
+    openState: 'open' as const,
+    openError: undefined,
+    retryOpen: undefined,
+    graph: undefined,
+    hasMore: false,
+    historyWasPartial: false,
+    historyLoadStatus: 'idle' as const,
+    loadingOlder: false,
+    historyInputHeld: false,
+    historyProcessing: false,
+    loadEarlier: undefined,
+    returnToBottom: undefined,
+    entries: [],
+    pendingInputs: [],
+    lastInputTurn: undefined,
+    deferCollapse: false,
+    cwd: undefined,
+    openFile: undefined,
+    inspectCall: undefined,
+    forkAt: undefined,
+    loadImage: undefined,
+    interactionActive: false,
+    chatMotion: false,
+    renderFlow: undefined,
+  }
+
+  it('renders the frame with the scroll shell and spacer', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ChatViewEffect, baseProps)
+    expect(container.querySelector(`.${cssView.frame}`)).not.toBeNull()
+    expect(container.querySelector(`.${cssView.root}`)?.getAttribute('data-chat-following-tail')).toBe('true')
+    expect(container.querySelector(`.${cssView.column}`)?.getAttribute('data-chat-flow')).toBe('')
+    expect(container.querySelector('[data-chat-turn-spacer]')).not.toBeNull()
+    expect(container.querySelector(`.${cssView.toBottomSlot}`)).toBeNull()
+  })
+
+  it('renders the aside seat through the owner renderer', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      hasAside: true,
+      renderAside: () => 'aside-seat',
+    })
+    expect(container.querySelector('[data-chat-aside]')?.textContent).toContain('aside-seat')
+  })
+
+  it('marks the tail-following state and shows the return-to-bottom control while detached', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      followingTail: false,
+      returnToBottom: () => {},
+    })
+    expect(container.querySelector(`.${cssView.root}`)?.getAttribute('data-chat-following-tail')).toBeNull()
+    const toBottom = container.querySelector(`.${cssView.toBottom}`)
+    expect(toBottom?.getAttribute('aria-label')).toBe('Back to bottom')
+    expect(toBottom?.getAttribute('type')).toBe('button')
+    expect(container.querySelector(`.${cssView.toBottom} use`)?.getAttribute('href')).toBe('#dsw-icon-chevron-down-outline-regular')
+  })
+
+  it('shows the loading hint while history is loading', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ChatViewEffect, { ...baseProps, openState: 'loading' })
+    expect(container.querySelector(`.${cssView.hint}`)?.textContent).toContain('Loading history')
+  })
+
+  it('shows the open-failure row with its retry control while the session errored', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const retryOpen = vi.fn()
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      openState: 'error' as const,
+      openError: { message: 'boom', code: 'E-1' },
+      retryOpen,
+    })
+    expect(container.querySelector(`.${cssView.openError}`)?.textContent).toContain('boom')
+    const retry = container.querySelector(`.${cssView.openRetry} button`)
+    expect(retry?.textContent).toContain('retry')
+    click(retry)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(retryOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('restates the history edge states and fires load-earlier', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const loadEarlier = vi.fn()
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      hasMore: true,
+      historyLoadStatus: 'error' as const,
+      loadEarlier,
+    })
+    const edge = container.querySelector('[data-chat-history]')
+    expect(edge?.getAttribute('data-chat-history')).toBe('error')
+    const visible = [...(edge?.querySelectorAll('span') ?? [])].filter(
+      span => !span.className.includes(cssView.historyHidden ?? ''),
+    )
+    expect(visible).toHaveLength(1)
+    expect(visible[0]?.textContent).toContain('Retry older')
+    click(edge?.querySelector('button'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(loadEarlier).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables the history edge button once the tail is reached', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      hasMore: false,
+      historyWasPartial: true,
+      historyLoadStatus: 'complete' as const,
+    })
+    expect(container.querySelector('[data-chat-history] button')?.getAttribute('disabled')).toBe('')
+  })
+
+  it('renders the flow seat through the owner renderer', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const renderFlow = vi.fn((input: { entries: readonly unknown[] }) => `flow:${input.entries.length}`)
+    await mountEffect(container, ChatViewEffect, {
+      ...baseProps,
+      entries: [{ kind: 'node', key: 'row-1' }],
+      renderFlow,
+    })
+    expect(container.querySelector('[data-slot="conversation.chat.flow"]')?.textContent).toContain('flow:1')
+    expect(renderFlow).toHaveBeenCalledTimes(1)
+  })
+})
