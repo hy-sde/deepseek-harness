@@ -56,7 +56,7 @@ describe('HeaderLeadingControlsEffect', () => {
     await mountEffect(container, baseProps())
 
     const root = container.firstElementChild
-    expect(root?.classList.contains(css.controls)).toBe(true)
+    expect(root?.classList.contains(`${css.controls}`)).toBe(true)
 
     const opener = root?.querySelector('[data-sidebar-opener]')
     expect(opener?.getAttribute('aria-label')).toBe('t:toggle.open')

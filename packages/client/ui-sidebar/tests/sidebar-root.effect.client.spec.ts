@@ -72,8 +72,8 @@ describe('SidebarRootEffect', () => {
 
     const root = container.firstElementChild
     expect(root).not.toBeNull()
-    expect(root?.classList.contains(css.root)).toBe(true)
-    expect(root?.classList.contains(css.collapsed)).toBe(false)
+    expect(root?.classList.contains(`${css.root}`)).toBe(true)
+    expect(root?.classList.contains(`${css.collapsed}`)).toBe(false)
     expect(root?.getAttribute('style')).toContain('320px')
 
     // Logo row carries the brand button (New Session) and the toggle.
@@ -111,8 +111,8 @@ describe('SidebarRootEffect', () => {
     await mountEffect(container, baseProps({ collapsed: true, wide: false, drawer: true }))
 
     const root = container.firstElementChild
-    expect(root?.classList.contains(css.root)).toBe(true)
-    expect(root?.classList.contains(css.collapsed)).toBe(true)
+    expect(root?.classList.contains(`${css.root}`)).toBe(true)
+    expect(root?.classList.contains(`${css.collapsed}`)).toBe(true)
     expect(root?.getAttribute('style') ?? '').not.toContain('width')
     expect(root?.getAttribute('role')).toBe('dialog')
     expect(root?.getAttribute('data-shortcut-modal')).toBe('sidebar')
