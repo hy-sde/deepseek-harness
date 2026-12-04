@@ -42,7 +42,7 @@ export interface EffectRendererService {
    * this element out of its own render output.
    * @returns mount handle, valid across the pending and mounted phases.
    */
-  mount(key: string, container: HTMLElement): EffectMount
+  mount(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount
   /**
    * Whether the slot has a registered entry the Effect path could mount —
    * compositions without an Effect entry skip the mount silently.
