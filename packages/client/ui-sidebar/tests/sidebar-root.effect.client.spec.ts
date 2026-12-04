@@ -85,6 +85,11 @@ describe('SidebarRootEffect', () => {
     const toggle = logoRow?.querySelector('[data-sidebar-toggle]')
     expect(toggle?.getAttribute('aria-label')).toBe('t:toggle.collapse')
     expect(toggle?.getAttribute('aria-keyshortcuts')).toBe('Command+B')
+    // The toggle icon carries css.panelIcon: the collapsed-rail rules hide it
+    // and swap the whale mark for the expand glyph on hover.
+    const toggleIcon = toggle?.querySelector('svg[data-icon="dsw-icon-panel-left-outline-regular"]')
+    expect(toggleIcon?.getAttribute('width')).toBe('16')
+    expect(toggleIcon?.classList.contains(`${css.panelIcon}`)).toBe(true)
 
     // Brand identity falls back to the local-build mark.
     expect(root?.querySelector(`.${css.fallbackBrandName}`)?.textContent).toBe('t:brand.localBuild')

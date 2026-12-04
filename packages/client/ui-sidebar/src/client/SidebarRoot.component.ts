@@ -221,6 +221,7 @@ export const SidebarRootEffect = Html.component({
           ? h.span.class(css.railMark).attr('aria-hidden', 'true').children(fishLogo(24))
           : undefined,
         h.svg
+          .class(css.panelIcon)
           .attr('data-icon', 'dsw-icon-panel-left-outline-regular')
           .attr('aria-hidden', 'true')
           .attr('width', String(wide || windowsTitlebar ? 16 : 18))
