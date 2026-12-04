@@ -15,6 +15,15 @@ export type { RootOwnerProps } from './registry.ts'
 export type { EffectMount, EffectRendererService } from './effect-renderer.ts'
 export { EffectSlotOutlet } from './effect-outlet.ts'
 export type { EffectOutletFace } from './effect-outlet.ts'
+export {
+  buildEffectAssembly,
+  type AssembledSlotKey,
+  type AssemblyHelper,
+  type AssemblySelf,
+  type EffectAssembly,
+  type EffectSlotRenderer,
+} from './effect-assembly.ts'
+export { DocumentStyles } from './styles/document-styles.ts'
 
 export type {
   ChainRenderOpts, HostObservable, RenderOpts, SnapshotSelectorHook, SlotRenderer,
