@@ -71,11 +71,14 @@ const frameProps = (overrides: Record<string, unknown> = {}): Record<string, unk
   onToggleSidebar: () => { },
   onSidebarDrag: () => { },
   onRightbarDrag: () => { },
+  onSidebarStart: () => { },
+  onRightbarStart: () => { },
+  onDragEnd: () => { },
   ...overrides,
 })
 
 describe('DocumentTitleEffect', () => {
-  it('writes "<session title> — <product title>" and restores the product title', async () => {
+  it('writes "<session title> — <product title>" and restores via message', async () => {
     const mount = await mountEffect(document.createElement('div'), DocumentTitleEffect, {
       productTitle: 'DeepSeek Harness',
     })
@@ -86,6 +89,32 @@ describe('DocumentTitleEffect', () => {
     mount.send({ _tag: 'RestoreProductTitle', productTitle: 'DeepSeek Harness' })
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(document.title).toBe('DeepSeek Harness')
+  })
+
+  it('restores the product title when the mount goes away', async () => {
+    document.title = 'before'
+    const mount = await mountEffect(document.createElement('div'), DocumentTitleEffect, {
+      productTitle: 'DeepSeek Harness',
+    })
+    mount.send({ _tag: 'SetTitle', title: 'Session lives longer', productTitle: 'DeepSeek Harness' })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(document.title).toBe('Session lives longer — DeepSeek Harness')
+    mount.dispose()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(document.title).toBe('DeepSeek Harness')
+  })
+  it('restores the latest product title after the props changed', async () => {
+    document.title = 'before'
+    const mount = await mountEffect(document.createElement('div'), DocumentTitleEffect, {
+      productTitle: 'DeepSeek Harness',
+    })
+    mount.setProps({ productTitle: 'DeepSeek Harness NL' })
+    mount.send({ _tag: 'SetTitle', title: 'Session lives longer', productTitle: 'DeepSeek Harness NL' })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(document.title).toBe('Session lives longer — DeepSeek Harness NL')
+    mount.dispose()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(document.title).toBe('DeepSeek Harness NL')
   })
 })
 
@@ -163,12 +192,15 @@ describe('AppFrameEffect', () => {
     expect(onToggleSidebar).toHaveBeenCalledTimes(1)
   })
 
-  it('forwards drag deltas from the handles to the owner callbacks', async () => {
+  it('forwards drag deltas and start/end boundaries to the owner callbacks', async () => {
     const onSidebarDrag = vi.fn()
     const onRightbarDrag = vi.fn()
+    const onSidebarStart = vi.fn()
+    const onRightbarStart = vi.fn()
+    const onDragEnd = vi.fn()
     const container = document.createElement('div')
     document.body.append(container)
-    await mountEffect(container, AppFrameEffect, frameProps({ onSidebarDrag, onRightbarDrag }))
+    await mountEffect(container, AppFrameEffect, frameProps({ onSidebarDrag, onRightbarDrag, onSidebarStart, onRightbarStart, onDragEnd }))
     const sidebarHandle = container.querySelector(`.${cssFrame.handle}[data-side="sidebar"]`) as Element
     pointer(sidebarHandle, 'pointerdown', 260)
     pointer(sidebarHandle, 'pointermove', 320)
@@ -177,23 +209,31 @@ describe('AppFrameEffect', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     pointer(sidebarHandle, 'pointerup', 380)
     await new Promise(resolve => setTimeout(resolve, 50))
+    expect(onSidebarStart).toHaveBeenCalledTimes(1)
     expect(onSidebarDrag).toHaveBeenNthCalledWith(1, 60)
     expect(onSidebarDrag).toHaveBeenNthCalledWith(2, 120)
     expect(onSidebarDrag).toHaveBeenNthCalledWith(3, 120)
+    expect(onDragEnd).toHaveBeenCalledTimes(1)
     const rightbarHandle = container.querySelector(`.${cssFrame.handle}[data-side="rightbar"]`) as Element
     pointer(rightbarHandle, 'pointerdown', 1140)
     pointer(rightbarHandle, 'pointermove', 1100)
     await new Promise(resolve => setTimeout(resolve, 50))
+    pointer(rightbarHandle, 'pointerup', 1100)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(onRightbarStart).toHaveBeenCalledTimes(1)
     expect(onRightbarDrag).toHaveBeenCalledWith(-40)
+    expect(onDragEnd).toHaveBeenCalledTimes(2)
   })
 })
 
 describe('AppFrameDragHandle', () => {
   it('flags dragging between pointerdown and pointerup and forwards coalesced dx', async () => {
     const onDrag = vi.fn()
+    const onStart = vi.fn()
+    const onEnd = vi.fn()
     const container = document.createElement('div')
     document.body.append(container)
-    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag })
+    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag, onStart, onEnd })
     const handle = container.querySelector(`.${cssFrame.handle}`)
     expect(handle?.getAttribute('data-side')).toBe('sidebar')
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
@@ -206,20 +246,62 @@ describe('AppFrameDragHandle', () => {
     pointer(handle as Element, 'pointerup', 140)
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(onDrag).toHaveBeenCalledTimes(2)
+    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(onEnd).toHaveBeenCalledTimes(1)
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
     expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
   })
 
-  it('resets the model without forwarding on pointercancel', async () => {
+  it('resets the model without forwarding a delta on pointercancel', async () => {
     const onDrag = vi.fn()
+    const onEnd = vi.fn()
     const container = document.createElement('div')
-    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag })
+    document.body.append(container)
+    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag, onEnd })
     const handle = container.querySelector(`.${cssFrame.handle}`)
     pointer(handle as Element, 'pointerdown', 100)
     pointer(handle as Element, 'pointermove', 140)
     pointer(handle as Element, 'pointercancel', 140)
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(onDrag).not.toHaveBeenCalled()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(handle?.hasAttribute('data-dragging')).toBe(false)
+    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
+  })
+
+  it('ignores a second pointer while a drag is already active', async () => {
+    const onDrag = vi.fn()
+    const onStart = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag, onStart })
+    const handle = container.querySelector(`.${cssFrame.handle}`)
+    pointer(handle as Element, 'pointerdown', 100, 1)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    pointer(handle as Element, 'pointermove', 120, 1)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    pointer(handle as Element, 'pointerdown', 200, 2)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    pointer(handle as Element, 'pointermove', 260, 2)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    pointer(handle as Element, 'pointermove', 160, 1)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(onDrag).toHaveBeenCalledTimes(2)
+    expect(onDrag).toHaveBeenNthCalledWith(1, 20)
+    expect(onDrag).toHaveBeenNthCalledWith(2, 60)
+    expect(mount.model()).toEqual({ dragging: true, pointerId: 1, origin: 100 })
+    expect(handle?.hasAttribute('data-dragging')).toBe(true)
+  })
+
+  it('ignores Start when no owner callbacks are provided beyond the guard', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0 })
+    const handle = container.querySelector(`.${cssFrame.handle}`)
+    pointer(handle as Element, 'pointerdown', 100)
+    pointer(handle as Element, 'pointerup', 140)
+    await new Promise(resolve => setTimeout(resolve, 50))
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
     expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
   })
