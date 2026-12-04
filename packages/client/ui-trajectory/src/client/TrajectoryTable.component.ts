@@ -171,19 +171,25 @@ type TableViewHelper = any
  * Initial-scroll mount: parity with React's layout-effect init
  * (TrajectoryTable.tsx:2622-2644). While history is loading the mount waits;
  * the first args where loading has settled pin the pane to its bottom edge
- * and report readiness, so the table's `data-scroll-ready` gate opens.
+ * and report readiness — exactly once, like React's tableScrollInitialized
+ * ref — so the table's `data-scroll-ready` gate opens.
  */
 const InitScroll = Mount.makeStream(
   'InitScroll',
   { args: { historyLoading: Schema.Boolean } },
-  (node: HTMLElement, initial, changes) =>
-    Stream.map(
+  (node: HTMLElement, initial, changes) => {
+    let pinned = false
+    return Stream.map(
       Stream.filter(changes, next => !next.historyLoading),
-      () => {
-        node.scrollTop = node.scrollHeight
+      (_next) => {
+        if (!pinned) {
+          pinned = true
+          node.scrollTop = node.scrollHeight
+        }
         return { _tag: 'ScrollReady' }
       },
-    ),
+    )
+  },
 )
 
 /** Selection state the twin owns (parity with React's selectedRecordId). */
