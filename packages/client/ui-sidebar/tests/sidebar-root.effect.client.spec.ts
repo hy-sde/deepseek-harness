@@ -135,9 +135,19 @@ describe('SidebarRootEffect', () => {
     // The collapsed rail carries the toggle badge slot.
     expect(root?.querySelector('[data-slot="sidebar.toggle.badge"]')).not.toBeNull()
 
+    // The owner projects railIn after a live collapse; a cold collapsed
+    // mount (railIn undefined) carries only the collapsed class.
+    expect(root?.classList.contains(`${css.railIn}`)).toBe(false)
+    const rail = await mountEffect(container, baseProps({ collapsed: true, wide: false, railIn: true }))
+    expect(container.children[1]?.classList.contains(`${css.railIn}`)).toBe(true)
+    // wide mounts never take the rail class.
+    await mountEffect(container, baseProps({ railIn: true }))
+    expect(container.children[2]?.classList.contains(`${css.railIn}`)).toBe(false)
+    void rail
+
     // An expanded drawer is modal; a collapsed drawer is not.
     const modal = await mountEffect(container, baseProps({ drawer: true, collapsed: false }))
-    const modalRoot = container.children[1]
+    const modalRoot = container.children[3]
     expect(modalRoot?.getAttribute('aria-modal')).toBe('true')
     expect(modal.model()).toEqual({})
   })

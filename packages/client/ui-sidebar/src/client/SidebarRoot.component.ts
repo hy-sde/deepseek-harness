@@ -78,6 +78,8 @@ export interface SidebarShortcutRow {
 /** Face the view needs, resolved owner-side (mirrors SidebarRootComponentProps). */
 export interface SidebarRootEffectProps {
   readonly collapsed: boolean
+  /** True while a live collapse settles, driving the rail entrance animation (owner mirrors the React animateRail ref). */
+  readonly railIn?: boolean
   readonly width: number
   readonly drawer: boolean
   readonly windowsTitlebar: boolean
@@ -133,6 +135,7 @@ export const SidebarRootEffect = Html.component({
   ]),
   props: Schema.Struct({
     collapsed: Schema.Boolean,
+    railIn: Schema.optional(Schema.Boolean),
     width: Schema.Number,
     drawer: Schema.Boolean,
     windowsTitlebar: Schema.Boolean,
@@ -226,9 +229,6 @@ export const SidebarRootEffect = Html.component({
         !wide ? h.span.attr('data-slot', 'sidebar.toggle.badge').children() : undefined,
       )
 
-    // Expanded, the brand doubles as a New Session shortcut while the access
-    // snapshot allows `session/create` — except on macOS, where it stays part
-    // of the logo row's window-drag surface.
     // Expanded, the brand doubles as a New Session shortcut while the access
     // snapshot allows `session/create` — except on macOS, where it stays part
     // of the logo row's window-drag surface. Copy-version spans own their
@@ -357,10 +357,11 @@ export const SidebarRootEffect = Html.component({
         )
       : undefined
 
+    const railIn = !wide && props.railIn === true
     return h
       .div
       .class(
-        `${css.root}${!wide ? ` ${css.collapsed}` : ''}${!props.drawer && props.collapsed && wide ? ` ${css.fading}` : ''}`,
+        `${css.root}${!wide ? ` ${css.collapsed}` : ''}${railIn ? ` ${css.railIn}` : ''}${!props.drawer && props.collapsed && wide ? ` ${css.fading}` : ''}`,
       )
       .style(wide ? { width: `${props.width}px` } : {})
       .attr('role', props.drawer ? 'dialog' : undefined)
