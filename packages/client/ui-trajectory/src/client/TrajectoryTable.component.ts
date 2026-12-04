@@ -17,8 +17,8 @@ import { Schema, Stream } from 'effect'
 import type { View } from '@effect/ui'
 import { Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import type { TranslateNS, TrajectoryKey } from '@deepseek-ai/dsh-client-ui-slots'
-import type { NS } from './locales.ts'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { NS, TrajectoryKey } from './locales.ts'
 import {
   groupTrajectoryVirtualRows,
   trajectoryVirtualRecordKey,
@@ -177,11 +177,11 @@ type TableViewHelper = any
 const InitScroll = Mount.makeStream(
   'InitScroll',
   { args: { historyLoading: Schema.Boolean } },
-  (node: HTMLElement, initial, changes) => {
+  (node: HTMLElement, _initial, changes) => {
     let pinned = false
     return Stream.map(
       Stream.filter(changes, next => !next.historyLoading),
-      (_next) => {
+      (): TableMessage => {
         if (!pinned) {
           pinned = true
           node.scrollTop = node.scrollHeight
@@ -330,7 +330,7 @@ export const TrajectoryTableEffect = Html.component({
         .class(css.tablePane)
         .attr('data-trajectory-scroll', '')
         .onMount(InitScroll({ historyLoading: p.historyLoading }))
-        .on('scroll', (payload: { top: number }) => ({ _tag: 'Scroll', top: payload.top }))
+        .on('scroll', (payload: { top: number }): TableMessage => ({ _tag: 'Scroll', top: payload.top }))
         .children(
           showInitialLoading
             ? h.div
