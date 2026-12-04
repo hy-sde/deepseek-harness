@@ -24,6 +24,8 @@ export {
   type EffectSlotRenderer,
 } from './effect-assembly.ts'
 export { DocumentStyles } from './styles/document-styles.ts'
+export { EffectChainSlotOutlet, EffectFactorySlotOutlet, boundEffectFactoryRenderSeat } from './scoped-slots.effect.ts'
+export type { EffectFactoryOutletFace, EffectFactoryRenderSeat } from './scoped-slots.effect.ts'
 
 export type {
   ChainRenderOpts, HostObservable, RenderOpts, SnapshotSelectorHook, SlotRenderer,
@@ -87,7 +89,7 @@ export function apply(ctx: Context): void {
   }
   ctx.slots.inject('shell.effect' as 'root', () =>
     erasedRegister.register({ name: 'shell.effect', store: probeStore }, SlotProbe))
-  ctx.effect(function* () {
+  ctx.effect(function*() {
     yield ctx.effect(() => () => { renderer.dispose() }, 'ui-renderer: application lifetime')
     yield ctx.effect(() => () => { effectRenderer.dispose() }, 'ui-renderer: effect path lifetime')
     yield ctx.reflect.provide('uiRenderer', renderer)

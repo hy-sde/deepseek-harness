@@ -24,7 +24,7 @@ import type {
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotAssemblyError } from './errors.ts'
-import type { EffectOutletFace } from './effect-outlet.ts'
+import type { EffectFactoryOutletFace, EffectOutletFace } from './scoped-slots.effect.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -444,6 +444,25 @@ export class SlotRegistry extends Service {
       getVersion: key => this.getVersion(wide(key)),
     }
   }
+  /**
+   * Effect factory/chain outlet face ({@link EffectFactoryOutletFace}) over
+   * this registry: the M3 outlet face plus the factory seams the React host
+   * face carries — definition lookup, live check, factory-version
+   * subscription, occurrence retention, and per-occurrence store resolution.
+   * @returns the outlet face for the Effect chain/factory twin components.
+   */
+  slotFactoryOutletFace(): EffectFactoryOutletFace {
+    return {
+      ...this.slotOutletFace(),
+      factoryOf: name => this._core.factory(name),
+      isFactoryLive: definition => this._core.isFactoryLive(definition),
+      subscribeFactory: (name, fn) => this._core.subscribeFactory(name, fn),
+      getFactoryVersion: name => this._core.factoryVersion(name),
+      retainFactoryOccurrence: (definition, occurrence) => this.retainFactoryOccurrence(definition, occurrence),
+      factoryStoreOf: (definition, scopeBinding, occurrence) =>
+        this.resolveFactoryStore(definition, scopeBinding as ScopedStandardSourceBinding | undefined, occurrence),
+    }
+  }
 
   /**
    * Erased host face for the Effect mount path ({@link EffectRenderer}): the
@@ -818,7 +837,7 @@ function copyUnique<T>(
     return this.ctx.effect(() => this['_register'](options, component), 'slots.register()')
   }
 
-; (SlotRegistry.prototype as { registerFactory: (options: object, component: unknown) => () => void }).registerFactory
+;(SlotRegistry.prototype as { registerFactory: (options: object, component: unknown) => () => void }).registerFactory
   = function registerFactory(this: SlotRegistry, rawOptions: object, component: unknown): () => void {
     const options = rawOptions as ErasedFactoryOptions
     // oxlint-disable-next-line typescript/no-misused-promises -- synchronous cleanup; direct return preserves disposer identity
