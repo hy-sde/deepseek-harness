@@ -94,8 +94,8 @@ Scope: knowledge/plan only. No production code changes belong to this document.
 
 - Packages: `ui-conversation` (conversation shell), `ui-chat` (final port incl. TurnNavigator virtualization swap), `web` (`react`/`react-dom` removed from `PLATFORM_MODULES`), `ui-renderer` (React hydrate path deleted).
 - Breaks: removal of the uSES adapter and `@tanstack/react-virtual`; any straggler React import fails the grep gate.
+- Close-out state: the shell flip landed — `AppFrameEffect` owns the root, `mount.ts` mounts through `effectRenderer.mount('root', …)`, and the React renderer machinery (`renderer.ts`, `app.tsx`, `bindings.tsx`, `scoped-slots.tsx`, the React `AppFrame.tsx`/`DocumentTitle.tsx`) is deleted; the web platform rows left the module table. Root-child registrations and `@tanstack/react-virtual` consumers stay React until their twins land (test-only adapter residue keeps them running); the grep gate tracks the remaining 343 files.
 - Exit criterion: zero React imports under `packages/client` and `apps/web` (grep-gated); bundles rebuilt; `test:gui` + replay e2e green.
-
 ### M7 — e2e and spec adaptation
 
 - Packages: `apps/web/tests`, per-package `tests/`.
