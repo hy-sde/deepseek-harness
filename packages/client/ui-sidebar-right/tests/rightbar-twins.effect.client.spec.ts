@@ -16,6 +16,7 @@ import { GuideTitleEffect } from '../src/client/effect/guide-title.component.ts'
 import { RightbarRootEffect } from '../src/client/effect/rightbar-root.component.ts'
 import { RightbarSeatEffect } from '../src/client/effect/rightbar-seat.component.ts'
 import { TabMenuContentEffect } from '../src/client/effect/tab-menu-content.component.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarSessionViewSnapshot } from '../src/client/session-views.ts'
 
 afterEach(cleanup)
@@ -43,7 +44,7 @@ afterEach(async () => {
 })
 
 const view = (sessionId: string, selected: boolean): SidebarSessionViewSnapshot => ({
-  sessionId,
+  sessionId: sessionId as SessionId,
   reference: { sessionId } as SidebarSessionViewSnapshot['reference'],
   selected,
   retainTab: () => () => {},
@@ -76,13 +77,14 @@ describe('RightbarRootEffect', () => {
       canShow: true,
     })
     const root = container.firstElementChild as HTMLElement
-    const sessions = root.querySelectorAll(`.${css.session}`)
+    const sessions = [...root.querySelectorAll<HTMLElement>(`.${css.session}`)]
     expect(sessions).toHaveLength(2)
-    expect(sessions[0].getAttribute('data-sidebar-right-session')).toBe('s1')
-    expect(sessions[0].getAttribute('hidden')).toBeNull()
-    expect(sessions[1].getAttribute('data-sidebar-right-session')).toBe('s2')
-    expect(sessions[1].getAttribute('hidden')).toBe('hidden')
-    expect(sessions[0].textContent).toBe('session-seat')
+    const [first, second] = sessions as [HTMLElement, HTMLElement]
+    expect(first.getAttribute('data-sidebar-right-session')).toBe('s1')
+    expect(first.getAttribute('hidden')).toBeNull()
+    expect(second.getAttribute('data-sidebar-right-session')).toBe('s2')
+    expect(second.getAttribute('hidden')).toBe('hidden')
+    expect(first.textContent).toBe('session-seat')
     expect(renderSession).toHaveBeenCalledWith(
       expect.objectContaining({ width: 380, viewportWidth: 1440, canShow: true, active: true }),
     )
