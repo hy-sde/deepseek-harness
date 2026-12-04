@@ -52,12 +52,13 @@ export type ConversationSessionHeaderEffectEvent = ConversationSessionHeaderEffe
 /** The twin forwards tab activation to the owner's selectView. */
 export const ConversationSessionHeaderEffect = Html.component({
   name: 'ConversationSessionHeaderEffect',
+  model: Schema.Struct({}),
   message: Schema.Struct({
-    _tag: Schema.Literals(['SelectTab']),
+    _tag: Schema.Literal('SelectTab'),
     id: Schema.String,
   }),
   events: Schema.Struct({
-    _tag: Schema.Literals(['SelectTab']),
+    _tag: Schema.Literal('SelectTab'),
     id: Schema.String,
   }),
   props: Schema.Struct({
@@ -69,7 +70,7 @@ export const ConversationSessionHeaderEffect = Html.component({
   // The message union carries one tag, so every message forwards as the event.
   update: ($, message) => $.emit({ _tag: 'SelectTab', id: message.id }),
   view: (h) => {
-    const props: ConversationSessionHeaderEffectProps = h.props
+    const props = h.props as unknown as ConversationSessionHeaderEffectProps
     const tabs = props.tabs
     return h.div.class('').children(
       h.div.class(css.titleRow).children(

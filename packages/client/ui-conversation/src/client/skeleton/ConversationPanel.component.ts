@@ -32,7 +32,7 @@ export const ConversationPanelEffect = Html.component({
   init: () => ({}),
   update: $ => $.model,
   view: (h) => {
-    const props: ConversationPanelEffectProps = h.props
+    const props = h.props as unknown as ConversationPanelEffectProps
     return h.div.class('').children(props.renderConversation() as never)
   },
 })

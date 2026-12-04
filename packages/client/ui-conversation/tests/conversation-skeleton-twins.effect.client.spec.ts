@@ -48,7 +48,7 @@ describe('conversation skeleton twins', () => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: () => { }, removeEventListener: () => { } })) as never
   })
   afterAll(() => {
-    delete window.matchMedia
+    delete (window as { matchMedia?: unknown }).matchMedia
   })
   afterEach(cleanup)
   afterEach(async () => {
@@ -145,7 +145,7 @@ describe('conversation skeleton twins', () => {
       init: () => ({}),
       update: $ => $.model,
       view: (h) => {
-        const props: { hideChrome: boolean; tabs: readonly ConversationSessionHeaderTab[] } = h.props
+        const props = h.props as unknown as { hideChrome: boolean; tabs: readonly ConversationSessionHeaderTab[] }
         return ConversationSessionHeaderEffect(h, {
           key: 'session-header',
           props: { hideChrome: props.hideChrome, tabs: props.tabs },
