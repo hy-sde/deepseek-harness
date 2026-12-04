@@ -19,6 +19,7 @@ import {
   EffectFactorySlotOutlet,
   effectChainElector,
   type EffectFactoryOutletFace,
+  boundEffectFactoryRenderSeat,
 } from '../src/client/scoped-slots.effect.ts'
 
 // Test-only slot keys (merged so the typed face accepts them).
@@ -227,7 +228,6 @@ describe('EffectChainSlotOutlet', () => {
     const face = twinFace({ entries })
     const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
     expect(container.querySelector('[data-slot-entry="first"]')).not.toBeNull()
-    const firstEl = container.querySelector('[data-slot-entry="first"]')
 
     // Registry mutation: the elected entry is replaced; the subscription fires
     // and the election re-runs against the new entry set.
@@ -247,7 +247,10 @@ describe('EffectChainSlotOutlet', () => {
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(Number(container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version'))).toBeGreaterThan(0)
     expect(Number(other.container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version'))).toBeGreaterThan(0)
-    expect(firstEl).not.toBeNull()
+    // Live DOM re-query: the replaced winner is unmounted (its node is gone
+    // from the document), not merely parked in a detached container — the
+    // captured pre-move reference is never null, so it proves nothing.
+    expect(container.querySelector('[data-slot-entry="first"]')).toBeNull()
   })
 
   it('keeps the elected child identity across unrelated re-renders', async () => {
@@ -334,5 +337,95 @@ describe('EffectFactorySlotOutlet', () => {
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(container.querySelector('[data-factory="hero"]')).not.toBeNull()
     expect(container.querySelector('[data-factory-version]')?.getAttribute('data-factory-version')).not.toBe(before)
+  })
+
+  it('ends the previous winner when the election moves to another entry', async () => {
+    const entries: StoredEntry[] = [
+      { component: ChainProbe, options: { key: 'first' }, select: () => 'one' },
+      { component: ChainProbe, options: { key: 'second' }, select: () => null },
+    ]
+    const face = twinFace({ entries })
+    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
+    expect(container.querySelector('[data-slot-entry="first"]')).not.toBeNull()
+
+    // The election moves: 'second' now wins, so 'first' must END — its node
+    // leaves the document and the keep-alive entry ends (no zombie parked
+    // instance keeping subscriptions alive).
+    entries[0]!.select = () => null
+    entries[1]!.select = () => 'two'
+    notify(face)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(container.querySelector('[data-slot-entry="second"]')).not.toBeNull()
+    expect(container.querySelector('[data-slot-entry="first"]')).toBeNull()
+  })
+
+  it('remounts the kept child when the factory definition swaps to a different component', async () => {
+    const FactoredProbe = Html.component({
+      name: 'FactoredProbe',
+      model: Schema.Struct({}),
+      message: TwinMessage,
+      props: Schema.Struct({}),
+    }).make({
+      init: () => ({}),
+      update: { Revalidated: $ => $.model },
+      view: h => h.p.class('factored').children('old definition'),
+    })
+    const factories = new Map<string, StoredFactory>([
+      ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
+    ])
+    const face = twinFace({ factories })
+    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'hero', face })
+    expect(container.querySelector('p.factored')?.textContent).toContain('old definition')
+
+    // Definition swap: a different component under the same name. The version
+    // bump must end the kept child so the new definition remounts fresh —
+    // writing the new component over the parked old instance would trip
+    // keptRun's failTwice guard and fail the author.
+    const consoleError = console.error
+    const crashes: string[] = []
+    console.error = (message: unknown) => {
+      crashes.push(String(message))
+    }
+    try {
+      factories.set('hero', { name: 'hero', component: ChainProbe, scope: 'root' })
+      notifyFactory(face)
+      await new Promise(resolve => setTimeout(resolve, 60))
+      expect(container.querySelector('p.matched')?.textContent).toContain('matched null')
+      expect(container.querySelector('p.factored')).toBeNull()
+    } finally {
+      console.error = consoleError
+    }
+    expect(crashes.some(line => line.includes('twice in one render'))).toBe(false)
+  })
+
+  it('throws when a caller prop collides with a framework share', () => {
+    const FactoredProbe = Html.component({
+      name: 'FactoredProbe',
+      model: Schema.Struct({}),
+      message: TwinMessage,
+      props: Schema.Struct({}),
+    }).make({
+      init: () => ({}),
+      update: { Revalidated: $ => $.model },
+      view: () => null,
+    })
+    const factories = new Map<string, StoredFactory>([
+      ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
+    ])
+    const face = twinFace({ factories })
+    // boundEffectFactoryRenderSeat is exported; a caller prop named after a
+    // framework share is an assembly error, exactly like React's
+    // assertNoPropOverlap.
+    const seat = boundEffectFactoryRenderSeat(face)
+    // `renderFactorySlot` is unconditionally in the share bundle; `store` is
+    // only a share when the face resolves one, so collide on the guaranteed key.
+    expect(() => seat('hero', { renderFactorySlot: () => null })).toThrow(/duplicate prop 'renderFactorySlot'/)
+    // Non-colliding caller data props ride along under the shares.
+    const bundle = seat('hero', { uri: 'https://example.test' }) as {
+      component: unknown
+      props: Record<string, unknown>
+    }
+    expect(bundle.props['uri']).toBe('https://example.test')
+    expect(bundle.props['renderFactorySlot']).toBeDefined()
   })
 })

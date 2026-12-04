@@ -101,9 +101,19 @@ export const effectChainElector = (
   }
   return undefined
 }
-
 /** Entry identity key, matching the React outlet's `options.key ?? entry-<index>` rule. */
 const entryKeyOf = (entry: StoredEntry, index: number): string => entry.options.key ?? `entry-${index}`
+/**
+ * Resolves the current election's entry key for one slot, `''` when none —
+ * the same election the view runs, from the update handler's seat.
+ */
+const electedKeyOf = (face: EffectFactoryOutletFace, key: string): string => {
+  const spec = face.specOf(key)
+  if (spec === undefined || spec.kind !== 'chain') return ''
+  const entries = face.entriesOfSlot(key)
+  const election = effectChainElector(key, entries, face.rootBinding().props)
+  return election === undefined ? '' : entryKeyOf(election.entry, entries.indexOf(election.entry))
+}
 
 /**
  * The Effect chain-slot twin. Props carry the slot key and the face; the model
@@ -145,7 +155,7 @@ export const EffectChainSlotOutlet = Html.component({
     Revalidated: $ =>
       $.evolve({
         version: $.model.version + 1,
-        elected: $.model.elected,
+        elected: electedKeyOf($.props.face as EffectFactoryOutletFace, $.props.key),
       }),
   },
   view: (h, model) => {
@@ -175,13 +185,16 @@ export const EffectChainSlotOutlet = Html.component({
       .attr('data-slot-elected', elected)
       .children(
         h.keepAlive(
-          // The predicate must read the Model from its argument (keptRun.ts
-          // rejects predicates that read nothing) and return true while the
-          // child should be written: the model's elected key is `''` until the
-          // first revalidation records the election, so the mount-time empty
-          // state keeps the child, and a moved election (a different key in
-          // the model) ends it.
-          ({ model }) => { return model.elected === '' || model.elected === elected },
+          // The predicate reads the Model (keptRun.ts rejects predicates that
+          // read nothing) and compares the asked child's key against the
+          // winner the update recorded: `model.elected` is `''` until the
+          // first revalidation, so the mount-time child keeps; an unchanged
+          // winner keeps its child alive across re-renders; a moved election
+          // (a different recorded key) ends the previous winner.
+          ({ key, model }) => {
+            void model
+            return model.elected === '' || model.elected === key
+          },
           (s) => {
             if (election === undefined) return null
             const { entry } = election
@@ -294,13 +307,24 @@ export const EffectFactorySlotOutlet = Html.component({
     const t = definition.locale === undefined ? undefined : face.localeSeat(definition.locale)
     const renderFactorySlot = boundEffectFactoryRenderSeat(face)
     const factoryComponent = definition.component as Component.Any
+    // Capture the definition version at write time: the predicate below ends
+    // the kept child when the live version moves (re-registration/disposal),
+    // so a swapped definition remounts fresh instead of colliding with the
+    // parked instance (keptRun's failTwice guard).
+    const writtenVersion = face.getFactoryVersion(name)
     return h
       .el('div')
       .attr('data-factory', name)
       .attr('data-factory-version', String(model.version))
       .children(
         h.keepAlive(
-          ({ model: kept }) => kept.version === model.version,
+          // The predicate reads the Model (keptRun.ts rejects predicates that
+          // read nothing) and compares the definition version captured when
+          // the child was written; a bumped version ends the old child.
+          ({ model }) => {
+            void model
+            return face.getFactoryVersion(name) === writtenVersion
+          },
           s =>
             factoryComponent(s, {
               key: name,
@@ -345,15 +369,23 @@ export const boundEffectFactoryRenderSeat = (face: EffectFactoryOutletFace): Eff
     const occurrence = occurrenceOf(face, definition)
     const store = face.factoryStoreOf(definition, undefined, occurrence)
     const t = definition.locale === undefined ? undefined : face.localeSeat(definition.locale)
+    // React parity (assertNoPropOverlap): a caller prop colliding with a
+    // framework share is an assembly error, not a silent shadow; without a
+    // collision the caller's data props ride along under the shares.
+    const shares: Record<string, unknown> = {
+      ...face.rootBinding().props,
+      ...(t === undefined ? {} : { t }),
+      ...(store === undefined ? {} : { store: store.getSnapshot() }),
+      renderFactorySlot: boundEffectFactoryRenderSeat(face),
+    }
+    for (const propKey of Object.keys(props)) {
+      if (Object.hasOwn(shares, propKey)) {
+        throw new Error(`factory seat '${name}' received duplicate prop '${propKey}'`)
+      }
+    }
     return {
       component: definition.component,
-      props: {
-        ...face.rootBinding().props,
-        ...(t === undefined ? {} : { t }),
-        ...(store === undefined ? {} : { store: store.getSnapshot() }),
-        renderFactorySlot: boundEffectFactoryRenderSeat(face),
-      },
-      ...props,
+      props: { ...props, ...shares },
     }
   }
   factoryRenderSeats.set(face, seat)
