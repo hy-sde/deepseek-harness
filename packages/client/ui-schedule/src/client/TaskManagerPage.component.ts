@@ -116,7 +116,14 @@ function filterTab(h: TableViewHelper, filter: TaskManagerPageEffectModel['statu
     .children(t(value === 'all' ? 'statusFilter.all' : `status.${value}`))
 }
 
-function rowView(h: TableViewHelper, record: TaskManagerRecordLike, model: TaskManagerPageEffectModel, props: TaskManagerPageEffectProps, now: number, zone: FrequencyZone): unknown {
+function rowView(
+  h: TableViewHelper,
+  record: TaskManagerRecordLike,
+  model: TaskManagerPageEffectModel,
+  props: TaskManagerPageEffectProps,
+  now: number,
+  zone: FrequencyZone,
+): unknown {
   const nextRunAt = taskNextRunAt(record)
   const nextRun = nextRunParts(nextRunAt, props.t('time.locale'), now, props.t as never)
   const selected = model.selectedId === record.id
