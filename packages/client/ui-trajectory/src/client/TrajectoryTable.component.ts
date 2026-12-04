@@ -13,8 +13,9 @@
  * identity; the host clears selection through the `ClearSelection` event).
  */
 
-import { Schema } from 'effect'
+import { Schema, Stream } from 'effect'
 import type { View } from '@effect/ui'
+import { Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import type { TranslateNS, TrajectoryKey } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from './locales.ts'
@@ -124,11 +125,27 @@ export const TrajectoryTableEffectProps = Schema.Struct({
 /** Messages the twin's Elm program reduces. */
 export type TableMessage =
   | { readonly _tag: 'Scroll'; readonly top: number }
+  | { readonly _tag: 'ScrollReady' }
   | { readonly _tag: 'Select'; readonly index: number }
   | { readonly _tag: 'ClearSelection' }
   | { readonly _tag: 'ToggleTurn'; readonly turn: number }
   | { readonly _tag: 'ToggleSummary'; readonly kind: 'assistant' | 'tool'; readonly id: string }
   | { readonly _tag: 'LoadOlder' }
+
+/** Schema for the twin's internal message union (mount sends must survive). */
+export const TableEffectMessageSchema = Schema.Union([
+  Schema.Struct({ _tag: Schema.Literal('Scroll'), top: Schema.Number }),
+  Schema.Struct({ _tag: Schema.Literal('ScrollReady') }),
+  Schema.Struct({ _tag: Schema.Literal('Select'), index: Schema.Number }),
+  Schema.Struct({ _tag: Schema.Literal('ClearSelection') }),
+  Schema.Struct({ _tag: Schema.Literal('ToggleTurn'), turn: Schema.Number }),
+  Schema.Struct({
+    _tag: Schema.Literal('ToggleSummary'),
+    kind: Schema.Union([Schema.Literal('assistant'), Schema.Literal('tool')]),
+    id: Schema.String,
+  }),
+  Schema.Struct({ _tag: Schema.Literal('LoadOlder') }),
+])
 
 /** Events the twin emits for the host. */
 export const TableEffectEvents = Schema.Union([
@@ -150,22 +167,44 @@ export const TableEffectEvents = Schema.Union([
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shared row-builder helper type (ContextBody.component.ts idiom)
 type TableViewHelper = any
 
+/**
+ * Initial-scroll mount: parity with React's layout-effect init
+ * (TrajectoryTable.tsx:2622-2644). While history is loading the mount waits;
+ * the first args where loading has settled pin the pane to its bottom edge
+ * and report readiness, so the table's `data-scroll-ready` gate opens.
+ */
+const InitScroll = Mount.makeStream(
+  'InitScroll',
+  { args: { historyLoading: Schema.Boolean } },
+  (node: HTMLElement, initial, changes) =>
+    Stream.map(
+      Stream.filter(changes, next => !next.historyLoading),
+      () => {
+        node.scrollTop = node.scrollHeight
+        return { _tag: 'ScrollReady' }
+      },
+    ),
+)
+
 /** Selection state the twin owns (parity with React's selectedRecordId). */
 export const TrajectoryTableEffect = Html.component({
   name: 'TrajectoryTable',
   model: Schema.Struct({
     scrollTop: Schema.Number,
     selectedRecordIndex: Schema.NullOr(Schema.Number),
+    scrollReady: Schema.Boolean,
   }),
-  message: Schema.Unknown,
+  message: TableEffectMessageSchema,
   events: TableEffectEvents,
   props: TrajectoryTableEffectProps,
 }).make({
-  init: () => ({ scrollTop: 0, selectedRecordIndex: null }),
+  init: () => ({ scrollTop: 0, selectedRecordIndex: null, scrollReady: false }),
   update: ($, message: TableMessage) => {
     switch (message._tag) {
       case 'Scroll':
         return $.set({ ...$.model, scrollTop: message.top })
+      case 'ScrollReady':
+        return $.set({ ...$.model, scrollReady: true })
       case 'Select':
         return $.set({ ...$.model, selectedRecordIndex: message.index }).emit({
           _tag: 'Select',
@@ -251,7 +290,7 @@ export const TrajectoryTableEffect = Html.component({
       )
       : 0
     const olderBusy = p.olderHistoryLoading
-    const showInitialLoading = p.historyLoading
+    const showInitialLoading = p.historyLoading || !model.scrollReady
     const selected = model.selectedRecordIndex
     const selectedRecord = selected === null
       ? undefined
@@ -284,7 +323,8 @@ export const TrajectoryTableEffect = Html.component({
       h.div
         .class(css.tablePane)
         .attr('data-trajectory-scroll', '')
-        .on('scroll', (payload: { top: number }) => ({ _tag: 'Scroll', top: payload.top }) as TableMessage)
+        .onMount(InitScroll({ historyLoading: p.historyLoading }))
+        .on('scroll', (payload: { top: number }) => ({ _tag: 'Scroll', top: payload.top }))
         .children(
           showInitialLoading
             ? h.div
@@ -299,6 +339,7 @@ export const TrajectoryTableEffect = Html.component({
           h.table
             .class(css.table)
             .attr('aria-rowcount', `${records.length + historyRowOffset}`)
+            .attr('data-scroll-ready', model.scrollReady ? 'true' : undefined)
             .children(
               h.colgroup.children(
                 h.col.class(css.eventColumn),
@@ -321,7 +362,7 @@ export const TrajectoryTableEffect = Html.component({
                               'aria-label',
                               olderBusy ? t('history.loadingEarlierAria') : t('history.loadEarlier'),
                             )
-                            .on('click', () => ({ _tag: 'LoadOlder' }) as TableMessage)
+                            .on('click', () => ({ _tag: 'LoadOlder' }))
                             .children(
                               olderBusy ? spinner(h) : undefined,
                               h.span.attr('aria-hidden', 'true').children(
@@ -529,7 +570,7 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TableMessage> 
     .attr('data-timeline-focus', timelineFocus)
     .on('click', () => clickMessage)
     .on('dblclick', () => dblclickMessage(args, record))
-    .on('keydown', keyMessage)
+    .on('keydown', keyMessage, { preventDefault: true })
     .children(
       eventCell(h, args, { request, requestInfo, requestStatus, requestRunIndex, requestLabel, isCollapsedSummary, isRequestOnly }),
       contentCell(h, args, { isCollapsedSummary, isRequestOnly, displayText, resultText, toolCallOnly, toolCallText, listDisplayText }),
@@ -568,8 +609,7 @@ function eventCell(
         .attr('data-request-run-index', `${derived.requestRunIndex}`)
         .attr('data-request-status', derived.requestStatus)
         .style({ '--request-boundary-offset': `${derived.requestRunIndex * 8}px` })
-        .on('click', () => ({ _tag: 'Select', index: cell.index }) as TableMessage)
-        .children(derived.requestLabel),
+        .on('click', () => ({ _tag: 'Select', index: cell.index }) as TableMessage),
     args.record.turn !== null && args.activeTurn === args.record.turn && !isInitialSystem
       ? h.span.class(css.turnRail).attr('aria-hidden', 'true')
       : undefined,
