@@ -11,7 +11,7 @@
  * keep their session scope until the close-out flip owns the wiring.
  */
 import { Effect, Schema } from 'effect'
-import { Mount } from '@effect/ui'
+import { Component, Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from './shared.ts'
 import type { SidebarSessionViewSnapshot } from '../session-views.ts'
@@ -63,35 +63,36 @@ export const RightbarRootEffect = Html.component({
     const mountView = props.mountView
     const sessionProvider = props.sessionProvider
     const renderSession = props.renderSession
-    return h.div.children(...props.views.map((view) => {
-      const active = props.visible && view.selected
-      // The React twin mounts views in a layout effect and disposes them on
-      // unmount; the twin disposes through an element mount's release, so the
-      // disposer runs exactly when the view element leaves the DOM.
-      const MountDisposer = Mount.make(
-        'MountDisposer',
-        { args: { reference: Schema.Unknown } },
-        (_node, initial, _changes) =>
+    // The React twin mounts views in a layout effect and disposes them on
+    // unmount; the twin attaches a per-view element mount whose release
+    // runs the disposer exactly when the view element leaves the DOM.
+    const MountDisposer = Mount.make(
+      'MountDisposer',
+      { args: { reference: Schema.Unknown } },
+      (_node: HTMLDivElement, initial, _changes) =>
+        Effect.as(
           Effect.acquireRelease(
-            Effect.sync(() => mountView((initial as { readonly reference: SidebarSessionViewSnapshot['reference'] }).reference)),
+            Effect.sync(() => mountView(initial.reference as SidebarSessionViewSnapshot['reference'])),
             disposer => Effect.sync(disposer),
           ),
-      )
+          Component.noop,
+        ),
+    )
+    return h.div.children(...props.views.map((view) => {
+      const active = props.visible && view.selected
       return h.div
         .class(css.session)
         .attr('hidden', active ? undefined : 'hidden')
         .attr('data-sidebar-right-session', view.sessionId)
+        .onMount(MountDisposer({ reference: view.reference }))
         .children(
-          sessionProvider(
-            view.reference,
-            MountDisposer(renderSession({
-              width: props.width,
-              viewportWidth: props.viewportWidth,
-              canShow: props.canShow,
-              active,
-              retainTab: view.retainTab,
-            }) as never) as never,
-          ) as never,
+          sessionProvider(view.reference, renderSession({
+            width: props.width,
+            viewportWidth: props.viewportWidth,
+            canShow: props.canShow,
+            active,
+            retainTab: view.retainTab,
+          }) as never) as never,
         )
     }))
   },

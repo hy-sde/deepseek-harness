@@ -24,7 +24,7 @@ export interface GuideBodyEffectEntry {
 export interface GuideBodyEffectProps {
   /** Visible entries in display order. */
   readonly entries: readonly GuideBodyEffectEntry[]
-  /** Entry ids unpinned by the user, most recent first. */
+  /** Entry ids the user unpinned; unpinned entries drop out of the shipped list. */
   readonly unpinned: readonly string[]
   /** The user's pin mutation callback. */
   readonly setPinned: (unpinned: readonly string[]) => void
@@ -90,12 +90,9 @@ const shortcutKeysView = <M>(h: Html.H<M>, keys: readonly string[]): unknown =>
 
 /** The shipped guide fallback: hero compass, entry cells, and the more menu. */
 const ShippedGuide = <M>(h: Html.H<M>, props: GuideBodyEffectProps): unknown => {
-  const visibleEntries = [...props.entries].sort((left, right) => {
-    const leftPinned = !props.unpinned.includes(`${left.kind}:${left.id}`)
-    const rightPinned = !props.unpinned.includes(`${right.kind}:${right.id}`)
-    if (leftPinned !== rightPinned) return leftPinned ? -1 : 1
-    return 0
-  })
+  const visibleEntries = props.entries.filter(
+    entry => entry.kind === 'files' || !props.unpinned.includes(`${entry.kind}:${entry.id}`),
+  )
   const described = visibleEntries.length <= 4
   const hasEntryActions = props.entries.length > 0
   return h.div.class(css.guide).attr('data-sidebar-right-guide', '').children(
