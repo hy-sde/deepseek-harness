@@ -11,6 +11,8 @@
 import type { BoundActions, HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { createLayoutStore } from './stores.ts'
+import { FrameMachine } from './frame-machine.ts'
+import type { FrameFacts, FrameFactsCallbacks } from './frame-machine.ts'
 
 /** Identity shared by a sidebar panel entry and its main-slot occupant. */
 export type MainPanelId = Branded<'MainPanelId'>
@@ -28,6 +30,17 @@ export type PanelActions = BoundActions<ReturnType<typeof createLayoutStore>>
 export interface ILayout {
   /** Selected central panel from the same root store used by `usePanelInfo`. */
   readonly panelInfo: HostObservable<PanelInfo>
+  /**
+   * Owner-side frame facts (viewport, drawer and transition state, drag
+   * callbacks) for the root slot's Effect twin; the shell subscribes and
+   * forwards each snapshot to the mounted root as props.
+   */
+  readonly frameProps: HostObservable<FrameFacts & FrameFactsCallbacks>
+  /**
+   * Report a measured frame-box width from the shell's resize observation.
+   * @param width - the root container's current width in CSS pixels.
+   */
+  setViewport(width: number): void
   /**
    * Select a global central panel without changing the current Session.
    * @param panelId - registered main key, or null to show the Conversation.
@@ -66,6 +79,7 @@ export class LayoutController implements ILayout {
     private readonly panels: PanelActions,
     private readonly hasMainPanel: (id: MainPanelId) => boolean,
     readonly panelInfo: HostObservable<PanelInfo>,
+    private readonly frame: FrameMachine,
   ) {}
 
   /** Select a global panel or return to the Conversation. */
@@ -87,6 +101,17 @@ export class LayoutController implements ILayout {
   /** Invalidate pending navigations when the layout owner is unloaded. */
   dispose(): void {
     this.navigation.abort()
+  }
+
+  /** The layout owner's frame-facts source (machine-delegated, with callbacks). */
+  readonly frameProps: HostObservable<FrameFacts & FrameFactsCallbacks> = {
+    getSnapshot: () => ({ ...this.frame.snapshot(), ...this.frame.callbacks() }),
+    subscribe: listener => this.frame.subscribe(listener),
+  }
+
+  /** Feed a measured frame width into the frame-facts machine. */
+  setViewport(width: number): void {
+    this.frame.setViewport(width)
   }
 
   /** Toggle the sidebar panel (closed ⟷ contract default width). */

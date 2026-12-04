@@ -130,7 +130,12 @@ describe('bootstrap failure rendering', () => {
         target.load({ id: 'broken', factory: () => ({ apply() { throw new Error('plugin activation failed') } }) })
         target.load({
           id: 'renderer',
-          factory: () => ({ apply: (ctx: Context) => { ctx.reflect.provide('uiRenderer', { mount: mounted }) } }),
+          factory: () => ({ apply: (ctx: Context) => {
+            ctx.reflect.provide('modules', { subscribeModules: () => () => {}, activeRecords: () => [], resolveAsset: () => null })
+            ctx.reflect.provide('slots', { slotOutletFace: () => ({}) })
+            ctx.reflect.provide('effectRenderer', { mount: (_key: string, element: HTMLElement) => { mounted(element); return { dispose: () => {}, setProps: () => {} } } })
+            ctx.reflect.provide('layout', { frameProps: { getSnapshot: () => ({}), subscribe: () => () => {} }, setViewport: () => {} })
+          } }),
         })
       },
     })
@@ -229,7 +234,9 @@ describe('plugin activation', () => {
         id: 'renderer',
         factory: () => ({
           apply: (ctx: Context) => {
-            ctx.reflect.provide('uiRenderer', { mount: () => () => {} })
+            ctx.reflect.provide('effectRenderer', { mount: () => ({ dispose: () => {}, setProps: () => {} }) })
+            ctx.reflect.provide('slots', { slotOutletFace: () => ({}) })
+            ctx.reflect.provide('layout', { frameProps: { getSnapshot: () => ({}), subscribe: () => () => {} }, setViewport: () => {} })
           },
         }),
       },
@@ -285,13 +292,15 @@ describe('plugin activation', () => {
         id: 'renderer',
         factory: () => ({
           apply: (ctx: Context) => {
-            ctx.reflect.provide('uiRenderer', {
-              mount: (element: HTMLElement) => {
+            ctx.reflect.provide('effectRenderer', {
+              mount: (_key: string, element: HTMLElement) => {
                 events.push('mount')
                 element.textContent = 'mounted'
-                return () => {}
+                return { dispose: () => {}, setProps: () => {} }
               },
             })
+            ctx.reflect.provide('slots', { slotOutletFace: () => ({}) })
+            ctx.reflect.provide('layout', { frameProps: { getSnapshot: () => ({}), subscribe: () => () => {} }, setViewport: () => {} })
           },
         }),
       }],

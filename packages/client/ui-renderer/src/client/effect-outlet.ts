@@ -39,6 +39,20 @@ export interface EffectOutletFace {
   getVersion(key: string): number
 }
 
+/**
+ * The entries the outlet renders: every entry of the slot, or — with an
+ * `entryKey` — the single entry whose registered key matches.
+ */
+const visibleEntries = (
+  face: EffectOutletFace,
+  key: string,
+  entryKey: string | undefined,
+): readonly StoredEntry[] => {
+  const entries = face.entriesOfSlot(key)
+  if (entryKey === undefined) return entries
+  return entries.filter(entry => entry.options.key === entryKey)
+}
+
 /** Revalidation message: each emission re-evaluates the outlet view. */
 const OutletMessage = UiSchema.TaggedEnum({
   Revalidated: {},
@@ -78,6 +92,9 @@ export const EffectSlotOutlet = Html.component({
   props: Schema.Struct({
     key: Schema.String,
     face: Schema.Unknown,
+    // Optional keyed selection: when set, the outlet renders only the entry
+    // whose registered key matches (the AppFrame renderMain contract).
+    entryKey: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({
     version: Schema.Number,
@@ -90,7 +107,7 @@ export const EffectSlotOutlet = Html.component({
     Revalidated: $ =>
       $.evolve({
         version: $.model.version + 1,
-        keys: ($.props.face as EffectOutletFace).entriesOfSlot($.props.key).map(
+        keys: visibleEntries($.props.face as EffectOutletFace, $.props.key, $.props.entryKey).map(
           (entry, index) => entry.options.key ?? `entry-${index}`,
         ),
       }),
@@ -109,7 +126,7 @@ export const EffectSlotOutlet = Html.component({
     const face = h.props.face as EffectOutletFace
     const key = h.props.key
     const spec = face.specOf(key)
-    const entries = face.entriesOfSlot(key)
+    const entries = visibleEntries(face, key, h.props.entryKey)
 
     if (spec === undefined || entries.length === 0) {
       return h.el('span')

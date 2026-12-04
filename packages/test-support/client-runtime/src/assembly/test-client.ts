@@ -33,8 +33,8 @@ const GENERATED_REMOTE_PACKAGES: readonly string[] = [REMOTES_PACKAGE, REMOTE_AC
 /** Carrier options. */
 export interface TestClientOptions {
   /**
-   * Mount `uiRenderer` into an element (a fresh `document.body` child when `true`); requires jsdom and a roster
-   * that provides `uiRenderer`. Default false.
+   * Mount the Effect application root into an element (a fresh `document.body` child when `true`); requires
+   * jsdom and a roster that provides `effectRenderer`. Default false.
    */
   readonly mount?: boolean | HTMLElement
   /** Wait for `ctx.connection.state === 'connected'` before returning. Default true. */
@@ -92,12 +92,12 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 5_000
 const JSDOM_SHIMS: Readonly<Record<string, unknown>> = {
   matchMedia: (media: string): MediaQueryList => Object.assign(new EventTarget(), {
     media, matches: false, onchange: null,
-    addListener() {},
-    removeListener() {},
+    addListener() { },
+    removeListener() { },
   }),
   ResizeObserver: class {
-    observe(): void {}
-    disconnect(): void {}
+    observe(): void { }
+    disconnect(): void { }
   },
 }
 
@@ -267,8 +267,8 @@ export class TestClient {
         })
       }
       if (mountPoint.element !== undefined) {
-        if (ctx.get('uiRenderer') === undefined) {
-          throw new Error('client-test-runtime: mount requested, but the roster provides no `uiRenderer`')
+        if (ctx.get('effectRenderer') === undefined) {
+          throw new Error('client-test-runtime: mount requested, but the roster provides no `effectRenderer`')
         }
         await mountClient(ctx, mountPoint.element)
       }
@@ -295,7 +295,7 @@ export class TestClient {
     readonly mock: RemoteMock,
     readonly container: HTMLElement | undefined,
     private readonly restore: () => void,
-  ) {}
+  ) { }
 
   /** The roster's Connection service (no `Context` augmentation declares it); throws when the roster provides none. */
   get connection(): ConnectionHandle {

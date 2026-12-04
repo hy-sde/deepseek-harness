@@ -1,5 +1,5 @@
 /**
- * Layout plugin, browser half: one register() call contributes AppFrame into
+ * Layout plugin, browser half: one register() call contributes AppFrameEffect into
  * the runtime's built-in 'root' slot and, in the same breath, declares the
  * child slots (declaration = exclusive render authority), seats the
  * layout store (panel geometry), and wires the panel-action service face.
@@ -14,9 +14,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PanelInfo } from './service.ts'
-import { AppFrame } from './AppFrame.tsx'
-import type { AppFrameInjected } from './AppFrame.tsx'
+import { AppFrameEffect, type AppFrameEffectInjected } from './AppFrame.component.ts'
 import { createLayoutStore } from './stores.ts'
+import { FrameMachine } from './frame-machine.ts'
 import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { en, ja, es, fr, de, ru, pt, zh } from './shortcut-locales.ts'
@@ -54,7 +54,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     // The 'root' entry itself is the runtime's built-in slot (declared
     // there); these are the frame's children, declared by the same
-    // register() call that contributes AppFrame. Session owners never pass
+    // register() call that contributes AppFrameEffect. Session owners never pass
     // sessionId: the framework injects it as a standard prop.
     /**
      * The whole left column. OCCUPIED by ui-sidebar's SidebarRoot, which
@@ -123,11 +123,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * Effect UI mount seat beside the React tree. The frame renders the mount
      * container only; the Effect renderer (`ctx.effectRenderer`) owns the
      * element's content, so a registration here never renders through React.
-     * ui-renderer registers the M3 probe subtree (an Effect component fed by
-     * its M2 store) here through `slots.inject`; later milestones replace the
-     * probe with real Effect subtrees.
+     * The M6 close-out folded the M3 probe seat away: the Effect renderer
+     * owns the whole frame, and its subtree mounts flow through the frame
+     * props (renderSidebar/renderMain/... callbacks).
      */
-    'shell.effect': { kind: 'single'; scope: 'root' }
   }
 }
 
@@ -163,7 +162,7 @@ export interface RightbarOwnerProps {
 export const inject = ['slots', 'theme', 'locale', 'shortcuts']
 
 /**
- * Client plugin body: provide ctx.layout, then one register() call — AppFrame
+ * Client plugin body: provide ctx.layout, then one register() call — AppFrameEffect
  * into 'root' with its child-slot declarations, the layout store seat,
  * and the shared root instance supplying commands and the panel-info source.
  * @param ctx - client root context.
@@ -194,8 +193,22 @@ export function apply(ctx: ClientContext): void {
       getSnapshot: () => instance.getSnapshot().panelInfo,
       subscribe: listener => instance.subscribe(listener),
     }
+    const frame = new FrameMachine({
+      panels: {
+        toggleSidebar: () => { instance.actions.toggleSidebar() },
+        setSidebarWidth: (px) => { instance.actions.setSidebar(px) },
+        setRightbarWidth: (px) => { instance.actions.setRightbar(px) },
+      },
+      layoutInfo: {
+        getSnapshot: () => instance.getSnapshot().layoutInfo,
+        subscribe: listener => instance.subscribe(listener),
+      },
+      panelId: () => instance.getSnapshot().panelInfo.activePanelId,
+      foldedLandscape,
+      productTitle: () => process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild'),
+    })
     const layout = new LayoutController(instance.actions, id =>
-      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
+      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, frame)
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = ctx.slots.register({
@@ -208,11 +221,10 @@ export function apply(ctx: ClientContext): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
-        'shell.effect': { kind: 'single', scope: 'root' },
       },
       store,
-      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape } }),
-    }, AppFrame)
+      inject: (): AppFrameEffectInjected => ({ hooks: { foldedLandscape } }),
+    }, AppFrameEffect)
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
       defaults: {
@@ -231,6 +243,7 @@ export function apply(ctx: ClientContext): void {
     retainMainPanels()
     return () => {
       disposeShortcut()
+      frame.dispose()
       layout.dispose()
       disposePanels()
       disposeRegistration()

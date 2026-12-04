@@ -4,7 +4,7 @@ import { Html } from '@effect/ui/html'
 import css from './AppFrame.module.css'
 import { CENTER_MIN, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, clampWidth } from './columns.ts'
 import { DocumentTitleEffect } from './DocumentTitle.component.ts'
-
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 /**
  * Effect twin of {@link ./AppFrame.tsx | AppFrame} for the M6 close-out.
  *
@@ -26,6 +26,11 @@ export interface AppFrameEffectColumns {
   readonly sidebar: number
   readonly center: number
   readonly rightbar: number
+}
+
+/** Browser posture supplied by the root registration. */
+export interface AppFrameEffectInjected {
+  hooks: { foldedLandscape: HostObservable<boolean> }
 }
 
 /** Everything the frame view needs, already resolved by the owner. */

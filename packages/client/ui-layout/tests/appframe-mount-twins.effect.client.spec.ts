@@ -140,7 +140,8 @@ describe('AppFrameEffect', () => {
     expect(container.querySelector('[data-shell-bottom]')).not.toBeNull()
     expect(container.querySelector('[data-shell-overlay]')?.textContent).toBe('overlay-seat')
     expect(container.querySelector('[data-shell-leading]')).toBeNull()
-    expect(container.querySelector('[data-shell-effect]')).not.toBeNull()
+    // M6 close-out: the effect seat is gone — the frame itself is the Effect tree.
+    expect(container.querySelector('[data-shell-effect]')).toBeNull()
   })
 
   it('marks the global panel and shows the drawer mask in drawer mode', async () => {
