@@ -124,8 +124,6 @@
     "packages/client/ui-input-trigger/src/client/MenuView.tsx": 1,
     "packages/client/ui-input-trigger/src/types.ts": 1,
     "packages/client/ui-jobs/src/client/JobsSection.tsx": 1,
-    "packages/client/ui-layout/src/client/AppFrame.tsx": 2,
-    "packages/client/ui-layout/src/client/DocumentTitle.tsx": 1,
     "packages/client/ui-model-selection/src/client/ModelSelect.tsx": 1,
     "packages/client/ui-open-in-app/src/client/OpenPathAction.tsx": 2,
     "packages/client/ui-open-in-app/src/client/OpenPathEmptyAction.tsx": 1,
@@ -215,9 +213,7 @@
     "packages/client/ui-primitives/src/useRowDragPreview.ts": 2,
     "packages/client/ui-primitives/src/user-text.tsx": 2,
     "packages/client/ui-reference/src/client/FileReference.tsx": 1,
-    "packages/client/ui-renderer/src/client/app.tsx": 1,
     "packages/client/ui-renderer/src/client/bindings.tsx": 1,
-    "packages/client/ui-renderer/src/client/renderer.ts": 3,
     "packages/client/ui-schedule/src/client/CalendarIcon.tsx": 1,
     "packages/client/ui-schedule/src/client/CatalogFeedback.tsx": 1,
     "packages/client/ui-schedule/src/client/ClockPicker.tsx": 2,
@@ -346,7 +342,6 @@
     "packages/client/ui-workspace/src/client/rows/WorkspaceDialogs.tsx": 1,
     "packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx": 1,
     "packages/client/ui-workspace/src/client/session-actions/RenameSession.tsx": 1,
-    "packages/client/ui-workspace/src/client/session-actions/SessionMenu.tsx": 1,
-    "packages/client/web/src/seed.ts": 5
+    "packages/client/ui-workspace/src/client/session-actions/SessionMenu.tsx": 1
   }
 }
