@@ -15,7 +15,10 @@ import { DocumentTitleEffect } from './DocumentTitle.component.ts'
  * presentation: the grid frame, its data attributes, the seat containers, the
  * drawer mask, and the drag handles. Seat renderers and drag callbacks arrive
  * as opaque values — the slot machinery stays owner-side until the close-out
- * flip wave wires the renderer contract.
+ * flip wave wires the renderer contract. Drag boundaries reach the owner too:
+ * `onSidebarStart`/`onRightbarStart` mirror the React snapshot of the drag
+ * base and `onDragEnd` clears the owner's `dragging` flag, so the
+ * `data-dragging` attribute stays a live owner-prop signal.
  */
 
 /** Column widths solved by {@link computeColumns}. */
@@ -56,17 +59,30 @@ export interface AppFrameEffectProps {
   readonly renderBottom: () => unknown
   readonly renderOverlay: () => unknown
   readonly renderLeading: () => unknown
-  /** Owner callbacks; drag start/end stay twin-internal. */
+  /** Owner callbacks. Drag deltas carry the offset from the start snapshot (React parity). */
   readonly onToggleSidebar: () => void
+  /** Sidebar drag delta from drag start; {@link AppFrameEffectProps.onSidebarStart} snapshots the base. */
   readonly onSidebarDrag: (dx: number) => void
+  /** Rightbar drag delta from drag start; {@link AppFrameEffectProps.onRightbarStart} snapshots the base. */
   readonly onRightbarDrag: (dx: number) => void
+  /** Begin of a sidebar drag; the owner snapshots `cols.sidebar` as the drag base (React AppFrame.tsx parity). */
+  readonly onSidebarStart: () => void
+  /** Begin of a rightbar drag; the owner snapshots `normal.rightbar` as the drag base (React parity). */
+  readonly onRightbarStart: () => void
+  /** End of either drag; the owner clears its gesture-driven `dragging` flag (React parity). */
+  readonly onDragEnd: () => void
 }
 
 /** One drag handle: pointer capture is framework-managed, dx is host-coalesced. */
 export interface AppFrameDragHandleProps {
   readonly side: 'sidebar' | 'rightbar'
   readonly left: number
+  /** Drag delta from the start snapshot; one call per coalesced flush. */
   readonly onDrag: (dx: number) => void
+  /** Drag begin, before any delta is forwarded. */
+  readonly onStart: () => void
+  /** Drag end: final commit is `onDrag`'s caller; release and cancel end without a delta. */
+  readonly onEnd: () => void
 }
 
 export type AppFrameDragHandleMessage =
@@ -80,6 +96,10 @@ export interface AppFrameDragHandleModel {
   readonly origin: number | null
 }
 
+/** Runs a void owner callback as a silent side-effect Command. */
+const forwardVoid = (name: string, run: () => void) =>
+  Command.make(name, { args: {} }, () => Effect.as(Effect.sync(run), Component.noop)).make({})
+
 /** Forwards one coalesced move to the owner callback as a silent side effect. */
 const forwardDrag = (onDrag: (dx: number) => void, dx: number) =>
   Command.make('ForwardDrag', { args: { dx: Schema.Number } }, ({ dx: value }) =>
@@ -92,6 +112,8 @@ export const AppFrameDragHandle = Html.component({
     side: Schema.Literals(['sidebar', 'rightbar']),
     left: Schema.Number,
     onDrag: Schema.Unknown,
+    onStart: Schema.Unknown,
+    onEnd: Schema.Unknown,
   }),
   model: Schema.Struct({
     dragging: Schema.Boolean,
@@ -107,15 +129,29 @@ export const AppFrameDragHandle = Html.component({
   init: () => ({ dragging: false, pointerId: null, origin: null }),
   update: ($, message) => {
     const onDrag = $.props.onDrag as ((dx: number) => void) | undefined
-    if (message._tag === 'Start') return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
+    const onStart = $.props.onStart as (() => void) | undefined
+    const onEnd = $.props.onEnd as (() => void) | undefined
+    if (message._tag === 'Start') {
+      // A second pointer mid-drag must not clobber the tracked pointer
+      // (React guards `capture.current !== null` at AppFrame.tsx:87).
+      if ($.model.dragging) return $.model
+      if (onStart === undefined) return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
+      return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
+        .run(forwardVoid('ForwardDragStart', onStart))
+    }
     if (message._tag === 'Move' && message.pointerId === $.model.pointerId) {
       if (onDrag === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
       return $.run(forwardDrag(onDrag, message.x - ($.model.origin ?? message.x)))
     }
     if (message._tag === 'End' && message.pointerId === $.model.pointerId) {
       const dx = message.x === null ? undefined : message.x - ($.model.origin ?? message.x)
-      if (onDrag === undefined || dx === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
-      return $.set({ dragging: false, pointerId: null, origin: null }).run(forwardDrag(onDrag, dx))
+      if (onDrag === undefined || dx === undefined) {
+        if (onEnd === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
+        return $.set({ dragging: false, pointerId: null, origin: null }).run(forwardVoid('ForwardDragEnd', onEnd))
+      }
+      const commit = $.set({ dragging: false, pointerId: null, origin: null })
+      if (onEnd === undefined) return commit.run(forwardDrag(onDrag, dx))
+      return commit.run(forwardDrag(onDrag, dx)).run(forwardVoid('ForwardDragEnd', onEnd))
     }
     return $.model
   },
@@ -142,10 +178,10 @@ export type AppFrameEffectMessage =
   | { readonly _tag: 'ToggleSidebar' }
   | { readonly _tag: 'SidebarDragStart' }
   | { readonly _tag: 'SidebarDragMove'; readonly dx: number }
-  | { readonly _tag: 'SidebarDragEnd'; readonly dx: number | undefined }
+  | { readonly _tag: 'SidebarDragEnd'; readonly dx: number }
   | { readonly _tag: 'RightbarDragStart' }
   | { readonly _tag: 'RightbarDragMove'; readonly dx: number }
-  | { readonly _tag: 'RightbarDragEnd'; readonly dx: number | undefined }
+  | { readonly _tag: 'RightbarDragEnd'; readonly dx: number }
 
 /** AppFrame twin; the derived facts and seat renderers arrive as props. */
 export const AppFrameEffect = Html.component({
@@ -180,16 +216,19 @@ export const AppFrameEffect = Html.component({
     onToggleSidebar: Schema.Unknown,
     onSidebarDrag: Schema.Unknown,
     onRightbarDrag: Schema.Unknown,
+    onSidebarStart: Schema.Unknown,
+    onRightbarStart: Schema.Unknown,
+    onDragEnd: Schema.Unknown,
   }),
   model: Schema.Struct({}),
   message: Schema.Union([
     Schema.Struct({ _tag: Schema.Literals(['ToggleSidebar']) }),
     Schema.Struct({ _tag: Schema.Literals(['SidebarDragStart']) }),
     Schema.Struct({ _tag: Schema.Literals(['SidebarDragMove']), dx: Schema.Number }),
-    Schema.Struct({ _tag: Schema.Literals(['SidebarDragEnd']), dx: Schema.NullOr(Schema.Number) }),
+    Schema.Struct({ _tag: Schema.Literals(['SidebarDragEnd']), dx: Schema.Number }),
     Schema.Struct({ _tag: Schema.Literals(['RightbarDragStart']) }),
     Schema.Struct({ _tag: Schema.Literals(['RightbarDragMove']), dx: Schema.Number }),
-    Schema.Struct({ _tag: Schema.Literals(['RightbarDragEnd']), dx: Schema.NullOr(Schema.Number) }),
+    Schema.Struct({ _tag: Schema.Literals(['RightbarDragEnd']), dx: Schema.Number }),
   ]),
 }).make({
   init: () => ({}),
@@ -198,6 +237,21 @@ export const AppFrameEffect = Html.component({
       const onToggleSidebar = $.props.onToggleSidebar as (() => void) | undefined
       if (onToggleSidebar === undefined) return $.model
       return $.run(Command.make('ForwardToggle', { args: {} }, () => Effect.as(Effect.sync(() => { onToggleSidebar() }), Component.noop)).make({}))
+    }
+    if (message._tag === 'SidebarDragStart' || message._tag === 'RightbarDragStart') {
+      const onStart = (message._tag === 'SidebarDragStart' ? $.props.onSidebarStart : $.props.onRightbarStart) as
+        | (() => void)
+        | undefined
+      if (onStart === undefined) return $.model
+      return $.run(forwardVoid('ForwardDragStart', onStart))
+    }
+    if (message._tag === 'SidebarDragEnd' || message._tag === 'RightbarDragEnd') {
+      const onDrag = (message._tag === 'SidebarDragEnd' ? $.props.onSidebarDrag : $.props.onRightbarDrag) as
+        | ((dx: number) => void)
+        | undefined
+      const onEnd = $.props.onDragEnd as (() => void) | undefined
+      if (onDrag === undefined || onEnd === undefined) return $.model
+      return $.run(forwardDrag(onDrag, message.dx)).run(forwardVoid('ForwardDragEnd', onEnd))
     }
     const isSidebar = message._tag.startsWith('Sidebar')
     const onDrag = (isSidebar ? $.props.onSidebarDrag : $.props.onRightbarDrag) as ((dx: number) => void) | undefined
@@ -280,6 +334,8 @@ export const AppFrameEffect = Html.component({
               side: 'sidebar',
               left: cols.sidebar,
               onDrag: props.onSidebarDrag,
+              onStart: props.onSidebarStart,
+              onEnd: props.onDragEnd,
             },
           })
           : undefined,
@@ -290,6 +346,8 @@ export const AppFrameEffect = Html.component({
               side: 'rightbar',
               left: props.viewport - normal.rightbar,
               onDrag: props.onRightbarDrag,
+              onStart: props.onRightbarStart,
+              onEnd: props.onDragEnd,
             },
           })
           : undefined,

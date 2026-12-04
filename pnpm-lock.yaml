@@ -4658,9 +4658,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../ui-workspace
-      '@effect/ui':
-        specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
       '@deepseek-ai/dsh-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
@@ -4706,6 +4703,9 @@ importers:
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5631,6 +5631,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-theme':
         specifier: workspace:*
         version: link:../ui-theme
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../../../../Documents/github/ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
