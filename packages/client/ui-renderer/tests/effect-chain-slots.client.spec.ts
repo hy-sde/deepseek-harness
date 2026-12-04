@@ -130,7 +130,7 @@ async function mountTwin(
   Effect.runFork(
     Effect.provideService(
       Effect.gen(function*() {
-        yield* BrowserHost.mountEffect(component, props as never, container, {
+        yield* BrowserHost.mountEffect(component as never, props as never, container, {
           head: false,
           key: 'test-twin',
         })
@@ -407,7 +407,7 @@ describe('EffectFactorySlotOutlet', () => {
     }).make({
       init: () => ({}),
       update: { Revalidated: $ => $.model },
-      view: () => null,
+      view: h => h.p.class('factored').children('factored'),
     })
     const factories = new Map<string, StoredFactory>([
       ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
