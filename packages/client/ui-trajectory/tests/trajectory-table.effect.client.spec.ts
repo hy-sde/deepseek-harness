@@ -5,6 +5,11 @@ import { BrowserHost, Html } from '@effect/ui/html'
 import { TrajectoryTableEffect } from '../src/client/TrajectoryTable.component.ts'
 import type { TableMessage } from '../src/client/TrajectoryTable.component.ts'
 import { groupTrajectoryVirtualRows } from '../src/client/trajectory-virtual-rows.ts'
+import type { VirtualizableTrajectoryRecord } from '../src/client/trajectory-virtual-rows.ts'
+import type { TrajectoryCellProps, TrajectorySourceBlock } from '../src/client/trajectory-record.ts'
+
+/** Spec fixture cell: the projection fields the twin reads plus optional extras. */
+type TrajectoryCellFixture = Pick<TrajectoryCellProps, 'index' | 'kind' | 'text' | 'timeSeconds'> & { sourceBlocks?: readonly TrajectorySourceBlock[] }
 import { trajectoryLedger, trajectoryLedgerWindow } from '../src/client/trajectory-window.ts'
 import { NS } from '../src/client/locales.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -61,8 +66,8 @@ interface TestOverrides {
   readonly onLoadOlder?: () => Promise<boolean>
 }
 
-function makeCell(index: number, kind: string, text: string, extra: Record<string, unknown> = {}) {
-  return { index, kind, text, ...extra }
+function makeCell(index: number, kind: string, text: string, extra: Record<string, unknown> = {}): TrajectoryCellFixture {
+  return { index, kind, text, timeSeconds: null, ...extra } as TrajectoryCellFixture
 }
 
 function makeTurns(count: number) {
@@ -74,7 +79,7 @@ function makeTurns(count: number) {
   return [{ turn: 1, groups: [{ title: 'g1', cells }] }]
 }
 
-function makeCellRecords(cells: readonly { index: number; kind: string; text: string }[]) {
+function makeCellRecords(cells: readonly TrajectoryCellFixture[]): VirtualizableTrajectoryRecord[] {
   return cells.map(cell => ({
     turn: 1,
     section: 0,
@@ -86,7 +91,7 @@ function makeCellRecords(cells: readonly { index: number; kind: string; text: st
   }))
 }
 
-let scopes: Scope.Scope[] = []
+let scopes: Scope.Closeable[] = []
 
 async function mountTable(
   turns: readonly unknown[],
@@ -347,25 +352,24 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     pane.scrollTop = 419 // effective offset 389 < starts[13]: window still starts at row 0.
     pane.dispatchEvent(new Event('scroll', { bubbles: true }))
     await new Promise((resolve) => { setTimeout(resolve, 20) })
-    expect(rows[0].getAttribute('data-virtual-position')).toBe('0')
+    expect(rows[0]?.getAttribute('data-virtual-position')).toBe('0')
     expect(spacerOf(root, 'top')).toBeUndefined()
 
     pane.scrollTop = 420 // effective offset 390 ≥ starts[13]: base row 13, rendered start row 1.
     pane.dispatchEvent(new Event('scroll', { bubbles: true }))
     await new Promise((resolve) => { setTimeout(resolve, 20) })
     const moved = rowsIn(root)
-    expect(moved[0].getAttribute('data-virtual-position')).toBe('1')
+    expect(moved[0]?.getAttribute('data-virtual-position')).toBe('1')
     expect(spacerOf(root, 'top')).toContain('--trajectory-virtual-spacer-height:30px')
   })
 
   it('keeps context rows with a single tool block non-interactive', async () => {
-    const cell = makeCell(1, 'context', 'notice')
-    cell.sourceBlocks = [{ type: 'tool-addition', name: 'grep' }] as never
+    const cell = makeCell(1, 'context', 'notice', { sourceBlocks: [{ type: 'tool-addition', name: 'grep' }] })
     const turns = [{ turn: 1, groups: [{ title: 'g1', cells: [cell] }] }]
     const { root } = await mountTable(turns)
     const row = rowsIn(root)[0]
-    expect(row.getAttribute('tabindex')).toBe('-1')
-    expect(row.getAttribute('data-kind')).toBe('context')
+    expect(row?.getAttribute('tabindex')).toBe('-1')
+    expect(row?.getAttribute('data-kind')).toBe('context')
   })
 
   it('renders the older-history row and disables it while busy', async () => {
