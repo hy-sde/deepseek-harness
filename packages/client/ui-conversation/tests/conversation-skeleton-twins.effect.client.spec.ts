@@ -11,6 +11,7 @@ import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
 import { ConversationHeaderEffect } from '../src/client/skeleton/ConversationHeader.component.ts'
 import { ConversationRootEffect } from '../src/client/skeleton/ConversationRoot.component.ts'
+import { ConversationPanelEffect } from '../src/client/skeleton/ConversationPanel.component.ts'
 import { ConversationSessionEffect } from '../src/client/skeleton/ConversationSession.component.ts'
 import {
   ConversationSessionHeaderEffect,
@@ -171,5 +172,14 @@ describe('conversation skeleton twins', () => {
     })
     expect(container.querySelector('[data-conversation-tabs]')).toBeNull()
     expect(container.querySelector(`.${css.titleCluster}`)).toBeNull()
+  })
+
+  it('renders the main occupant seat frame', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, ConversationPanelEffect, {
+      renderConversation: () => 'conversation-child',
+    })
+    expect(container.textContent).toContain('conversation-child')
   })
 })
