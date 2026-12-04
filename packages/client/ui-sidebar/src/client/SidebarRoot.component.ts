@@ -25,12 +25,17 @@
  * elements, so closeout wiring must re-render the live entries into them via
  * the Effect outlets instead of re-reading the React component:
  *
- * - `sidebar.brand.mark` (single, root): `FishLogo` fallback at size 24.
- * - `sidebar.brand.name` (single, root): brand-name fallback with the build
- *   version copy affordance.
+ * - `sidebar.brand.mark` (single, root): anchor span keeps the fish-mark
+ *   fallback (or the build-version copy affordance) as its tests-only
+ *   content; closeout replaces the span's content with the live entry.
+ * - `sidebar.brand.name` (single, root): anchor span keeps the brand-name
+ *   fallback with the build version copy affordance; closeout replaces the
+ *   span's content with the live entry.
  * - `sidebar.toggle.badge` (single, root): collapsed-rail badge, only when
  *   `!wide`.
- * - `sidebar.panellist` (list, root, `{ size, active }`, keyed by panel id).
+ * - `sidebar.panellist` (list, root, `{ size, active }`, keyed by panel id):
+ *   empty per-row glyph anchor; the twin ships no fallback icon because the
+ *   React shell renders per-panel slot entries there.
  * - `sidebar.panellist.trailing` (list, root, inline, `{ wide, active }`,
  *   keyed by panel id).
  * - `sidebar.panellist.actions` (list, root, More-menu payload with
@@ -39,8 +44,8 @@
  *   workspace section).
  * - `sidebar.settings` (single, root, `{ wide }`).
  * - `sidebar.footer.action` (list, root, `{ wide }`).
- * - `sidebar.session.action` (hoc, root): rendered above the footer when the
- *   shell does not own the New Session control.
+ * - `sidebar.session.action` (hoc, root): declared but never rendered by the
+ *   React shell — owner-electable only, so the twin emits no anchor.
  *
  * @module
  */
@@ -102,10 +107,19 @@ export type SidebarRootEffectMessage =
   | { readonly _tag: 'OpenNewSession'; readonly position: string }
   | { readonly _tag: 'ToggleSidebar' }
   | { readonly _tag: 'SelectPanel'; readonly id: string }
+  | { readonly _tag: 'OpenMoreMenu' }
+  | { readonly _tag: 'CopyBuildVersion' }
 
 /** Runs a void owner callback as a silent side-effect Command. */
 const forwardVoid = (name: string, run: () => void) =>
   Command.make(name, { args: {} }, () => Effect.as(Effect.sync(run), Component.noop)).make({})
+
+/** Analytics category of an official panel; other panels are never reported. */
+function officialEntry(id: string): 'plugin' | 'cron' | 'wiki' | undefined {
+  if (id === 'plugins') return 'plugin'
+  if (id === 'wiki') return 'wiki'
+  return id === 'schedules' ? 'cron' : undefined
+}
 
 export const SidebarRootEffect = Html.component({
   name: 'SidebarRoot',
@@ -114,6 +128,8 @@ export const SidebarRootEffect = Html.component({
     Schema.Struct({ _tag: Schema.Literals(['OpenNewSession']), position: Schema.String }),
     Schema.Struct({ _tag: Schema.Literals(['ToggleSidebar']) }),
     Schema.Struct({ _tag: Schema.Literals(['SelectPanel']), id: Schema.String }),
+    Schema.Struct({ _tag: Schema.Literals(['OpenMoreMenu']) }),
+    Schema.Struct({ _tag: Schema.Literals(['CopyBuildVersion']) }),
   ]),
   props: Schema.Struct({
     collapsed: Schema.Boolean,
@@ -142,10 +158,10 @@ export const SidebarRootEffect = Html.component({
     const startSession = $.props.startSession as (() => void) | undefined
     const toggleSidebar = $.props.toggleSidebar as (() => void) | undefined
     const selectPanel = $.props.selectPanel as ((id: string) => void) | undefined
+    const track = $.props.trackEntryClick as
+      | ((attributes: { readonly menu_name: string; readonly position: string }) => void)
+      | undefined
     if (message._tag === 'OpenNewSession') {
-      const track = $.props.trackEntryClick as
-        | ((attributes: { readonly menu_name: string; readonly position: string }) => void)
-        | undefined
       return $.run(forwardVoid('ForwardNewSession', () => {
         track?.({ menu_name: 'new_session', position: message.position })
         startSession?.()
@@ -155,9 +171,20 @@ export const SidebarRootEffect = Html.component({
       if (toggleSidebar === undefined) return $.model
       return $.run(forwardVoid('ForwardToggleSidebar', toggleSidebar))
     }
+    if (message._tag === 'OpenMoreMenu') {
+      if (track === undefined) return $.model
+      return $.run(forwardVoid('ForwardMoreMenu', () => { track({ menu_name: 'more', position: 'sidebar' }) }))
+    }
+    if (message._tag === 'CopyBuildVersion') {
+      // The copy affordance and its toast stay owner wiring.
+      return $.model
+    }
     // The union's remaining member is SelectPanel.
-    if (selectPanel === undefined) return $.model
-    return $.run(forwardVoid('ForwardSelectPanel', () => { selectPanel(message.id) }))
+    return $.run(forwardVoid('ForwardSelectPanel', () => {
+      const entry = officialEntry(message.id)
+      if (entry !== undefined) track?.({ menu_name: entry, position: 'sidebar' })
+      selectPanel?.(message.id)
+    }))
   },
   view: (h) => {
     const props = h.props as unknown as SidebarRootEffectProps
@@ -165,14 +192,6 @@ export const SidebarRootEffect = Html.component({
     const wide = props.wide
     const windowsTitlebar = props.windowsTitlebar
     const captionTooltipSide = windowsTitlebar ? 'bottom' : 'right'
-
-    const panelIcon = (): ReturnType<typeof h.svg> =>
-      h.svg
-        .attr('data-icon', 'dsw-icon-panel-left-outline-regular')
-        .attr('aria-hidden', 'true')
-        .attr('width', String(wide || windowsTitlebar ? 16 : 18))
-        .attr('height', String(wide || windowsTitlebar ? 16 : 18))
-        .children(h.use.attr('href', '#dsw-icon-panel-left-outline-regular'))
 
     const fishLogo = (size: number) =>
       h.svg
@@ -210,23 +229,30 @@ export const SidebarRootEffect = Html.component({
     // Expanded, the brand doubles as a New Session shortcut while the access
     // snapshot allows `session/create` — except on macOS, where it stays part
     // of the logo row's window-drag surface.
+    // Expanded, the brand doubles as a New Session shortcut while the access
+    // snapshot allows `session/create` — except on macOS, where it stays part
+    // of the logo row's window-drag surface. Copy-version spans own their
+    // clicks (the React shell guards the brand button on the same spans), so
+    // a copy click never fires the New Session action.
     const identity = h
       .span
       .class(css.brandIdentity)
       .attr('aria-hidden', 'true')
       .children(
-        h.span.class(css.brandMark).children(
+        h.span.class(css.brandMark).attr('data-slot', 'sidebar.brand.mark').children(
           props.buildVersion === undefined
             ? fishLogo(24)
-            : h.span.class(css.copyVersion).attr('data-copy-version', '').children(fishLogo(24)),
+            : h.span.class(css.copyVersion).attr('data-copy-version', '')
+              .on('click', () => ({ _tag: 'CopyBuildVersion' })).children(fishLogo(24)),
         ),
-        h.span.class(css.brandName).children(
+        h.span.class(css.brandName).attr('data-slot', 'sidebar.brand.name').children(
           props.buildVersion === undefined
             ? h.span.class(css.fallbackBrandName).children(t('brand.localBuild'))
-            : h.span.class(`${css.localBuildBrand} ${css.copyVersion}`).attr('data-copy-version', '').children(
-              h.span.class(css.localBuildTitle).children(t('brand.localBuild')),
-              h.span.class(css.buildVersion).children(props.buildVersion),
-            ),
+            : h.span.class(`${css.localBuildBrand} ${css.copyVersion}`).attr('data-copy-version', '')
+              .on('click', () => ({ _tag: 'CopyBuildVersion' })).children(
+                h.span.class(css.localBuildTitle).children(t('brand.localBuild')),
+                h.span.class(css.buildVersion).children(props.buildVersion),
+              ),
         ),
       )
     const brand = props.darwin || !props.canStartSession
@@ -299,7 +325,8 @@ export const SidebarRootEffect = Html.component({
                 .attr('aria-current', active ? 'page' : undefined)
                 .on('click', () => ({ _tag: 'SelectPanel', id: panel.id }))
                 .children(
-                  h.span.class(css.panelGlyph).attr('aria-hidden', 'true').children(panelIcon()),
+                  h.span.class(css.panelGlyph).attr('aria-hidden', 'true')
+                    .attr('data-slot', 'sidebar.panellist').children(),
                   h.span.class(css.panelTrailing).attr('data-slot', 'sidebar.panellist.trailing').children(),
                 )
             }),
@@ -312,7 +339,7 @@ export const SidebarRootEffect = Html.component({
               .attr('aria-expanded', 'false')
               .attr('title', t('panels.more'))
               .attr('data-more-launcher', '')
-              .on('click', () => undefined)
+              .on('click', () => ({ _tag: 'OpenMoreMenu' }))
               .children(
                 h.span
                   .class(css.panelGlyph)

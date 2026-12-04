@@ -3,8 +3,8 @@
  * Behavior specs for the sidebar shell twin: SidebarRootEffect must produce
  * the same DOM shape as the React SidebarRoot.tsx (root column geometry,
  * drawer modal attributes, toggle control, brand identity, panel strip,
- * slot anchors) and route its three messages to the owner callbacks exactly
- * like the React component's handlers.
+ * slot anchors) and route its messages to the owner callbacks exactly like
+ * the React component's handlers.
  */
 import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -98,7 +98,10 @@ describe('SidebarRootEffect', () => {
     expect(active?.getAttribute('aria-label')).toBe('Chat')
     expect(active?.getAttribute('aria-current')).toBe('page')
 
-    // Slot anchors for the shell's sub-seats.
+    // Slot anchors mark every sub-seat the React shell renders through slots.
+    expect(root?.querySelector('[data-slot="sidebar.brand.mark"]')).not.toBeNull()
+    expect(root?.querySelector('[data-slot="sidebar.brand.name"]')).not.toBeNull()
+    expect(root?.querySelectorAll('[data-slot="sidebar.panellist"]').length).toBe(2)
     expect(root?.querySelector('[data-slot="sidebar.workspaces"]')).not.toBeNull()
     expect(root?.querySelector('[data-slot="sidebar.settings"]')).not.toBeNull()
     expect(root?.querySelector('[data-slot="sidebar.footer.action"]')).not.toBeNull()
@@ -161,15 +164,24 @@ describe('SidebarRootEffect', () => {
     document.body.append(container)
     const toggleSidebar = vi.fn()
     const selectPanel = vi.fn()
-    const mount = await mountEffect(container, baseProps({ toggleSidebar, selectPanel }))
+    const trackEntryClick = vi.fn<(attributes: TrackCall) => void>()
+    const mount = await mountEffect(container, baseProps({ toggleSidebar, selectPanel, trackEntryClick }))
 
     container.querySelector<HTMLElement>('[data-sidebar-toggle]')?.click()
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(toggleSidebar).toHaveBeenCalledTimes(1)
 
+    // Official panels report their analytics category before selection;
+    // unofficial panels select without reporting.
     container.querySelectorAll<HTMLElement>(`.${css.panelRow}`)[1]?.click()
     await new Promise(resolve => setTimeout(resolve, 50))
+    expect(trackEntryClick).toHaveBeenCalledWith({ menu_name: 'plugin', position: 'sidebar' })
     expect(selectPanel).toHaveBeenCalledWith('plugins')
+
+    container.querySelectorAll<HTMLElement>(`.${css.panelRow}`)[0]?.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(trackEntryClick).toHaveBeenCalledTimes(1)
+    expect(selectPanel).toHaveBeenCalledWith('chat')
 
     // The messages are also reachable directly through the mount face.
     mount.send({ _tag: 'ToggleSidebar' })
@@ -215,20 +227,39 @@ describe('SidebarRootEffect', () => {
   it('renders the More launcher only when entry actions exist', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    await mountEffect(container, baseProps({ hasEntryActions: true }))
+    const trackEntryClick = vi.fn<(attributes: TrackCall) => void>()
+    await mountEffect(container, baseProps({ hasEntryActions: true, trackEntryClick }))
 
     const more = container.querySelector('[data-more-launcher]')
     expect(more?.getAttribute('aria-haspopup')).toBe('menu')
     expect(more?.getAttribute('aria-expanded')).toBe('false')
+
+    // The launcher reports the More entry click; opening the menu itself
+    // stays owner wiring.
+    ;(more as HTMLElement | null)?.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(trackEntryClick).toHaveBeenCalledWith({ menu_name: 'more', position: 'sidebar' })
   })
 
-  it('renders the build version brand when a version is present', async () => {
+  it('renders the build version brand and routes copy clicks without New Session', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    await mountEffect(container, baseProps({ buildVersion: '2026.12.04' }))
+    const startSession = vi.fn()
+    await mountEffect(container, baseProps({ buildVersion: '2026.12.04', startSession }))
 
     expect(container.querySelector('[data-copy-version]')).not.toBeNull()
     expect(container.querySelector(`.${css.buildVersion}`)?.textContent).toBe('2026.12.04')
     expect(container.querySelector(`.${css.fallbackBrandName}`)).toBeNull()
+
+    // The copy affordance owns its click: the brand button's New Session
+    // action does not fire for it (mirrors the React closest() guard).
+    container.querySelector<HTMLElement>('[data-copy-version]')?.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(startSession).not.toHaveBeenCalled()
+
+    // A direct brand-button click still opens New Session.
+    container.querySelector<HTMLElement>(`button.${css.brand}`)?.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(startSession).toHaveBeenCalledTimes(1)
   })
 })
