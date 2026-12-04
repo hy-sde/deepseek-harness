@@ -20,6 +20,28 @@
  * stay React-side behaviors; this twin renders the identical structure the
  * tests assert (aria labels, classes, slot anchors) without them.
  *
+ * Factory slot anchors. The React shell elects and renders these child slots
+ * through the scoped-slots machinery; this twin emits only the same anchor
+ * elements, so closeout wiring must re-render the live entries into them via
+ * the Effect outlets instead of re-reading the React component:
+ *
+ * - `sidebar.brand.mark` (single, root): `FishLogo` fallback at size 24.
+ * - `sidebar.brand.name` (single, root): brand-name fallback with the build
+ *   version copy affordance.
+ * - `sidebar.toggle.badge` (single, root): collapsed-rail badge, only when
+ *   `!wide`.
+ * - `sidebar.panellist` (list, root, `{ size, active }`, keyed by panel id).
+ * - `sidebar.panellist.trailing` (list, root, inline, `{ wide, active }`,
+ *   keyed by panel id).
+ * - `sidebar.panellist.actions` (list, root, More-menu payload with
+ *   `entries`/`onOpen`/`onPinnedChange`/`onDismiss`).
+ * - `sidebar.workspaces` (single, root, `SIDEBAR_SECTION_INJECT`-scoped
+ *   workspace section).
+ * - `sidebar.settings` (single, root, `{ wide }`).
+ * - `sidebar.footer.action` (list, root, `{ wide }`).
+ * - `sidebar.session.action` (hoc, root): rendered above the footer when the
+ *   shell does not own the New Session control.
+ *
  * @module
  */
 import { Effect, Schema } from 'effect'
