@@ -1,7 +1,6 @@
 /** Effect twin of TaskManagerIcon: the sidebar panel-list clock glyph. */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
-import css from './TaskManagerPage.module.css'
 
 /**
  * Sprite id of the shared clock glyph; identical to the React icon's
@@ -26,7 +25,6 @@ export const TaskManagerIconEffect = Html.component({
   update: $ => $.model,
   view: h =>
     h.svg
-      .class(css.rowGlyph ?? '')
       .attr('width', String(h.props.size as number))
       .attr('height', String(h.props.size as number))
       .attr('data-icon', CLOCK_SYMBOL_ID)

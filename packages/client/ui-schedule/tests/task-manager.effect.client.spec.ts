@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { Effect, Exit } from 'effect'
 import { Scope } from 'effect'
 import { BrowserHost } from '@effect/ui/html'
@@ -189,7 +189,8 @@ describe('TaskManagerPageEffect (panel registrant twin)', () => {
   })
 
   it('shows the filter-specific empty state and fires NewTask from it', async () => {
-    const root = await mount(TaskManagerPageEffect, { ...props, records: [] }, 'schedule-empty')
+    const onNewTask = vi.fn()
+    const root = await mount(TaskManagerPageEffect, { ...props, records: [], onNewTask }, 'schedule-empty')
     const empty = root.querySelector(`.${cssPage.empty!.split(' ')[0]!}`)
     expect(empty).not.toBeNull()
     expect(empty!.querySelector('h2')?.textContent).toBe('No active automation tasks')
@@ -197,6 +198,7 @@ describe('TaskManagerPageEffect (panel registrant twin)', () => {
       .find(button => button.textContent === 'New automation task')!
     emptyButton.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await new Promise(resolve => setTimeout(resolve, 20))
+    expect(onNewTask).toHaveBeenCalledTimes(1)
   })
 
   it('renders the loading state while the catalog query is pending', async () => {

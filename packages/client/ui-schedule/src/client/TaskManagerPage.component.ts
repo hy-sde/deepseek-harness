@@ -26,15 +26,18 @@ export interface TaskManagerPageEffectProps {
   readonly t: TranslateNS<'schedule.manager'>
   /** Start a new Session, where a reminder is created by asking the model to schedule it. */
   readonly onNewTask: () => void
-  /**
-   * Start a new Session with a recommendation's request prefilled.
-   * @param prompt - the recommendation's localized request.
-   */
-  readonly onUseRecommendation: (prompt: string) => void
   /** Reload the catalog after a query failure. */
   readonly onRetry: () => Promise<void>
 }
 
+/** Twin-local view state kept in the component model. */
+/**
+ * Deviation documented for the close-out wave: the React page also receives
+ * `onUseRecommendation` and styles the list with `listWithRecommendations`
+ * for the recommendation tiles; this twin renders the same list DOM without
+ * tiles (the ScheduleRecommendations port is its own wave), so the prop and
+ * conditional class are absent until that port lands.
+ */
 /** Twin-local view state kept in the component model. */
 export interface TaskManagerPageEffectModel {
   readonly search: string
@@ -198,8 +201,6 @@ export const TaskManagerPageEffect = Html.component({
     const frequencyZone: FrequencyZone = { system: systemZone, label: zone => zoneLabel(zone, t as never) }
     const rows = orderedRows(props.records, model.statusFilter).filter(record => matches(record, model.search))
     const hasSearch = model.search.trim() !== ''
-    const showRecommendations = props.status === 'ready' && rows.length === 0 && !hasSearch
-      && (model.statusFilter === 'active' || model.statusFilter === 'all')
     const emptyTitle = emptyTitleKey(model.statusFilter, hasSearch)
     const detailOpen = model.selectedId !== null
 
@@ -265,7 +266,7 @@ export const TaskManagerPageEffect = Html.component({
                 ),
               ),
               h.div
-                .class([css.list ?? '', showRecommendations ? css.listWithRecommendations ?? '' : ''].filter(Boolean).join(' '))
+                .class(css.list ?? '')
                 .children([
                   props.status === 'loading' && rows.length === 0
                     ? h.div.class(css.empty ?? '').attr('role', 'status').attr('aria-label', t('list.loading'))
