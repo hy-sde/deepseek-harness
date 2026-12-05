@@ -10,7 +10,7 @@
  */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
-import { compassGlyph, css, cubeGlyph, guideMoreGlyph } from './shared.ts'
+import { compassGlyph, cubeGlyph, guideCss, guideMoreGlyph } from './shared.ts'
 
 /** One guide entry's resolved faces (mirrors {@link ../tab-registry.ts | SidebarRightGuideBox}). */
 export interface GuideBodyEffectEntry {
@@ -26,8 +26,8 @@ export interface GuideBodyEffectProps {
   readonly entries: readonly GuideBodyEffectEntry[]
   /** Entry ids the user unpinned; unpinned entries drop out of the shipped list. */
   readonly unpinned: readonly string[]
-  /** The user's pin mutation callback. */
-  readonly setPinned: (unpinned: readonly string[]) => void
+  /** The user's pin mutation callback (id + target pin state, the contract's shape). */
+  readonly setPinned: (id: string, pinned: boolean) => void
   /** Shortcut faces keyed by the entries' command ids. */
   readonly shortcuts: ReadonlyMap<string, { readonly aria: string | undefined; readonly keys: readonly string[] }>
   /** Opens one entry's tab. */
@@ -36,10 +36,14 @@ export interface GuideBodyEffectProps {
   readonly renderChain: (props: {
     readonly entries: readonly GuideBodyEffectEntry[]
     readonly onOpen: ((entryId: string) => void) | undefined
-    readonly onPinnedChange: ((unpinned: readonly string[]) => void) | undefined
+    readonly onPinnedChange: ((id: string, pinned: boolean) => void) | undefined
     readonly onDismiss: (() => void) | undefined
   }) => unknown
-  /** The `sidebar.right.tab.guide.entry` slot's renderer (React fallback content). */
+  /**
+   * The `sidebar.right.tab.guide.entry` slot's renderer; when present it
+   * replaces the twin-drawn cell for that entry, matching the React body's
+   * `renderSlot` fallback layering.
+   */
   readonly renderEntry: ((props: {
     readonly entryId: string
     readonly kind: string
@@ -59,33 +63,34 @@ const EntryCell = <M>(
   shortcut: { readonly aria: string | undefined; readonly keys: readonly string[] } | undefined,
   open: (kind: string) => void,
 ): unknown => {
-  const icon = <N>(node: Html.H<N>): unknown =>
-    entry.description === undefined ? guideMoreGlyph(node) : cubeGlyph(node, described ? 26 : 22)
   const description = described ? entry.description?.() : undefined
-  return h.div.class(css.entryCell).children(
+  // The glyph rides the capsule's height: 22 beside a bare title, 26 beside
+  // two lines (the React EntryBox's sizing). The twin's entries ship no
+  // glyph face, so the icon always carries the placeholder ink class.
+  return h.div.class(guideCss.entryCell).children(
     h.button
       .attr('type', 'button')
-      .class(css.entry)
+      .class(guideCss.entry)
       .attr('data-sidebar-right-guide-entry', entry.kind)
       .attr('aria-keyshortcuts', shortcut?.aria ?? undefined)
       .on('click', () => { open(entry.kind) })
       .children(
-        h.span.class(css.entryIcon).children(
-          icon(h) as never,
+        h.span.class(guideCss.entryIcon).children(
+          cubeGlyph(h, description === undefined ? 22 : 26, guideCss.placeholderInk) as never,
         ),
-        h.span.class(css.entryText).children(
-          h.span.class(css.entryTitle).children(entry.title()),
-          description === undefined ? undefined : h.span.class(css.entryDescription).children(description),
+        h.span.class(guideCss.entryText).children(
+          h.span.class(guideCss.entryTitle).children(entry.title()),
+          description === undefined ? undefined : h.span.class(guideCss.entryDescription).children(description),
         ),
         shortcut === undefined || shortcut.keys.length === 0 ? undefined : shortcutKeysView(h, shortcut.keys) as never,
       ),
   )
 }
 
-/** The shortcut face's key list (React renders ShortcutKeys; the twin draws the keys inline). */
+/** The shortcut face's keycaps (React renders ShortcutKeys; the twin draws the same span + kbd shape). */
 const shortcutKeysView = <M>(h: Html.H<M>, keys: readonly string[]): unknown =>
-  h.span.class(css.shortcutKeys).children(
-    ...keys.map(key => h.kbd.class(css.shortcutKey).children(key)),
+  h.span.class(guideCss.shortcutKeys).children(
+    ...keys.map(key => h.kbd.class(guideCss.shortcutKey).children(key)),
   )
 
 /** The shipped guide fallback: hero compass, entry cells, and the more menu. */
@@ -95,9 +100,16 @@ const ShippedGuide = <M>(h: Html.H<M>, props: GuideBodyEffectProps): unknown => 
   )
   const described = visibleEntries.length <= 4
   const hasEntryActions = props.entries.length > 0
-  return h.div.class(css.guide).attr('data-sidebar-right-guide', '').children(
-    h.span.class(css.hero).attr('aria-hidden', 'true').children(compassGlyph(h, 56) as never),
-    ...visibleEntries.map(entry => EntryCell(h, entry, described, props.shortcuts.get(`${entry.kind}:${entry.id}`), (kind) => { props.open(kind) }) as never),
+  return h.div.class(guideCss.guide).attr('data-sidebar-right-guide', '').children(
+    h.span.class(guideCss.hero).attr('aria-hidden', 'true').children(compassGlyph(h, 56) as never),
+    ...visibleEntries.map(entry => (props.renderEntry === undefined
+      ? EntryCell(h, entry, described, props.shortcuts.get(`${entry.kind}:${entry.id}`), (kind) => { props.open(kind) })
+      : props.renderEntry({
+        entryId: entry.id,
+        kind: entry.kind,
+        title: entry.title(),
+        description: described ? entry.description?.() : undefined,
+      })) as never),
     hasEntryActions ? MoreMenu(h, props, visibleEntries) as never : undefined,
   )
 }
@@ -110,24 +122,26 @@ const MoreMenu = <M>(h: Html.H<M>, props: GuideBodyEffectProps, visibleEntries: 
     const entry = moreEntries.find(candidate => `${candidate.kind}:${candidate.id}` === entryId)
     if (entry !== undefined) props.open(entry.kind)
   }
-  return h.div.class(css.moreAnchor).children(
+  return h.div.class(guideCss.moreAnchor).children(
     h.button
       .attr('type', 'button')
-      .class(css.entry)
+      .class(guideCss.entry)
       .attr('aria-label', props.labels.more)
       .attr('aria-haspopup', 'menu')
       .on('click', () => {
         props.renderChain({
           entries: moreEntries,
           onOpen: openEntry,
-          onPinnedChange: (pinned) => { props.setPinned(pinned) },
-          onDismiss: undefined,
+          // The store action owns the pin mutation; the menu rows see it in
+          // the contract's (id, pinned) shape and the menu closes itself.
+          onPinnedChange: (id, pinned) => { props.setPinned(id, pinned) },
+          onDismiss: () => { },
         })
       })
       .children(
-        h.span.class(css.entryIcon).children(guideMoreGlyph(h) as never),
-        h.span.class(css.entryText).children(
-          h.span.class(css.entryTitle).children(props.labels.more),
+        h.span.class(guideCss.entryIcon).children(guideMoreGlyph(h) as never),
+        h.span.class(guideCss.entryText).children(
+          h.span.class(guideCss.entryTitle).children(props.labels.more),
         ),
       ),
   )

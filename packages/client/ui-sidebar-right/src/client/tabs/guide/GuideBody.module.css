@@ -129,3 +129,24 @@
 .moreAnchor .entry[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 
 .moreMenu { width: max-content; max-width: min(480px, calc(100vw - 24px)); }
+
+/* Appended by the Effect twin port: the guide fallback's shortcut keycaps,
+   mirroring ui-primitives' ShortcutKeys plain variant (span.keys > kbd.key). */
+.shortcutKeys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.shortcutKey {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+}
