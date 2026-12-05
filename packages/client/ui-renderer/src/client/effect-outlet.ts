@@ -1,20 +1,11 @@
 /**
- * Effect slot-outlet component: the M3 port of the React slot-rendering layer.
- *
- * The React renderer resolves slot entries through `bindings.tsx` and the React
- * outlets (`scoped-slots.tsx`), and renders them into React trees. This module
- * carries the Effect path: a component that reads slot entries from a registry face
- * and mounts each resolved child as an Effect component, re-rendering whenever the
- * slot manifest changes.
- *
- * Scope (M3): `single`, `keyed`, and `list` kinds resolve through the outlet; `chain`
- * entries and Component Factories stay React-only until M5 (they need owner-share
- * routing and `select` dispatch that the Effect view helper does not carry yet).
- * Session-scoped bindings (strict/maybe session kinds) stay React-only here too.
+ * Effect slot outlet. Native Effect entries mount as Effect children; React
+ * entries mount through the ordinary React slot providers and outlets so their
+ * injected hooks, stores, child slots and registry subscriptions stay intact.
  */
 
 import { Effect, Queue, Schema, Stream } from 'effect'
-import { Component, Subscription, UiSchema } from '@effect/ui'
+import { Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import {
   type SlotSpec,
@@ -37,6 +28,8 @@ export interface EffectOutletFace {
   storeSnapshotOf(entry: StoredEntry): { getSnapshot(): unknown } | undefined
   subscribe(key: string, listener: () => void): () => void
   getVersion(key: string): number
+  /** Mount a React slot with the registry's ordinary providers and derived props. */
+  mountReactSlot?(container: HTMLElement, key: string, entryKey: string | undefined): () => void
 }
 
 /**
@@ -74,15 +67,30 @@ const revalidationStream = (
     ),
   )
 
+const ReactSlotMount = Mount.make(
+  '@dsh/ui-renderer/react-slot',
+  { args: { face: Schema.Unknown, key: Schema.String, entryKey: Schema.optional(Schema.String) } },
+  (element: HTMLElement, _args, changes) =>
+    changes.pipe(Stream.switchMap(next =>
+      Stream.fromEffect(Effect.acquireRelease(
+        Effect.sync(() => {
+          const face = next.face as EffectOutletFace
+          if (face.mountReactSlot === undefined) throw new Error('React slot requires a registry renderer host')
+          return face.mountReactSlot(element, next.key, next.entryKey)
+        }),
+        dispose => Effect.sync(dispose),
+      ).pipe(Effect.andThen(Effect.never), Effect.scoped)),
+    ), Stream.runDrain, Effect.as(Component.noop)),
+)
+
 /**
- * The Effect slot-outlet component. Props carry the slot key and the face; the view
- * resolves entries fresh on every render, so each registry mutation (revalidation
- * message) re-renders the current entry set. Resolved children mount through their
- * component call signature with the shares the entry already carries — the root
- * binding's standard props, the entry's locale seat, and its store snapshot — the
- * same shares the Effect renderer passes at mount time.
+ * Render one slot, optionally selecting a keyed entry. Each slot uses one
+ * component runtime: native Effect entries receive root plain props, locale
+ * and store snapshots; React entries use the registry's ordinary providers
+ * and outlets for injection, hooks and child rendering. Registry changes
+ * update both paths. Disposing the Effect scope releases the mounted subtree.
  *
- * Keys: entries whose options key is set use it; otherwise the entry index keys the
+ * Native keys: entries whose options key is set use it; otherwise the entry index keys the
  * child, so child identity survives re-renders while the entry set is stable. The
  * keep-alive predicate holds a child while its key is in the current entry set, so a
  * removed entry unmounts on the next render.
@@ -128,6 +136,11 @@ export const EffectSlotOutlet = Html.component({
     const spec = face.specOf(key)
     const entries = visibleEntries(face, key, h.props.entryKey)
 
+    if (entries.some(entry => !Component.isComponent(entry.component))) {
+      return h.div
+        .attr('style', 'display: contents')
+        .onMount(ReactSlotMount({ face, key, ...(h.props.entryKey === undefined ? {} : { entryKey: h.props.entryKey }) }))
+    }
     if (spec === undefined || entries.length === 0) {
       return h.el('span')
         .attr('data-slot', key)

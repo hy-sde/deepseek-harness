@@ -6,6 +6,7 @@ import {
   Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
   type FC, type ReactNode,
 } from 'react'
+import { createRoot } from 'react-dom/client'
 import {
   SlotOwnershipError, StaleAuthorizationError, standardHookPropName,
   type ChainRenderOpts, type HocRenderOpts, type HostObservable, type KeyedStandardSource, type LocaleFace,
@@ -1566,6 +1567,33 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
       </SlotErrorBoundary>
     </div>
   )
+}
+
+/**
+ * Mount a React slot subtree inside an Effect-owned element. The ordinary
+ * providers and outlet retain injection, child authorization and live bindings.
+ * @param host - registry renderer host.
+ * @param container - element owned by this React root.
+ * @param slotKey - declared slot to render.
+ * @param entryKey - selected keyed entry, when applicable.
+ * @returns disposer for the React root.
+ */
+export function mountReactSlot(
+  host: SlotRendererHost,
+  container: HTMLElement,
+  slotKey: string,
+  entryKey: string | undefined,
+): () => void {
+  const root = createRoot(container)
+  const outlet = <SlotOutlet slotKey={slotKey} ownerProps={{}} opts={entryKey === undefined ? {} : { entryKey }} declaredInline={false} />
+  root.render(
+    <HostContext.Provider value={host}>
+      <RootStandardProvider>
+        <ScopeProvider scope="session-maybe">{outlet}</ScopeProvider>
+      </RootStandardProvider>
+    </HostContext.Provider>,
+  )
+  return () => { root.unmount() }
 }
 
 /**

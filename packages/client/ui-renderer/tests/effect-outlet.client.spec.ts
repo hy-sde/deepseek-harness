@@ -8,6 +8,8 @@
  * empty states, and keep-alive child identity across re-renders.
  */
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { act } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { defineStore } from '@deepseek-ai/dsh-client-store'
 import type { StandardSourceBinding, StoredEntry, Translate } from '@deepseek-ai/dsh-client-ui-slots'
@@ -15,7 +17,7 @@ import { Html } from '@effect/ui/html'
 import { SlotRegistry } from '../src/client/registry.ts'
 import { EffectSlotOutlet, type EffectOutletFace } from '../src/client/effect-outlet.ts'
 import { BrowserHost } from '@effect/ui/html'
-import { Effect, Scope, Schema } from 'effect'
+import { Effect, Exit, Scope, Schema } from 'effect'
 import { UiSchema } from '@effect/ui'
 
 // Test-only slot keys (merged so the typed face accepts them).
@@ -100,7 +102,7 @@ function notify(face: EffectOutletFace): void {
 }
 
 /** Mount the outlet component into a container under a dedicated scope. */
-async function mountOutlet(face: EffectOutletFace, key = 't.outlet'): Promise<{ container: HTMLDivElement; scope: Scope.Scope }> {
+async function mountOutlet(face: EffectOutletFace, key = 't.outlet'): Promise<{ container: HTMLDivElement; scope: Scope.Closeable }> {
   const container = document.createElement('div')
   document.body.append(container)
   const scope = Scope.makeUnsafe()
@@ -127,12 +129,61 @@ type ErasedRegisterOptions = {
   store?: unknown
   children?: Record<string, unknown>
   priority?: number
+  inject?: () => Record<string, unknown>
 }
 type ErasedRegister = {
   register: (options: ErasedRegisterOptions, component: unknown) => () => void
 }
 
 describe('EffectSlotOutlet', () => {
+  it('mounts React entries through the Effect lifecycle with injected hooks and live children', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SlotRegistry)
+    const binding = { key: undefined, hooks: {}, keyedHooks: {}, props: {} }
+    const bindingSource = { getSnapshot: () => binding, subscribe: () => () => {} }
+    ctx.slots.installScope('session', {
+      current: bindingSource,
+      bindingSource: () => bindingSource,
+    })
+    const register = ctx.slots.register.bind(ctx.slots) as ErasedRegister['register']
+    register({ name: 'root', children: {
+      't.outlet': { kind: 'single', scope: 'root' },
+    } }, Probe)
+    const source = { getSnapshot: () => 'injected', subscribe: () => () => {} }
+    register({
+      name: 't.outlet',
+      children: { 't.outlet.store': { kind: 'single', scope: 'root' } },
+      inject: () => ({ hooks: { value: source } }),
+    }, (props: {
+      useValue: (select: (value: string) => string) => string
+      renderSlot: (key: string, owner: object) => React.ReactNode
+    }) => createElement('section', null,
+      props.useValue(value => value),
+      props.renderSlot('t.outlet.store', {}),
+    ))
+    let mounted: { container: HTMLDivElement; scope: Scope.Closeable } | undefined
+    try {
+      mounted = await mountOutlet(ctx.slots.slotOutletFace())
+      const container = mounted.container
+      expect(container.textContent).toBe('injected')
+      let remove = () => {}
+      await act(async () => {
+        remove = register({ name: 't.outlet.store' }, () => createElement('b', null, 'child'))
+      })
+      expect(container.textContent).toBe('injectedchild')
+      await act(async () => { remove() })
+      expect(container.textContent).toBe('injected')
+    } finally {
+      if (mounted !== undefined) {
+        const { scope, container } = mounted
+        await act(async () => { await Effect.runPromise(Scope.close(scope, Exit.void)) })
+        expect(container.querySelector('section')).toBeNull()
+        container.remove()
+      }
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('renders registered entries as Effect children with derived shares', async () => {
     const face = outletFace({
       props: { greeting: 'hi' },

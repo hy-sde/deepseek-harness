@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-renderer` 挂载组装完成的 dsh Web 客户端 GUI：完整客户端插件名册稳定后，启动内核调用 `ctx.uiRenderer.mount(container)`，它会 hydrate 不依赖框架的启动页，并在下一次绘制前切换到完整的 React 应用。业务插件仍是接收类型化 props 的普通 React 组件，通过 props 获取会话与 Workspace 数据，永远不需要自行接线订阅——渲染器在 slot outlet 处把运行时的裸 observable source 绑定为 selector 钩子。Web 外壳与启动内核是它仅有的直接消费方，因此只要组合需要 React 渲染的 GUI，就需要它。
+`dsh-client-ui-renderer` 在客户端插件名册稳定后挂载组装完成的 dsh Web GUI。应用框架使用 Effect UI；React slot 后代通过普通 React outlet 接收注入回调、绑定的 selector 钩子及已授权的子 slot 渲染函数。业务插件通过类型化 props 获取会话与 Workspace 数据，无需自行接线订阅。Web 启动内核拥有加载页交接与文档样式。
 
 ## 目录
 
@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包属于基础设施：Web 外壳与启动内核是它仅有的直接消费方。只要组合需要 React 渲染的 GUI，就需要它——`dsh-client-web` 加载名册，等待名册稳定且启动审计通过，然后调用 `ctx.uiRenderer.mount(container)`。
+本包是 Web GUI 的基础设施。`dsh-client-web` 加载名册，等待启动审计通过，然后调用 `ctx.effectRenderer.mount('root', container, props)`。
 
 ### 挂载做什么
 
-`mount(container)` 同步安装已物化模块的样式，在存在启动 DOM 时 hydrate，然后渲染应用。返回的 disposer 先卸载 React 再释放样式。每个 renderer 实例持有一个活动挂载；同时第二次挂载会被拒绝，旧 disposer 不会移除后续挂载。插件销毁也会释放活动挂载。渲染器执行唯一的上下文级 `renderSlot('root')`，根占用方拥有产品布局。
+`mount(key, container, props)` 挂载 slot 中注册的 Effect 组件，并返回用于更新 props、发送消息与销毁的 handle。空 slot 会等待注册。同一 renderer 实例拒绝同时挂载同一 slot；旧 disposer 不会移除后续挂载。插件销毁会释放所有挂载。Web 启动内核在应用挂载后移除自己的加载页。
 
 ### 对业务插件
 
@@ -47,13 +47,15 @@ kind: "package-reference"
 
 ### 激活与挂载
 
-插件注入 `modules`，安装 Slot renderer，并发布 [`UiRenderer`](src/client/renderer.ts) 实例。其 [`DocumentStyles`](src/client/styles/document-styles.ts) 构造器只保留依赖；显式 `mount()` 订阅模块记录变化，并在 React 挂载前安装 CSS。后续物化、依赖变化和失效会同步更新资源。元信息及逐文件文本缓存由 renderer 持有，并以模块记录为键，替换后的记录不会复用旧文本。
+插件创建 Slot 注册表并发布 [`EffectRenderer`](src/client/effect-renderer.ts)。Web 启动内核拥有 [`DocumentStyles`](src/client/styles/document-styles.ts)：显式 `mount()` 订阅模块记录变化并安装 CSS。后续物化、依赖变化和失效会同步更新已安装资源。元信息及逐文件文本缓存以模块记录为键，替换后的记录不会复用旧文本。
 
 对于带有 `meta` 的模块，样式来自其可选的 `stylesheets` 字典：以样式在所属包内的路径为键，每份描述提供 `text(context)`。安装的每个 style 元素以 `data-plugin` 携带所属包名，以 `data-path` 携带该路径。已加载依赖的资源先于消费者；同一包内相同路径共用一个 style 节点。组件挂载和卸载不登记样式。失败只影响其自身的样式：模块的 `meta()` 或某份描述的 `text()` 抛错，或某路径已有同一包内另一模块提供的不同 CSS 时，renderer 不安装该样式，通过 `console.error` 报告一次，并照常安装其余样式。路径冲突时保留已安装的文本。失败的生产函数只会在替换后的模块记录上重新运行。实时替换期间，旧样式保留到被替换的插件完成卸载。
 
 ### Slot 绑定
 
 `createSlotRenderer` 把 slot 注册表连接到 React：普通 entry list 与 Factory definition 成为响应式 source，每个 outlet 或 occurrence 经已安装的渲染器渲染。业务插件通过带类型的 `hooks` 传递裸 observable source；渲染器经 uSES 适配器在渲染位置完成绑定。Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，渲染期记录保持弱引用，幂等 effect 仅强引用 mounted occurrences，同时在 effect replay 期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方 registration，每个边界随自身 scope incarnation 重置。
+
+Effect 应用框架通过普通 React provider 与 outlet 挂载 React slot 后代。这些后代与 React 挂载的 entry 一样接收注入回调、绑定钩子、store action 和已授权的子 slot 渲染函数；嵌套 slot 注册保持实时更新。原生 Effect entry 继续使用 Effect 挂载路径。每个 slot 使用一种组件运行时；React 挂载的后代 slot 包含 React entry。
 
 ### 身份
 

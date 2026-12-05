@@ -25,6 +25,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotAssemblyError } from './errors.ts'
 import type { EffectFactoryOutletFace, EffectOutletFace } from './scoped-slots.effect.ts'
+import { mountReactSlot } from './scoped-slots.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -432,6 +433,7 @@ export class SlotRegistry extends Service {
     // but the face serves cross-program keys where K is wider.
     const wide = (key: string) => key as keyof SlotMap & string
     return {
+      mountReactSlot: (container, key, entryKey) => mountReactSlot(this.hostFace(), container, key, entryKey),
       specOf: key => this.spec(wide(key)),
       entriesOfSlot: key => this.entriesOfSlot(wide(key)),
       rootBinding: () => this._rootBinding,
