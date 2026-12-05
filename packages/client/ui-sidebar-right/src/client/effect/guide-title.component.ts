@@ -7,7 +7,7 @@
  */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
-import { compassGlyph, css } from './shared.ts'
+import { compassGlyph, guideCss } from './shared.ts'
 
 /** The title seat's resolved faces. */
 export interface GuideTitleEffectProps {
@@ -30,7 +30,7 @@ export const GuideTitleEffect = Html.component({
   view: (h, _model) => {
     const { title } = h.props as { readonly title: string }
     return h.span.children(
-      compassGlyph(h, 16, css.titleIcon) as never,
+      compassGlyph(h, 16, guideCss.titleIcon) as never,
       title,
     )
   },

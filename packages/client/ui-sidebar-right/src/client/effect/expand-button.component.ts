@@ -10,7 +10,7 @@
  */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
-import { css, panelLeftGlyph } from './shared.ts'
+import { expandCss, panelLeftGlyph } from './shared.ts'
 
 /** The button's resolved faces. */
 export interface ExpandButtonEffectProps {
@@ -45,12 +45,12 @@ export const ExpandButtonEffect = Html.component({
     if (props.expanded && !props.onMobile) return h.span
     return h.button
       .attr('type', 'button')
-      .class(props.expanded ? `${css.button} ${css.expanded}` : css.button)
+      .class(props.expanded ? `${expandCss.button} ${expandCss.expanded}` : expandCss.button)
       .attr('disabled', props.expanded ? 'disabled' : undefined)
       .attr('aria-label', labels.expandAria)
       .attr('aria-keyshortcuts', props.shortcut?.aria ?? undefined)
       .attr('data-sidebar-right-expand', '')
       .on('click', () => { setExpanded(true) })
-      .children(panelLeftGlyph(h) as never)
+      .children(panelLeftGlyph(h, expandCss.icon) as never)
   },
 })

@@ -29,9 +29,10 @@ export interface RightbarSeatEffectProps {
   readonly canShow: boolean
   readonly active: boolean
   readonly expanded: boolean
+  /** Viewport-driven auto fullscreen (viewport below the wide breakpoint); the twin adds it to the mode flag. */
+  readonly autoFullscreen: boolean
   readonly fullscreen: boolean
   readonly floatsCount: number
-  readonly setExpanded: (expanded: boolean) => void
   readonly toggleExpanded: () => void
   readonly toggleFullscreen: () => void
   readonly syncPresentation: (presentation: {
@@ -63,9 +64,8 @@ export const RightbarSeatEffect = Html.component({
     canShow: Schema.Boolean,
     active: Schema.Boolean,
     expanded: Schema.Boolean,
-    fullscreen: Schema.Boolean,
+    autoFullscreen: Schema.Boolean,
     floatsCount: Schema.Number,
-    setExpanded: Schema.Unknown,
     toggleExpanded: Schema.Unknown,
     toggleFullscreen: Schema.Unknown,
     syncPresentation: Schema.Unknown,
@@ -80,28 +80,29 @@ export const RightbarSeatEffect = Html.component({
   update: ($, _message) => $.model,
   view: (h, _model) => {
     const props = h.props as unknown as RightbarSeatEffectProps
-    const setExpanded = props.setExpanded
     const toggleExpanded = props.toggleExpanded
     const toggleFullscreen = props.toggleFullscreen
     const syncPresentation = props.syncPresentation
     const labels = props.labels
     const shortcuts = props.shortcuts
-    // One report per render; a mount is a mount. The service coalesces
-    // repeats of the same presentation.
+    // The React twin's presentation formula: fullscreen is the mode flag plus
+    // the viewport's auto fullscreen, and the AppFrame track reserves space
+    // only when the panel is shown without auto fullscreen.
+    const fullscreen = props.autoFullscreen || props.fullscreen
     syncPresentation({
       shown: props.active && props.expanded,
-      track: props.active && props.expanded && !props.fullscreen,
-      fullscreen: props.fullscreen,
+      track: props.active && props.expanded && !props.autoFullscreen,
+      fullscreen,
     })
-    const next = props.fullscreen ? 'push' : 'fullscreen'
-    const modeLabel = props.fullscreen ? labels.exitFullscreen : labels.toFullscreen
+    const next = fullscreen ? 'push' : 'fullscreen'
+    const modeLabel = fullscreen ? labels.exitFullscreen : labels.toFullscreen
     return h.div
       .class(css.panel)
       .style({
-        '--dsh-sidebar-right-panel-width': props.fullscreen ? 'calc(100vw + 1px)' : `${props.width}px`,
+        '--dsh-sidebar-right-panel-width': fullscreen ? 'calc(100vw + 1px)' : `${props.width}px`,
       })
       .attr('data-sidebar-right-session', props.sessionId)
-      .attr('data-sidebar-right-panel', props.fullscreen ? 'fullscreen' : 'push')
+      .attr('data-sidebar-right-panel', fullscreen ? 'fullscreen' : 'push')
       .attr('data-sidebar-right-open', props.expanded ? '' : undefined)
       .attr('aria-hidden', !props.expanded && props.floatsCount === 0 ? 'true' : undefined)
       .children(
@@ -114,15 +115,15 @@ export const RightbarSeatEffect = Html.component({
             .attr('aria-keyshortcuts', shortcuts.mode?.aria ?? undefined)
             .attr('data-sidebar-right-mode', next)
             .on('click', () => { toggleFullscreen() })
-            .children(fullscreenGlyph(h, props.fullscreen) as never),
+            .children(fullscreenGlyph(h, fullscreen) as never),
           h.button
             .attr('type', 'button')
             .class(css.iconButton)
             .attr('aria-label', labels.collapseAria)
             .attr('aria-keyshortcuts', shortcuts.toggle?.aria ?? undefined)
             .attr('data-sidebar-right-toggle', '')
-            .on('click', () => { setExpanded(false); toggleExpanded() })
-            .children(panelLeftGlyph(h) as never),
+            .on('click', () => { toggleExpanded() })
+            .children(panelLeftGlyph(h, css.collapseGlyph) as never),
         ),
       )
   },

@@ -81,6 +81,7 @@ export const RightbarRootEffect = Html.component({
     return h.div.children(...props.views.map((view) => {
       const active = props.visible && view.selected
       return h.div
+        .key(view.sessionId)
         .class(css.session)
         .attr('hidden', active ? undefined : 'hidden')
         .attr('data-sidebar-right-session', view.sessionId)
