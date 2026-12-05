@@ -72,7 +72,6 @@ const props: TaskManagerPageEffectProps = {
   status: 'ready',
   t,
   onNewTask: () => { },
-  onUseRecommendation: () => { },
   onRetry: () => Promise.resolve(),
 }
 
