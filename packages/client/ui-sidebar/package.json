@@ -63,7 +63,9 @@
     "react": "^18.2.0",
     "clsx": "^2.0.0",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
-    "@deepseek-ai/dsh-client-product-analytics": "workspace:*"
+    "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "files": [
     "locale/*.json",
