@@ -192,7 +192,7 @@ const EnsurePagesOnMount = Mount.makeStream(
   (_node, { ensurePages }) =>
     Stream.concat(
       Stream.map(Stream.make(null), () => {
-        ;(ensurePages as WikiPanelEffectActions).ensurePages()
+        void (ensurePages as WikiPanelEffectActions).ensurePages()
         return Component.noop
       }),
       Stream.never,
