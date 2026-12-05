@@ -42,7 +42,7 @@ export interface EffectRendererService {
    * this element out of its own render output.
    * @returns mount handle, valid across the pending and mounted phases.
    */
-  mount(key: string, container: HTMLElement): EffectMount
+  mount(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount
   /**
    * Whether the slot has a registered entry the Effect path could mount —
    * compositions without an Effect entry skip the mount silently.
@@ -110,16 +110,16 @@ export class EffectRenderer implements EffectRendererService {
 
   constructor(private readonly host: EffectHostFace) { }
 
-  mount(key: string, container: HTMLElement): EffectMount {
+  mount(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount {
     if (this.disposed) throw new Error('effect-renderer: cannot mount after dispose')
     if (this.mounts.has(key) || this.pending.has(key)) {
       throw new Error(`effect-renderer: slot "${key}" already has a live mount`)
     }
     if (this.host.entries(key)[0] === undefined) {
-      return this.mountPending(key, container)
+      return this.mountPending(key, container, extraProps)
     }
     // Fail loud before any record exists (missing locale face, empty slot).
-    const prepared = this.prepare(key)
+    const prepared = this.prepare(key, extraProps)
     const record: MountRecord = {
       container,
       scope: undefined as never,
@@ -162,7 +162,7 @@ export class EffectRenderer implements EffectRendererService {
    * callback-ref completes it; the same handle serves both phases, so a
    * `dispose` captured before completion still tears down the live mount.
    */
-  private mountPending(key: string, container: HTMLElement): EffectMount {
+  private mountPending(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount {
     // The face supplies closures bound at construction; the property read
     // keeps them this-safe (unbound-method suppressed for the local).
     // eslint-disable-next-line @typescript-eslint/unbound-method -- face closures are bound at construction
@@ -173,7 +173,7 @@ export class EffectRenderer implements EffectRendererService {
     // fiber self-death plus a later remount leaves the old handle stale —
     // disposeMount's identity guard keeps later mounts out of its reach.
     let bound: MountRecord | undefined
-    const completion = this.completion(key, container, (record) => {
+    const completion = this.completion(key, container, extraProps, (record) => {
       bound = record
     })
     const unsubscribe = wait(key, completion)
@@ -191,7 +191,12 @@ export class EffectRenderer implements EffectRendererService {
    * @param capture - receives the completed record exactly once, binding the
    *   pending handle to this mount and to no later one.
    */
-  private completion(key: string, container: HTMLElement, capture: (record: MountRecord) => void): () => void {
+  private completion(
+    key: string,
+    container: HTMLElement,
+    extraProps: Readonly<Record<string, unknown>> | undefined,
+    capture: (record: MountRecord) => void,
+  ): () => void {
     return () => {
       // Stay subscribed while the slot is still empty: registration churn can
       // fire notifications without an entry, and consuming the subscription on
@@ -202,7 +207,7 @@ export class EffectRenderer implements EffectRendererService {
       cancel()
       this.pending.delete(key)
       try {
-        const prepared = this.prepare(key)
+        const prepared = this.prepare(key, extraProps)
         const record: MountRecord = {
           container,
           scope: undefined as never,
@@ -255,7 +260,7 @@ export class EffectRenderer implements EffectRendererService {
    * Validate the slot's first entry and derive its mount-time props. All
    * failure modes throw here, before any record or scope exists.
    */
-  private prepare(key: string): PreparedMount {
+  private prepare(key: string, extraProps?: Readonly<Record<string, unknown>>): PreparedMount {
     const entry = this.host.entries(key)[0]
     if (entry === undefined) throw new Error(`effect-renderer: slot "${key}" has no registered entry`)
     const component = entry.component as Parameters<typeof BrowserHost.mount>[0]
@@ -264,6 +269,7 @@ export class EffectRenderer implements EffectRendererService {
       ...binding.props,
       ...(entry.locale === undefined ? {} : { t: this.requireLocaleSeat(entry.locale) }),
       ...storeProps(entry, this.host),
+      ...extraProps,
     }
     return { component, props }
   }

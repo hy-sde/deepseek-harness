@@ -183,10 +183,10 @@ describe('TestClient (jsdom)', () => {
     expect(client.connection.state.getSnapshot()).toBe('connected')
   })
 
-  it('refuses to mount a roster that provides no uiRenderer instead of returning an empty container', async () => {
+  it('refuses to mount a roster that provides no effectRenderer instead of returning an empty container', async () => {
     const before = document.body.childElementCount
     await expect(TestClient.start({ roster: API_ROSTER }, RemoteMock.create().load(remoteDefaultResponses), { mount: true }))
-      .rejects.toThrow('mount requested, but the roster provides no `uiRenderer`')
+      .rejects.toThrow('mount requested, but the roster provides no `effectRenderer`')
     expect(document.body.childElementCount).toBe(before)
   })
 

@@ -4,7 +4,7 @@ import { Html } from '@effect/ui/html'
 import css from './AppFrame.module.css'
 import { CENTER_MIN, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, clampWidth } from './columns.ts'
 import { DocumentTitleEffect } from './DocumentTitle.component.ts'
-
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 /**
  * Effect twin of {@link ./AppFrame.tsx | AppFrame} for the M6 close-out.
  *
@@ -26,6 +26,11 @@ export interface AppFrameEffectColumns {
   readonly sidebar: number
   readonly center: number
   readonly rightbar: number
+}
+
+/** Browser posture supplied by the root registration. */
+export interface AppFrameEffectInjected {
+  hooks: { foldedLandscape: HostObservable<boolean> }
 }
 
 /** Everything the frame view needs, already resolved by the owner. */
@@ -52,13 +57,17 @@ export interface AppFrameEffectProps {
   readonly leadingMounted: boolean
   readonly panelId: string | null
   readonly productTitle: string
-  /** Seat renderers stay opaque until the close-out flip wires the real contract. */
-  readonly renderSidebar: () => unknown
-  readonly renderMain: () => unknown
-  readonly renderRightbar: () => unknown
-  readonly renderBottom: () => unknown
-  readonly renderOverlay: () => unknown
-  readonly renderLeading: () => unknown
+  /**
+   * Slot subtree renderers the owner supplies (the effect-assembly builders):
+   * each receives the view's helper so entry mounting runs inside the frame's
+   * keep-alive blocks; `renderMain` additionally takes the selected entry key.
+   */
+  readonly renderSidebar: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderMain: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderRightbar: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderBottom: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderOverlay: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderLeading: (h: unknown, options?: { readonly entryKey?: string }) => unknown
   /** Owner callbacks. Drag deltas carry the offset from the start snapshot (React parity). */
   readonly onToggleSidebar: () => void
   /** Sidebar drag delta from drag start; {@link AppFrameEffectProps.onSidebarStart} snapshots the base. */
@@ -285,18 +294,18 @@ export const AppFrameEffect = Html.component({
       .class(css.sidebarCol)
       .style(props.drawer ? { width: `${props.sidebarWidth}px` } : {})
       .attr('inert', props.drawer && props.sidebarCollapsed ? '' : undefined)
-      .children(props.renderSidebar() as never)
+      .children(props.renderSidebar(h) as never)
     const mainPanel = h
       .div
       .class(css.mainPanel)
       .attr('data-global-panel', props.panelId !== null ? '' : undefined)
-      .children(props.renderMain() as never)
+      .children(props.renderMain(h, { entryKey: props.panelId ?? 'conversation' }) as never)
     const rightbarCol = h
       .div
       .class(css.rightbarCol)
       .attr('data-rightbar-col', '')
       .attr('inert', props.drawerOpen ? '' : undefined)
-      .children(props.renderRightbar() as never)
+      .children(props.renderRightbar(h) as never)
     const frame = h
       .div
       .class(css.frame)
@@ -319,13 +328,12 @@ export const AppFrameEffect = Html.component({
         h.div.class(css.centerCol).attr('inert', props.drawerOpen ? '' : undefined).children(mainPanel),
         rightbarCol,
         h.div.class(css.bottomRow).attr('data-shell-bottom', '').attr('inert', props.drawerOpen ? '' : undefined)
-          .children(props.renderBottom() as never),
+          .children(props.renderBottom(h) as never),
         h.div.class(css.overlayLayer).attr('data-shell-overlay', '')
-          .children(props.renderOverlay() as never),
-        h.div.attr('data-shell-effect', '').children(),
+          .children(props.renderOverlay(h) as never),
         props.leadingMounted
           ? h.div.class(css.leadingSeat).attr('data-shell-leading', '').attr('inert', props.drawerOpen ? '' : undefined)
-            .children(props.renderLeading() as never)
+            .children(props.renderLeading(h) as never)
           : undefined,
         sidebarHandle
           ? AppFrameDragHandle(h, {

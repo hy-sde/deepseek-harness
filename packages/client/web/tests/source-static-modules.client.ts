@@ -5,13 +5,8 @@
  * a TypeScript test project cannot include a file outside its `rootDir`, so the `apps/web` project and
  * the package test projects each need their own. Change both together.
  */
-import * as React from 'react'
-import * as ReactJsxRuntime from 'react/jsx-runtime'
-import * as ReactDom from 'react-dom'
-import * as ReactDomClient from 'react-dom/client'
 import * as Cordis from '@deepseek-ai/cordis'
 import * as Zod from '@deepseek-ai/zod'
-import * as ReactVirtual from '@tanstack/react-virtual'
 import * as EffectLib from 'effect'
 import * as EffectUi from '@effect/ui'
 import * as EffectUiHtml from '@effect/ui/html'
@@ -28,13 +23,8 @@ import type { PlatformModule } from '@deepseek-ai/dsh-client-web/src/platform.ts
  */
 export function getStaticModules(): ClientModuleCreateOptions['staticModules'] {
   const sources = {
-    'react': React,
-    'react/jsx-runtime': ReactJsxRuntime,
-    'react-dom': ReactDom,
-    'react-dom/client': ReactDomClient,
     '@deepseek-ai/cordis': Cordis,
     '@deepseek-ai/zod': Zod,
-    '@tanstack/react-virtual': ReactVirtual,
     'effect': EffectLib,
     '@effect/ui': EffectUi,
     '@effect/ui/html': EffectUiHtml,
