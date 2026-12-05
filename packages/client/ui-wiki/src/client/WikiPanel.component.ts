@@ -3,11 +3,14 @@
  * component's main-slot pane. DOM classes, confirm texts, and store calls
  * match the React twin exactly so the close-out flip wave can swap engines
  * without visual changes; input drafts live in the component model so the
- * wiki store stays the only shared writer.
+ * wiki store stays the only shared writer. The first-mount page load runs
+ * through the root element's `EnsurePages` mount (parity with the React
+ * mount effect that calls `wikiStore.ensurePages()` once).
  */
 
-import { Schema } from 'effect'
+import { Schema, Stream } from 'effect'
 import type { View } from '@effect/ui'
+import { Component, Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import cssPage from './WikiPanel.module.css'
 import cssBlock from './BlockTree.module.css'
@@ -72,6 +75,7 @@ export type WikiPanelEffectState = {
 
 /** Store action face the twin calls; mirrors the React component's usage. */
 export interface WikiPanelEffectActions {
+  ensurePages(): Promise<void>
   openPage(name: string): Promise<void>
   backToPages(): void
   setSearchQuery(query: string): void
@@ -109,7 +113,7 @@ export type WikiPanelEffectMessage =
   | { readonly _tag: 'EditDraft'; readonly id: number; readonly draft: string }
   | { readonly _tag: 'CancelEdit'; readonly id: number }
   | { readonly _tag: 'ToggleAdd'; readonly id: number }
-  | { readonly _tag: 'AddDraft'; readonly id: number; readonly draft: string }
+  | { readonly _tag: 'AddDraft'; readonly id: number | null; readonly draft: string }
   | { readonly _tag: 'CommitAdd'; readonly parentId: number | null; readonly pageName: string }
 
 /** Schema for the twin's internal message union (mount sends must survive). */
@@ -134,7 +138,7 @@ export const WikiPanelEffectMessageSchema = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('EditDraft'), id: Schema.Number, draft: Schema.String }),
   Schema.Struct({ _tag: Schema.Literal('CancelEdit'), id: Schema.Number }),
   Schema.Struct({ _tag: Schema.Literal('ToggleAdd'), id: Schema.Number }),
-  Schema.Struct({ _tag: Schema.Literal('AddDraft'), id: Schema.Number, draft: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal('AddDraft'), id: Schema.NullOr(Schema.Number), draft: Schema.String }),
   Schema.Struct({
     _tag: Schema.Literal('CommitAdd'),
     parentId: Schema.NullOr(Schema.Number),
@@ -175,6 +179,25 @@ interface WikiPanelEffectModel {
 
 /** Empty model: every input starts blank, nothing editing. */
 const INITIAL_MODEL: WikiPanelEffectModel = { newTitle: '', editing: {}, adding: {} }
+
+/**
+ * First-mount page load: parity with the React component's
+ * `useEffect(() => { void wikiStore.ensurePages() }, [])` — the wire face is
+ * bound before any panel mounts, and the store does no I/O until the first
+ * call, so the list fills exactly once per panel mount.
+ */
+const EnsurePagesOnMount = Mount.makeStream(
+  'EnsurePages',
+  { args: { ensurePages: Callback } },
+  (_node, { ensurePages }) =>
+    Stream.concat(
+      Stream.map(Stream.make(null), () => {
+        ;(ensurePages as WikiPanelEffectActions).ensurePages()
+        return Component.noop
+      }),
+      Stream.never,
+    ),
+)
 
 export const WikiPanelEffect = Html.component({
   name: 'WikiPanel',
@@ -253,6 +276,7 @@ export const WikiPanelEffect = Html.component({
     return h.div
       .class(cssPage.page)
       .attr('data-wiki-panel', '')
+      .onMount(EnsurePagesOnMount({ ensurePages: h.props.actions }))
       .children(
         h.div
           .class(cssPage.inner)

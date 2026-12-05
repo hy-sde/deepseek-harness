@@ -64,6 +64,7 @@ const record = (entry: string): Promise<void> => {
   return Promise.resolve()
 }
 const actions: WikiPanelEffectActions = {
+  ensurePages: () => record('ensurePages'),
   openPage: name => record(`open:${name}`),
   backToPages: () => record('back'),
   setSearchQuery: query => record(`search:${query}`),
@@ -77,6 +78,7 @@ const actions: WikiPanelEffectActions = {
 }
 
 let scopes: Scope.Closeable[] = []
+const settledEnsureCalls: Record<string, number> = {}
 
 async function mount(
   component: unknown,
@@ -112,6 +114,13 @@ async function mount(
   if (root === null) {
     throw new Error(`mount ${key} produced no root element`)
   }
+  // The root element's EnsurePages mount fires asynchronously after the first
+  // paint; let it land here so each test starts with a settled call log and
+  // asserts only its own interactions.
+  await new Promise(resolve => setTimeout(resolve, 60))
+  const settledCalls = [...calls]
+  while (calls[0] === 'ensurePages') calls.shift()
+  settledEnsureCalls[key] = settledCalls.filter(entry => entry === 'ensurePages').length
   return root as HTMLElement
 }
 
@@ -120,6 +129,7 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
     calls.length = 0
     document.body.innerHTML = ''
   })
+
 
   afterEach(() => {
     for (const scope of scopes) Effect.runSync(Scope.close(scope, Exit.void))
@@ -135,6 +145,11 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
     expect(rows.length).toBe(2)
     const dates = root.querySelectorAll(`.${cssPage.pageDate!.split(' ')[0]!}`)
     expect(dates.length).toBe(1)
+  })
+
+  it('calls ensurePages exactly once on mount through the store face', async () => {
+    await mount(WikiPanelEffect, { state, actions, t }, 'wiki-ensure')
+    expect(settledEnsureCalls['wiki-ensure']).toBe(1)
   })
 
   it('opens a page from its title and falls back to the id form', async () => {
