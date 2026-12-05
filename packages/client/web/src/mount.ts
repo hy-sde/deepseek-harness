@@ -47,7 +47,7 @@ export async function mountClient(ctx: Context, container: HTMLElement): Promise
     })
     observer.observe(container)
     const pushFacts = () => {
-      root.setProps(layout.frameProps.getSnapshot())
+      root.setProps({ ...layout.frameProps.getSnapshot() })
     }
     pushFacts()
     const disposeFacts = layout.frameProps.subscribe(pushFacts)

@@ -15,6 +15,24 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PanelInfo } from './service.ts'
 import { AppFrameEffect, type AppFrameEffectInjected } from './AppFrame.component.ts'
+
+/**
+ * Erased register face: AppFrameEffect's two-parameter view signature cannot
+ * satisfy the composed-props SlotComponent constraint at this call site yet
+ * (registration-flip follow-up).
+ */
+type ErasedRegister = {
+  register(
+    options: {
+      name: string
+      locale?: unknown
+      children?: unknown
+      store?: unknown
+      inject?: unknown
+    },
+    component: unknown,
+  ): () => void
+}
 import { createLayoutStore } from './stores.ts'
 import { FrameMachine } from './frame-machine.ts'
 import { LayoutController } from './service.ts'
@@ -211,7 +229,7 @@ export function apply(ctx: ClientContext): void {
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, frame)
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
-    const disposeRegistration = ctx.slots.register({
+    const disposeRegistration = (ctx.slots as unknown as ErasedRegister).register({
       name: 'root',
       locale: 'common',
       children: {

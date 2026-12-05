@@ -19,6 +19,12 @@
       ],
       "@effect/ui-kit/*": [
         "/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-layout/client": [
+        "../../client/ui-layout/src/client"
+      ],
+      "@deepseek-ai/dsh-client-ui-renderer/client": [
+        "../../client/ui-renderer/src/client"
       ]
     },
     "rootDir": "src",
@@ -60,6 +66,9 @@
     },
     {
       "path": "../../host/webserver"
+    },
+    {
+      "path": "../ui-layout"
     }
   ],
   "exclude": [
