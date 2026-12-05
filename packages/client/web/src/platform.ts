@@ -6,6 +6,12 @@
 
 /** The module specifiers the shell shares into the frozen module table. */
 export const PLATFORM_MODULES = [
+  'react',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  'react-dom',
+  'react-dom/client',
+  '@tanstack/react-virtual',
   '@deepseek-ai/cordis',
   '@deepseek-ai/zod',
   'effect', '@effect/ui', '@effect/ui/html',

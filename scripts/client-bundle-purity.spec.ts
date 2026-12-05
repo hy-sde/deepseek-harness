@@ -3,12 +3,16 @@
  * source-map chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { build, type Rolldown, type TsdownBundle, type UserConfig } from 'tsdown'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  createClientModuleSystem, type ClientModuleLoaderTarget,
+} from '@deepseek-ai/dsh-client-modules/client'
 import { clientBundle, requestedExternals, staticLinked } from '../packages/client/tsdown.client.ts'
 import { STATIC_MODULE_MANIFEST_EXPORT } from '../packages/client/web/src/platform.ts'
 import type { DshClientModuleManifest } from '@deepseek-ai/dsh-package-manifest'
@@ -331,6 +335,78 @@ function dynamicImportFixture(prefix: string): string {
 }
 
 describe('client bundle dynamic imports', () => {
+  it('shares shell React and JSX identities across the entry and lazy browser chunks', async () => {
+    const webRequire = createRequire(new URL('../packages/client/web/package.json', import.meta.url))
+    const React = webRequire('react') as {
+      useState: unknown
+      isValidElement: (element: unknown) => boolean
+    }
+    const ReactJSXRuntime = webRequire('react/jsx-runtime') as Record<string, unknown>
+    const root = dynamicImportFixture('dsh-client-react-chunks-')
+    symlinkSync(join(packageDir('client/web'), 'node_modules'), join(root, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir')
+    const source = [
+      'import { useState } from "react"',
+      'import { jsx } from "react/jsx-runtime"',
+      'export { useState }',
+      'export const element = jsx("span", { children: "plugin" })',
+    ].join('\n')
+    writeFileSync(join(root, 'lib/types/client/index.js'), `${source}\nexport const load = () => import("./terminal.js")\n`)
+    writeFileSync(join(root, 'lib/types/client/terminal.js'), `${source}\n`)
+    const config = clientConfigs(root)[0]
+    if (config === undefined) throw new Error('client config missing')
+    const builds = await build({
+      ...config, cwd: root, config: false, tsconfig: false,
+      write: false, clean: false, exports: false, report: false, logLevel: 'silent',
+    })
+    try {
+      const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+      expect(chunks.map(chunk => chunk.fileName).sort()).toEqual(['client.js', 'client.terminal.js'])
+      for (const chunk of chunks) {
+        expect(chunk.imports).toEqual(expect.arrayContaining(['react', 'react/jsx-runtime']))
+        expect(chunk.imports.some(specifier => specifier.startsWith('./'))).toBe(false)
+      }
+      const target: ClientModuleLoaderTarget = {
+        mode: 'queue', pendingQueue: [], load: () => {},
+        create: options => createClientModuleSystem(target, { id: 'bootstrap', exports: {} }, options),
+      }
+      const entryUrl = `plugins/??${REQUESTING_PACKAGE}/client.js&rev=1`
+      const fetched: string[] = []
+      const modules = target.create({
+        boot: { rev: '1', entries: [{ id: REQUESTING_PACKAGE, url: entryUrl, rev: '1' }],
+          batches: [{ phase: 'application', url: entryUrl, rev: '1', entries: [REQUESTING_PACKAGE] }] },
+        staticModules: [
+          { id: 'react', factory: () => React },
+          { id: 'react/jsx-runtime', factory: () => ReactJSXRuntime },
+        ],
+        loadBundle: async (url) => {
+          fetched.push(url)
+          const fileName = url === entryUrl ? 'client.js' : url.split('/').at(-1)?.split('?')[0]
+          const chunk = chunks.find(candidate => candidate.fileName === fileName)
+          if (chunk === undefined) throw new Error(`missing fixture bundle: ${url}`)
+          runInNewContext(chunk.code, { window: { __ModuleLoader__: target } })
+        },
+      })
+      onTestFinished(() => modules.dispose())
+      const entry = await modules.import(REQUESTING_PACKAGE) as {
+        useState: unknown
+        element: unknown
+        load: () => Promise<{ useState: unknown; element: unknown }>
+      }
+      expect(entry.useState).toBe(React.useState)
+      expect(React.isValidElement(entry.element)).toBe(true)
+      expect(fetched).toEqual([entryUrl])
+      const lazy = await entry.load()
+      expect(lazy.useState).toBe(entry.useState)
+      expect(React.isValidElement(lazy.element)).toBe(true)
+      expect(fetched).toEqual([entryUrl, `plugins/${REQUESTING_PACKAGE}/client.terminal.js?rev=1`])
+      expect(await entry.load()).toBe(lazy)
+      expect(fetched).toHaveLength(2)
+    } finally {
+      for (const bundle of builds) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
   it.each([false, true])('emits metadata only for chunks containing styles (styles=%s)', async (withStyles) => {
     const root = dynamicImportFixture('dsh-client-optional-meta-')
     if (withStyles) {
@@ -555,7 +631,10 @@ describe('client bundle purity gate', () => {
     }
 
     for (const bundle of [requesting, plain]) {
-      for (const specifier of ['react', '@deepseek-ai/zod', '@tanstack/react-virtual', '@deepseek-ai/dsh-client-store']) {
+      for (const specifier of [
+        'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client',
+        '@deepseek-ai/zod', '@tanstack/react-virtual', '@deepseek-ai/dsh-client-store',
+      ]) {
         expect(bundle.neverBundle(specifier)).toBe(true)
       }
       expect(bundle.neverBundle('zod')).toBe(false)

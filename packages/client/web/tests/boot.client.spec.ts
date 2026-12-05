@@ -146,6 +146,7 @@ describe('bootstrap failure rendering', () => {
       expect(report).not.toHaveBeenCalled()
       expect(warn).toHaveBeenCalledExactlyOnceWith('web boot: warning: 1 entry did not activate\nbroken: failed: Error: plugin activation failed')
       expect(container.textContent).not.toContain('Failed to load plugins')
+      expect(container.querySelector('[data-dsh-boot]')).toBeNull()
     } finally {
       await entry.dispose()
     }
