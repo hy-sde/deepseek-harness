@@ -41,13 +41,29 @@ async function bench(collapsed = false, track?: TrackProductEvent) {
   runtimes.add(runtime)
   const locale = new LocaleRuntime(runtime.ctx)
   locale.setLocale('en')
+  const emptyFrameFacts = {
+    viewport: 0, sidebarCollapsed: false, drawer: false, drawerOpen: false, centeredSidebar: false,
+    windowsTitlebar: false, darwin: false, sidebarWidth: 260, rightbarPreference: 300,
+    cols: { sidebar: 260, center: 0, rightbar: 300 }, normal: { sidebar: 260, center: 0, rightbar: 300 },
+    rightbarShown: false, rightbarFullscreen: false,
+    rightbarInstant: false, sidebarInstant: false, dragging: false, animating: false,
+    leadingMounted: false, panelId: null, productTitle: '',
+    onToggleSidebar: () => {}, onSidebarDrag: () => {}, onRightbarDrag: () => {},
+    onSidebarStart: () => {}, onRightbarStart: () => {}, onDragEnd: () => {},
+    onSettled: () => {},
+  }
   const layout = {
     panelInfo: runtime.panelInfo,
+    frameProps: {
+      getSnapshot: () => emptyFrameFacts,
+      subscribe: () => () => {},
+    },
     beginNavigation: vi.fn(() => new AbortController().signal),
     toggleSidebar: vi.fn(),
     selectPanel: vi.fn((activePanelId: MainPanelId | null) => { runtime.panelInfo.set({ activePanelId }) }),
     openRightbar: vi.fn(),
     closeRightbar: vi.fn(),
+    setViewport: vi.fn(),
   } satisfies ILayout
   await runtime.mount({
     inject: ['slots'],

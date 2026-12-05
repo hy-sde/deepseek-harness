@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FrameMachine } from '@deepseek-ai/dsh-client-ui-layout/src/client/frame-machine.ts'
 /**
  * Browser-half lifecycle over the real SlotRegistry: the dictionary,
  * header-slot, and document-preview path registrations with fiber teardown
@@ -79,10 +80,23 @@ async function bench() {
   const list = createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
   const commands = new Map<string, ShortcutCommand>()
   const layoutStore = createLayoutStore().create()
+  const frame = new FrameMachine({
+    panels: layoutStore.actions as never,
+    layoutInfo: {
+      getSnapshot: () => ({
+        sidebar: 260, narrowExpanded: false, rightbar: null,
+        rightbarShown: false, rightbarTrack: false, rightbarFullscreen: false, rightbarInstant: false,
+      }),
+      subscribe: () => () => {},
+    },
+    panelId: () => null,
+    foldedLandscape: { getSnapshot: () => false, subscribe: () => () => {} },
+    productTitle: () => 'test',
+  })
   const layout = new LayoutController(layoutStore.actions, id => id === 'plugins', {
     getSnapshot: () => layoutStore.getSnapshot().panelInfo,
     subscribe: listener => layoutStore.subscribe(listener),
-  })
+  }, frame)
   const notify = vi.fn()
   const menus = new MenuRegistry(notify)
   ctx.effect(() => () => { menus.dispose() })

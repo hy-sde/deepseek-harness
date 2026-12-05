@@ -79,6 +79,9 @@
     },
     {
       "path": "../ui-workspace/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-layout"
     }
   ]
 }

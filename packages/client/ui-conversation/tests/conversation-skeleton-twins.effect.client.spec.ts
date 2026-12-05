@@ -62,7 +62,7 @@ describe('conversation skeleton twins', () => {
     await mountEffect(container, ConversationRootEffect, { phase: 'hero' })
     const root = container.querySelector('div')
     expect(root?.getAttribute('data-phase')).toBe('hero')
-    expect(root?.classList.contains(css.root)).toBe(true)
+    expect(root?.classList.contains(css.root!)).toBe(true)
   })
 
   it('renders the blank header variant', async () => {
@@ -70,8 +70,8 @@ describe('conversation skeleton twins', () => {
     document.body.append(container)
     await mountEffect(container, ConversationHeaderEffect, { blank: true })
     const header = container.querySelector('header')
-    expect(header?.classList.contains(css.header)).toBe(true)
-    expect(header?.classList.contains(css.headerBlank)).toBe(true)
+    expect(header?.classList.contains(css.header!)).toBe(true)
+    expect(header?.classList.contains(css.headerBlank!)).toBe(true)
     expect(header?.hasAttribute('data-window-drag')).toBe(true)
   })
 
@@ -81,7 +81,7 @@ describe('conversation skeleton twins', () => {
     await mountEffect(container, ConversationContentEffect, { variant: 'main', phase: 'active' })
     const body = container.querySelector('[data-conversation-content]')
     expect(body?.getAttribute('data-content-phase')).toBe('active')
-    expect(body?.classList.contains(css.body)).toBe(true)
+    expect(body?.classList.contains(css.body!)).toBe(true)
     const seat = container.querySelector('[data-composer-seat]')
     expect(seat?.getAttribute('data-conversation-region')).toBe('composer')
     expect(container.querySelector('[data-conversation-scroll]')).not.toBeNull()
@@ -91,7 +91,7 @@ describe('conversation skeleton twins', () => {
     const container = document.createElement('div')
     document.body.append(container)
     await mountEffect(container, ConversationContentEffect, { variant: 'embedded', phase: 'active' })
-    expect(container.querySelector('[data-conversation-content]')?.classList.contains(css.embeddedBody)).toBe(true)
+    expect(container.querySelector('[data-conversation-content]')?.classList.contains(css.embeddedBody!)).toBe(true)
   })
 
   it('renders an empty session view while the session is blank', async () => {
@@ -121,7 +121,7 @@ describe('conversation skeleton twins', () => {
     const tabButtons = strip?.querySelectorAll('button[role="tab"]') ?? []
     expect(tabButtons.length).toBe(2)
     expect(tabButtons[0]?.getAttribute('aria-selected')).toBe('true')
-    expect(tabButtons[0]?.classList.contains(css.tabActive)).toBe(true)
+    expect(tabButtons[0]?.classList.contains(css.tabActive!)).toBe(true)
     expect(tabButtons[1]?.getAttribute('aria-selected')).toBe('false')
     expect(tabButtons[1]?.textContent).toContain('History')
   })
