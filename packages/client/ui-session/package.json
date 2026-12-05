@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-session",
-  "description": "Session Controller adapter for React and session-scoped slots",
+  "description": "Session Controller adapter for native Atom reads and session-scoped slots",
   "version": "0.2.3-alpha.2",
   "publishConfig": {
     "access": "public"
@@ -54,7 +54,8 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "react": "^18.2.0"
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "files": [
     "locale/*.json",

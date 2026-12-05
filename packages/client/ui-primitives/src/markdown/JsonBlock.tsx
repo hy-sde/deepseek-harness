@@ -1,36 +1,42 @@
-// JsonBlock: collapsible JSON block (conversation side; independent from the RPC panel's PayloadJson to avoid cross-panel coupling).
-
-import { useMemo, useState } from 'react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '../props.ts'
 import css from './JsonBlock.module.css'
 
 const MAX_CHARS = 20_000
 
-export function JsonBlock({ label, payload, defaultOpen = false, truncatedLabel }: {
+/** Localized heading, payload and truncation copy for a collapsible JSON block. */
+export interface JsonBlockProps {
   label: string
   payload: unknown
   defaultOpen?: boolean
-  /** Footer appended when the body exceeds the char cap, given the full length (this package is cordis-free, so copy arrives via props). */
   truncatedLabel: (total: number) => string
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  const body = useMemo(() => {
-    if (!open) return ''
-    let s: string
-    try {
-      // lib typing hides stringify's undefined arm (undefined/function/symbol payloads).
-      // oxlint-disable-next-line typescript/no-unnecessary-condition
-      s = JSON.stringify(payload, null, 2) ?? String(payload)
-    } catch {
-      s = String(payload)
-    }
-    return s.length > MAX_CHARS ? `${s.slice(0, MAX_CHARS)}\n${truncatedLabel(s.length)}` : s
-  }, [open, payload, truncatedLabel])
-  return (
-    <div className={css.root}>
-      <button type="button" className={css.toggle} onClick={() => { setOpen(v => !v) }}>
-        {open ? '▾' : '▸'} {label}
-      </button>
-      {open && <pre className={css.body}>{body}</pre>}
-    </div>
-  )
 }
+
+/** Native disclosure; serialization is deferred until its body is visible. */
+export const JsonBlock = Html.component({
+  name: 'JsonBlock',
+  props: componentProps<JsonBlockProps>(),
+  model: Schema.Boolean,
+  message: Schema.Struct({ _tag: Schema.Literal('Toggle') }),
+}).make({
+  init: $ => $.props.defaultOpen ?? false,
+  update: $ => !$.model,
+  view: (h, open) => {
+    let body = ''
+    if (open) {
+      try {
+        // JSON-adjacent payloads can stringify to undefined or throw on cycles.
+        body = JSON.stringify(h.props.payload, null, 2) ?? String(h.props.payload)
+      } catch {
+        body = String(h.props.payload)
+      }
+      if (body.length > MAX_CHARS) body = `${body.slice(0, MAX_CHARS)}\n${h.props.truncatedLabel(body.length)}`
+    }
+    return h.div.class(css.root).children(
+      h.button.attr('type', 'button').class(css.toggle).on('click', { _tag: 'Toggle' })
+        .children(open ? '▾' : '▸', ' ', h.props.label),
+      open && h.pre.class(css.body).children(body),
+    )
+  },
+})

@@ -1,12 +1,14 @@
-/** Root-scoped main occupant; Session binding belongs to its Conversation child. */
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '../contract/slots.ts'
 
-/**
- * Render the Conversation with optional current-Session binding.
- * @param props - main-slot inputs and the declared Conversation renderer.
- * @returns the Conversation subtree.
- */
-export function ConversationPanel({ renderSlot }: PropsRuntime<'main'> & PropsRenderSlots<'main.conversation'>) {
-  return renderSlot('main.conversation', {})
-}
+type ConversationPanelProps = PropsRuntime<'main'> & PropsRenderSlots<'main.conversation'>
+/** Root-scoped main occupant; the child owns optional Session binding. */
+export const ConversationPanel = Html.component({
+  name: 'ConversationPanel', props: componentProps<ConversationPanelProps>(), model: Schema.Void, message: Schema.Never,
+}).make({
+  init: () => undefined, update: $ => $.model,
+  view: h => h.props.renderSlot(h, 'main.conversation', {}),
+})

@@ -1,645 +1,120 @@
-import clsx from 'clsx'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  ReactNode,
-} from 'react'
-import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconWrapLinesOutlineRegular } from './icons/index.tsx'
-import { Menu } from './Menu.tsx'
-import type { MenuEntry } from './Menu.tsx'
+import { Command, Component, Mount, UiSchema, type View } from '@effect/ui'
+import { Html, HtmlCommand } from '@effect/ui/html'
+import { Effect, Queue, Schema, Stream } from 'effect'
+import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconWrapLinesOutlineRegular } from './icons/index.ts'
+import { Menu, MenuPopup } from './Menu.tsx'
+import { componentProps } from './props.ts'
 import css from './JsonTree.module.css'
 
 const OBJECT_PREVIEW_LIMIT = 4
 const ARRAY_PREVIEW_LIMIT = 5
 const PREVIEW_DEPTH_LIMIT = 2
 
-/**
- * Display copy for the tree's copy affordance; the owner passes localized
- * labels (this package is cordis-free, so copy arrives via props).
- */
+/** Localized copy supplied by the owner of this Cordis-free inspector. */
 export interface JsonTreeLabels {
-  /** Menu item: copy the raw primitive value. */
   copyValue: string
-  /** Menu item: copy the value as compact JSON (primitive rows). */
   copyJson: string
-  /** Menu item: copy the property path. */
   copyPath: string
-  /** Menu item: copy the value as pretty-printed JSON. */
   copyPrettyJson: string
-  /** Menu item: copy the value as compact JSON (object rows). */
   copyCompactJson: string
-  /** Copy-button state label after a successful copy. */
   copied: string
-  /** Copy-button state label after a failed copy. */
   copyFailed: string
-  /** Expander aria label while expanded. */
   collapseNode: string
-  /** Expander aria label while collapsed. */
   expandNode: string
-  /** Copy-button tooltip, given the current action label. */
   copyButtonTitle: (action: string) => string
 }
 
-function valueCopyMenuItems(labels: JsonTreeLabels): readonly MenuEntry[] {
-  return [
-    { id: 'value', label: labels.copyValue },
-    { id: 'json', label: labels.copyJson },
-    { id: 'path', label: labels.copyPath },
-  ]
-}
-
-function objectCopyMenuItems(labels: JsonTreeLabels): readonly MenuEntry[] {
-  return [
-    { id: 'prettyJson', label: labels.copyPrettyJson },
-    { id: 'json', label: labels.copyCompactJson },
-    { id: 'path', label: labels.copyPath },
-  ]
+/** Props for the read-only, token-themed JSON tree. */
+export interface JsonTreeProps {
+  data: object | unknown[]
+  label: string
+  className?: string | undefined
+  /** Maximum visible lines per collapsed string; defaults to 3. */
+  collapsedStringLines?: number
+  /** Each expansion samples the preference without changing other open strings. */
+  stringWrapping?: {
+    label: string
+    getDefault: () => boolean
+    setDefault: (wrapped: boolean) => void
+  } | undefined
+  copyable?: boolean
+  expandTopLevel?: boolean
+  labels: JsonTreeLabels
 }
 
 type JsonPath = readonly (number | string)[]
-
-interface RowTarget {
-  path: JsonPath
-  value: unknown
-}
-
 type CopyMode = 'json' | 'path' | 'prettyJson' | 'value'
-
+interface RowTarget { path: JsonPath; value: unknown }
 interface CopySnapshot {
   id: string
   target: RowTarget
   state: 'idle' | 'copied' | 'failed'
   menuOpen: boolean
 }
-
-/** Notify only the old and new row actions; JSON values do not subscribe to hover state. */
-function createCopyStore() {
-  let current: CopySnapshot | undefined
-  const listeners = new Map<string, Set<() => void>>()
-  return {
-    get: () => current,
-    set(next: CopySnapshot | undefined) {
-      const previous = current?.id
-      current = next
-      for (const id of new Set([previous, next?.id])) {
-        if (id === undefined) continue
-        for (const listener of listeners.get(id) ?? []) listener()
-      }
-    },
-    subscribe(id: string, listener: () => void) {
-      let row = listeners.get(id)
-      if (row === undefined) listeners.set(id, row = new Set())
-      row.add(listener)
-      return () => {
-        row.delete(listener)
-        if (row.size === 0) listeners.delete(id)
-      }
-    },
-  }
+interface StringState { expanded: boolean; wrapped: boolean; truncated: boolean }
+type Entry = readonly [string, unknown]
+interface TreeModel {
+  data: object
+  expandTopLevel: boolean
+  expanded: Readonly<Record<string, boolean>>
+  strings: Readonly<Record<string, StringState>>
+  tabStopId: string | null
+  copy: CopySnapshot | undefined
+  sequence: number
+  /** Per-instance projection cache keeps pointer feedback from re-reading JSON getters. */
+  entries: WeakMap<object, readonly Entry[]>
 }
 
-function JsonCopyAction({ store, target, persistent, labels, onCopy, onClose }: {
-  store: ReturnType<typeof createCopyStore>
-  target: RowTarget
-  persistent: boolean
-  labels: JsonTreeLabels
-  onCopy: (target: RowTarget, mode: CopyMode) => Promise<void>
-  onClose: () => void
-}) {
-  const id = pathId(target.path)
-  const subscribe = useCallback((listener: () => void) => store.subscribe(id, listener), [id, store])
-  const getSnapshot = () => {
-    const current = store.get()
-    return current?.id === id ? current : undefined
-  }
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const state = snapshot?.state ?? 'idle'
-  const object = typeof target.value === 'object' && target.value !== null
-  const copyTitle = state === 'copied'
-    ? labels.copied
-    : state === 'failed'
-      ? labels.copyFailed
-      : object ? labels.copyPrettyJson : labels.copyValue
-  return (
-    <span className={css.copySlot}>
-      {(persistent || snapshot !== undefined) && (
-        <Menu
-          open={snapshot?.menuOpen === true}
-          compact
-          portal
-          align="end"
-          anchor={(
-            <button
-              ref={buttonRef}
-              type="button"
-              className={css.actionButton}
-              data-json-copy-button
-              data-state={state}
-              aria-label={copyTitle}
-              title={labels.copyButtonTitle(copyTitle)}
-              onClick={() => void onCopy(target, object ? 'prettyJson' : 'value')}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                store.set({ id, target, state, menuOpen: true })
-              }}
-            >
-              {state === 'copied'
-                ? <IconCheckOutlineRegular size={12} />
-                : <IconCopyOutlineRegular size={12} />}
-            </button>
-          )}
-          items={object ? objectCopyMenuItems(labels) : valueCopyMenuItems(labels)}
-          onSelect={(mode) => {
-            void onCopy(target, mode as CopyMode)
-          }}
-          onClose={onClose}
-          anchorRef={buttonRef}
-        />
-      )}
-    </span>
-  )
-}
+const Target = Schema.Struct({ path: Schema.Array(Schema.Union([Schema.String, Schema.Number])), value: Schema.Unknown })
+const Message = UiSchema.TaggedEnum({
+  Hover: { target: Target },
+  ClearCopy: {},
+  CloseMenu: {},
+  OpenMenu: { target: Target },
+  Copy: { target: Target, mode: Schema.Literals(['json', 'path', 'prettyJson', 'value']) },
+  Copied: { sequence: Schema.Number, state: Schema.Literals(['copied', 'failed']) },
+  ResetCopy: { sequence: Schema.Number },
+  Expand: { id: Schema.String, expanded: Schema.Boolean },
+  Focus: { id: Schema.String },
+  Walk: { id: Schema.String, direction: Schema.Number },
+  ExpandString: { id: Schema.String, expanded: Schema.Boolean },
+  WrapString: { id: Schema.String },
+  MeasuredString: { id: Schema.String, truncated: Schema.Boolean },
+})
+type Message = typeof Message.Type
 
 function isExpandableValue(value: unknown): value is object | unknown[] {
   return typeof value === 'object' && value !== null && !(value instanceof Date)
 }
 
-function entriesOf(value: object | unknown[]): readonly (readonly [string, unknown])[] {
-  if (Array.isArray(value)) {
-    return value.map((item, index) => [String(index), item] as const)
-  }
-  return Object.keys(value).map(key => [
-    key,
-    (value as Record<string, unknown>)[key],
-  ] as const)
+function entriesOf(value: object | unknown[]): readonly Entry[] {
+  if (Array.isArray(value)) return value.map((item, index) => [String(index), item] as const)
+  return Object.keys(value).map(key => [key, (value as Record<string, unknown>)[key]] as const)
 }
 
-function bracketOf(value: object | unknown[]): readonly [string, string] {
+function cachedEntries(model: TreeModel, value: object): readonly Entry[] {
+  let entries = model.entries.get(value)
+  if (entries === undefined) {
+    entries = entriesOf(value)
+    model.entries.set(value, entries)
+  }
+  return entries
+}
+
+function bracketOf(value: object): readonly [string, string] {
   return Array.isArray(value) ? ['[', ']'] : ['{', '}']
 }
 
-function previewPrimitive(value: unknown): ReactNode {
-  if (value === null) return <span className={css.keywordValue}>null</span>
-  if (typeof value === 'string') {
-    return <span className={css.stringValue}>{JSON.stringify(value)}</span>
-  }
-  if (typeof value === 'number') {
-    return <span className={css.numberValue}>{String(value)}</span>
-  }
-  if (typeof value === 'boolean') {
-    return <span className={css.keywordValue}>{String(value)}</span>
-  }
-  if (typeof value === 'bigint') {
-    return <span className={css.otherValue}>{value.toString()}</span>
-  }
-  if (typeof value === 'undefined') {
-    return <span className={css.otherValue}>undefined</span>
-  }
-  if (typeof value === 'symbol') {
-    return <span className={css.otherValue}>{value.description ?? 'Symbol'}</span>
-  }
-  if (typeof value === 'function') {
-    return <span className={css.otherValue}>{value.name || 'Function'}</span>
-  }
-  return null
-}
-
-function previewValue(value: unknown, depth: number): ReactNode {
-  if (!isExpandableValue(value)) return previewPrimitive(value)
-
-  const array = Array.isArray(value)
-  const entries = entriesOf(value)
-  const limit = array ? ARRAY_PREVIEW_LIMIT : OBJECT_PREVIEW_LIMIT
-  const visible = entries.slice(0, limit)
-  const [open, close] = bracketOf(value)
-
-  return (
-    <>
-      <span className={css.punctuation}>{open}</span>
-      {depth >= PREVIEW_DEPTH_LIMIT
-        ? <span className={css.previewEllipsis}>…</span>
-        : visible.map(([key, item], index) => (
-          <span key={key}>
-            {index > 0 && <span className={css.punctuation}>, </span>}
-            {!array && (
-              <>
-                <span className={css.previewProperty}>{key}</span>
-                <span className={css.punctuation}>: </span>
-              </>
-            )}
-            {previewValue(item, depth + 1)}
-          </span>
-        ))}
-      {depth < PREVIEW_DEPTH_LIMIT && entries.length > limit && (
-        <span className={css.previewEllipsis}>, …</span>
-      )}
-      <span className={css.punctuation}>{close}</span>
-    </>
-  )
-}
-
-function primitiveValue(value: unknown): ReactNode {
-  if (value === null) return <span className={css.keywordValue}>null</span>
-  if (typeof value === 'string') {
-    return <span className={css.stringValue}>{JSON.stringify(value)}</span>
-  }
-  if (typeof value === 'boolean') {
-    return <span className={css.keywordValue}>{String(value)}</span>
-  }
-  if (typeof value === 'number') {
-    return <span className={css.numberValue}>{String(value)}</span>
-  }
-  if (typeof value === 'bigint') {
-    return <span className={css.numberValue}>{`${value.toString()}n`}</span>
-  }
-  if (value instanceof Date) {
-    return <span className={css.otherValue}>{value.toISOString()}</span>
-  }
-  if (typeof value === 'function') {
-    return <span className={css.otherValue}>function() {'{ }'}</span>
-  }
-  if (typeof value === 'undefined') {
-    return <span className={css.otherValue}>undefined</span>
-  }
-  return <span className={css.otherValue}>{(value as symbol).toString()}</span>
-}
-
-function fieldText(field: string): string {
-  return field === '' ? '""' : field
-}
-
+function fieldText(field: string): string { return field === '' ? '""' : field }
 function pathId(path: JsonPath): string {
-  return path.map(part => (
-    typeof part === 'number' ? `n${String(part)}` : `s${String(part.length)}:${part}`
-  )).join('/')
+  return path.map(part => typeof part === 'number' ? `n${String(part)}` : `s${String(part.length)}:${part}`).join('/')
 }
-
-function claimFocus(button: HTMLElement): void {
-  button.focus()
-}
-
-function moveFocus(button: HTMLElement, direction: -1 | 1): void {
-  const tree = button.closest<HTMLElement>('[role="tree"]')
-  /* v8 ignore next -- JsonTree attaches expander handlers only beneath its owning role=tree. */
-  if (tree === null) return
-  const expanders = Array.from(tree.querySelectorAll<HTMLElement>('[data-json-expander]'))
-  const current = expanders.indexOf(button)
-  /* v8 ignore next -- the current expander is a member of the queried non-empty set. */
-  if (current < 0 || expanders.length === 0) return
-  const next = (current + direction + expanders.length) % expanders.length
-  const nextExpander = expanders[next]
-  /* v8 ignore next -- modulo over the non-empty expander set always resolves a member. */
-  if (nextExpander !== undefined) claimFocus(nextExpander)
-}
-
-function NodeField({
-  field,
-  expandable,
-  onToggle,
-}: {
-  field: string | undefined
-  expandable: boolean
-  onToggle: () => void
-}) {
-  if (field === undefined) return null
-  return (
-    <span
-      className={clsx(css.label, expandable && css.clickableLabel)}
-      onClick={expandable ? onToggle : undefined}
-    >
-      {fieldText(field)}:
-    </span>
-  )
-}
-
-interface JsonTreeNodeProps {
-  collapsedStringLines: number
-  stringWrapping: JsonTreeProps['stringWrapping']
-  field?: string
-  initialExpanded: boolean
-  labels: JsonTreeLabels
-  lastElement: boolean
-  onClaimTabStop: (id: string) => void
-  onRowHover: (row: HTMLElement, target: RowTarget) => void
-  path: JsonPath
-  renderCopy: ((target: RowTarget, persistent?: boolean) => ReactNode) | undefined
-  tabStopId: string | null
-  value: unknown
-}
-
-function JsonString({
-  collapsedStringLines,
-  stringWrapping,
-  field,
-  labels,
-  lastElement,
-  renderCopy,
-  value,
-}: {
-  collapsedStringLines: number
-  stringWrapping: JsonTreeProps['stringWrapping']
-  field: string | undefined
-  labels: JsonTreeLabels
-  lastElement: boolean
-  renderCopy: ((persistent?: boolean) => ReactNode) | undefined
-  value: string
-}) {
-  const contentsId = useId()
-  const contentRef = useRef<HTMLSpanElement>(null)
-  const rawRef = useRef<HTMLPreElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const [wrapped, setWrapped] = useState(false)
-  const [truncated, setTruncated] = useState(false)
-
-  useLayoutEffect(() => {
-    if (expanded) return
-    const content = contentRef.current as HTMLSpanElement
-    const measure = () => {
-      const lineHeight = Number.parseFloat(getComputedStyle(content).lineHeight)
-      setTruncated(content.scrollHeight > lineHeight * collapsedStringLines)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(content)
-    return () => { observer.disconnect() }
-  }, [collapsedStringLines, expanded, field, lastElement, value])
-
-  useLayoutEffect(() => {
-    if (!expanded) return
-    const raw = rawRef.current as HTMLPreElement
-    // Keep raw text within the window and clipping ancestors outside the tree.
-    // Capture scrolling because an ancestor can move the string without resizing it.
-    const clips: HTMLElement[] = []
-    const tree = raw.closest<HTMLElement>(`.${css.root}`) as HTMLElement
-    for (let parent = tree.parentElement; parent !== null; parent = parent.parentElement) {
-      if (/auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) clips.push(parent)
-    }
-    const measure = () => {
-      let top = 0
-      let bottom = window.innerHeight
-      for (const clip of clips) {
-        const rect = clip.getBoundingClientRect()
-        const style = getComputedStyle(clip)
-        top = Math.max(top, rect.top + clip.clientTop)
-        bottom = Math.min(bottom, rect.top + clip.clientTop + clip.clientHeight
-          - Number.parseFloat(style.paddingBottom))
-      }
-      const available = bottom - Math.max(top, raw.getBoundingClientRect().top)
-      raw.style.maxHeight = `${Math.max(16, available - 4)}px`
-    }
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
-    observer?.observe(raw)
-    for (const clip of clips) observer?.observe(clip)
-    window.addEventListener('resize', measure)
-    window.addEventListener('scroll', measure, true)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('scroll', measure, true)
-    }
-  }, [expanded, value])
-
-  if (expanded) {
-    const fieldId = `${contentsId}-field`
-    return (
-      <div className={css.stringField} data-expanded>
-        {field !== undefined && <span id={fieldId} className={css.label}>{fieldText(field)}:</span>}
-        <pre
-          ref={rawRef}
-          id={contentsId}
-          className={css.stringRaw}
-          data-wrap={wrapped}
-          tabIndex={0}
-          aria-labelledby={field === undefined ? undefined : fieldId}
-        >
-          {value}
-        </pre>
-        {!lastElement && <span className={css.punctuation}>,</span>}
-        <div className={css.stringActions}>
-          {stringWrapping !== undefined && (
-            <button
-              type="button"
-              className={css.actionButton}
-              aria-label={stringWrapping.label}
-              title={stringWrapping.label}
-              aria-pressed={wrapped}
-              aria-controls={contentsId}
-              onClick={() => {
-                const next = !wrapped
-                setWrapped(next)
-                stringWrapping.setDefault(next)
-              }}
-            >
-              <IconWrapLinesOutlineRegular size={12} />
-            </button>
-          )}
-          <button
-            type="button"
-            className={css.actionButton}
-            aria-label={labels.collapseNode}
-            title={labels.collapseNode}
-            aria-expanded
-            aria-controls={contentsId}
-            onClick={() => { setExpanded(false) }}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M9.5 1.5V6.5H14.5M1.5 9.5H6.5V14.5" />
-            </svg>
-          </button>
-          {renderCopy?.(true)}
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <>
-      {renderCopy?.()}
-      <span className={css.stringField} data-expanded={expanded}>
-        <span ref={contentRef} id={contentsId} className={css.stringText}>
-          {truncated && (
-            <span className={css.stringToggleSlot}>
-              <button
-                type="button"
-                className={css.stringToggle}
-                aria-label={labels.expandNode}
-                aria-expanded={false}
-                aria-controls={contentsId}
-                onClick={() => {
-                  setWrapped(stringWrapping?.getDefault() ?? false)
-                  setExpanded(true)
-                }}
-              >
-                <span aria-hidden="true">…</span>{labels.expandNode}
-              </button>
-            </span>
-          )}
-          {field !== undefined && <span className={css.label}>{fieldText(field)}:</span>}
-          {primitiveValue(value)}
-          {!lastElement && <span className={css.punctuation}>,</span>}
-        </span>
-      </span>
-    </>
-  )
-}
-
-function JsonTreeNode({
-  collapsedStringLines,
-  stringWrapping,
-  field,
-  initialExpanded,
-  labels,
-  lastElement,
-  onClaimTabStop,
-  onRowHover,
-  path,
-  renderCopy,
-  tabStopId,
-  value,
-}: JsonTreeNodeProps) {
-  const contentsId = useId()
-  const expanderRef = useRef<HTMLSpanElement>(null)
-  const [expanded, setExpanded] = useState(initialExpanded)
-  const nodeId = pathId(path)
-  const container = isExpandableValue(value)
-  const entries = container ? entriesOf(value) : []
-  const expandable = entries.length > 0
-
-  const toggle = () => {
-    setExpanded(current => !current)
-    claimFocus(expanderRef.current as HTMLSpanElement)
-  }
-
-  const onExpanderKeyDown = (event: ReactKeyboardEvent<HTMLSpanElement>) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault()
-      setExpanded(event.key === 'ArrowRight')
-      return
-    }
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault()
-      moveFocus(event.currentTarget, event.key === 'ArrowUp' ? -1 : 1)
-    }
-  }
-
-  const row = (children: ReactNode, ariaExpanded?: boolean) => (
-    <div
-      className={css.row}
-      role="treeitem"
-      aria-expanded={ariaExpanded}
-      onMouseOver={(event) => {
-        event.stopPropagation()
-        onRowHover(event.currentTarget, { path, value })
-      }}
-    >
-      {typeof value !== 'string' && renderCopy?.({ path, value })}
-      {children}
-    </div>
-  )
-
-  if (typeof value === 'string') {
-    return row(
-      <JsonString
-        collapsedStringLines={collapsedStringLines}
-        stringWrapping={stringWrapping}
-        field={field}
-        value={value}
-        labels={labels}
-        lastElement={lastElement}
-        renderCopy={renderCopy === undefined ? undefined : persistent => renderCopy({ path, value }, persistent)}
-      />,
-    )
-  }
-
-  if (!container) {
-    return row((
-      <>
-        <NodeField field={field} expandable={false} onToggle={toggle} />
-        {primitiveValue(value)}
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </>
-    ))
-  }
-
-  const [open, close] = bracketOf(value)
-  if (!expandable) {
-    return row((
-      <>
-        <NodeField field={field} expandable={false} onToggle={toggle} />
-        <span className={css.punctuation}>{open}</span>
-        <span className={css.punctuation}>{close}</span>
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </>
-    ))
-  }
-
-  return row((
-    <>
-      <span
-        ref={expanderRef}
-        className={clsx(css.expander, expanded ? css.collapseIcon : css.expandIcon)}
-        data-json-expander
-        role="button"
-        aria-label={expanded ? labels.collapseNode : labels.expandNode}
-        aria-expanded={expanded}
-        aria-controls={expanded ? contentsId : undefined}
-        tabIndex={tabStopId === nodeId ? 0 : -1}
-        onFocus={() => { onClaimTabStop(nodeId) }}
-        onClick={toggle}
-        onKeyDown={onExpanderKeyDown}
-      />
-      <span className={css.summary}>
-        <NodeField field={field} expandable onToggle={toggle} />
-        <span className={css.preview}>{previewValue(value, 0)}</span>
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </span>
-      {expanded && (
-        <ul id={contentsId} role="group" className={css.children}>
-          {entries.map(([key, item], index) => (
-            <JsonTreeNode
-              key={key}
-              collapsedStringLines={collapsedStringLines}
-              stringWrapping={stringWrapping}
-              field={key}
-              value={item}
-              path={[...path, Array.isArray(value) ? index : key]}
-              labels={labels}
-              lastElement={index === entries.length - 1}
-              initialExpanded={false}
-              tabStopId={tabStopId}
-              onClaimTabStop={onClaimTabStop}
-              onRowHover={onRowHover}
-              renderCopy={renderCopy}
-            />
-          ))}
-        </ul>
-      )}
-    </>
-  ), expanded)
-}
-
 function formattedPath(path: JsonPath): string {
   return path.reduce<string>((result, part) => {
     if (typeof part === 'number') return `${result}[${String(part)}]`
-    return /^[A-Za-z_$][\w$]*$/.test(part)
-      ? `${result}.${part}`
-      : `${result}[${JSON.stringify(part)}]`
+    return /^[A-Za-z_$][\w$]*$/.test(part) ? `${result}.${part}` : `${result}[${JSON.stringify(part)}]`
   }, '$')
 }
-
 function copyText(target: RowTarget, mode: CopyMode): string {
   if (mode === 'path') return formattedPath(target.path)
   if (mode === 'prettyJson') return JSON.stringify(target.value, null, 2)
@@ -652,199 +127,343 @@ function copyText(target: RowTarget, mode: CopyMode): string {
   return JSON.stringify(target.value)
 }
 
-/** Props for the read-only, token-themed JSON tree. */
-export interface JsonTreeProps {
-  /** Parsed JSON object or array. */
-  data: object | unknown[]
-  /** Accessible label for the tree. */
-  label: string
-  /** Optional positioning class owned by the caller. */
-  className?: string | undefined
-  /** Maximum visible lines per collapsed string; defaults to 3. */
-  collapsedStringLines?: number
-  /** Optional wrap toggle; each expansion reads the shared default without changing other open strings. */
-  stringWrapping?: {
-    /** Localized label for the wrapping toggle. */
-    label: string
-    /** Read the wrapping preference when a string is expanded. @returns Whether to wrap long lines. */
-    getDefault: () => boolean
-    /** Remember a user toggle for future expansions. @param wrapped - Whether to wrap long lines. */
-    setDefault: (wrapped: boolean) => void
-  } | undefined
-  /** Whether JSON rows expose copy actions. */
-  copyable?: boolean
-  /** Whether the top-level object or array is always expanded. */
-  expandTopLevel?: boolean
-  /** Localized display copy supplied by the owning render site. */
-  labels: JsonTreeLabels
+const CopyValue = Command.make('JsonTree.CopyValue', {
+  args: { target: Target, mode: Schema.Literals(['json', 'path', 'prettyJson', 'value']), sequence: Schema.Number },
+  mode: 'switch',
+}, ({ target, mode, sequence }) => Effect.tryPromise(() => navigator.clipboard.writeText(copyText(target, mode))).pipe(
+  Effect.match({
+    onSuccess: () => Message.Copied({ sequence, state: 'copied' }),
+    onFailure: () => Message.Copied({ sequence, state: 'failed' }),
+  }),
+))
+const ResetCopy = Command.make('JsonTree.ResetCopy', {
+  args: { sequence: Schema.Number }, mode: 'switch',
+}, ({ sequence }) => Effect.sleep(1_500).pipe(Effect.as(Message.ResetCopy({ sequence }))))
+
+const MeasureString = Mount.makeStream('JsonTree.MeasureString', {
+  args: { lines: Schema.Number, value: Schema.String },
+}, (content: HTMLSpanElement, _args, changes) => Stream.callback<boolean>(queue => Effect.gen(function*() {
+  let disconnect = (): void => {}
+  yield* Effect.addFinalizer(() => Effect.sync(() => { disconnect() }))
+  yield* Stream.runForEach(changes, ({ lines }) => Effect.sync(() => {
+    disconnect()
+    const measure = () => {
+      const lineHeight = Number.parseFloat(getComputedStyle(content).lineHeight)
+      Queue.offerUnsafe(queue, content.scrollHeight > lineHeight * lines)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    observer?.observe(content)
+    disconnect = () => { observer?.disconnect() }
+  }))
+})))
+
+const ConstrainString = Mount.make('JsonTree.ConstrainString', {
+  args: { value: Schema.String },
+}, (raw: HTMLPreElement, _args, changes) => Effect.gen(function*() {
+  const clips: HTMLElement[] = []
+  const tree = raw.closest<HTMLElement>(`.${css.root}`)
+  for (let parent = tree?.parentElement ?? null; parent !== null; parent = parent.parentElement) {
+    if (/auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) clips.push(parent)
+  }
+  const measure = () => {
+    let top = 0
+    let bottom = window.innerHeight
+    for (const clip of clips) {
+      const rect = clip.getBoundingClientRect()
+      top = Math.max(top, rect.top + clip.clientTop)
+      bottom = Math.min(bottom, rect.top + clip.clientTop + clip.clientHeight
+        - Number.parseFloat(getComputedStyle(clip).paddingBottom))
+    }
+    const available = bottom - Math.max(top, raw.getBoundingClientRect().top)
+    raw.style.maxHeight = `${Math.max(16, available - 4)}px`
+  }
+  yield* Effect.acquireRelease(Effect.sync(() => {
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    observer?.observe(raw)
+    for (const clip of clips) observer?.observe(clip)
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, true)
+    return observer
+  }), observer => Effect.sync(() => {
+    observer?.disconnect()
+    window.removeEventListener('resize', measure)
+    window.removeEventListener('scroll', measure, true)
+  }))
+  yield* Stream.runForEach(changes, () => Effect.sync(measure))
+  return Component.noop
+}))
+
+function primitiveValue<Msg>(h: Html.H<Msg>, value: unknown, preview = false): View.Content<Msg> | undefined {
+  if (value === null) return h.span.class(css.keywordValue).children('null')
+  switch (typeof value) {
+    case 'string': return h.span.class(css.stringValue).children(JSON.stringify(value))
+    case 'boolean': return h.span.class(css.keywordValue).children(String(value))
+    case 'number': return h.span.class(css.numberValue).children(String(value))
+    case 'bigint': return h.span.class(preview ? css.otherValue : css.numberValue)
+      .children(`${value.toString()}${preview ? '' : 'n'}`)
+    case 'undefined': return h.span.class(css.otherValue).children('undefined')
+    case 'symbol': return h.span.class(css.otherValue).children(preview ? value.description ?? 'Symbol' : value.toString())
+    case 'function': return h.span.class(css.otherValue).children(preview ? value.name || 'Function' : 'function() { }')
+    default: return value instanceof Date && !preview ? h.span.class(css.otherValue).children(value.toISOString()) : undefined
+  }
 }
 
-/**
- * Render parsed JSON as a compact, keyboard-accessible inspector tree.
- * @param props - Parsed data, accessible label, and display options.
- * @returns A read-only JSON tree with an optionally fixed-open top level.
- */
-export function JsonTree({
-  data,
-  label,
-  className,
-  collapsedStringLines = 3,
-  stringWrapping,
-  copyable = true,
-  expandTopLevel = true,
-  labels,
-}: JsonTreeProps) {
-  const rootEntries = entriesOf(data)
-  const firstExpandableIndex = rootEntries.findIndex(([, value]) => (
-    isExpandableValue(value) && entriesOf(value).length > 0
-  ))
-  const firstExpandableEntry = rootEntries[firstExpandableIndex]
-  const initialTabStopId = expandTopLevel
-    ? firstExpandableEntry === undefined
-      ? null
-      : pathId([Array.isArray(data) ? firstExpandableIndex : firstExpandableEntry[0]])
-    : isExpandableValue(data) && rootEntries.length > 0 ? pathId([]) : null
-  const activeRowRef = useRef<HTMLElement>()
-  const resetTimer = useRef<ReturnType<typeof setTimeout>>()
-  const copySequence = useRef(0)
-  const [copyStore] = useState(createCopyStore)
-  const [tabStopId, setTabStopId] = useState<string | null>(initialTabStopId)
+function previewValue<Msg>(h: Html.H<Msg>, model: TreeModel, value: unknown, depth: number): View.Children<Msg, never> {
+  if (!isExpandableValue(value)) return [primitiveValue(h, value, true)]
+  const array = Array.isArray(value)
+  const entries = cachedEntries(model, value)
+  const limit = array ? ARRAY_PREVIEW_LIMIT : OBJECT_PREVIEW_LIMIT
+  const [open, close] = bracketOf(value)
+  return [
+    h.span.class(css.punctuation).children(open),
+    ...(depth >= PREVIEW_DEPTH_LIMIT ? [h.span.class(css.previewEllipsis).children('…')]
+      : entries.slice(0, limit).map(([key, item], index) => h.span.key(key).children(
+        index > 0 && h.span.class(css.punctuation).children(', '),
+        !array && h.span.class(css.previewProperty).children(key),
+        !array && h.span.class(css.punctuation).children(': '),
+        ...previewValue(h, model, item, depth + 1),
+      ))),
+    depth < PREVIEW_DEPTH_LIMIT && entries.length > limit && h.span.class(css.previewEllipsis).children(', …'),
+    h.span.class(css.punctuation).children(close),
+  ]
+}
 
-  const setActiveRow = (row: HTMLElement | undefined) => {
-    activeRowRef.current?.removeAttribute('data-json-copy-active')
-    activeRowRef.current = row
-    row?.setAttribute('data-json-copy-active', '')
-  }
-
-  const clearCopyTarget = () => {
-    copySequence.current += 1
-    if (resetTimer.current !== undefined) clearTimeout(resetTimer.current)
-    setActiveRow(undefined)
-    copyStore.set(undefined)
-  }
-
-  useEffect(() => () => {
-    copySequence.current += 1
-    if (resetTimer.current !== undefined) clearTimeout(resetTimer.current)
-    activeRowRef.current?.removeAttribute('data-json-copy-active')
-  }, [])
-
-  useEffect(() => {
-    clearCopyTarget()
-    setTabStopId(initialTabStopId)
-  }, [data, expandTopLevel, initialTabStopId])
-
-  const handleRowHover = (row: HTMLElement, target: RowTarget) => {
-    if (!copyable || copyStore.get()?.menuOpen) return
-    if (activeRowRef.current === row) return
-    setActiveRow(row)
-    copyStore.set({ id: pathId(target.path), target, state: 'idle', menuOpen: false })
-  }
-
-  const handleRootMouseOver = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!copyable || copyStore.get()?.menuOpen) return
-    /* v8 ignore next -- browser mouse events delivered through React target an Element. */
-    if (!(event.target instanceof Element)) return
-    if (event.target.closest('[data-json-copy-button]') === null) clearCopyTarget()
-  }
-
-  const copy = async (target: RowTarget, mode: CopyMode) => {
-    const sequence = ++copySequence.current
-    const snapshot: CopySnapshot = {
-      id: pathId(target.path), target, state: 'idle', menuOpen: false,
+function isExpanded(model: TreeModel, id: string): boolean { return model.expanded[id] ?? id === '' }
+function stringState(model: TreeModel, id: string): StringState {
+  return model.strings[id] ?? { expanded: false, wrapped: false, truncated: false }
+}
+function visibleExpanders(model: TreeModel, props: JsonTreeProps): string[] {
+  const result: string[] = []
+  const visit = (value: unknown, path: JsonPath) => {
+    if (!isExpandableValue(value)) return
+    const entries = cachedEntries(model, value)
+    if (entries.length === 0) return
+    const id = pathId(path)
+    result.push(id)
+    if (isExpanded(model, id)) {
+      entries.forEach(([key, item], index) => { visit(item, [...path, Array.isArray(value) ? index : key]) })
     }
-    copyStore.set(snapshot)
-    let state: CopySnapshot['state']
-    try {
-      await navigator.clipboard.writeText(copyText(target, mode))
-      state = 'copied'
-    } catch {
-      state = 'failed'
-    }
-    const current = copyStore.get()
-    if (sequence !== copySequence.current || current?.target !== target) return
-    copyStore.set({ ...current, state })
-    if (resetTimer.current !== undefined) clearTimeout(resetTimer.current)
-    resetTimer.current = setTimeout(() => {
-      const current = copyStore.get()
-      if (current?.target === target) copyStore.set({ ...current, state: 'idle' })
-    }, 1_500)
   }
+  if (props.expandTopLevel === false) visit(props.data, [])
+  else cachedEntries(model, props.data).forEach(([key, item], index) => {
+    visit(item, [Array.isArray(props.data) ? index : key])
+  })
+  return result
+}
+function freshModel(props: JsonTreeProps): TreeModel {
+  return { data: props.data, expandTopLevel: props.expandTopLevel !== false, entries: new WeakMap(),
+    expanded: {}, strings: {}, tabStopId: null, copy: undefined, sequence: 0 }
+}
 
-  const [rootOpen, rootClose] = bracketOf(data)
-  const renderCopy = copyable ? (target: RowTarget, persistent = false) => (
-    <JsonCopyAction store={copyStore} target={target} persistent={persistent} labels={labels}
-      onCopy={copy} onClose={clearCopyTarget} />
-  ) : undefined
+function copyAction(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget, persistent = false) {
+  const id = pathId(target.path)
+  const snapshot = model.data === props.data && model.copy?.id === id ? model.copy : undefined
+  const object = typeof target.value === 'object' && target.value !== null
+  const state = snapshot?.state ?? 'idle'
+  const title = state === 'copied' ? props.labels.copied : state === 'failed' ? props.labels.copyFailed
+    : object ? props.labels.copyPrettyJson : props.labels.copyValue
+  return h.span.class(css.copySlot).children((persistent || snapshot !== undefined) && h.button
+    .attr('id', h.id('copy', id)).attr('type', 'button').class(css.actionButton)
+    .attr('data-json-copy-button', '').attr('data-state', state).attr('aria-label', title)
+    .attr('title', props.labels.copyButtonTitle(title))
+    .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target }) })
+    .on('click', Message.Copy({ target, mode: object ? 'prettyJson' : 'value' }))
+    .on('contextmenu', Message.OpenMenu({ target }), { preventDefault: true, stopPropagation: true })
+    .children(state === 'copied'
+      ? IconCheckOutlineRegular(h, { key: `check:${id}`, props: { size: 12 } })
+      : IconCopyOutlineRegular(h, { key: `copy:${id}`, props: { size: 12 } })))
+}
 
-  return (
-    <div
-      className={clsx(css.root, className)}
-      style={{ '--json-tree-collapsed-lines': collapsedStringLines } as CSSProperties}
-      onMouseOver={handleRootMouseOver}
-      onMouseLeave={() => {
-        if (!copyStore.get()?.menuOpen) clearCopyTarget()
-      }}
-    >
-      {expandTopLevel
-        ? (
-          <div className={css.expandedTopLevel}>
-            <div
-              className={clsx(css.row, css.topLevelBracket)}
-              data-json-root-row
-              onMouseOver={(event) => {
-                event.stopPropagation()
-                handleRowHover(event.currentTarget, { path: [], value: data })
-              }}
-            >
-              {renderCopy?.({ path: [], value: data })}
-              <span className={css.punctuation}>{rootOpen}</span>
-            </div>
-            <div
-              aria-label={label}
-              className={clsx(css.container, css.expandedTopLevelContainer)}
-              role="tree"
-            >
-              {rootEntries.map(([key, value], index) => (
-                <JsonTreeNode
-                  key={key}
-                  collapsedStringLines={collapsedStringLines}
-                  stringWrapping={stringWrapping}
-                  field={key}
-                  value={value}
-                  path={[Array.isArray(data) ? index : key]}
-                  labels={labels}
-                  lastElement={index === rootEntries.length - 1}
-                  initialExpanded={false}
-                  tabStopId={tabStopId}
-                  onClaimTabStop={setTabStopId}
-                  onRowHover={handleRowHover}
-                  renderCopy={renderCopy}
-                />
-              ))}
-            </div>
-            <div className={clsx(css.row, css.topLevelBracket)}>
-              <span className={css.punctuation}>{rootClose}</span>
-            </div>
-          </div>
-        )
-        : (
-          <div aria-label={label} className={css.container} role="tree">
-            <JsonTreeNode
-              collapsedStringLines={collapsedStringLines}
-              stringWrapping={stringWrapping}
-              value={data}
-              path={[]}
-              labels={labels}
-              lastElement
-              initialExpanded
-              tabStopId={tabStopId}
-              onClaimTabStop={setTabStopId}
-              onRowHover={handleRowHover}
-              renderCopy={renderCopy}
-            />
-          </div>
-        )}
-    </div>
+function stringValue(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget,
+  value: string, field: string | undefined, lastElement: boolean): View.Children<Message, never> {
+  const id = pathId(target.path)
+  const contentsId = h.id('contents', id)
+  const state = stringState(model, id)
+  const fieldId = `${contentsId}-field`
+  if (state.expanded) return [h.div.key('raw-string').class(css.stringField).attr('data-expanded', '').children(
+    field !== undefined && h.span.attr('id', fieldId).class(css.label).children(`${fieldText(field)}:`),
+    h.pre.attr('id', contentsId).class(css.stringRaw).attr('data-wrap', String(state.wrapped)).prop('tabIndex', 0)
+      .attr('aria-labelledby', field === undefined ? undefined : fieldId)
+      .onMount(ConstrainString({ value })).children(value),
+    !lastElement && h.span.class(css.punctuation).children(','),
+    h.div.class(css.stringActions).children(
+      props.stringWrapping !== undefined && h.button.attr('type', 'button').class(css.actionButton)
+        .attr('aria-label', props.stringWrapping.label).attr('title', props.stringWrapping.label)
+        .attr('aria-pressed', String(state.wrapped)).attr('aria-controls', contentsId)
+        .on('click', Message.WrapString({ id })).children(IconWrapLinesOutlineRegular(h, { key: `wrap:${id}`, props: { size: 12 } })),
+      h.button.attr('type', 'button').class(css.actionButton).attr('aria-label', props.labels.collapseNode)
+        .attr('title', props.labels.collapseNode).attr('aria-expanded', 'true').attr('aria-controls', contentsId)
+        .on('click', Message.ExpandString({ id, expanded: false })).children(
+          h.svg.attr('width', '12').attr('height', '12').attr('viewBox', '0 0 16 16').attr('fill', 'none')
+            .attr('stroke', 'currentColor').attr('aria-hidden', 'true').children(
+              h.path.attr('d', 'M9.5 1.5V6.5H14.5M1.5 9.5H6.5V14.5'))),
+      props.copyable !== false && copyAction(h, model, props, target, true),
+    ),
+  )]
+  return [
+    props.copyable !== false && copyAction(h, model, props, target),
+    h.span.key('collapsed-string').class(css.stringField).attr('data-expanded', 'false').children(
+      h.span.attr('id', contentsId).class(css.stringText).onMount(MeasureString({
+        lines: props.collapsedStringLines ?? 3, value,
+      }).pipe(Mount.map(truncated => Message.MeasuredString({ id, truncated })))).children(
+        state.truncated && h.span.class(css.stringToggleSlot).children(
+          h.button.attr('type', 'button').class(css.stringToggle).attr('aria-label', props.labels.expandNode)
+            .attr('aria-expanded', 'false').attr('aria-controls', contentsId)
+            .on('click', Message.ExpandString({ id, expanded: true }))
+            .children(h.span.attr('aria-hidden', 'true').children('…'), props.labels.expandNode)),
+        field !== undefined && h.span.class(css.label).children(`${fieldText(field)}:`),
+        primitiveValue(h, value), !lastElement && h.span.class(css.punctuation).children(','),
+      ),
+    ),
+  ]
+}
+
+function treeNode(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps,
+  target: RowTarget, field: string | undefined, lastElement: boolean, tabStopId: string | null): View.Content<Message> {
+  const { value, path } = target
+  const id = pathId(path)
+  const container = isExpandableValue(value)
+  const entries = container ? cachedEntries(model, value) : []
+  const expandable = entries.length > 0
+  const expanded = isExpanded(model, id)
+  const toggle = Message.Expand({ id, expanded: !expanded })
+  const fieldNode = field === undefined ? undefined : h.span.class(css.label, expandable && css.clickableLabel)
+    .on('click', expandable ? toggle : undefined).children(`${fieldText(field)}:`)
+  const row = h.div.key(id).class(css.row).attr('role', 'treeitem')
+    .attr('data-json-copy-active', model.data === props.data && model.copy?.id === id ? '' : undefined)
+    .attr('aria-expanded', expandable ? String(expanded) : undefined)
+    .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target }) })
+  if (typeof value === 'string') return row.children(...stringValue(h, model, props, target, value, field, lastElement))
+  const copy = props.copyable !== false && copyAction(h, model, props, target)
+  if (!container) return row.children(copy, fieldNode, primitiveValue(h, value), !lastElement && h.span.class(css.punctuation).children(','))
+  const [open, close] = bracketOf(value)
+  if (!expandable) return row.children(copy, fieldNode, h.span.class(css.punctuation).children(open),
+    h.span.class(css.punctuation).children(close), !lastElement && h.span.class(css.punctuation).children(','))
+  return row.children(copy,
+    h.span.ref(Html.ref(`expander:${id}`, 'span')).class(css.expander, expanded ? css.collapseIcon : css.expandIcon)
+      .attr('data-json-expander', '').attr('role', 'button').attr('aria-label', expanded ? props.labels.collapseNode : props.labels.expandNode)
+      .attr('aria-expanded', String(expanded)).attr('aria-controls', expanded ? h.id('contents', id) : undefined)
+      .prop('tabIndex', tabStopId === id ? 0 : -1).on('focus', Message.Focus({ id })).on('click', toggle)
+      .on('keydown', ({ key }) => {
+        if (key === 'ArrowRight' || key === 'ArrowLeft') return Message.Expand({ id, expanded: key === 'ArrowRight' })
+        if (key === 'ArrowUp' || key === 'ArrowDown') return Message.Walk({ id, direction: key === 'ArrowUp' ? -1 : 1 })
+        return undefined
+      }, { preventDefault: true }),
+    h.span.class(css.summary).children(fieldNode, h.span.class(css.preview).children(...previewValue(h, model, value, 0)),
+      !lastElement && h.span.class(css.punctuation).children(',')),
+    expanded && h.ul.attr('id', h.id('contents', id)).attr('role', 'group').class(css.children).children(
+      ...entries.map(([key, item], index) => treeNode(h, model, props,
+        { path: [...path, Array.isArray(value) ? index : key], value: item }, key, index === entries.length - 1, tabStopId))),
   )
 }
+
+/** Native inspector; all interaction state belongs to its Effect component instance. */
+export const JsonTree = Html.component({
+  name: 'JsonTree', props: componentProps<JsonTreeProps>(), model: componentProps<TreeModel>(), message: Message,
+}).make({
+  init: $ => freshModel($.props),
+  update: $ => {
+    const changed = $.model.data !== $.props.data || $.model.expandTopLevel !== ($.props.expandTopLevel !== false)
+    const model = changed ? { ...$.model, data: $.props.data, expandTopLevel: $.props.expandTopLevel !== false,
+      tabStopId: null, copy: undefined, sequence: $.model.sequence + 1 } : $.model
+    const message = $.message
+    switch (message._tag) {
+      case 'Hover': {
+        if ($.props.copyable === false || model.copy?.menuOpen) return model
+        const id = pathId(message.target.path)
+        if (model.copy?.id === id) return model
+        return { ...model, sequence: model.sequence + 1, copy: { id, target: message.target, state: 'idle' as const, menuOpen: false } }
+      }
+      case 'ClearCopy': return model.copy?.menuOpen ? model : { ...model, sequence: model.sequence + 1, copy: undefined }
+      case 'CloseMenu': return { ...model, sequence: model.sequence + 1, copy: undefined }
+      case 'OpenMenu': return { ...model, copy: { id: pathId(message.target.path), target: message.target,
+        state: model.copy?.state ?? 'idle', menuOpen: true } }
+      case 'Copy': {
+        const sequence = model.sequence + 1
+        return $.set({ ...model, sequence, copy: { id: pathId(message.target.path), target: message.target, state: 'idle', menuOpen: false } })
+          .run(CopyValue.make({ target: message.target, mode: message.mode, sequence }))
+      }
+      case 'Copied': return changed || message.sequence !== model.sequence || model.copy === undefined ? model
+        : $.set({ ...model, copy: { ...model.copy, state: message.state } }).run(ResetCopy.make({ sequence: message.sequence }))
+      case 'ResetCopy': return message.sequence !== model.sequence || model.copy === undefined ? model
+        : { ...model, copy: { ...model.copy, state: 'idle' as const } }
+      case 'Expand': {
+        const expanded = { ...model.expanded, [message.id]: message.expanded }
+        const strings = { ...model.strings }
+        if (!message.expanded) {
+          for (const id of Object.keys(expanded)) if (id.startsWith(`${message.id}/`) || message.id === '' && id !== '') delete expanded[id]
+          for (const id of Object.keys(strings)) if (id.startsWith(`${message.id}/`) || message.id === '') delete strings[id]
+        }
+        return $.set({ ...model, expanded, strings, tabStopId: message.id })
+          .run(HtmlCommand.focus(Html.ref(`expander:${message.id}`, 'span'), () => Component.noop))
+      }
+      case 'Focus': return model.tabStopId === message.id ? model : { ...model, tabStopId: message.id }
+      case 'Walk': {
+        const ids = visibleExpanders(model, $.props)
+        const index = ids.indexOf(message.id)
+        const id = ids[(index + message.direction + ids.length) % ids.length]
+        return id === undefined ? model : $.set({ ...model, tabStopId: id })
+          .run(HtmlCommand.focus(Html.ref(`expander:${id}`, 'span'), () => Component.noop))
+      }
+      case 'ExpandString': {
+        const state = stringState(model, message.id)
+        return { ...model, strings: { ...model.strings, [message.id]: { ...state, expanded: message.expanded,
+          wrapped: message.expanded ? $.props.stringWrapping?.getDefault() ?? false : state.wrapped } } }
+      }
+      case 'WrapString': {
+        const state = stringState(model, message.id)
+        const wrapped = !state.wrapped
+        $.props.stringWrapping?.setDefault(wrapped)
+        return { ...model, strings: { ...model.strings, [message.id]: { ...state, wrapped } } }
+      }
+      case 'MeasuredString': {
+        const state = stringState(model, message.id)
+        return state.truncated === message.truncated ? model
+          : { ...model, strings: { ...model.strings, [message.id]: { ...state, truncated: message.truncated } } }
+      }
+    }
+  },
+  view: (h, model) => {
+    const props = h.props
+    const entries = cachedEntries(model, props.data)
+    const ids = visibleExpanders(model, props)
+    const tabStopId = model.data === props.data && ids.includes(model.tabStopId ?? '') ? model.tabStopId : ids[0] ?? null
+    const [open, close] = bracketOf(props.data)
+    const copy = model.data === props.data ? model.copy : undefined
+    const rootTarget = { path: [], value: props.data }
+    return h.div.class(css.root, props.className ?? false)
+      .style({ '--json-tree-collapsed-lines': String(props.collapsedStringLines ?? 3) })
+      .on('pointermove', Message.ClearCopy()).on('pointerleave', Message.ClearCopy()).children(
+        props.expandTopLevel !== false ? h.div.class(css.expandedTopLevel).children(
+          h.div.class(css.row, css.topLevelBracket).attr('data-json-root-row', '')
+            .attr('data-json-copy-active', copy?.id === '' ? '' : undefined)
+            .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target: rootTarget }) }).children(
+              props.copyable !== false && copyAction(h, model, props, rootTarget), h.span.class(css.punctuation).children(open)),
+          h.div.attr('aria-label', props.label).class(css.container, css.expandedTopLevelContainer).attr('role', 'tree').children(
+            ...entries.map(([key, value], index) => treeNode(h, model, props,
+              { path: [Array.isArray(props.data) ? index : key], value }, key, index === entries.length - 1, tabStopId))),
+          h.div.class(css.row, css.topLevelBracket).children(h.span.class(css.punctuation).children(close)),
+        ) : h.div.attr('aria-label', props.label).class(css.container).attr('role', 'tree').children(
+          treeNode(h, model, props, rootTarget, undefined, true, tabStopId)),
+        copy?.menuOpen === true && Menu(h, {
+          key: 'copy-menu',
+          props: { open: true, compact: true, portal: true, align: 'end', contextual: true,
+            anchor: () => document.getElementById(h.id('copy', copy.id)),
+            items: typeof copy.target.value === 'object' && copy.target.value !== null ? [
+              { id: 'prettyJson', label: props.labels.copyPrettyJson },
+              { id: 'json', label: props.labels.copyCompactJson }, { id: 'path', label: props.labels.copyPath },
+            ] : [
+              { id: 'value', label: props.labels.copyValue },
+              { id: 'json', label: props.labels.copyJson }, { id: 'path', label: props.labels.copyPath },
+            ],
+          },
+          onEmit: {
+            Selected: ({ id }) => Message.Copy({ target: copy.target, mode: id as CopyMode }),
+            RequestedClose: () => Message.CloseMenu(),
+          },
+          view: menu => MenuPopup(h, menu),
+        }),
+      )
+  },
+})

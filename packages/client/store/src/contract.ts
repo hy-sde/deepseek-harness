@@ -1,4 +1,5 @@
 /** Framework-neutral snapshot and store contracts. */
+import type { Atom } from 'effect/reactivity'
 
 /** Minimal observable snapshot source shared by controllers, stores, and render adapters. */
 export interface ObservableSnapshot<T> {
@@ -11,22 +12,6 @@ export interface ObservableSnapshot<T> {
    */
   subscribe(fn: () => void): () => void
 }
-
-/**
- * Typed selector hook over a snapshot source. Canonical shape for the whole
- * slot system (ui-renderer's engine hook is structurally identical; the
- * framework is the only party that ever constructs one).
- */
-export type SnapshotSelectorHook<T> = <S>(sel: (s: T) => S, eq?: (a: S, b: S) => boolean) => S
-
-/**
- * Selector hook over a source that follows the current session. The hook is
- * always present, while its selected value is absent whenever no session is
- * current. This keeps hook call sites stable across no-session/session
- * transitions without pretending that a session snapshot exists.
- */
-export type MaybeSnapshotSelectorHook<T> =
-  <S>(sel: (s: T) => S, eq?: (a: S, b: S) => boolean) => S | undefined
 
 /**
  * Action declaration table: pure immer-draft transforms over the store state,
@@ -60,12 +45,9 @@ export interface StoreSpec<T, A extends ActionsDecl<T>> {
 }
 
 /**
- * Live engine instance: the create() product consumed by the render machinery
- * and by tests. A bare snapshot source plus the baked write set — no React
- * hook rides the engine product (the engine lives in this React-free package);
- * the render machinery binds the `useStore` hook from this source on its own
- * side, cached per instance. Production components and render paths never
- * call create() themselves — instance lifecycle is the framework's.
+ * Live engine instance consumed by the render machinery and tests. Its bare
+ * snapshot source and baked actions are adapted to a read-only atom at the
+ * render position. Production components never create or mutate instances.
  */
 export interface StoreInstance<T, A extends ActionsDecl<T>> {
   readonly actions: BakedActions<T, A>
@@ -127,12 +109,12 @@ export type HandleOf<H> = H extends () => infer R ? R : H
 export type BoundActions<H> = H extends StoreHandle<infer T, infer A> ? BakedActions<T, A> : never
 
 /**
- * The store props share, derived from the declared handle: a typed selector
- * hook plus the baked write set. Components never see the instance itself
- * (no update/set — reads via useStore, writes via the declared actions only).
+ * Store props derived from the declared handle: a read-only atom and the baked
+ * write set. Components read through native Effect UI reads and write only
+ * through the declared actions.
  */
 export type PropsStore<H> = H extends StoreHandle<infer T, infer A>
-  ? { useStore: SnapshotSelectorHook<T>; actions: BakedActions<T, A> }
+  ? { store: Atom.Atom<T>; actions: BakedActions<T, A> }
   : object
 
 /**

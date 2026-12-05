@@ -1,173 +1,154 @@
 // @vitest-environment jsdom
-/**
- * The plugin's wiring: `ctx.resources` is provided, the `resource` root keyed
- * hook reaches every slot component as `useResource`, and both leave with the
- * fiber so a reload of the plugin registers cleanly again.
- */
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act } from '@testing-library/react'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import { apply, inject, type ResourceSnapshot, type UseResource } from '../src/client/index.ts'
+/** The real slot registry publishes resource sources; native readers share their registry-owned lifetime. */
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { AtomRegistry } from 'effect/reactivity'
+import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 import { ResourceRegistry } from '../src/client/resources.ts'
 import type { ResourceProvider } from '../src/client/contract.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface SlotMap {
-    'resources.probe': { kind: 'single'; scope: 'root' }
-    'resources.sessionProbe': { kind: 'single'; scope: 'session' }
-    'resources.sessionPeer': { kind: 'single'; scope: 'session' }
-  }
   interface ResourceProtocolMap {
     feed: string
   }
 }
 
 const A = 'dsh-resource://feed/one'
-let runtime: SlotTestRuntime | undefined
 
-afterEach(async () => {
-  await runtime?.dispose()
-  runtime = undefined
-})
-
-const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
-
-async function boot(): Promise<SlotTestRuntime> {
-  const rt = await SlotTestRuntime.create()
-  await rt.declare({
-    'resources.probe': { kind: 'single', scope: 'root' },
-    'resources.sessionProbe': { kind: 'single', scope: 'session' },
-    'resources.sessionPeer': { kind: 'single', scope: 'session' },
+async function boot() {
+  const ctx = new Context()
+  const slots = ctx.plugin(SlotRegistry)
+  await slots.await()
+  let handle = ctx.plugin({ inject: [...inject], apply })
+  await handle.await()
+  const atoms = new SnapshotAtoms()
+  const readers = AtomRegistry.make()
+  onTestFinished(async () => {
+    readers.dispose()
+    await handle.dispose()
+    await slots.dispose()
   })
-  return rt
+  const binding = () => ctx.slots.slotOutletFace().rootBinding()
+  const resource = (address = A) => {
+    const source = binding().keyedSources.resource?.(address)
+    expect(source).toBeDefined()
+    return atoms.of(source!)
+  }
+  return {
+    ctx, atoms, readers, binding, resource,
+    dispose: () => handle.dispose(),
+    remount: async () => {
+      handle = ctx.plugin({ inject: [...inject], apply })
+      await handle.await()
+    },
+  }
 }
 
-describe('client-resources apply', () => {
+function provider() {
+  let push: ((value: string) => void) | undefined
+  let signal: AbortSignal | undefined
+  const open = vi.fn<ResourceProvider<'feed'>['open']>((_address, context) => {
+    signal = context.signal
+    return {
+      [Symbol.asyncIterator]: () => ({
+        next: () => {
+          const { promise, resolve } = Promise.withResolvers<IteratorResult<{ ok: true; value: string }>>()
+          if (context.signal.aborted) {
+            resolve({ done: true, value: undefined })
+          } else {
+            const abort = () => { resolve({ done: true, value: undefined }) }
+            context.signal.addEventListener('abort', abort, { once: true })
+            push = value => {
+              context.signal.removeEventListener('abort', abort)
+              resolve({ done: false, value: { ok: true, value } })
+            }
+          }
+          return promise
+        },
+      }),
+    }
+  })
+  return {
+    protocol: 'feed' as const,
+    open,
+    push: (value: string) => { expect(push).toBeDefined(); push!(value) },
+    signal: () => signal!,
+  }
+}
+
+describe('client-resources native wiring', () => {
   it('keeps the host Loader entry inert', () => {
     expect(hostApply).not.toThrow()
   })
 
-  it('provides ctx.resources and hands every slot component useResource over the shared source', async () => {
-    runtime = await boot()
-    await runtime.mount({ inject: [...inject], apply })
-    expect(runtime.ctx.resources).toBeInstanceOf(ResourceRegistry)
+  it('publishes the shared resource source and follows provider arrival through a native atom', async () => {
+    const rt = await boot()
+    expect(rt.ctx.resources).toBeInstanceOf(ResourceRegistry)
+    const atom = rt.resource()
+    expect(atom).toBe(rt.atoms.of(rt.ctx.resources.source(A)))
+    const release = rt.readers.mount(atom)
+    expect(rt.readers.get(atom)).toMatchObject({ status: 'none', value: undefined })
 
-    // A root-scope component reading one address through the standard hook.
-    let seen: ResourceSnapshot<string> | undefined
-    runtime.slots.register({ name: 'resources.probe' }, ({ useResource }: { useResource: UseResource }) => {
-      seen = useResource<'feed'>(A)
-      return null
-    })
-    runtime.renderSlot('resources.probe', {})
-    expect(seen).toMatchObject({ status: 'none', value: undefined })
-
-    let push: ((value: string) => void) | undefined
-    await act(async () => {
-      runtime!.ctx.effect(() => runtime!.ctx.resources.register<'feed'>({
-        protocol: 'feed',
-        open: () => ({
-          [Symbol.asyncIterator]: () => ({
-            next: () => new Promise<IteratorResult<RemoteResult<string>>>((resolve) => {
-              push = (value) => { resolve({ done: false, value: { ok: true, value } }) }
-            }),
-          }),
-        }),
-      }), 'spec: feed provider')
-    })
-    expect(seen).toMatchObject({ status: 'loading' })
-    // Rendering the hook is what holds the address: the provider's stream is open.
-    expect(push).toBeDefined()
-    await act(async () => { push!('v1'); await settle() })
-    expect(seen).toMatchObject({ status: 'live', value: 'v1' })
-    expect(runtime.ctx.resources.source(A).getSnapshot()).toBe(seen)
+    const feed = provider()
+    rt.ctx.resources.register(feed)
+    expect(rt.readers.get(atom)).toMatchObject({ status: 'loading' })
+    expect(feed.open).toHaveBeenCalledExactlyOnceWith(A, { signal: feed.signal() })
+    feed.push('v1')
+    await expect.poll(() => rt.readers.get(atom)).toMatchObject({ status: 'live', value: 'v1' })
+    expect(rt.readers.get(atom)).toBe(rt.ctx.resources.source(A).getSnapshot())
+    release()
   })
 
-  it('withdraws both on dispose, so a remount registers again without a duplicate', async () => {
-    runtime = await boot()
-    const handle = await runtime.mount({ inject: [...inject], apply })
-    await handle.dispose()
-    expect(runtime.ctx.get('resources')).toBeUndefined()
-
-    // Records only whether the standard hook is present on a root-scope component's props.
-    let hook: UseResource | undefined
-    runtime.slots.register({ name: 'resources.probe' }, (props: { useResource?: UseResource }) => {
-      hook = props.useResource
-      return null
-    })
-    runtime.renderSlot('resources.probe', {})
-    expect(hook).toBeUndefined()
-
-    await runtime.mount({ inject: [...inject], apply })
-    expect(hook).toBeTypeOf('function')
-  })
-
-  it('shares one address across independently bound views without reopening on rebinding', async () => {
-    runtime = await boot()
-    const rt = runtime
-    const firstId = await rt.sessions.add({ id: 'first-session' })
-    const secondId = await rt.sessions.add({ id: 'second-session' })
-    const firstReference = rt.sessions.retain(firstId)
-    await firstReference.ready
-    const secondReference = rt.sessions.retain(secondId)
-    await secondReference.ready
-    await rt.mount({ inject: [...inject], apply })
-    const opened = Promise.withResolvers<undefined>()
-    const open = vi.fn<ResourceProvider<'feed'>['open']>(async function* () {
-      try { yield { ok: true as const, value: 'shared data' } } finally { opened.resolve(undefined) }
-    })
-    await act(async () => {
-      rt.ctx.effect(() => rt.ctx.resources.register({ protocol: 'feed', open }), 'spec: shared address')
-    })
+  it('withdraws the service and keyed source on disposal and publishes a fresh service on remount', async () => {
+    const rt = await boot()
     const source = rt.ctx.resources.source(A)
-    const seen: {
-      root?: ResourceSnapshot<string>
-      first?: ResourceSnapshot<string>
-      second?: ResourceSnapshot<string>
-      firstSession?: string
-      secondSession?: string
-    } = {}
-    rt.slots.register({ name: 'resources.probe' }, ({ useResource }: PropsRuntime<'resources.probe'>) => {
-      seen.root = useResource<'feed'>(A)
-      return null
-    })
-    rt.slots.register({ name: 'resources.sessionProbe' }, ({ sessionId, useResource }: PropsRuntime<'resources.sessionProbe'>) => {
-      seen.firstSession = sessionId
-      seen.first = useResource<'feed'>(A)
-      return null
-    })
-    rt.slots.register({ name: 'resources.sessionPeer' }, ({ sessionId, useResource }: PropsRuntime<'resources.sessionPeer'>) => {
-      seen.secondSession = sessionId
-      seen.second = useResource<'feed'>(A)
-      return null
-    })
-    rt.renderSlot('resources.probe', {})
-    const firstView = rt.renderSlot('resources.sessionProbe', {}, { session: firstReference })
-    const secondView = rt.renderSlot('resources.sessionPeer', {}, { session: secondReference })
-    await act(async () => { await opened.promise })
-    const snapshot = source.getSnapshot()
-    expect(snapshot).toEqual({ status: 'live', value: 'shared data', failure: undefined })
-    expect(seen.root).toBe(snapshot)
-    expect(seen.first).toBe(snapshot)
-    expect(seen.second).toBe(snapshot)
-    expect([seen.firstSession, seen.secondSession]).toEqual([firstId, secondId])
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(open.mock.calls[0]![0]).toBe(A)
-    expect(open.mock.calls[0]![1]).toStrictEqual({ signal: expect.any(AbortSignal) as AbortSignal })
+    const atom = rt.resource()
+    rt.readers.mount(atom)
+    const feed = provider()
+    rt.ctx.resources.register(feed)
+    await rt.dispose()
+    expect(rt.ctx.get('resources')).toBeUndefined()
+    expect(rt.binding().keyedSources.resource).toBeUndefined()
+    expect(feed.signal().aborted).toBe(true)
+    expect(rt.readers.get(atom)).toMatchObject({ status: 'none' })
 
-    const replacement = rt.sessions.retain(secondId)
-    await replacement.ready
-    firstView.update({}, { session: replacement })
-    firstReference.release()
-    secondView.update({})
-    expect([seen.firstSession, seen.secondSession]).toEqual([secondId, secondId])
-    expect(rt.ctx.resources.source(A)).toBe(source)
-    expect(seen.root).toBe(snapshot)
-    expect(seen.first).toBe(snapshot)
-    expect(seen.second).toBe(snapshot)
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(open.mock.calls[0]![1].signal.aborted).toBe(false)
+    await rt.remount()
+    expect(rt.ctx.resources).toBeInstanceOf(ResourceRegistry)
+    expect(rt.ctx.resources.source(A)).not.toBe(source)
+    expect(rt.resource()).not.toBe(atom)
+  })
+
+  it('shares one address across native reader registries and keeps its identity when root props change', async () => {
+    const rt = await boot()
+    const otherReaders = AtomRegistry.make()
+    onTestFinished(() => { otherReaders.dispose() })
+    const feed = provider()
+    rt.ctx.resources.register(feed)
+    const source = rt.ctx.resources.source(A)
+    const atom = rt.resource()
+    const first = rt.readers.mount(atom)
+    const second = rt.readers.mount(rt.resource())
+    otherReaders.mount(rt.resource())
+    feed.push('shared data')
+    await expect.poll(() => rt.readers.get(atom)).toMatchObject({ status: 'live', value: 'shared data' })
+    await expect.poll(() => otherReaders.get(atom)).toBe(source.getSnapshot())
+    expect(feed.open).toHaveBeenCalledTimes(1)
+
+    const withdraw = rt.ctx.slots.provideRoot({ props: { resourceProbe: 'changed' } })
+    expect(rt.binding().props.resourceProbe).toBe('changed')
+    expect(rt.resource()).toBe(atom)
+    withdraw()
+    expect(rt.resource()).toBe(atom)
+    expect(rt.readers.get(atom)).toBe(source.getSnapshot())
+    first()
+    second()
+    rt.readers.dispose()
+    expect(feed.signal().aborted).toBe(false)
+    otherReaders.dispose()
+    expect(feed.signal().aborted).toBe(true)
+    expect(source.getSnapshot()).toMatchObject({ status: 'loading', value: undefined })
   })
 })

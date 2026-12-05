@@ -1,5 +1,4 @@
 /** Turn jumps and history-prepend anchoring, independent of DOM measurement. */
-import { useLayoutEffect, useState } from 'react'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { ChatNode } from '../contract/chat-nodes.ts'
@@ -290,20 +289,3 @@ export class ChatNavigation {
   }
 }
 
-/**
- * Retain one navigation owner for the component's lifetime.
- * @param viewport - turn-aware DOM operations.
- * @param reading - reading and follow policy receiving navigation landings.
- * @param input - committed history state and load operations.
- * @returns the navigation owner and its visible busy turn.
- */
-export function useChatNavigation(
-  viewport: ChatViewport, reading: ChatReading, input: ChatNavigationInput,
-): { navigation: ChatNavigation; busyTurn: number | null; historyPending: boolean; historyProcessing: boolean } {
-  const [busyTurn, setBusyTurn] = useState<number | null>(null)
-  const [historyIntent, setHistoryIntent] = useState<HistoryIntent>('none')
-  const [navigation] = useState(() => new ChatNavigation(viewport, reading, input, setBusyTurn, setHistoryIntent))
-  useLayoutEffect(() => { navigation.setInput(input) }, [navigation, input])
-  useLayoutEffect(() => () => { navigation.dispose() }, [navigation])
-  return { navigation, busyTurn, historyPending: historyIntent === 'manual', historyProcessing: historyIntent !== 'none' }
-}

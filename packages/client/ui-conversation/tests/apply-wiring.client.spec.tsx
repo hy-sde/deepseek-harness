@@ -59,12 +59,12 @@ describe('target-neutral Conversation apply wiring', () => {
       }
       const inject = header.inject as (sessionId: SessionId) => PinHooks
       const injected = inject(SID)
-      const first = injected.hooks.entryPins
+      const first = injected.sources.entryPins
       expect(first.getSnapshot()).toEqual([])
-      expect(inject('session-2' as SessionId).hooks.entryPins).toBe(first)
+      expect(inject('session-2' as SessionId).sources.entryPins).toBe(first)
       injected.setPinned('timeline', false)
       expect(first.getSnapshot()).toEqual(['timeline'])
-      const actions = injected.hooks.entryActions
+      const actions = injected.sources.entryActions
       const changed = vi.fn()
       actions.subscribe(changed)
       expect(actions.getSnapshot()).toBe(false)
@@ -80,7 +80,7 @@ describe('target-neutral Conversation apply wiring', () => {
   it('hides only the Trajectory View while developer tools are disabled and restores it when enabled', async () => {
     const b = await bench()
     const header = b.runtime.slots.entries('conversation.session.header')[0]!
-    const source = (header.inject!() as { hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> } }).hooks.conversationViews
+    const source = (header.inject!() as { hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> } }).sources.conversationViews
     for (const id of ['chat', 'trajectory', 'probe']) {
       b.runtime.slots.register({ name: 'conversation.view', id, label: id }, (() => null) as never)
     }
@@ -143,7 +143,7 @@ describe('target-neutral Conversation apply wiring', () => {
     const b = await bench()
     await b.runtime.sessions.add({ id: SID })
     using reference = b.runtime.sessions.retain(SID)
-    expect(b.runtime.ctx.uiSession.adapter.bindingSource(reference).getSnapshot().hooks.conversationViews).toBeUndefined()
+    expect(b.runtime.ctx.uiSession.adapter.bindingSource(reference).getSnapshot().sources.conversationViews).toBeUndefined()
     const header = b.runtime.slots.entries('conversation.session.header')[0]
     const source = (header?.inject?.() as {
       hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> }

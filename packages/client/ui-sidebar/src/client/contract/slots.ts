@@ -7,9 +7,8 @@
  * `sidebar.settings` registrant's (ui-settings), followed by optional footer
  * actions in `sidebar.footer.action`.
  */
-import type { RefCallback } from 'react'
 import type {
-  InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory,
+  InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -67,14 +66,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * package's 'sidebar' entry (declaring is claiming); ui-workspace
      * registers the browser. The section renders inside the sidebar viewport,
      * which is a size container one viewport tall and a scroll-state container,
-     * and binds its own vertical scroller through `useSectionScroller`.
+     * and binds its own vertical scroller through `sectionScroller`.
      */
     'sidebar.workspaces': {
       kind: 'single'
       scope: 'root'
       owner: SidebarSectionOwnerProps
-      hookContext: SidebarSectionHookContext
-      inject: SidebarSectionInjected
     }
     /**
      * The settings seat at the sidebar foot. Declared by this package's
@@ -178,6 +175,8 @@ export interface SidebarSectionOwnerProps {
   wide: boolean
   /** Ensure the sidebar is visible; safe to call while already expanded. */
   expandSidebar: () => void
+  /** Viewport handoff owned by this sidebar instance. */
+  readonly sectionScroller: SectionScroller
 }
 
 /** Sidebar viewport capability handed to the `sidebar.workspaces` occupant. */
@@ -187,24 +186,9 @@ export interface SectionScroller {
    * the sidebar viewport moves the navigation away first and then continues into this element;
    * scrolling up returns this element to its top before the navigation reappears.
    */
-  readonly bindScrollerRef: RefCallback<HTMLElement>
+  readonly bindScrollerRef: (element: HTMLElement | null) => void
 }
 
-/**
- * Bind the occupant to the sidebar viewport it renders in.
- * @returns The same object on every call for one sidebar.
- */
-export type UseSectionScroller = () => SectionScroller
-
-/** Viewport capability supplied with each `sidebar.workspaces` render. */
-export interface SidebarSectionHookContext {
-  readonly useSectionScroller: UseSectionScroller
-}
-
-/** Slot-level Hook factory for the `sidebar.workspaces` occupant. */
-export interface SidebarSectionInjected {
-  hooks: { sectionScroller: SlotHookFactory<'sidebar.workspaces', UseSectionScroller> }
-}
 
 /**
  * Owner share of the sidebar settings seat: the column display state the
@@ -250,8 +234,8 @@ export type SidebarRootInjected = {
   setPinned: (id: string, pinned: boolean) => void
   /** Record activation of an official navigation control without changing navigation. */
   trackEntryClick: (attributes: ProductEventMap['sidebar_menu_click']) => void
-  /** Private reactive sources bound to framework selector hooks. */
-  hooks: {
+  /** Private reactive snapshots adapted to native atoms by the renderer. */
+  sources: {
     panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     /** Ids of unpinned panel launchers held in memory until plugin reload. */

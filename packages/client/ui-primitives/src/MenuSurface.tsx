@@ -1,54 +1,63 @@
-/** Shared menu material and the macOS backing that lets Chromium blur transparent windows. */
-import { forwardRef, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type CSSProperties } from 'react'
-import { createPortal } from 'react-dom'
-import clsx from 'clsx'
+/** Shared native menu material and scoped macOS window backing. */
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
+import { componentProps } from './props.ts'
 import css from './MenuSurface.module.css'
 
-/** Context-menu transition durations in milliseconds, shared with its lifecycle owner. */
 export const MENU_TRANSITION_MS = Object.freeze({ enter: 40, dismiss: 80, replace: 10, prepare: 20 })
-
-/** Menu containers preserve native div props and refs. */
-export interface MenuSurfaceProps extends ComponentPropsWithoutRef<'div'> {
-  /** Match the shared compact menu's smaller outer radius. */
-  compact?: boolean
-  /** Fade direct content, material, and native backing without isolating the material's backdrop. */
-  phase?: 'enter' | 'dismiss' | 'replace' | undefined
+export interface MenuSurfaceProps {
+  readonly compact?: boolean | undefined
+  readonly phase?: 'enter' | 'dismiss' | 'replace' | undefined
+  readonly className?: string | undefined
+  readonly id?: string | undefined
+  readonly role?: string | undefined
+  readonly style?: Readonly<Record<string, string | number | undefined>> | undefined
 }
 
-/**
- * Paint a menu and, on macOS, an opaque backing behind the page content within its bounds.
- * CSS anchors keep each backing aligned during placement, resizing, and nested-menu movement.
- * @param props - Div content and placement, and compact geometry.
- * @param ref - The visible menu div, excluding the non-interactive backing.
- * @returns Menu content plus a backing portal removed with the menu.
- */
-export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function MenuSurface({
-  compact = false, phase, className, style, children, ...props
-}, ref) {
-  const id = useId()
-  const backingRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    // Nested React portals can insert the backing before its anchor. CSS anchor
-    // positioning requires the anchor to precede the positioned element.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- The portal ref is attached before layout effects run.
-    document.body.appendChild(backingRef.current!)
-  }, [])
-  const anchorStyle: CSSProperties & Record<`--dsh-menu-${string}`, string> = {
-    '--dsh-menu-anchor': `--dsh-menu-${id.replaceAll(':', '')}`,
-    '--dsh-menu-enter': `${MENU_TRANSITION_MS.enter}ms`,
-    '--dsh-menu-dismiss': `${MENU_TRANSITION_MS.dismiss}ms`,
-    '--dsh-menu-replace': `${MENU_TRANSITION_MS.replace}ms`,
+/** The backing follows the actual surface, never a separately measured rectangle. */
+export const MenuMaterial = Mount.make('MenuMaterial', {
+  args: { compact: Schema.Boolean, phase: Schema.optional(Schema.String) },
+}, (node: HTMLElement, initial, changes) => Effect.gen(function* () {
+  const backing = node.ownerDocument.createElement('div')
+  const name = `--dsh-menu-${node.id || crypto.randomUUID()}`
+  const paint = (args: typeof initial): void => {
+    backing.className = [css.backing, args.compact ? css.compact : ''].join(' ')
+    if (args.phase === undefined) backing.removeAttribute('data-menu-phase')
+    else backing.setAttribute('data-menu-phase', args.phase)
+    backing.style.visibility = node.style.visibility
   }
-  return <>
-    <div {...props} ref={ref} data-menu-material="translucent" data-menu-phase={phase}
-      className={clsx(css.surface, compact && css.compact, className)} style={{ ...style, ...anchorStyle }}>
-      <div aria-hidden="true" className={css.material} />
-      {children}
-    </div>
-    {createPortal(
-      <div ref={backingRef} aria-hidden="true" data-menu-backing="" data-menu-phase={phase} className={clsx(css.backing, compact && css.compact)}
-        style={{ ...anchorStyle, visibility: style?.visibility }} />,
-      document.body,
-    )}
-  </>
+  for (const target of [node, backing]) {
+    target.style.setProperty('--dsh-menu-anchor', name)
+    target.style.setProperty('--dsh-menu-enter', `${MENU_TRANSITION_MS.enter}ms`)
+    target.style.setProperty('--dsh-menu-dismiss', `${MENU_TRANSITION_MS.dismiss}ms`)
+    target.style.setProperty('--dsh-menu-replace', `${MENU_TRANSITION_MS.replace}ms`)
+  }
+  backing.setAttribute('aria-hidden', 'true')
+  backing.setAttribute('data-menu-backing', '')
+  paint(initial)
+  node.ownerDocument.body.appendChild(backing)
+  const observer = new MutationObserver(() => { backing.style.visibility = node.style.visibility })
+  observer.observe(node, { attributes: true, attributeFilter: ['style'] })
+  yield* Effect.addFinalizer(() => Effect.sync(() => { observer.disconnect(); backing.remove() }))
+  yield* Stream.runForEach(changes, args => Effect.sync(() => paint(args)))
+  return Component.noop
+}))
+
+/** Normal fixed composition uses the content slot; builders may use menuSurface directly. */
+export const MenuSurface = Html.component({
+  name: 'MenuSurface', props: componentProps<MenuSurfaceProps>(), model: Schema.Struct({}),
+  message: Schema.Never, slots: ['content'],
+}).make({
+  init: () => ({}), update: $ => $.model,
+  view: h => menuSurface(h, h.props).children(h.slot('content')),
 })
+
+export function menuSurface<Msg>(h: Html.H<Msg>, props: MenuSurfaceProps) {
+  return h.div.class(css.surface, props.compact === true && css.compact, props.className ?? false)
+    .attr('id', props.id).attr('role', props.role as Html.AriaRole | undefined)
+    .attr('data-menu-material', 'translucent').attr('data-menu-phase', props.phase)
+    .style((props.style ?? {}) as Html.Style)
+    .onMount(MenuMaterial({ compact: props.compact === true, phase: props.phase }))
+    .children(h.div.attr('aria-hidden', 'true').class(css.material))
+}

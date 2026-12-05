@@ -1,26 +1,44 @@
 /** Original-image drag gestures owned by a presentation primitive. */
-import { forwardRef, type ImgHTMLAttributes } from 'react'
-import { useImageDrag } from './image-drag.ts'
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Stream } from 'effect'
+import { bindImageDrag } from './image-drag.ts'
 import type { FileDragActions } from './file-drag-actions.ts'
+import { componentProps } from './props.ts'
 
-/** Image presentation plus original content and explicit file preparation callbacks. */
-export interface DraggableImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'draggable' | 'onDragStart' | 'onDragEnd' | 'onPointerEnter' | 'onPointerLeave' | 'onPointerDown' | 'onPointerUp' | 'onClickCapture'> {
+export interface DraggableImageProps {
   readonly fileDrag: FileDragActions
   readonly src: string
   readonly name: string
   readonly resourceAddress?: string | undefined
   readonly original?: File | undefined
+  readonly alt?: string | undefined
+  readonly className?: string | undefined
+  readonly title?: string | undefined
+  readonly loading?: 'eager' | 'lazy' | undefined
+  readonly decoding?: 'async' | 'sync' | 'auto' | undefined
+  readonly referrerPolicy?: ReferrerPolicy | undefined
+  readonly width?: number | string | undefined
+  readonly height?: number | string | undefined
 }
 
-/**
- * Render an image with original-file dragging; using explicit application-owned callbacks.
- * @param props - image attributes, original filename and file preparation callbacks.
- * @param ref - image element for measurement and pointer-mode bindings.
- * @returns a draggable image that suppresses only the mouse click following its drag.
- */
-export const DraggableImage = forwardRef<HTMLImageElement, DraggableImageProps>(function DraggableImage(
-  { fileDrag, src, name, original, resourceAddress, ...props }, ref,
-) {
-  const drag = useImageDrag(fileDrag, src, name, original, resourceAddress)
-  return <img {...props} {...drag} src={src} ref={ref} draggable />
-})
+const ImageDrag = Mount.make('DraggableImage.Gestures', { args: { props: componentProps<DraggableImageProps>() } },
+  (image: HTMLImageElement, _initial, changes) => Effect.gen(function*() {
+    let dispose = (): void => {}
+    yield* Effect.addFinalizer(() => Effect.sync(() => { dispose() }))
+    yield* Stream.runForEach(changes, ({ props }) => Effect.sync(() => {
+      dispose()
+      dispose = bindImageDrag(image, props.fileDrag, props.src, props.name, props.original, props.resourceAddress)
+    }))
+    return Component.noop
+  }))
+
+/** Native image builder: callers retain the actual image's attributes, events and reference. */
+export function DraggableImage<Msg>(h: Html.H<Msg>, props: DraggableImageProps) {
+  return h.img.attr('src', props.src).attr('alt', props.alt).attr('title', props.title)
+    .class(props.className ?? false).attr('loading', props.loading).attr('decoding', props.decoding)
+    .attr('referrerpolicy', props.referrerPolicy)
+    .attr('width', props.width === undefined ? undefined : String(props.width))
+    .attr('height', props.height === undefined ? undefined : String(props.height))
+    .prop('draggable', true).onMount(ImageDrag({ props }))
+}

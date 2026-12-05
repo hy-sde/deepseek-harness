@@ -1,12 +1,10 @@
 /**
- * `ctx.resources`: the provider registry and the per-address states behind
- * `useResource`.
+ * `ctx.resources`: the provider registry and the per-address resource states.
  *
  * A record is kept for every address ever sourced and is never dropped; what
  * the last release discards is its state (the stream is aborted and the
- * snapshot returns to idle). Keeping the record keeps `source()` reference-stable
- * across React's render-then-subscribe window and a StrictMode remount, where a
- * recreated record would make every render resubscribe and restart the stream.
+ * snapshot returns to idle). Keeping the record keeps `source()` and the
+ * renderer's corresponding atom reference-stable across reader lifetimes.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

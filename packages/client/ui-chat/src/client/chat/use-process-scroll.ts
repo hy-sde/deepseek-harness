@@ -1,88 +1,123 @@
-/** Capped process-group scrolling and fades over the shared follow controller. */
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type DOMAttributes, type KeyboardEvent, type RefObject } from 'react'
-import { scrollMetrics, useScrollFollow } from './use-scroll-follow.ts'
+/** Scoped capped process-group scrolling, independent of the outer transcript. */
+import { scrollMetrics, ScrollFollow } from './use-scroll-follow.ts'
 
-interface ScrollEdges { readonly canScrollUp: boolean; readonly canScrollDown: boolean }
+export interface ScrollEdges { readonly canScrollUp: boolean; readonly canScrollDown: boolean }
 const AT_REST: ScrollEdges = { canScrollUp: false, canScrollDown: false }
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 
-/**
- * Observe one group's body and content without coupling its follow intent to the outer transcript.
- * Wheel, touchstart, any pointerdown, and unprevented scroll keys interrupt active animations,
- * including events from editable controls; subsequent position sampling determines follow intent.
- * @param bodyRef - capped scrolling body.
- * @param contentRef - uncapped content whose size reports growth.
- * @param open - local disclosure state.
- * @param grouped - whether the display mode retains the group's height cap.
- * @returns edge fades, DOM event bindings, and one-shot positioning for manual opening.
- */
-export function useProcessScroll(
-  bodyRef: RefObject<HTMLDivElement>, contentRef: RefObject<HTMLDivElement>, open: boolean, grouped: boolean,
-): {
-  edges: ScrollEdges
-  events: Pick<DOMAttributes<HTMLDivElement>, 'onScroll' | 'onWheel' | 'onTouchStart' | 'onPointerDown' | 'onKeyDown'>
-  initialize: (position: 'top' | 'bottom') => void
-} {
-  const follow = useScrollFollow(false, 1)
-  const initialPosition = useRef<'top' | 'bottom' | null>(null)
-  const [edges, setEdges] = useState<ScrollEdges>(AT_REST)
-  const initialize = useCallback((position: 'top' | 'bottom') => { initialPosition.current = position }, [])
-  const sync = useCallback((cause: 'resize' | 'scroll' | 'scrollend') => {
-    const body = bodyRef.current
+export class ProcessScroll {
+  private body: HTMLDivElement | null = null
+  private content: HTMLDivElement | null = null
+  private mounted = false
+  private open = false
+  private grouped = true
+  private observer: ResizeObserver | null = null
+  private unbind: (() => void) | null = null
+  private initialPosition: 'top' | 'bottom' | null = null
+  private edges: ScrollEdges = AT_REST
+  private readonly follow = new ScrollFollow(false, 1)
+
+  constructor(private readonly onEdges: (edges: ScrollEdges) => void) {}
+  get snapshot(): ScrollEdges { return this.edges }
+  readonly bodyRef = (element: HTMLDivElement | null): void => {
+    if (this.body === element) return
+    this.disconnect()
+    this.body = element
+    this.connect()
+  }
+  readonly contentRef = (element: HTMLDivElement | null): void => {
+    if (this.content === element) return
+    this.disconnect()
+    this.content = element
+    this.connect()
+  }
+  readonly initialize = (position: 'top' | 'bottom'): void => { this.initialPosition = position }
+
+  mount(): () => void {
+    this.mounted = true
+    this.connect()
+    return () => { this.dispose() }
+  }
+
+  commit(open: boolean, grouped: boolean): void {
+    if (this.open === open && this.grouped === grouped) return
+    this.interrupt()
+    this.follow.reset()
+    if (!grouped || !open) this.initialPosition = null
+    const changed = this.open !== open
+    this.open = open
+    this.grouped = grouped
+    if (changed) { this.disconnect(); this.connect() }
+  }
+
+  dispose(): void {
+    this.mounted = false
+    this.disconnect()
+    this.interrupt()
+    this.follow.reset()
+  }
+
+  private connect(): void {
+    const body = this.body
+    if (!this.mounted || !this.open || body === null) return
+    this.unbind = this.follow.bind(body)
+    body.addEventListener('scroll', this.onScroll)
+    body.addEventListener('scrollend', this.onScrollEnd)
+    body.addEventListener('wheel', this.interrupt, { passive: true })
+    body.addEventListener('touchstart', this.interrupt, { passive: true })
+    body.addEventListener('pointerdown', this.interrupt, { passive: true })
+    body.addEventListener('keydown', this.onKeyDown)
+    if (typeof ResizeObserver !== 'undefined') {
+      this.observer = new ResizeObserver(() => { this.sync('resize') })
+      this.observer.observe(body)
+      if (this.content !== null) this.observer.observe(this.content)
+    }
+  }
+
+  private disconnect(): void {
+    this.unbind?.()
+    this.unbind = null
+    this.observer?.disconnect()
+    this.observer = null
+    this.body?.removeEventListener('scroll', this.onScroll)
+    this.body?.removeEventListener('scrollend', this.onScrollEnd)
+    this.body?.removeEventListener('wheel', this.interrupt)
+    this.body?.removeEventListener('touchstart', this.interrupt)
+    this.body?.removeEventListener('pointerdown', this.interrupt)
+    this.body?.removeEventListener('keydown', this.onKeyDown)
+  }
+
+  private readonly onScroll = (): void => { this.sync('scroll') }
+  private readonly onScrollEnd = (event: Event): void => { if (event.target === this.body) this.sync('scrollend') }
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (!event.defaultPrevented && SCROLL_KEYS.has(event.key)) this.interrupt()
+  }
+  private readonly interrupt = (): void => {
+    if (this.body !== null && this.follow.animating) this.follow.interrupt(this.body, scrollMetrics(this.body))
+  }
+
+  private sync(cause: 'resize' | 'scroll' | 'scrollend'): void {
+    const body = this.body
     let next = AT_REST
     if (body !== null && body.closest('[hidden], [data-group-expanded-mode]') === null) {
       let metrics = scrollMetrics(body)
-      const initial = cause === 'resize' ? initialPosition.current : null
+      const initial = cause === 'resize' ? this.initialPosition : null
       if (initial !== null) {
-        metrics = follow.jump(body, metrics, initial === 'bottom' ? metrics.floor : 0)
-        if (initial === 'top') follow.setFollowing(false)
-        initialPosition.current = null
+        metrics = this.follow.jump(body, metrics, initial === 'bottom' ? metrics.floor : 0)
+        if (initial === 'top') this.follow.setFollowing(false)
+        this.initialPosition = null
       } else {
-        const wasAnimating = follow.animating
-        if (cause === 'scrollend') follow.settle(metrics)
-        else follow.sample(metrics)
-        if (follow.active && (cause === 'resize' || (cause === 'scrollend' && wasAnimating))) {
-          metrics = follow.toBottom(body, metrics, 'smooth')
+        const wasAnimating = this.follow.animating
+        if (cause === 'scrollend') this.follow.settle(metrics)
+        else this.follow.sample(metrics)
+        if (this.follow.active && (cause === 'resize' || (cause === 'scrollend' && wasAnimating))) {
+          metrics = this.follow.toBottom(body, metrics, 'smooth')
         }
       }
       next = { canScrollUp: metrics.top > 1, canScrollDown: metrics.top < metrics.floor - 1 }
-    } else follow.reset()
-    setEdges(previous => previous.canScrollUp === next.canScrollUp && previous.canScrollDown === next.canScrollDown
-      ? previous : next)
-  }, [bodyRef, follow])
-  const interrupt = useCallback(() => {
-    const body = bodyRef.current
-    if (body !== null && follow.animating) follow.interrupt(body, scrollMetrics(body))
-  }, [bodyRef, follow])
-  const events = useMemo(() => ({
-    onScroll: () => { sync('scroll') },
-    onWheel: interrupt,
-    onTouchStart: interrupt,
-    onPointerDown: interrupt,
-    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-      if (!event.defaultPrevented && SCROLL_KEYS.has(event.key)) interrupt()
-    },
-  }), [interrupt, sync])
-
-  useLayoutEffect(() => {
-    interrupt()
-    follow.reset()
-    if (!grouped || !open) initialPosition.current = null
-  }, [follow, grouped, interrupt, open])
-  useLayoutEffect(() => {
-    const body = bodyRef.current
-    if (body === null || !open || typeof ResizeObserver === 'undefined') return
-    const unbind = follow.bind(body)
-    const observer = new ResizeObserver(() => { sync('resize') })
-    const onScrollEnd = (event: Event): void => { if (event.target === body) sync('scrollend') }
-    body.addEventListener('scrollend', onScrollEnd)
-    observer.observe(body)
-    if (contentRef.current !== null) observer.observe(contentRef.current)
-    return () => {
-      unbind()
-      observer.disconnect()
-      body.removeEventListener('scrollend', onScrollEnd)
-    }
-  }, [bodyRef, contentRef, follow, open, sync])
-  return { edges, events, initialize }
+    } else this.follow.reset()
+    if (this.edges.canScrollUp === next.canScrollUp && this.edges.canScrollDown === next.canScrollDown) return
+    this.edges = next
+    this.onEdges(next)
+  }
 }

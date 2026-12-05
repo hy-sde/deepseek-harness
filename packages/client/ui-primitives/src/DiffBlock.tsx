@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
-import clsx from 'clsx'
+import { Command, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
+import { CopyOutput, ResetCopied } from './output-block-commands.ts'
 import { structuredPatch } from 'diff'
 import { FoldToggle } from './FoldToggle.tsx'
-import { writeClipboard } from './clipboard.ts'
 import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
 import { languageForPath } from './code-highlighting.ts'
 import cardCss from './CodeCard.module.css'
@@ -160,62 +162,46 @@ function copyText(rows: DiffRow[]): string {
   }).join('\n')
 }
 
-/**
- * Render a file mutation as an inline diff surface.
- * @param props - see {@link DiffBlockProps}.
- * @returns the diff block element.
- */
-export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, className }: DiffBlockProps) {
-  const rows = useMemo(() => buildRows(diffs), [diffs])
-  const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [wrapped, setWrapped] = useState(false)
-  const firstLanguage = diffs[0] === undefined ? undefined : languageForPath(diffs[0].path)
-  const language = diffs.every(diff => languageForPath(diff.path) === firstLanguage) ? firstLanguage : undefined
-
-  const onCopy = useCallback(() => {
-    if (copied) return
-    void writeClipboard(copyText(rows)).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      window.setTimeout(() => { setCopied(false) }, 1000)
-    })
-  }, [copied, rows])
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
-  if (rows.length === 0) return null
-
-  const hidden = rows.length - maxLines
-  const capped = hidden > 0 && !expanded
-  // Same split arithmetic as TerminalBlock and the TUI transcript's collapsed
-  // card, so a body's head and tail slices agree across the front ends.
-  const headLines = Math.ceil(maxLines / 2)
-  const tailLines = maxLines - headLines
-  const head = capped ? rows.slice(0, headLines) : rows
-  const tail = capped ? rows.slice(rows.length - tailLines) : []
-
-  return (
-    <div className={clsx(cardCss.card, css.block, className)} data-diff="" data-code-wrap={wrapped}>
-      <CodeToolbar lang={language} labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
-        copied={copied} wrapped={wrapped} onCopy={onCopy} onWrap={() => { setWrapped(value => !value) }} />
-      <div className={css.body}>
-        {head.map((row, index) => (
-          <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>
-        ))}
-        {hidden > 0 && (
-          <FoldToggle
-            className={css.expand}
-            expanded={expanded}
-            hidden={hidden}
-            labels={labels}
-            onToggle={onToggle}
-          />
-        )}
-        {tail.map((row, index) => (
-          <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>
-        ))}
-      </div>
-    </div>
-  )
-}
+/** Render a file mutation as an inline native diff surface. */
+export const DiffBlock = Html.component({
+  name: 'DiffBlock',
+  props: componentProps<DiffBlockProps>(),
+  model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean, wrapped: Schema.Boolean }),
+  message: UiSchema.TaggedEnum({ Toggle: {}, Wrap: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+}).make({
+  init: () => ({ expanded: false, copied: false, wrapped: false }),
+  update: ($, message) => {
+    switch (message._tag) {
+      case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
+      case 'Wrap': return $.evolve({ wrapped: !$.model.wrapped })
+      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput.make({ text: copyText(buildRows($.props.diffs)) })
+        .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
+      case 'Copied': return message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied.make({}).pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+        : $.model
+      case 'ResetCopied': return $.evolve({ copied: false })
+    }
+  },
+  view: (h, model) => {
+    const { diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, className } = h.props
+    const { expanded, copied, wrapped } = model
+    const rows = buildRows(diffs)
+    if (rows.length === 0) return h.text('')
+    const firstLanguage = diffs[0] === undefined ? undefined : languageForPath(diffs[0].path)
+    const language = diffs.every(diff => languageForPath(diff.path) === firstLanguage) ? firstLanguage : undefined
+    const hidden = rows.length - maxLines
+    const capped = hidden > 0 && !expanded
+    const headLines = Math.ceil(maxLines / 2)
+    const tailLines = maxLines - headLines
+    return h.div.class(cardCss.card, css.block, className ?? false).attr('data-diff', '').attr('data-code-wrap', String(wrapped)).children(
+      CodeToolbar(h, { props: {
+        lang: language, labels, copyLabel: labels.copy, copiedLabel: labels.copied, copied, wrapped, wrappable: true,
+      }, onEmit: { Copy: () => ({ _tag: 'Copy' }), Wrap: () => ({ _tag: 'Wrap' }) } }),
+      h.div.class(css.body).children(
+        ...(capped ? rows.slice(0, headLines) : rows).map(row => h.div.class(css.line, ROW_CLASS[row.kind] ?? false).children(row.text)),
+        hidden > 0 ? FoldToggle(h, { className: css.expand, expanded, hidden, labels }).on('click', { _tag: 'Toggle' }) : undefined,
+        ...(capped && tailLines > 0 ? rows.slice(rows.length - tailLines) : []).map(row => h.div.class(css.line, ROW_CLASS[row.kind] ?? false).children(row.text)),
+      ),
+    )
+  },
+})

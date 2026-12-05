@@ -1,38 +1,49 @@
-/** Root-scoped controller for the right Sidebar's Session content. */
-import { useLayoutEffect } from 'react'
+/** Retained Session subtrees keep their own authorized render capabilities. */
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SidebarSessionViewSnapshot } from '../session-views.ts'
 import type {} from '../contract/slots.ts'
 import css from './SidebarRight.module.css'
 
-/** Root-only retained Session targets and their committed mount lifetimes. */
 export interface RightbarRootInjected {
-  readonly hooks: { readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]> }
+  readonly sources: { readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]> }
   readonly mountView: (reference: SessionReference) => () => void
 }
-
 type RootProps = PropsRuntime<'rightbar'> & PropsRenderSlots<'rightbar.session'> & InjectFace<RightbarRootInjected>
+const Views = atomRead('RightbarRoot.views', (views: readonly SidebarSessionViewSnapshot[]) => views)
+const Visible = atomRead('RightbarRoot.visible', (info: { activePanelId: string | null }) => info.activePanelId === null)
+const RetainView = Mount.make('RightbarRoot.retainView', {
+  args: { reference: componentProps<SessionReference>(), mountView: componentProps<RightbarRootInjected['mountView']>() },
+}, (_node: HTMLDivElement, { reference, mountView }) => Effect.acquireRelease(
+  Effect.sync(() => mountView(reference)), release => Effect.sync(release),
+).pipe(Effect.as(Component.noop)))
 
-function SessionView({ view, visible, SessionProvider, renderSlot, mountView, width, viewportWidth, canShow }:
-  Pick<RootProps, 'SessionProvider' | 'renderSlot' | 'mountView' | 'width' | 'viewportWidth' | 'canShow'>
-  & { readonly view: SidebarSessionViewSnapshot; readonly visible: boolean }) {
-  useLayoutEffect(() => mountView(view.reference), [mountView, view.reference])
-  const active = visible && view.selected
-  return <div className={css.session} hidden={!active} data-sidebar-right-session={view.sessionId}>
-    <SessionProvider session={view.reference}>
-      {renderSlot('rightbar.session', { width, viewportWidth, canShow, active, retainTab: view.retainTab })}
-    </SessionProvider>
-  </div>
-}
-
-/**
- * Keep independent Session subtrees and hide those outside the selected Conversation.
- * @param props - frame geometry, view targets and the authorized Session renderer.
- * @returns the foreground and retained background Sidebars.
- */
-export function RightbarRoot({ usePanelInfo, useViews, ...props }: RootProps) {
-  const visible = usePanelInfo(info => info.activePanelId === null)
-  const views = useViews(value => value)
-  return <>{views.map(view => <SessionView key={view.sessionId} {...props} view={view} visible={visible} />)}</>
-}
+export const RightbarRoot = Html.component({
+  name: 'RightbarRoot', props: componentProps<RootProps>(), model: Schema.Null, message: Schema.Never,
+  reads: {
+    views: { owner: Views, select: (_model, props) => props.sources.views },
+    visible: { owner: Visible, select: (_model, props) => props.sources.panelInfo },
+  },
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.reads.views.map(view => {
+    const { SessionArea, width, viewportWidth, canShow, mountView } = h.props
+    const active = h.reads.visible && view.selected
+    return h.div.key(view.sessionId).class(css.session).prop('hidden', !active)
+      .attr('data-sidebar-right-session', view.sessionId)
+      .onMount(RetainView({ reference: view.reference, mountView }))
+      .children(SessionArea(h, {
+        session: view.reference, owner: { width, viewportWidth, canShow, active, retainTab: view.retainTab },
+        children: (scopedH, scoped) => scoped.renderSlot(scopedH, 'rightbar.session', {
+          width: scoped.width, viewportWidth: scoped.viewportWidth, canShow: scoped.canShow,
+          active: scoped.active, retainTab: scoped.retainTab,
+        }),
+      }))
+  }),
+})

@@ -1,50 +1,44 @@
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import type { Atom } from 'effect/reactivity'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConversationSlotProps } from '../contract/slots.ts'
 import { conversationPhase } from '../contract/snapshot.ts'
 import { ConversationWidthControls } from './ConversationWidthControls.tsx'
 import css from './ConversationRoot.module.css'
 
+type Value<A> = A extends Atom.Atom<infer V> ? V : never
+const Session = atomRead('ConversationRoot.Session', (s: Value<ConversationSlotProps['sources']['session']>) => s)
+const Conversation = atomRead('ConversationRoot.Conversation', (s: Value<ConversationSlotProps['sources']['conversation']>) => s)
+const Summaries = atomRead('ConversationRoot.Summaries', (s: Value<ConversationSlotProps['sources']['sessions']>) => s.byId)
 const CONTENT_SLOTS = { widthControls: ConversationWidthControls }
 
-/**
- * Render the existing main Conversation frame around the extracted content.
- * @param props - the original `main.conversation` Slot props.
- * @returns the unchanged root, Header, content, and width-control subtree.
- */
-export function ConversationMainPanel(props: ConversationSlotProps) {
-  const { sessionId, useSession, useSessions, useConversation, renderSlot, renderFactorySlot, openWorkspace } = props
-  const session = useSession(s => s)
-  const conversation = useConversation(s => s)
-  const shellPhase = session === undefined || conversation === undefined
-    ? 'blank'
-    : conversationPhase(session, conversation)
-  const openState = session?.openState
-  const summaryBlank = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.blank)
-
-  // While a session is still replaying (loading + blank) the hero/docked
-  // choice is unknowable — render the composer hidden instead of flashing
-  // the centered hero and snapping to the docked bar (or vice versa).
-  // Exemption: a session the list summary already proves blank can only
-  // land on the hero, so hiding would blank the column for the whole
-  // history round-trip (the startup auto-selection flash) for nothing.
-  // The exemption is deliberately open-state-wide, not loading-only: a
-  // summary-blank session is the hero before its open starts (`cold`) and
-  // after one fails (`error`) for the same reason — there is no history.
-  const settling = sessionId !== undefined && shellPhase === 'blank' && openState === 'loading' && summaryBlank !== true
-  const hero = sessionId === undefined
-    || (shellPhase === 'blank' && (openState === 'open' || summaryBlank === true))
-  const phase = settling ? 'settling' : hero ? 'hero' : 'active'
-
-  return (
-    <div className={css.root} data-phase={phase}>
-      {renderSlot('conversation.header', {})}
-      {renderFactorySlot('conversation.content', {
-        variant: 'main',
-        phase,
-        hero,
-        onWorkspaceSelected: openWorkspace,
-      }, {
-        slots: CONTENT_SLOTS,
-      })}
-    </div>
-  )
-}
+/** The resident frame keeps the same content occurrence through every Session phase. */
+export const ConversationMainPanel = Html.component({
+  name: 'ConversationMainPanel', props: componentProps<ConversationSlotProps>(),
+  model: Schema.Void, message: Schema.Never,
+  reads: {
+    session: { owner: Session, select: (_model, props) => props.sources.session },
+    conversation: { owner: Conversation, select: (_model, props) => props.sources.conversation },
+    summaries: { owner: Summaries, select: (_model, props) => props.sources.sessions },
+  },
+}).make({
+  init: () => undefined,
+  update: $ => $.model,
+  view: h => {
+    const props = h.props
+    const { session, conversation, summaries } = h.reads
+    const shellPhase = session === undefined || conversation === undefined ? 'blank' : conversationPhase(session, conversation)
+    const summaryBlank = props.sessionId === undefined ? undefined : summaries[props.sessionId]?.blank
+    const settling = props.sessionId !== undefined && shellPhase === 'blank' && session?.openState === 'loading' && summaryBlank !== true
+    const hero = props.sessionId === undefined || (shellPhase === 'blank' && (session?.openState === 'open' || summaryBlank === true))
+    const phase = settling ? 'settling' : hero ? 'hero' : 'active'
+    return h.div.class(css.root).attr('data-phase', phase).children(
+      props.renderSlot(h, 'conversation.header', {}),
+      props.renderFactorySlot(h, 'conversation.content', {
+        variant: 'main', phase, hero, onWorkspaceSelected: props.openWorkspace,
+      }, { slots: CONTENT_SLOTS }),
+    )
+  },
+})

@@ -1,77 +1,71 @@
-import clsx from 'clsx'
-import css from './StateDot.module.css'
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
 import { IconCheckOutlineRegular } from './icons/index.tsx'
+import css from './StateDot.module.css'
 
-/**
- * State semantic: green done / amber user-attention / tertiary-grey loading /
- * red error / neutral-grey idle for a tracked subject with nothing in progress.
- */
+/** Lifecycle states: completed, needs attention, loading, failed or inactive. */
 export type StateDotState = 'done' | 'warning' | 'ongoing' | 'error' | 'idle'
 
-/**
- * Pin the loader's CSS animations to document time zero. A CSS animation starts
- * when its element is inserted and restarts when the element is moved or shown
- * again, so loaders started at different moments rotate out of phase; one shared
- * start time keeps every visible loader in step. Mount pins the first start; the
- * element's own `animationstart` listener pins each restart.
- * @param element - the mounted loader, or null on unmount.
- */
-function syncSpinner(element: SVGSVGElement | null): void {
-  if (element === null) return
-  pinSpinner(element)
-  element.addEventListener('animationstart', () => { pinSpinner(element) })
-}
-
-/**
- * Set every CSS animation in the loader's subtree to start at document time zero.
- * @param element - the mounted loader.
- */
-function pinSpinner(element: SVGSVGElement): void {
-  // jsdom (the unit lane) implements no Web Animations despite lib.dom's
-  // non-optional typing; the optional call leaves that lane unsynced.
-  const spinner = element as { getAnimations?: SVGSVGElement['getAnimations'] }
-  for (const animation of spinner.getAnimations?.({ subtree: true }) ?? []) animation.startTime = 0
-}
-
-/**
- * Render a state dot.
- * @param props.state - which of `done`, `warning`, `ongoing`, `error`, or `idle` to show.
- * @param props.size - outer diameter in px; defaults to 14 for ongoing and 10 for solid states.
- * @param props.className - extra class for layout placement.
- * @param props.appearance - compact dot by default; step uses a filled check or hollow pending circle.
- * @returns the dot element (aria-hidden; pair with text for accessibility).
- */
-export function StateDot({ state, size, className, appearance = 'dot' }: {
+/** Status marker appearance; accessible context belongs to adjacent text. */
+export interface StateDotProps {
   state: StateDotState
   size?: number | undefined
   className?: string | undefined
   appearance?: 'dot' | 'step'
-}) {
-  const edge = size ?? (state === 'ongoing' ? 14 : 10)
-  if (state === 'ongoing') {
-    return (
-      <svg
-        ref={syncSpinner}
-        className={clsx(css.spinner, className)}
-        data-state="ongoing"
-        width={edge}
-        height={edge}
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <g className={css.spinnerMotion}>
-          <circle className={css.spinnerTrack} cx="12" cy="12" r="9.5" />
-          <circle className={css.spinnerArc} cx="12" cy="12" r="9.5" />
-        </g>
-      </svg>
-    )
-  }
-  return (
-    <span
-      className={clsx(appearance === 'step' ? css.step : css.dot, className)}
-      data-state={state}
-      style={{ width: edge, height: edge }}
-      aria-hidden="true"
-    >{appearance === 'step' && state === 'done' && <IconCheckOutlineRegular size={edge - 2} />}</span>
-  )
 }
+
+function pinSpinner(element: SVGSVGElement): void {
+  // jsdom has no Web Animations implementation.
+  const spinner = element as { getAnimations?: SVGSVGElement['getAnimations'] }
+  for (const animation of spinner.getAnimations?.({ subtree: true }) ?? []) animation.startTime = 0
+}
+
+const SyncSpinner = Mount.make('StateDot.SyncSpinner', {}, (element: SVGSVGElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const restart = () => { pinSpinner(element) }
+      pinSpinner(element)
+      element.addEventListener('animationstart', restart)
+      return restart
+    }),
+    restart => Effect.sync(() => { element.removeEventListener('animationstart', restart) }),
+  ).pipe(Effect.as(Component.noop)),
+)
+
+/** Native decorative marker with scoped, phase-synchronized spinner animation. */
+export const StateDot = Html.component({
+  name: 'StateDot',
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  props: Schema.Struct({
+    state: Schema.Literals(['done', 'warning', 'ongoing', 'error', 'idle']),
+    size: Schema.optional(Schema.Number),
+    className: Schema.optional(Schema.String),
+    appearance: Schema.optional(Schema.Literals(['dot', 'step'])),
+  }),
+}).make({
+  init: () => ({}),
+  update: $ => $.model,
+  view: h => {
+    const { state, size, className, appearance = 'dot' } = h.props
+    const edge = size ?? (state === 'ongoing' ? 14 : 10)
+    if (state === 'ongoing') {
+      return h.svg.class(css.spinner, className ?? false).attr('data-state', 'ongoing')
+        .attr('width', String(edge)).attr('height', String(edge)).attr('viewBox', '0 0 24 24')
+        .attr('aria-hidden', 'true').onMount(SyncSpinner()).children(
+          h.g.class(css.spinnerMotion).children(
+            h.circle.class(css.spinnerTrack).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+            h.circle.class(css.spinnerArc).attr('cx', '12').attr('cy', '12').attr('r', '9.5'),
+          ),
+        )
+    }
+    return h.span.class(appearance === 'step' ? css.step : css.dot, className ?? false)
+      .attr('data-state', state).style({ width: `${edge}px`, height: `${edge}px` })
+      .attr('aria-hidden', 'true').children(
+        appearance === 'step' && state === 'done'
+          ? IconCheckOutlineRegular(h, { props: { size: edge - 2 } })
+          : undefined,
+      )
+  },
+})

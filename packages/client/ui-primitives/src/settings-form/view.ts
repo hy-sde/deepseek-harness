@@ -15,7 +15,7 @@
  */
 import type { Html } from '@effect/ui/html'
 
-import { TagEffect } from '../Tag.component.ts'
+import { Tag } from '../Tag.tsx'
 import css from './fields.module.css'
 import cssForm from './SettingsForm.module.css'
 
@@ -192,7 +192,7 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
       ),
       props.overridden &&
       h.span.class(css.badges).children(
-        TagEffect(h, { key: props.id + '-overridden', props: { tone: 'neutral', label: props.overriddenLabel } }),
+        Tag(h, { tone: 'neutral', className: css.badge }).children(props.overriddenLabel),
         h.button
           .class(css.reset)
           .attr('type', 'button')
@@ -251,10 +251,7 @@ export function settingsSecretField<M>(h: Html.H<M>, props: SettingsSecretFieldE
     h.div.class(css.head).children(
       h.label.class(css.label).attr('for', props.id).children(props.label),
       h.span.class(css.badges).children(
-        TagEffect(h, {
-          key: props.id + '-configured',
-          props: { tone: props.configured ? 'neutral' : 'quiet', label: props.stateLabel },
-        }),
+        Tag(h, { tone: props.configured ? 'neutral' : 'quiet' }).children(props.stateLabel),
       ),
     ),
     h.input

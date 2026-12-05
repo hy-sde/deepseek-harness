@@ -1,13 +1,10 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
-import type { ReactNode, RefObject } from 'react'
+import type { Atom } from 'effect/reactivity'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type {
-  MaybeSnapshotSelectorHook, ObservableSnapshot, SnapshotSelectorHook,
-} from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   ChildrenDecl, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
@@ -174,7 +171,7 @@ export interface UserTextInput extends UserTextDocumentInput {
 
 /** Rule invalidation and document evaluation supplied by the data layer. */
 export interface UserTextInjected {
-  hooks: { userTextRevision: ObservableSnapshot<number> }
+  sources: { userTextRevision: ObservableSnapshot<number> }
   /** Each invocation creates a caller-owned data-layer cache without registry subscriptions. */
   createUserTextEvaluator: () => UserTextEvaluator
   /** Report a failed rule while the original text remains visible. */
@@ -191,10 +188,6 @@ export interface UserTextNodeOwnerProps {
 export type UserTextNodeProps<Id extends UserTextId = UserTextId> =
   PropsRuntime<'conversation.user.text.node', Id>
 
-/** Selector hook over the current Session's assembled Conversation. */
-export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
-/** Selector hook over the registered Conversation View roster. */
-export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
@@ -334,6 +327,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * the document body because the docked composer contains them.
      */
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
+    /** Optional native content above the resident composer surface. */
+    'conversation.composer.accessory': { kind: 'single'; scope: 'session-maybe' }
     /**
      * Select by Session id to show noninteractive inline guidance in the built-in empty editor.
      * Its text names the textbox. When every selector declines, the editor shows its built-in prompt.
@@ -397,25 +392,26 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     }
   }
 
-  interface GlobalStandardProps {
-    /** Workspace selector supplied by the independently loaded Workspace UI. */
-    useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>
+  interface SessionStandardSources {
+    /** Native read over target-neutral Conversation assembly. */
+    conversation: Atom.Atom<ConversationSnapshot>
+    /** Native read over the resident Session input machine. */
+    input: Atom.Atom<InputState>
   }
 
   interface SessionStandardProps {
-    /** Selector hook over target-neutral Conversation assembly. */
-    useConversation: UseConversation
-    /** Selector hook over the Session input machine. */
-    useInput: SnapshotSelectorHook<InputState>
     /** Stable public input actions for this Session. */
     inputActions: InputActions
   }
 
-  interface SessionMaybeStandardProps {
-    /** Selector hook whose values are absent without a current Session. */
-    useConversation: MaybeSnapshotSelectorHook<ConversationSnapshot>
+  interface SessionMaybeStandardSources {
+    /** Conversation values are absent without a current Session. */
+    conversation: Atom.Atom<ConversationSnapshot | undefined>
     /** Input values are absent without a current Session. */
-    useInput: MaybeSnapshotSelectorHook<InputState>
+    input: Atom.Atom<InputState | undefined>
+  }
+
+  interface SessionMaybeStandardProps {
     /** Input actions are absent without a current Session. */
     inputActions: InputActions | undefined
   }
@@ -503,13 +499,13 @@ export interface ConversationInjected {
    */
   moveDraft: WorkspaceSessionAdopter
   /** Session-addressed composer block source, or the stable absent source. */
-  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  sources: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }
 
 /** Business callbacks injected into the strict Session body. */
 export interface ConversationSessionInjected {
   /** Package-owned View roster source bound only for the Conversation body. */
-  readonly hooks: {
+  readonly sources: {
     readonly conversationViews: ObservableSnapshot<readonly ViewTab[]>
     readonly inspectCall: ObservableSnapshot<ConvViewOwnerProps['inspectCall']>
   }
@@ -554,7 +550,7 @@ export interface ConversationViewActionsOwnerProps {
 export interface ConversationSessionHeaderInjected {
   /** Open the clicked title's actions. */
   /** Package-owned View roster source bound only for the Conversation header. */
-  readonly hooks: {
+  readonly sources: {
     readonly conversationViews: ObservableSnapshot<readonly ViewTab[]>
     /** Ids of unpinned View tabs held in memory and shared by every Session until plugin reload. */
     readonly entryPins: ObservableSnapshot<readonly string[]>
@@ -588,8 +584,6 @@ export interface ComposerBarOwnerProps {
   /** Open the Workspace picker from the inert composer surface. */
   onRequestWorkspace?: () => void
   placeholder?: string
-  /** Optional content rendered above the composer surface. */
-  accessory?: ReactNode
 }
 
 /** One composer's entry in the document-level paste route. */
@@ -639,7 +633,7 @@ export interface ComposerBarInjected {
    * @param failureSeq - sequence of the displayed failed turn/end.
    */
   retry: ((failureSeq: SessionSeq) => void) | undefined
-  hooks: {
+  sources: {
     /** Readable sequence while the fixed Stop command is registered. */
     stopShortcut: ObservableSnapshot<readonly string[]>
     /**
@@ -669,6 +663,7 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
 
 /** Adding a key here changes the default render keys for plugins using ComposerBarProps. */
 const baseComposerChildren = {
+  'conversation.composer.accessory': { kind: 'single', scope: 'session-maybe' },
   'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
   'conversation.input.overlay': { kind: 'list', scope: 'session' },
   'conversation.input.permission': { kind: 'single', scope: 'session' },
@@ -795,7 +790,7 @@ export type ComposerAttachmentsProps =
 /** Owner share common to blank-session Workspace pickers. */
 export interface EmptyWorkspaceOwnerProps {
   open: boolean
-  anchorRef?: RefObject<HTMLElement>
+  anchor?: HTMLElement | null
   /** Currently selected Workspace, when available. */
   selectedId?: WorkspaceId | undefined
   onPick: (workspaceId: WorkspaceId) => void

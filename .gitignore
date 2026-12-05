@@ -64,3 +64,6 @@ website/.vitepress/config.ts.timestamp-*.mjs
 
 # Workspace package build output (only root /dist/ was ignored before)
 packages/**/dist/
+
+# Local session exports (large, never published)
+omp-session-*.html

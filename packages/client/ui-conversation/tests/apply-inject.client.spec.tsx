@@ -164,7 +164,7 @@ async function bench(renderQuote = false) {
     return { state: input.state, actions: input }
   }
   const viewSource = (id: SessionId): ObservableSnapshot<readonly ViewTab[]> =>
-    conversationApi(id).injected.hooks.conversationViews
+    conversationApi(id).injected.sources.conversationViews
   return {
     runtime, feature, slots: runtime.slots, entryOf, conversationApi, headerApi, residentApi, composerApi, selectWorkspace,
     inputApi, viewSource, sessionFake, connectWorkspace, rootUpload, uploads, rootReference, references, opened,
@@ -286,7 +286,7 @@ describe('Conversation inject API', () => {
     await vi.waitFor(() => { expect(b.sessionFake.prompt).toHaveBeenCalledOnce(); expect(composer.keyboard!.snapshot.phase).toBe('plain') })
     expect(composer.keyboard!.snapshot.draft).toBe('')
     if (outcome === 'refused') expect(b.runtime.sessions.binding(ROOT)!.session.getSnapshot().promptError?.error.message).toBe('request refused')
-    else expect(composer.hooks.notices.getSnapshot()).toMatchObject({ level: 'error', text: 'connection lost' })
+    else expect(composer.sources.notices.getSnapshot()).toMatchObject({ level: 'error', text: 'connection lost' })
     composer.retry!(SessionSeq(5))
     await vi.waitFor(() => { expect(b.sessionFake.prompt).toHaveBeenCalledTimes(2) })
   })
@@ -358,7 +358,7 @@ describe('Conversation inject API', () => {
   it('offers Inspect only while a registered tool-call inspector is visible', async () => {
     const b = await bench()
     const body = b.conversationApi(ROOT)
-    const source = body.injected.hooks.inspectCall
+    const source = body.injected.sources.inspectCall
     const changed = vi.fn()
     const unsubscribe = source.subscribe(changed)
     expect(source.getSnapshot()).toBeUndefined()
@@ -660,9 +660,9 @@ describe('Conversation inject API', () => {
     expect(absent.keyboard).toBeUndefined()
     expect(absent.toggleCommandMenu).toBeUndefined()
     expect(absent.stop).toBeUndefined()
-    expect(absent.hooks.notices.getSnapshot()).toBeNull()
-    expect(absent.hooks.lexicon.getSnapshot().size).toBe(0)
-    expect(absent.hooks.menuLauncher.getSnapshot()).toBeNull()
+    expect(absent.sources.notices.getSnapshot()).toBeNull()
+    expect(absent.sources.lexicon.getSnapshot().size).toBe(0)
+    expect(absent.sources.menuLauncher.getSnapshot()).toBeNull()
 
     const stop = injectBar(ROOT).stop!
     await b.feature.dispose()

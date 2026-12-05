@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BrowserHost } from '@effect/ui/html'
+import { Effect } from 'effect'
+import { describe, expect, it } from 'vitest'
 import { SegmentedTabs } from '../src/SegmentedTabs.tsx'
-
-afterEach(cleanup)
+import { nativeDOM, settle } from './native-controls.ts'
 
 const items = [
   { value: 'details', label: 'Details', id: 'details-tab', panelId: 'details-panel' },
@@ -13,50 +12,56 @@ const items = [
 ] as const
 
 describe('SegmentedTabs', () => {
-  it('requests a selection while the caller owns its value and panels', () => {
-    const onChange = vi.fn()
-    const { rerender } = render(<SegmentedTabs items={items} value="details" onChange={onChange} label="Help" />)
-    const examples = screen.getByRole('tab', { name: 'Examples' })
-    fireEvent.click(examples)
-    expect(onChange).toHaveBeenCalledWith('examples')
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Details')
-    expect(screen.queryByRole('tabpanel')).toBeNull()
-
-    rerender(<SegmentedTabs items={items} value="examples" onChange={onChange} label="Help" />)
+  it('requests a selection while the caller owns value, panels and tab identity', () => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    const root = yield* BrowserHost.mountEffect(SegmentedTabs, { items, value: 'details', label: 'Help' }, container, {
+      onEmit: event => { selected.push(event.value) },
+    })
+    const examples = container.querySelector<HTMLButtonElement>('#examples-tab')!
+    examples.click()
+    yield* settle
+    expect(selected).toEqual(['examples'])
+    expect(container.querySelector('[aria-selected="true"]')?.textContent).toBe('Details')
+    expect(container.querySelector('[role="tabpanel"]')).toBeNull()
+    root.setProps({ items, value: 'examples', label: 'Help' })
+    yield* settle
+    expect(container.querySelector('#examples-tab')).toBe(examples)
     expect(examples.getAttribute('aria-selected')).toBe('true')
-    expect(examples.id).toBe('examples-tab')
     expect(examples.getAttribute('aria-controls')).toBe('examples-panel')
     expect(examples.tabIndex).toBe(0)
-    expect(screen.getByRole('tab', { name: 'Details' }).tabIndex).toBe(-1)
-    expect(screen.getByRole('tablist', { name: 'Help' })).toBeTruthy()
-  })
+    expect(container.querySelector<HTMLButtonElement>('#details-tab')!.tabIndex).toBe(-1)
+    expect(container.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Help')
+  })))
 
-  it.each(['sm', 'md'] as const)('%s moves focus and selection with arrows, Home, and End, and leaves Tab alone', (size) => {
-    const onKeyDown = vi.fn()
-    function Harness() {
-      const [value, setValue] = useState<string>('details')
-      return <div onKeyDown={onKeyDown}><SegmentedTabs size={size} items={items} value={value} onChange={setValue} label="Help" /></div>
-    }
-    render(<Harness />)
-    const details = screen.getByRole('tab', { name: 'Details' })
-    const examples = screen.getByRole('tab', { name: 'Examples' })
-    const limits = screen.getByRole('tab', { name: 'Limits' })
-    details.focus()
+  it.each(['sm', 'md'] as const)('%s moves focus and selection with arrows, Home and End while leaving Tab alone', size => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    const root = yield* BrowserHost.mountEffect(SegmentedTabs, { items, value: 'details', label: 'Help', size }, container, {
+      onEmit: event => { selected.push(event.value) },
+    })
+    const bubbled: string[] = []
+    container.addEventListener('keydown', event => { bubbled.push(event.key) })
+    container.querySelector<HTMLButtonElement>('#details-tab')!.focus()
     for (const [from, key, to] of [
-      [details, 'ArrowLeft', limits],
-      [limits, 'ArrowRight', details],
-      [details, 'ArrowRight', examples],
-      [examples, 'End', limits],
-      [limits, 'Home', details],
+      ['details', 'ArrowLeft', 'limits'], ['limits', 'ArrowRight', 'details'],
+      ['details', 'ArrowRight', 'examples'], ['examples', 'End', 'limits'], ['limits', 'Home', 'details'],
     ] as const) {
-      fireEvent.keyDown(from, { key })
-      expect(document.activeElement).toBe(to)
-      expect(to.getAttribute('aria-selected')).toBe('true')
-      expect(to.tabIndex).toBe(0)
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      container.querySelector(`#${from}-tab`)!.dispatchEvent(event)
+      yield* settle
+      expect(event.defaultPrevented).toBe(true)
+      expect(selected.at(-1)).toBe(to)
+      expect(document.activeElement).toBe(container.querySelector(`#${to}-tab`))
+      root.setProps({ items, value: to, label: 'Help', size })
+      yield* settle
+      expect(container.querySelector(`#${to}-tab`)?.getAttribute('aria-selected')).toBe('true')
+      expect(container.querySelector<HTMLButtonElement>(`#${to}-tab`)!.tabIndex).toBe(0)
     }
-    expect(onKeyDown).not.toHaveBeenCalled()
-    fireEvent.keyDown(details, { key: 'Tab' })
-    expect(onKeyDown).toHaveBeenCalledOnce()
-    expect(screen.getByRole('tab', { selected: true })).toBe(details)
-  })
+    expect(bubbled).toEqual([])
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    container.querySelector('#details-tab')!.dispatchEvent(tab)
+    yield* settle
+    expect(tab.defaultPrevented).toBe(false)
+    expect(bubbled).toEqual(['Tab'])
+    expect(container.querySelector('[aria-selected="true"]')?.id).toBe('details-tab')
+  })))
 })

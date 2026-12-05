@@ -11,15 +11,14 @@
  * of the visible scrolling area, because wheel scrolling is unreliable during a native drag and
  * WebKit and Firefox do not autoscroll a section scroller nested in the viewport.
  */
-import type { RefCallback } from 'react'
-import type { SectionScroller, UseSectionScroller } from './contract/slots.ts'
+import type { SectionScroller } from './contract/slots.ts'
 
 /** Sidebar-owned state of one hand-off. */
 export interface ScrollHandoff {
   /** Ref callback for the sidebar's own viewport; binds the wheel hand-off and the drag edge-scrolling listeners. */
-  readonly bindViewportRef: RefCallback<HTMLElement>
-  /** Hook handed to the `sidebar.workspaces` occupant through the slot's hookContext. */
-  readonly useSectionScroller: UseSectionScroller
+  readonly bindViewportRef: (element: HTMLElement | null) => void
+  /** Section binding owned by the same sidebar instance. */
+  readonly sectionScroller: SectionScroller
 }
 
 /**
@@ -185,6 +184,6 @@ export function createScrollHandoff(): ScrollHandoff {
         element.removeEventListener('dragend', stopDrag, true)
       }
     },
-    useSectionScroller: () => sectionScroller,
+    sectionScroller,
   }
 }

@@ -1,36 +1,31 @@
-// Button: token-styled button atom. Variants map to the --dsw-alias-button-*
-// fill families; no framework imports, all behavior via props.
-
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import clsx from 'clsx'
+import type { Html } from '@effect/ui/html'
 import css from './Button.module.css'
 
-/** Visual variant, each backed by its --dsw-alias-button-* token family. */
+/** Visual family backed by the corresponding button tokens. */
 export type ButtonVariant = 'primary' | 'ghost' | 'outline' | 'toolbar'
 
-type ButtonProps = {
+/** Button appearance; native attributes, messages and refs stay on the builder. */
+export interface ButtonProps {
   variant?: ButtonVariant
   size?: 'md' | 'sm'
-  icon?: ReactNode
   className?: string | undefined
-  children?: ReactNode
-} & ButtonHTMLAttributes<HTMLButtonElement>
+}
 
 /**
- * Render a button.
- * @param props.variant - visual family (default 'ghost'); outlined buttons use a DPR-aware inset stroke.
- * @param props.size - 'md' 36px control with 12px corners or 'sm' 28px control with 8px corners.
- * @param props.icon - optional leading 16px icon node.
- * @param ref - native button for focus management and overlay anchors.
- * @returns the button element; native button attributes pass through.
+ * Build a token-styled native button; append content with `.children`.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Visual family, control size and placement class.
+ * @returns A button builder accepting native events, attributes and refs.
  */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
-  variant = 'ghost', size = 'md', icon, className, children, ...rest
-}, ref) {
-  return (
-    <button ref={ref} type="button" className={clsx(css.button, css[variant], css[size], className)} {...rest}>
-      {icon != null && <span className={css.icon}>{icon}</span>}
-      {children}
-    </button>
-  )
-})
+export function Button<Msg>(h: Html.H<Msg>, { variant = 'ghost', size = 'md', className }: ButtonProps = {}) {
+  return h.button.attr('type', 'button').class(css.button, css[variant], css[size], className ?? false)
+}
+
+/**
+ * Build the optional leading icon box used as the button's first child.
+ * @param h - The owning component's native HTML helper.
+ * @returns The icon span; append a native icon with `.children`.
+ */
+export function ButtonIcon<Msg>(h: Html.H<Msg>) {
+  return h.span.class(css.icon)
+}

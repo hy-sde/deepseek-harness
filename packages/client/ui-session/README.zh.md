@@ -1,5 +1,5 @@
 ---
-description: "面向 Session Controller 列表、交互状态与逐会话上下文的 React 与 Slot 适配器。"
+description: "面向 Session Controller 列表、交互状态与逐会话上下文的原生 Atom 与 Slot 适配器。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-session
@@ -8,13 +8,13 @@ kind: "package-reference"
 
 ## 概述
 
-使用本包可通过标准 Slot 钩子公开 Session catalog 与 retain 信息。它按 `SessionBinding` 物化钩子和 prop，而 `SessionProvider` 可以继承外围 binding 或绑定显式 `SessionReference`。它拥有进程本地的 pending-interaction 策略，但不拥有 Controller transport、历史或 reference。
+使用本包可通过原生 Slot `sources` Atom 与 `keyedSources` Atom family 读取 Session catalog 与 retain 信息。贡献声明这两个分区及普通 `props`。h-first 的 `SessionArea(h, { owner, children, empty?, session? })` 席位把 owner 数据与原生作用域 props 传给 `children(h, props)`。省略 `session` 会继承外围 binding；显式 `SessionReference` 或 `undefined` 只覆盖该子树，不获取或释放 reference。它拥有进程本地的 pending-interaction 策略，但不拥有 Controller transport、历史或 reference。
 
-领域插件通过 `ctx.uiSession.registerPendingInteraction(precedence)` 发布等待用户处理的请求，`ctx.uiSession.pendingInteractions` 以只读方式提供每个 Session 优先级最高的请求。会话状态表与 `useSessionStatus` 归 [`dsh-client-ui-session-status`](../ui-session-status/README.zh.md) 所有。
+领域插件通过 `ctx.uiSession.registerPendingInteraction(precedence)` 发布等待用户处理的请求，`ctx.uiSession.pendingInteractions` 以只读方式提供每个 Session 优先级最高的请求。会话状态表与 `sources.sessionStatus` 归 [`dsh-client-ui-session-status`](../ui-session-status/README.zh.md) 所有。
 
 ## 目录
 
-- [访问 Hook](#access-hooks)
+- [访问 Atom](#access-atoms)
 - [子服务](#sub-services)
 - [模型体验](#model-experience)
 - [已知限制与暂缓事项](#known-limitations-and-deferred-work)
@@ -22,10 +22,10 @@ kind: "package-reference"
 
 -----
 
-<a id="access-hooks"></a>
-## 访问 Hook
+<a id="access-atoms"></a>
+## 访问 Atom
 
-本包注入 Client `remoteAccess` 服务，并在其 `source()` 之上发布会话访问 Hook：根作用域的 `useSessionAccess(sessionId, action)` 回答某一个 Session 资源上的访问，Session 作用域的 `useAccess(action)` 回答所绑定 Session 资源上的访问；`global` 资源上的答案是另一个 Hook `useRemoteAccess(action)`，两者互不遮蔽。`ctx.uiSession.whenAccess(sessionId, action, callback)` 是 `useSessionAccess` 在 JS 侧的对应：当前 Peer 能在该 Session 上调用 `action` 期间保持回调的效果，语义同 `ctx.remoteAccess.whenAccess`。SessionMaybe 作用域的 `useAccess(action)` 在未绑定 Session 时返回 `undefined`，调用方将其视为不允许；需要 `global` 资源上的判断时读 `useRemoteAccess`。快照语义归 [`dsh-api-remote-access`](../../api/remote-access/README.zh.md#client-face)。
+本包注入 Client `remoteAccess` 服务，并在其 `source()` 之上发布访问 Atom：根作用域的 `keyedSources.sessionAccess(sessionId, action)` 回答某一个 Session 资源上的访问，作用域内的 `keyedSources.access(action)` 回答所绑定 Session 的访问。`ctx.uiSession.whenAccess(sessionId, action, callback)` 在当前 Peer 能调用该 action 期间保持效果，语义同 `ctx.remoteAccess.whenAccess`。未绑定 Session 时，`session-maybe` 的访问 Atom 包含 `undefined`，调用方将其视为不允许。全局资源上的访问判断保持独立。快照语义归 [`dsh-api-remote-access`](../../api/remote-access/README.zh.md#client-face)。
 
 <a id="sub-services"></a>
 ## 子服务
@@ -39,7 +39,7 @@ kind: "package-reference"
 
 #### KV Cache 影响
 
-无；Session selector 与 Slot scope 不会组装模型请求。
+无；Session Atom 与 Slot scope 不会组装模型请求。
 
 ## 已知限制与暂缓事项
 

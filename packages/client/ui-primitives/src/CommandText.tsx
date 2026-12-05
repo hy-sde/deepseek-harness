@@ -1,6 +1,7 @@
 /** Selectable command text with keyboard access while horizontally overflowing. */
-import { useLayoutEffect, useRef, useState } from 'react'
-import clsx from 'clsx'
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
 import css from './CommandText.module.css'
 
 /** Display text and owner-localized identification for a command scrollport. */
@@ -13,20 +14,23 @@ export interface CommandTextProps {
   className?: string | undefined
 }
 
-/**
- * Render command text without adding Tab stops for content that fits.
- * @param props - Text, localized scrollport name, and owner styling.
- * @returns A horizontal text scrollport, named and keyboard-focusable only when overflowing.
- */
-export function CommandText({ text, label, className }: CommandTextProps) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const [overflow, setOverflow] = useState(false)
-  useLayoutEffect(() => {
-    const element = ref.current
-    /* v8 ignore next -- the span is rendered unconditionally. */
-    if (element === null) return undefined
-    const measure = () => { setOverflow(element.scrollWidth > element.clientWidth) }
-    measure()
+const MeasureOverflow = Mount.make('CommandText.MeasureOverflow', {
+  args: { text: Schema.String, label: Schema.String },
+}, (element: HTMLSpanElement, _args, changes) => Effect.gen(function* () {
+  let label = _args.label
+  const measure = () => {
+    const overflow = element.scrollWidth > element.clientWidth
+    if (overflow) {
+      element.setAttribute('tabindex', '0')
+      element.setAttribute('role', 'group')
+      element.setAttribute('aria-label', label)
+    } else {
+      element.removeAttribute('tabindex')
+      element.removeAttribute('role')
+      element.removeAttribute('aria-label')
+    }
+  }
+  yield* Effect.acquireRelease(Effect.sync(() => {
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     observer?.observe(element)
     const fonts = 'fonts' in element.ownerDocument ? element.ownerDocument.fonts : undefined
@@ -35,12 +39,20 @@ export function CommandText({ text, label, className }: CommandTextProps) {
       observer?.disconnect()
       fonts?.removeEventListener('loadingdone', measure)
     }
-  }, [text])
-  return (
-    <span ref={ref} className={clsx(css.text, className)} data-command-text
-      tabIndex={overflow ? 0 : undefined}
-      role={overflow ? 'group' : undefined}
-      aria-label={overflow ? label : undefined}
-    >{text}</span>
-  )
-}
+  }), release => Effect.sync(release))
+  yield* Stream.runForEach(changes, args => Effect.sync(() => { label = args.label; measure() }))
+  return Component.noop
+}))
+
+/** Native horizontal text scrollport, named and focusable only while overflowing. */
+export const CommandText = Html.component({
+  name: 'CommandText',
+  props: Schema.Struct({ text: Schema.String, label: Schema.String, className: Schema.optional(Schema.String) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: $ => $.model,
+  view: h => h.span.class(css.text, h.props.className ?? false).attr('data-command-text', '')
+    .onMount(MeasureOverflow({ text: h.props.text, label: h.props.label })).children(h.props.text),
+})

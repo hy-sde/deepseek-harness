@@ -1,5 +1,5 @@
 ---
-description: "Client resource model: protocol-registered providers turn URL addresses into live values that any slot component reads through the useResource standard hook."
+description: "Client resource model: protocol-registered providers turn URL addresses into live values that slot components read through native atoms."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-resources
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use client resources when a component knows live data only by URL address, such as a tab record, link, or mention, while another client package owns the data. Resource addresses use `dsh-resource://<type>/…`; protocols that need a scope encode it in the path. Components receive the current value and later updates through the public `useResource` hook. Unsupported protocols and non-resource schemes, such as `sidebar://guide`, resolve to no resource.
+Use client resources when a component knows live data only by URL address, such as a tab record, link, or mention, while another client package owns the data. Resource addresses use `dsh-resource://<type>/…`; protocols that need a scope encode it in the path. Components read the current value and later updates through native resource atoms. Unsupported protocols and non-resource schemes, such as `sidebar://guide`, resolve to no resource.
 
 ## Table of Contents
 
@@ -28,12 +28,12 @@ Use client resources when a component knows live data only by URL address, such 
 <a id="use-this-package"></a>
 ## Use this package
 
-Nothing needs configuration to mount: the plugin provides `ctx.resources` and contributes the `resource` root keyed hook through `ctx.slots.provideRoot`, so every slot component receives it whatever its scope.
+Nothing needs configuration to mount: the plugin provides `ctx.resources` and contributes the `resource` root keyed source through `ctx.slots.provideRoot`, so every slot component receives `keyedSources.resource` whatever its scope.
 
 <a id="read-a-resource"></a>
 ### Read a resource
 
-Every slot component receives `useResource` in its props. `useResource<P>(address)` names the protocol as the type argument and returns `{ status, value, failure }`: `none` when no provider is registered for the address's protocol (or the address is not a `dsh-resource://` URL), `loading` while the provider has not yielded, `live` with the latest `ok` frame's value, and `failed` when the latest frame reported a failure, with that failure beside the last value. Subscribing through the hook is what holds the resource open; a component that mounts while another holder keeps the resource alive reads the latest value at once.
+Every slot component receives the native atom resolver `keyedSources.resource`. `keyedSources.resource<P>(address)` names the protocol as the type argument and resolves an atom whose snapshot is `{ status, value, failure }`: `none` when no provider is registered for the address's protocol (or the address is not a `dsh-resource://` URL), `loading` while the provider has not yielded, `live` with the latest `ok` frame's value, and `failed` when the latest frame reported a failure, with that failure beside the last value. Declare a native read with `atomRead` from `@deepseek-ai/dsh-client-store` over this atom. Resolving the atom does not hold the resource open; a mounted native reader does. A component that mounts while another holder keeps the resource alive reads the latest value at once.
 
 <a id="provide-a-protocol"></a>
 ### Provide a protocol
@@ -63,7 +63,7 @@ A protocol has exactly one provider; a second registration throws. Registering a
 <a id="hold-a-resource-open"></a>
 ### Hold a resource open
 
-`ctx.resources.pin(address, signal)` keeps a resource open without subscribing, until `signal` aborts. The right Sidebar pins every open tab's address for the tab record's lifetime, so switching tabs unmounts the body without closing its stream and switching back reads the latest value. `ctx.resources.source(address)` is the bare observable behind the hook, for callers outside React.
+`ctx.resources.pin(address, signal)` keeps a resource open without subscribing, until `signal` aborts. The right Sidebar pins every open tab's address for the tab record's lifetime, so switching tabs unmounts the body without closing its stream and switching back reads the latest value. `ctx.resources.source(address)` is the registry-owned bare observable; the renderer adapts it with `SnapshotAtoms.of` without introducing another fetch or query cache.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -71,7 +71,7 @@ A protocol has exactly one provider; a second registration throws. Registering a
 <a id="lifecycle"></a>
 ### Lifecycle
 
-One record per address holds a snapshot store, a holder count (hook subscribers plus pins), and the running stream's `AbortController`. The first holder opens the provider's stream; every later holder shares it; the last holder's release aborts the stream and resets the snapshot to idle (`loading` with a provider, `none` without). Records are kept for the page lifetime so `source()` stays reference-stable across React's render-then-subscribe window and a StrictMode remount.
+One record per address holds a snapshot store, a holder count (source subscribers plus pins), and the running stream's `AbortController`. The first holder opens the provider's stream; every later holder shares it; the last holder's release aborts the stream and resets the snapshot to idle (`loading` with a provider, `none` without). Records are kept for the page lifetime so `source()` and its corresponding native atom remain reference-stable across reader lifetimes. Providers retain ownership of polling, authorization, and error frames; native reads do not add retries or fetch policy.
 
 <a id="failures"></a>
 ### Failures

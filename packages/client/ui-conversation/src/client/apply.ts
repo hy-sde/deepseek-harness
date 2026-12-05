@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ShortcutCommandId, ShortcutFixedCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { UiConversation } from './conversation/assembly.ts'
-import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
+import { UserText, PlainUserText, SessionReference } from './user-text/UserText.ts'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
 import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespace-rules.ts'
 import type { ViewTab } from './contract/views.ts'
@@ -38,9 +38,9 @@ import type { ComposerBlock } from './contract/composer-blocks.ts'
 import { InputHub } from './input/hub.ts'
 import { createComposerFileIntake } from './input/file-intake.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
-import { queueDockEntry } from './queue/QueueDock.tsx'
-import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
-import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.tsx'
+import { queueDockEntry } from './queue/QueueDock.ts'
+import { EnterBehaviorRow } from './settings/EnterBehaviorRow.ts'
+import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.ts'
 import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
 import { ConversationContent } from './skeleton/ConversationContent.tsx'
 import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
@@ -62,7 +62,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /**
- * Services required by the Conversation plugin. `uiSession.sessionStatus` provides the `useSessionStatus` hook the
+ * Services required by the Conversation plugin. `uiSession.sessionStatus` provides the live status source the
  * Conversation shell renders with, so the plugin unloads and reloads with it.
  */
 export const inject = [
@@ -70,8 +70,7 @@ export const inject = [
 ]
 
 
-// Stable no-session sources keep the renderer's observable-hook cache and
-// hook order unchanged across current-Session transitions.
+// Stable no-session sources preserve native atom identity across current-Session transitions.
 const ABSENT_NOTICES = {
   getSnapshot: (): InputNotice | null => null,
   subscribe: () => () => {},
@@ -168,7 +167,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.user.text.node': { kind: 'keyed', scope: 'session', inline: true },
     },
     inject: (): UserTextInjected => ({
-      hooks: {
+      sources: {
         userTextRevision: {
           getSnapshot: () => uiConversation.userText.getSnapshot(),
           subscribe: listener => uiConversation.userText.subscribe(listener),
@@ -198,7 +197,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     order: 20,
     locale: NS,
     inject: (): EnterBehaviorRowInjected => ({
-      hooks: { busyEnter: submissionPolicy.busyEnter },
+      sources: { busyEnter: submissionPolicy.busyEnter },
       setBusyEnter: (behavior) => { submissionPolicy.setBusyEnter(behavior) },
     }),
   }, EnterBehaviorRow))
@@ -313,7 +312,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   // Conversation assembly and input share the Session binding lifecycle. The
   // source roster is installed before any consuming Slot entry.
   ctx.uiSession.provide({
-    hooks: ['conversation', 'input'],
+    sources: ['conversation', 'input'],
     props: ['inputActions'],
     resolve: (binding) => {
       trackBinding(binding)
@@ -321,7 +320,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       const conversation = uiConversation.binding(binding)
       restoreView(binding.sessionId)
       return {
-        hooks: {
+        sources: {
           conversation: conversation.snapshot,
           input: shell.state,
         },
@@ -361,7 +360,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       widthControls: { scope: 'root' },
     },
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
-      hooks: {
+      sources: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
       moveDraft: (nextId) => {
@@ -414,7 +413,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
         if (target?.toolCallFocus !== undefined) openView(target.target, target.toolCallFocus(callId))
       }
       return {
-        hooks: {
+        sources: {
           conversationViews,
           inspectCall: {
             getSnapshot: () => inspectionTarget() === undefined ? undefined : inspectCall,
@@ -451,7 +450,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     },
     store: conversationStore,
     inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
-      hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
+      sources: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
       setPinned: viewPins.setPinned,
       open: (id) => { workspaceNavigation.openSession(id) },
       selectView: (view) => {
@@ -478,7 +477,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           toggleCommandMenu: undefined,
           stop: undefined,
           retry: undefined,
-          hooks: {
+          sources: {
             stopShortcut,
             busyEnter: submissionPolicy.busyEnter,
             fileUploads: ABSENT_FILE_UPLOADS,
@@ -558,7 +557,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           },
         stop: () => { stop(sessionId) },
         retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
-        hooks: {
+        sources: {
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,
           fileUploads: conversation.fileUploads,

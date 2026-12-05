@@ -1,74 +1,89 @@
-/** Package-internal row presentation shared by component, data, and child menu entries. */
-import { useId } from 'react'
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
-import clsx from 'clsx'
-import type { MenuEntry, MenuItemButtonProps, MenuLabel, MenuSeparator } from './Menu.tsx'
+/** Native row presentation shared by structured and consumer-composed menus. */
+import { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
+import type { MenuEntry, MenuItem, MenuLabel, MenuSeparator } from './Menu.tsx'
 import { IconCheckOutlineRegular, IconChevronRightOutlineRegular } from './icons/index.tsx'
 import { ShortcutKeys } from './ShortcutKeys.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import css from './Menu.module.css'
 
-/** Optional props that also accept `undefined`, so data rows can forward absent `MenuItem` fields. */
-type OptionalProps<T, K extends keyof T> = { [P in K]?: T[P] | undefined }
-
-/** Package-internal row props: the `MenuItemButton` row fields plus data- and child-row presentation. */
-type MenuRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
-  & Pick<MenuItemButtonProps, 'children'>
-  & OptionalProps<MenuItemButtonProps, 'icon' | 'shortcut' | 'current' | 'disabledReason' | 'danger' | 'separatorBefore'>
-  & {
-    /** Whether this data row is the menu's current selection. */
-    selected?: boolean
-    /** Selection marker: a trailing check, or the row fill. */
-    selection?: 'check' | 'fill'
-    /** Keep an empty icon column so grouped rows stay aligned. */
-    reserveIcon?: boolean
-    /** Hide the icon from assistive technology; component rows keep it exposed. */
-    decorativeIcon?: boolean
-    /** Pointer handlers on the row wrapper, used by submenu parents. */
-    wrapperProps?: HTMLAttributes<HTMLDivElement> | undefined
-  }
-
-/** Render a focus-stable row with optional selection, shortcut, and disabled explanation.
- * @param props - row content, native button events, and optional pointer wrapper events.
- * @returns one menu item; explained disabled rows remain focusable but never activate.
- */
-export function MenuRow({ children, icon, shortcut, current, disabled = false, disabledReason, danger,
-  separatorBefore, selected, selection = 'check', reserveIcon, decorativeIcon = true, wrapperProps, ...button }: MenuRowProps) {
-  const reasonId = useId()
-  const explained = disabled && disabledReason !== undefined
-  // Tooltip remains mounted when the explanation changes, preserving button focus.
-  return <div {...wrapperProps} className={css.itemWrap}>
-    {separatorBefore && <div className={css.separator} role="separator" />}
-    <Tooltip label={disabledReason ?? ''} disabled={!explained} side="bottom" delayMs={500} maxWidth={300} portal>
-      <button {...button} type="button" role="menuitem"
-        className={clsx(css.item, selected && (selection === 'fill' ? css.selectedFill : css.selected), danger && css.danger)}
-        disabled={disabled && !explained} aria-disabled={explained || undefined}
-        aria-describedby={explained ? reasonId : undefined} aria-keyshortcuts={shortcut?.aria}
-        aria-current={current === true ? 'page' : undefined} onClick={explained ? undefined : button.onClick}>
-        {(icon !== undefined || reserveIcon) && <span aria-hidden={decorativeIcon || undefined} className={css.itemIcon}>{icon}</span>}
-        <span className={css.itemLabel}>{children}</span>
-        {shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={shortcut.keys} className={css.shortcutKeys} /></span>}
-        {selected && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
-        {button['aria-haspopup'] === 'menu' && <IconChevronRightOutlineRegular aria-hidden="true" className={css.check} />}
-      </button>
-    </Tooltip>
-    {explained && <span id={reasonId} hidden>{disabledReason}</span>}
-  </div>
+export interface MenuRowProps {
+  readonly label: string
+  readonly shortcut?: MenuItem['shortcut'] | undefined
+  readonly current?: boolean | undefined
+  readonly disabled?: boolean | undefined
+  readonly disabledReason?: string | undefined
+  readonly danger?: boolean | undefined
+  readonly separatorBefore?: boolean | undefined
+  readonly selected?: boolean | undefined
+  readonly selection?: 'check' | 'fill' | undefined
+  readonly reserveIcon?: boolean | undefined
+  readonly decorativeIcon?: boolean | undefined
+  readonly hasSubmenu?: boolean | undefined
+  readonly expanded?: boolean | undefined
+  readonly id?: string | undefined
+  readonly back?: boolean | undefined
 }
 
-/** Mark icon columns within each separator-delimited data group.
- * @param entries - entries in one menu area.
- * @param contextual - whether to align grouped context-menu icons.
- * @returns entries that reserve a leading icon column.
- */
+/** Pure builder: event handlers and rich content retain the consumer's message owner. */
+export function MenuRow<Msg, R = never>(h: Html.H<Msg>, props: MenuRowProps, options: {
+  readonly label?: View.Content<Msg, R> | undefined
+  readonly icon?: View.Content<Msg, R> | undefined
+  readonly decorate?: ((button: Html.Element<Msg, R, Html.EventsOf<'button'>, HTMLButtonElement, 'button'>) => Html.Element<Msg, R, Html.EventsOf<'button'>, HTMLButtonElement, 'button'>) | undefined
+} = {}) {
+  const explained = props.disabled === true && props.disabledReason !== undefined
+  const button = h.button.attr('type', 'button').attr('role', 'menuitem')
+    .attr('data-menu-item-id', props.id).attr('data-menu-back', props.back ? '' : undefined)
+    .class(css.item, props.selected === true && (props.selection === 'fill' ? css.selectedFill : css.selected), props.danger === true && css.danger)
+    .prop('disabled', props.disabled === true && !explained)
+    .attr('aria-disabled', explained ? 'true' : undefined)
+    .attr('aria-description', explained ? props.disabledReason : undefined)
+    .attr('aria-keyshortcuts', props.shortcut?.aria).attr('aria-current', props.current ? 'page' : undefined)
+    .attr('aria-haspopup', props.hasSubmenu ? 'menu' : undefined)
+    .attr('aria-expanded', props.hasSubmenu ? (props.expanded === true ? 'true' : 'false') : undefined)
+    .children(
+      (options.icon !== undefined || props.reserveIcon) ? h.span.class(css.itemIcon).attr('aria-hidden', props.decorativeIcon === false ? undefined : 'true').children(options.icon) : null,
+      h.span.class(css.itemLabel).children(options.label ?? props.label),
+      props.shortcut === undefined ? null : h.span.attr('aria-hidden', 'true').class(css.shortcut).children(
+        ShortcutKeys(h, { keys: props.shortcut.keys, className: css.shortcutKeys }),
+      ),
+      props.selected && props.selection !== 'fill' ? IconCheckOutlineRegular(h, { props: { className: css.check } }) : null,
+      props.hasSubmenu ? h.span.attr('aria-hidden', 'true').children(IconChevronRightOutlineRegular(h, { props: { className: css.check } })) : null,
+    )
+  const decorated = options.decorate?.(button) ?? button
+  return h.div.class(css.itemWrap).children(
+    props.separatorBefore ? h.div.class(css.separator).attr('role', 'separator') : null,
+    Tooltip(h, {
+      props: { label: props.disabledReason ?? '', disabled: !explained, side: 'bottom', delayMs: 500, maxWidth: 300 },
+      view: tip => h.span.style({ display: 'contents' }).children(
+        tip.trigger(decorated),
+        tip.open ? tip.popup(h.span) : null,
+      ),
+    }),
+  )
+}
+
+export const MenuItemButton = Html.component({
+  name: 'MenuItemButton', props: componentProps<MenuRowProps>(), model: Schema.Struct({}),
+  message: Schema.Literal('Select'), events: Schema.Struct({ _tag: Schema.Literal('Selected') }),
+  slots: ['label', 'icon'],
+}).make({
+  init: () => ({}),
+  update: $ => $.props.disabled ? $.model : $.emit({ _tag: 'Selected' }),
+  view: h => MenuRow(h, h.props, {
+    label: h.slots.label, icon: h.slots.icon,
+    decorate: button => button.on('click', 'Select'),
+  }),
+})
+
 export function menuIconColumns(entries: readonly MenuEntry[], contextual: boolean): ReadonlySet<MenuEntry> {
   const aligned = new Set<MenuEntry>()
   if (!contextual) return aligned
   let group: MenuEntry[] = []
   const finish = (): void => {
-    if (group.some(entry => !('type' in entry) && entry.icon !== undefined)) {
-      for (const entry of group) aligned.add(entry)
-    }
+    if (group.some(entry => !('type' in entry) && entry.icon === true)) for (const entry of group) aligned.add(entry)
     group = []
   }
   for (const entry of entries) {
@@ -79,11 +94,7 @@ export function menuIconColumns(entries: readonly MenuEntry[], contextual: boole
   return aligned
 }
 
-/** Render a separator or group heading outside the keyboard walk.
- * @param entry - non-interactive menu entry.
- * @returns the corresponding element.
- */
-export function renderMenuDecoration(entry: MenuSeparator | MenuLabel): ReactNode {
-  return entry.type === 'separator' ? <div key={entry.id} className={css.separator} role="separator" />
-    : <div key={entry.id} className={css.label} role="presentation">{entry.text}</div>
+export function renderMenuDecoration<Msg>(h: Html.H<Msg>, entry: MenuSeparator | MenuLabel) {
+  return entry.type === 'separator' ? h.div.key(entry.id).class(css.separator).attr('role', 'separator')
+    : h.div.key(entry.id).class(css.label).attr('role', 'presentation').children(entry.text)
 }

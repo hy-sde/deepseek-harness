@@ -1,5 +1,5 @@
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
-/** Browser Conversation assemble core, React adapter, shell, input, and text projection plugin. */
+/** Browser Conversation assembly core, native shell, input, and text projection plugin. */
 export type {} from './user-text/session-reference-rule.ts'
 
 /** Declaration-merged node payloads; IDs also identify the corresponding keyed renderer. */
@@ -92,10 +92,9 @@ export type {
   ConversationWidthControlsInputProps, ConversationWidthControlsProps,
   ConversationStore, ConvViewOwnerProps, ConvViewProps, EmptyWorkspaceOwnerProps,
   HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, HeroFrameOwnerProps, InputControlOwnerProps, InputPlaceholderOwnerProps, InputZone,
-  MessageImageLabels, MessageImageLoader, MessageImageSource, MessageImagesContentInput, MessageImagesOwnerProps, UseConversation,
+  MessageImageLabels, MessageImageLoader, MessageImageSource, MessageImagesContentInput, MessageImagesOwnerProps,
   UserTextInput, UserTextInjected, UserTextNodeOwnerProps, UserTextNodeProps,
   WorkspaceSelectedHandler, WorkspaceSessionAdopter,
-  UseConversationViews,
 } from './contract/slots.ts'
 export type {
   BeginCommandRequest, CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions,

@@ -1,8 +1,7 @@
 /**
- * Direct mdast→React markdown renderer. Replaces the react-markdown /
- * remark-rehype pipeline with one switch over parsed nodes so streaming can
- * cache frozen blocks as React elements; the rendered DOM is pinned
- * byte-for-byte by `tests/fixtures/markdown-dom` and must not drift.
+ * Direct mdast→native HTML markdown renderer. Streaming retains frozen
+ * blocks with source-stable keys; whitespace and rendered DOM follow the
+ * fixtures in `tests/fixtures/markdown-dom`.
  *
  * External links reject executable and embedded-document protocols; settled
  * local file links use an explicit owner callback. Images additionally require
@@ -16,9 +15,10 @@
  * may add node types this renderer has no mapping for.
  */
 
-import type { HTMLAttributes } from 'react'
-import { Fragment, createElement, useCallback, useState } from 'react'
-import type { Key, ReactNode } from 'react'
+import { Component, Mount } from '@effect/ui'
+import type { View } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
 import clsx from 'clsx'
 import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
@@ -26,14 +26,15 @@ import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
 import { isExplicitFilePath, parseFileLink } from './file-link.ts'
-import { renderTexToReact } from './katex.tsx'
-import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
-import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
+import { renderTexToHtml } from './katex.tsx'
+import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.ts'
+import type { MarkdownDelegate, MarkdownTriggerProps } from './MarkdownDelegate.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { DraggableImage } from '../DraggableImage.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
 import { ImagePreview } from '../ImagePreview.tsx'
 import type { PositionedBlock } from './incremental.ts'
+import { componentProps } from '../props.ts'
 import css from './MarkdownText.module.css'
 
 /** Copy-button labels forwarded to fence CodeBlocks (this package is cordis-free, so copy arrives via props). */
@@ -118,8 +119,7 @@ function imageSource(url: string, pathImages: MarkdownPathImages | undefined, lo
   return allowed === undefined ? undefined : freshImageUrl(allowed, load)
 }
 
-// A module counter, not useId: useId derives from tree position, so images at
-// the same position in two sessions would share a URL.
+// Each mount needs a distinct URL, including equal tree positions in different sessions.
 let imageLoads = 0
 const nextImageLoad = (): number => ++imageLoads
 
@@ -212,7 +212,7 @@ export interface MarkdownFileMentions {
    */
   resolve(value: string): {
     open: () => void
-    contextMenuProps?: Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
+    contextMenuProps?: MarkdownTriggerProps
     label: string
     title: string
   } | undefined
@@ -223,6 +223,8 @@ export interface MarkdownFileMentions {
  * numbering accumulated in document order while references render.
  */
 export interface MarkdownRenderContext {
+  /** Explicit owner navigation and fence composition capabilities. */
+  readonly delegate?: MarkdownDelegate | undefined
   /** Streaming arm: fences highlight incrementally as they grow; TeX (including ```math fences) stays literal until the settled pass. */
   readonly streaming: boolean
   /** Localized fence copy-button labels. */
@@ -246,33 +248,18 @@ export interface MarkdownRenderContext {
 }
 
 /**
- * Render top-level blocks. Nodes that render nothing (definitions, unmapped
- * types) are dropped rather than kept as null placeholders, matching the
- * replaced pipeline's child lists so separator newlines land identically.
- * @param blocks - Blocks with their stream-stable render keys.
- * @param context - The pass state; footnote numbering mutates in document order.
- * @returns One React node per rendered block.
+ * Render blocks with source-stable keys, dropping definitions before adding
+ * separator newlines. Footnote numbering mutates in document order.
  */
-export function renderBlocks(
-  blocks: readonly PositionedBlock[],
-  context: MarkdownRenderContext,
-): ReactNode[] {
-  return blocks
-    .map(block => renderNode(block.node, block.key, context))
-    .filter(element => element !== null)
+export function renderBlocks<Msg>(
+  h: Html.H<Msg>, blocks: readonly PositionedBlock[], context: MarkdownRenderContext,
+): View.Children<Msg, never> {
+  return blocks.flatMap(block => renderNode(h, block.node, block.key, context))
 }
 
-/**
- * Interleave the newline text nodes the replaced pipeline emitted between
- * block-level children. They are invisible between elements but coalesce
- * into adjacent literal raw-HTML text, where the DOM parity fixtures pin
- * them.
- * @param elements - Rendered block children with empty renders already dropped.
- * @param edges - Also emit the leading and trailing newline (hast's loose wrap).
- * @returns The interleaved children.
- */
-export function wrapBlockChildren(elements: readonly ReactNode[], edges: boolean): ReactNode[] {
-  const wrapped: ReactNode[] = []
+/** Interleave block newlines, including both edges when requested. */
+export function wrapBlockChildren<Child>(elements: readonly Child[], edges: boolean): (Child | string)[] {
+  const wrapped: (Child | string)[] = []
   for (const element of elements) {
     if (edges || wrapped.length > 0) wrapped.push('\n')
     wrapped.push(element)
@@ -281,191 +268,100 @@ export function wrapBlockChildren(elements: readonly ReactNode[], edges: boolean
   return wrapped
 }
 
-/**
- * A block child rendered for a parent that must tell paragraphs apart from
- * other blocks (list items unwrap them when tight; footnote bodies receive
- * their back-references inside the trailing paragraph).
- */
-type BlockEntry = { paragraph: ReactNode[] } | { element: ReactNode }
+type BlockEntry<Msg> = { paragraph: View.Children<Msg, never> } | { elements: View.Children<Msg, never> }
 
-/** Render container children into {@link BlockEntry} values, dropping empty renders. */
-function renderBlockEntries(
-  blocks: readonly Md.RootContent[],
-  context: MarkdownRenderContext,
-): BlockEntry[] {
-  const entries: BlockEntry[] = []
+function renderBlockEntries<Msg>(
+  h: Html.H<Msg>, blocks: readonly Md.RootContent[], context: MarkdownRenderContext,
+): BlockEntry<Msg>[] {
+  const entries: BlockEntry<Msg>[] = []
   for (const [index, block] of blocks.entries()) {
-    if (block.type === 'paragraph') {
-      entries.push({ paragraph: renderChildren(block.children, context) })
-    } else {
-      const element = renderNode(block, index, context)
-      if (element !== null) entries.push({ element })
+    if (block.type === 'paragraph') entries.push({ paragraph: renderChildren(h, block.children, context) })
+    else {
+      const elements = renderNode(h, block, index, context)
+      if (elements.length > 0) entries.push({ elements })
     }
   }
   return entries
 }
 
-function renderChildren(
-  nodes: readonly Md.RootContent[],
-  context: MarkdownRenderContext,
-): ReactNode[] {
-  return nodes.map((node, index) => renderNode(node, index, context))
+function renderChildren<Msg>(
+  h: Html.H<Msg>, nodes: readonly Md.RootContent[], context: MarkdownRenderContext,
+): View.Children<Msg, never> {
+  return nodes.flatMap((node, index) => renderNode(h, node, index, context))
 }
 
-function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
+function renderNode<Msg>(
+  h: Html.H<Msg>, node: Md.RootContent, key: string | number, context: MarkdownRenderContext,
+): View.Children<Msg, never> {
+  const identity = String(key)
   switch (node.type) {
-    case 'text':
-      return node.value
-    case 'paragraph':
-      return <p key={key}>{renderChildren(node.children, context)}</p>
-    case 'heading':
-      return createElement(`h${node.depth}`, { key }, ...renderChildren(node.children, context))
+    case 'text': return [node.value]
+    case 'paragraph': return [h.p.key(identity).children(...renderChildren(h, node.children, context))]
+    case 'heading': return [h.el(`h${node.depth}`).key(identity).children(...renderChildren(h, node.children, context))]
     case 'blockquote':
-      return (
-        <blockquote key={key}>
-          {wrapBlockChildren(
-            renderChildren(node.children, { ...context, inBlockquote: true }).filter(child => child !== null),
-            true,
-          )}
-        </blockquote>
-      )
-    case 'thematicBreak':
-      return <hr key={key} />
-    case 'break':
-      // The replaced pipeline emitted a newline text node after each <br>.
-      return <Fragment key={key}><br />{'\n'}</Fragment>
-    case 'strong':
-      return <strong key={key}>{renderChildren(node.children, context)}</strong>
-    case 'emphasis':
-      return <em key={key}>{renderChildren(node.children, context)}</em>
-    case 'delete':
-      return <del key={key}>{renderChildren(node.children, context)}</del>
+      return [h.blockquote.key(identity).children(...wrapBlockChildren(
+        renderChildren(h, node.children, { ...context, inBlockquote: true }), true,
+      ))]
+    case 'thematicBreak': return [h.hr.key(identity)]
+    case 'break': return [h.br.key(identity), '\n']
+    case 'strong': return [h.strong.key(identity).children(...renderChildren(h, node.children, context))]
+    case 'emphasis': return [h.em.key(identity).children(...renderChildren(h, node.children, context))]
+    case 'delete': return [h.del.key(identity).children(...renderChildren(h, node.children, context))]
     case 'inlineCode': {
-      // Parity with mdast-util-to-hast: inline code renders line endings as spaces.
+      // CommonMark inline code normalizes line endings, but URL spelling stays authored.
       const value = node.value.replace(/\r?\n|\r/g, ' ')
-      // An inline-code token that is entirely an absolute HTTP(S) URL keeps
-      // its code chrome and gains the same safe external anchor as a link;
-      // commands, partial URLs, and other schemes stay inert. The value is
-      // authored text, not a parsed destination, so no normalizeUri: port,
-      // path, and query render unchanged.
       const href = inlineCodeHttpUrl(value)
-      if (href !== undefined) return <code key={key}>{renderSafeLink(href, [value], 'link')}</code>
-      // A token the owner's file-mention vocabulary recognizes opens that
-      // file; the resolver, not this renderer, decides what names a file.
-      // Inside an anchor the token stays inert — a button cannot nest there.
+      if (href !== undefined) return [h.code.key(identity).children(...renderSafeLink(h, href, [value], 'link', context))]
+      // Interactive mentions must not nest in anchors.
       const mention = context.inLink === true ? undefined : context.fileMentions?.resolve(value)
       if (mention !== undefined) {
-        return (
-          <code key={key}>
-            <button
-              type="button"
-              className={css.fileMention}
-              title={mention.title}
-              aria-label={mention.label}
-              onClick={mention.open}
-              {...mention.contextMenuProps}
-            >
-              <LinkIconMedium kind={classifyLinkPath(value)} className={css.linkIcon} />
-              {value}
-            </button>
-          </code>
-        )
+        const button = bindTrigger(h.button.attr('type', 'button').class(css.fileMention)
+          .attr('title', mention.title).attr('aria-label', mention.label)
+          .on('click', () => { mention.open(); return undefined }), mention.contextMenuProps)
+        return [h.code.key(identity).children(button.children(
+          LinkIconMedium(h, { props: { kind: classifyLinkPath(value), className: css.linkIcon } }), value,
+        ))]
       }
-      return <code key={key}>{value}</code>
+      return [h.code.key(identity).children(value)]
     }
-    case 'html':
-      // No HTML parser enters the pipeline: raw HTML is literal text, or nothing where the owner omits it.
-      return context.omitHtml ? null : node.value
-    case 'code':
-      return renderCode(node, key, context)
-    case 'math':
-      return <Fragment key={key}>{renderTexToReact(node.value, true)}</Fragment>
-    case 'inlineMath':
-      return <Fragment key={key}>{renderTexToReact(node.value, false)}</Fragment>
-    case 'list':
-      return renderList(node, key, context)
-    case 'listItem':
-      // Reachable only in hand-built trees: the grammar emits items inside lists.
-      return renderListItem(node, listItemLoose(node), key, context)
-    case 'table':
-      return renderTable(node, key, context)
+    case 'html': return context.omitHtml ? [] : [node.value]
+    case 'code': return [renderCode(h, node, identity, context)]
+    case 'math': return [renderTexToHtml(h, node.value, true)]
+    case 'inlineMath': return [renderTexToHtml(h, node.value, false)]
+    case 'list': return [renderList(h, node, identity, context)]
+    case 'listItem': return [renderListItem(h, node, listItemLoose(node), identity, context)]
+    case 'table': return [renderTable(h, node, identity, context)]
     case 'link':
-      return renderAnchor(
-        node.url, renderChildren(node.children, { ...context, inLink: true }), key,
-        !anchorWrapsOnlyImages(node.children), context.streaming,
-      )
-    case 'linkReference':
-      return renderLinkReference(node, key, context)
-    case 'image':
-      return renderImage(node.url, node.alt ?? '', key, context)
-    case 'imageReference':
-      return renderImageReference(node, key, context)
-    case 'footnoteReference':
-      return renderFootnoteReference(node, key, context)
+      return renderAnchor(h, node.url, renderChildren(h, node.children, { ...context, inLink: true }),
+        identity, context, !anchorWrapsOnlyImages(node.children))
+    case 'linkReference': return renderLinkReference(h, node, identity, context)
+    case 'image': return [renderImage(h, node.url, node.alt ?? '', identity, context)]
+    case 'imageReference': return renderImageReference(h, node, identity, context)
+    case 'footnoteReference': return [renderFootnoteReference(h, node, identity, context)]
     case 'definition':
-    case 'footnoteDefinition':
-      // Targets render elsewhere: definitions resolve references in place;
-      // footnote bodies render in the trailing section.
-      return null
-    default:
-      // Documented default for the merge-extensible union: node types without
-      // a mapping (tableRow/tableCell outside a table, frontmatter, future
-      // grammar contributions) render nothing.
-      return null
+    case 'footnoteDefinition': return []
+    // The mdast union is merge-extensible; unmapped grammar contributions are inert.
+    default: return []
   }
 }
 
-function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): ReactNode {
+function renderCode<Msg>(h: Html.H<Msg>, node: Md.Code, key: string, context: MarkdownRenderContext): View.Content<Msg> {
   const language = node.lang ?? undefined
-  if (node.value === '') {
-    // Parity: the replaced pipeline kept the stock <pre> for an empty fence.
-    return (
-      <pre key={key}>
-        <code className={language === undefined ? undefined : `language-${language}`} />
-      </pre>
+  if (node.value === '') return h.pre.key(key).children(h.code.class(language === undefined ? false : `language-${language}`))
+  // Match the former hast language-class parser's truncation.
+  const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
+  const props = { code: node.value, streaming: context.streaming, labels: context.labels.code }
+  if (lang === undefined) return FenceCodeBlock(h, props).key(key)
+  const delegate = context.delegate?.renderCode
+  if (delegate !== undefined) {
+    return h.div.key(key).class(css.fenceSeat).children(
+      delegate(h, { lang: lang.toLowerCase(), code: node.value, streaming: context.streaming, meta: node.meta ?? undefined }),
     )
   }
-  // The replaced pipeline recovered the grammar id from the hast class with
-  // /language-([\w-]+)/, which truncates at the first non-word character.
-  const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
-  // Streaming keys are source offsets, stable while the fence grows, so the
-  // block instance (and its incremental highlight session) survives every
-  // chunk. A fence whose info string is still mid-chunk has no content yet and
-  // took the empty-fence arm above, so `lang` here is final.
-  if (lang === undefined) {
-    return <FenceCodeBlock key={key} code={node.value} streaming={context.streaming} labels={context.labels.code} />
-  }
-  return (
-    <MarkdownFenceSeat
-      key={key} lang={lang} meta={node.meta ?? undefined} code={node.value} streaming={context.streaming} labels={context.labels.code}
-    />
-  )
+  if (!context.streaming && lang === 'math') return FenceMathBlock(h, { code: node.value }).key(key)
+  return FenceCodeBlock(h, { ...props, lang }).key(key)
 }
 
-/**
- * One fence whose language is final: the delegate's renderer when the owner
- * supplies one, otherwise the built-in math and code blocks. Reading the
- * delegate in this Component rather than in the render pass lets cached
- * streaming elements follow a provider change.
- */
-function MarkdownFenceSeat({ lang, meta, code, streaming, labels }: {
-  readonly lang: string
-  readonly meta: string | undefined
-  readonly code: string
-  readonly streaming: boolean
-  readonly labels: MarkdownCodeLabels
-}): ReactNode {
-  const { renderCode } = useMarkdownDelegate()
-  if (renderCode !== undefined) {
-    // The seat box spaces the fence among its siblings, so the delegate's blocks carry no margins of their own.
-    return <div className={css.fenceSeat}>{renderCode({ lang: lang.toLowerCase(), code, streaming, meta })}</div>
-  }
-  // ```math fences render as display TeX once settled; while streaming they stay literal.
-  if (!streaming && lang === 'math') return <FenceMathBlock code={code} />
-  return <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={labels} />
-}
-
-/** A list is loose when it or any of its items is spread; every item then keeps its paragraphs. */
 function listLoose(list: Md.List): boolean {
   return (list.spread ?? false) || list.children.some(listItemLoose)
 }
@@ -474,197 +370,180 @@ function listItemLoose(item: Md.ListItem): boolean {
   return item.spread ?? item.children.length > 1
 }
 
-function renderList(node: Md.List, key: Key, context: MarkdownRenderContext): ReactNode {
+function renderList<Msg>(h: Html.H<Msg>, node: Md.List, key: string, context: MarkdownRenderContext): View.Content<Msg> {
   const loose = listLoose(node)
-  const properties: { start?: number; className?: string } = {}
-  if (typeof node.start === 'number' && node.start !== 1) properties.start = node.start
-  if (node.children.some(item => typeof item.checked === 'boolean')) {
-    properties.className = 'contains-task-list'
-  }
-  return createElement(
-    node.ordered === true ? 'ol' : 'ul',
-    { key, ...properties },
-    ...node.children.map((item, index) => renderListItem(item, loose, index, context)),
-  )
+  let list = (node.ordered === true ? h.ol : h.ul).key(key)
+  if (typeof node.start === 'number' && node.start !== 1) list = list.attr('start', String(node.start))
+  if (node.children.some(item => typeof item.checked === 'boolean')) list = list.class('contains-task-list')
+  return list.children(...node.children.map((item, index) => renderListItem(h, item, loose, String(index), context)))
 }
 
-function renderListItem(
-  item: Md.ListItem,
-  loose: boolean,
-  key: Key,
-  context: MarkdownRenderContext,
-): ReactNode {
-  const entries = renderBlockEntries(item.children, context)
+function renderListItem<Msg>(
+  h: Html.H<Msg>, item: Md.ListItem, loose: boolean, key: string, context: MarkdownRenderContext,
+): View.Content<Msg> {
+  const entries = renderBlockEntries(h, item.children, context)
   const task = typeof item.checked === 'boolean'
   if (task) {
-    const checkbox = <input key="task-checkbox" type="checkbox" checked={item.checked === true} disabled />
+    const checkbox = h.input.key('task-checkbox').attr('type', 'checkbox').checked(item.checked === true).attr('disabled', '')
     const head = entries[0]
     if (head !== undefined && 'paragraph' in head) {
       head.paragraph = head.paragraph.length > 0 ? [checkbox, ' ', ...head.paragraph] : [checkbox]
-    } else {
-      entries.unshift({ paragraph: [checkbox] })
-    }
+    } else entries.unshift({ paragraph: [checkbox] })
   }
-  // Newline placement and tight-paragraph unwrapping mirror
-  // mdast-util-to-hast's list-item handler: a newline before every child
-  // except a tight leading paragraph, and after a trailing non-paragraph
-  // (or any trailing child when loose).
-  const parts: ReactNode[] = []
+  const parts: Array<View.Content<Msg> | string | false | null | undefined> = []
   for (const [index, entry] of entries.entries()) {
     const isParagraph = 'paragraph' in entry
     if (loose || index !== 0 || !isParagraph) parts.push('\n')
-    if (!isParagraph) parts.push(entry.element)
-    else if (loose) parts.push(<p key={`p-${index}`}>{entry.paragraph}</p>)
-    else parts.push(<Fragment key={`p-${index}`}>{entry.paragraph}</Fragment>)
+    if (!isParagraph) parts.push(...entry.elements)
+    else if (loose) parts.push(h.p.key(`p-${index}`).children(...entry.paragraph))
+    else parts.push(...entry.paragraph)
   }
   const tail = entries[entries.length - 1]
   if (tail !== undefined && (loose || !('paragraph' in tail))) parts.push('\n')
-  return (
-    <li key={key} className={task ? 'task-list-item' : undefined}>
-      {parts}
-    </li>
-  )
+  return h.li.key(key).class(task ? 'task-list-item' : false).children(...parts)
 }
 
-function renderTable(node: Md.Table, key: Key, context: MarkdownRenderContext): ReactNode {
+function renderTable<Msg>(h: Html.H<Msg>, node: Md.Table, key: string, context: MarkdownRenderContext): View.Content<Msg> {
   const align = node.align ?? null
   const [headRow, ...bodyRows] = node.children
   const columns = align === null ? headRow?.children.length ?? 0 : align.length
-  // Four or more columns read as a comparison matrix: the block keeps the
-  // table at natural width and exposes the stable `md-table-wide` hook so a
-  // hosting layout (the chat transcript) can widen it past the message
-  // column. Narrower tables — and any table inside a blockquote — fill the
-  // column and wrap instead (deepsuite chat TableWrapper parity).
   const wide = columns >= 4 && context.inBlockquote !== true
-  return (
-    // On hover-capable inputs, wide tables rest with overflow-x hidden (the
-    // hover-revealed bar in MarkdownText.module.css), dropping Chromium's implicit scroller
-    // focusability — the explicit tabindex keeps them keyboard-reachable,
-    // and :focus-visible restores scrolling.
-    <div
-      key={key}
-      className={clsx(css.tableScroll, wide ? 'md-table-wide' : css.tableFill)}
-      tabIndex={wide ? 0 : undefined}
-    >
-      <table>
-        {headRow !== undefined && <thead>{renderTableRow(headRow, 'th', align, 0, context)}</thead>}
-        {bodyRows.length > 0 && (
-          <tbody>
-            {bodyRows.map((row, index) => renderTableRow(row, 'td', align, index + 1, context))}
-          </tbody>
-        )}
-      </table>
-    </div>
-  )
+  return h.div.key(key).class(css.tableScroll, wide ? 'md-table-wide' : css.tableFill)
+    .attr('tabindex', wide ? '0' : undefined).children(
+      h.table.children(
+        headRow === undefined ? undefined : h.thead.children(renderTableRow(h, headRow, 'th', align, '0', context)),
+        bodyRows.length === 0 ? undefined : h.tbody.children(
+          ...bodyRows.map((row, index) => renderTableRow(h, row, 'td', align, String(index + 1), context)),
+        ),
+      ),
+    )
 }
 
-function renderTableRow(
-  row: Md.TableRow,
-  cellTag: 'th' | 'td',
-  align: readonly Md.AlignType[] | null,
-  key: Key,
-  context: MarkdownRenderContext,
-): ReactNode {
-  // With column alignment present, every row renders exactly one cell per
-  // column, padding or truncating the row (mdast-util-to-hast parity).
+function renderTableRow<Msg>(
+  h: Html.H<Msg>, row: Md.TableRow, cellTag: 'th' | 'td',
+  align: readonly Md.AlignType[] | null, key: string, context: MarkdownRenderContext,
+): View.Content<Msg> {
   const length = align === null ? row.children.length : align.length
-  const cells: ReactNode[] = []
+  const cells: View.Content<Msg>[] = []
   for (let index = 0; index < length; index++) {
     const cell = row.children[index]
     const alignValue = align?.[index]
-    cells.push(createElement(
-      cellTag,
-      // hast-util-to-jsx-runtime's default tableCellAlignToStyle turned the
-      // deprecated align attribute into an inline style; keep that DOM.
-      { key: index, style: alignValue == null ? undefined : { textAlign: alignValue } },
-      ...(cell === undefined ? [] : renderChildren(cell.children, context)),
-    ))
+    let element = (cellTag === 'th' ? h.th : h.td).key(String(index))
+    if (alignValue != null) element = element.style({ textAlign: alignValue })
+    cells.push(element.children(...(cell === undefined ? [] : renderChildren(h, cell.children, context))))
   }
-  return <tr key={key}>{cells}</tr>
+  return h.tr.key(key).children(...cells)
 }
 
-/**
- * True when an anchor's markdown children are all images, so the anchor is a
- * clickable picture (badge, thumbnail): the leading URL glyph would dangle
- * beside the image instead of leading link text, so those anchors skip it.
- */
 function anchorWrapsOnlyImages(children: Md.PhrasingContent[]): boolean {
   return children.length > 0 && children.every(child => child.type === 'image' || child.type === 'imageReference')
 }
 
-/** Anchor over a safe absolute href, with optional owner navigation for HTTP(S). */
-function renderSafeLink(href: string, children: ReactNode[], key: Key, glyph = true): ReactNode {
+interface MarkdownBindings {
+  trigger?: MarkdownTriggerProps | undefined
+  click?: ((event: MouseEvent) => void) | undefined
+}
+
+/** Raw events retain conditional default prevention and the owning currentTarget. */
+const BindMarkdownEvents = Mount.make('Markdown.Events', {
+  args: { bindings: componentProps<MarkdownBindings>() },
+}, (element: HTMLElement, initial, changes) => Effect.gen(function* () {
+  let bindings = initial.bindings
+  const contextmenu = (event: MouseEvent) => { bindings.trigger?.onContextMenu?.(event) }
+  const keydown = (event: KeyboardEvent) => { bindings.trigger?.onKeyDown?.(event) }
+  const click = (event: MouseEvent) => { bindings.click?.(event) }
+  yield* Effect.acquireRelease(Effect.sync(() => {
+    element.addEventListener('contextmenu', contextmenu)
+    element.addEventListener('keydown', keydown)
+    element.addEventListener('click', click)
+  }), () => Effect.sync(() => {
+    element.removeEventListener('contextmenu', contextmenu)
+    element.removeEventListener('keydown', keydown)
+    element.removeEventListener('click', click)
+  }))
+  yield* Stream.runForEach(changes, next => Effect.sync(() => { bindings = next.bindings }))
+  return Component.noop
+}))
+
+function bindTrigger<Msg, R, Events, Element extends HTMLElement, Tag extends string>(
+  element: Html.Element<Msg, R, Events, Element, Tag>,
+  trigger: MarkdownTriggerProps | undefined,
+  click?: (event: MouseEvent) => void,
+) {
+  const bound = element.attr('tabindex', trigger?.tabIndex === undefined ? undefined : String(trigger.tabIndex))
+  return trigger === undefined && click === undefined ? bound : bound.onMount(BindMarkdownEvents({ bindings: { trigger, click } }))
+}
+
+function renderSafeLink<Msg>(
+  h: Html.H<Msg>, href: string, children: View.Children<Msg, never>, key: string,
+  context: MarkdownRenderContext, glyph = true,
+): View.Children<Msg, never> {
   const safeHref = sanitizeUrl(href)
-  if (safeHref === '') return <Fragment key={key}>{children}</Fragment>
-  return <MarkdownAnchor key={key} href={safeHref} glyph={glyph}>{children}</MarkdownAnchor>
+  if (safeHref === '') return children
+  const external = ['http:', 'https:'].includes(new URL(safeHref).protocol)
+  const open = external ? context.delegate?.openExternalLink : undefined
+  const anchor = bindTrigger(h.a.key(key).attr('href', safeHref)
+    .attr('target', external ? '_blank' : undefined).attr('rel', external ? 'noopener noreferrer' : undefined),
+  external ? context.delegate?.getTriggerProps?.({ kind: 'url', url: safeHref }) : undefined,
+  open === undefined ? undefined : event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    open(safeHref)
+  })
+  return [anchor.children(
+    glyph ? LinkIconMedium(h, { props: { kind: 'url', href: safeHref, className: css.linkIcon } }) : undefined, ...children,
+  )]
 }
 
-function MarkdownAnchor({ href, glyph, children }: {
-  readonly href: string
-  readonly glyph: boolean
-  readonly children: ReactNode[]
-}): ReactNode {
-  const { openExternalLink, getTriggerProps } = useMarkdownDelegate()
-  const external = ['http:', 'https:'].includes(new URL(href).protocol)
-  const open = external ? openExternalLink : undefined
-  return (
-    <a
-      href={href}
-      {...external ? getTriggerProps?.({ kind: 'url', url: href }) : {}}
-      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      onClick={open === undefined ? undefined : (event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        open(href)
-      }}
-    >
-      {glyph && <LinkIconMedium kind="url" href={href} className={css.linkIcon} />}
-      {children}
-    </a>
-  )
-}
-
-/** Local destinations use the scoped file delegate after settlement. */
-function renderAnchor(url: string, children: ReactNode[], key: Key, glyph = true, streaming = false): ReactNode {
+function renderAnchor<Msg>(
+  h: Html.H<Msg>, url: string, children: View.Children<Msg, never>, key: string,
+  context: MarkdownRenderContext, glyph = true,
+): View.Children<Msg, never> {
   const file = parseFileLink(url)
   if (file !== undefined) {
-    if (streaming) return <Fragment key={key}>{children}</Fragment>
-    return <MarkdownFileLink key={key} file={file} glyph={glyph}>{children}</MarkdownFileLink>
+    if (context.streaming || context.delegate?.openFile === undefined) return children
+    return [MarkdownFileLink(h, { key, props: { file, glyph, delegate: context.delegate }, slots: { content: children } })]
   }
-  return renderSafeLink(normalizeUri(url), children, key, glyph)
+  return renderSafeLink(h, normalizeUri(url), children, key, context, glyph)
 }
 
-function MarkdownFileLink({ file, glyph, children }: {
-  readonly file: { path: string; line?: number }
-  readonly glyph: boolean
-  readonly children: ReactNode[]
-}): ReactNode {
-  const { openFile, fileImages, getTriggerProps } = useMarkdownDelegate()
-  const [load] = useState(nextImageLoad)
-  if (openFile === undefined) return <>{children}</>
-  // Pure-image anchors already contain their preview and keep one navigation target.
-  const preview = glyph && classifyLinkPath(file.path) === 'image' ? fileImages : undefined
-  const resolved = preview?.resolve(file.path)
-  const src = resolved === undefined ? undefined : freshImageUrl(resolved, load)
-  const anchor = (
-    <button
-      type="button"
-      className={clsx(css.fileMention, css.fileLink)}
-      title={src === undefined ? file.path : undefined}
-      {...getTriggerProps?.({ kind: 'file', ...file })}
-      onClick={() => { openFile(file.path, file.line === undefined ? undefined : { line: file.line }) }}
-    >
-      {glyph && <LinkIconMedium kind={classifyLinkPath(file.path)} className={css.linkIcon} />}
-      {children}
-    </button>
-  )
-  if (src === undefined || preview === undefined) return anchor
-  return <HoverCard inline anchor={anchor}
-    content={<>
-      <ImagePreview src={src} alt={file.path} loadingLabel={preview.labels.loading} failedLabel={preview.labels.failed} />
-      <span className={css.previewName}>{file.path.split(/[\\/]/u).pop()}</span>
-    </>} />
-}
+const MarkdownFileLink = Html.component({
+  name: 'MarkdownFileLink',
+  props: componentProps<{ file: { path: string; line?: number }; glyph: boolean; delegate: MarkdownDelegate }>(),
+  slots: ['content'],
+  model: Schema.Number,
+  message: Schema.Never,
+}).make({
+  init: nextImageLoad,
+  update: $ => $.model,
+  view: h => {
+    const { file, glyph, delegate } = h.props
+    const preview = glyph && classifyLinkPath(file.path) === 'image' ? delegate.fileImages : undefined
+    const resolved = preview?.resolve(file.path)
+    const src = resolved === undefined ? undefined : freshImageUrl(resolved, h.model)
+    const button = bindTrigger(h.button.attr('type', 'button').class(css.fileMention, css.fileLink)
+      .attr('title', src === undefined ? file.path : undefined)
+      .on('click', () => {
+        delegate.openFile?.(file.path, file.line === undefined ? undefined : { line: file.line })
+        return undefined
+      }), delegate.getTriggerProps?.({ kind: 'file', ...file }))
+    const content = [
+      glyph ? LinkIconMedium(h, { props: { kind: classifyLinkPath(file.path), className: css.linkIcon } }) : undefined,
+      h.slot('content'),
+    ]
+    if (src === undefined || preview === undefined) return button.children(...content)
+    return HoverCard(h, {
+      props: { inline: true },
+      view: card => h.span.style({ display: 'contents' }).children(
+        card.trigger(button).children(...content),
+        card.open ? card.popup(h.div).children(
+          ImagePreview(h, { props: { src, alt: file.path, loadingLabel: preview.labels.loading, failedLabel: preview.labels.failed } }),
+          h.span.class(css.previewName).children(file.path.split(/[\\/]/u).pop()),
+        ) : undefined,
+      ),
+    })
+  },
+})
 
 /**
  * The complete inline-code value when it is exactly an absolute HTTP(S) URL

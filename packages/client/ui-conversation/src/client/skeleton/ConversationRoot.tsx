@@ -1,13 +1,15 @@
-// Resident conversation skeleton. Hero chrome, composer positioning, the
-// chain, AND the composer bar (session-maybe slot) stay mounted across
-// no-session/session transitions — the bar renders inert via owner props.
-
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConversationSlotProps } from '../contract/slots.ts'
 import { ConversationMainPanel } from './ConversationMainPanel.tsx'
 
-/** Full props composed from the slot contract. */
 export type ConversationRootProps = ConversationSlotProps
 
-export function ConversationRoot(props: ConversationRootProps) {
-  return <ConversationMainPanel {...props} />
-}
+/** One resident conversation occurrence, including its composer, across Session changes. */
+export const ConversationRoot = Html.component({
+  name: 'ConversationRoot', props: componentProps<ConversationRootProps>(), model: Schema.Void, message: Schema.Never,
+}).make({
+  init: () => undefined, update: $ => $.model,
+  view: h => ConversationMainPanel(h, { key: 'conversation-main', props: h.props }),
+})

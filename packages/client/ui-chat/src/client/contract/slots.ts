@@ -1,5 +1,5 @@
 /** Chat-owned Slot declarations and composed component props. */
-import type { RefObject } from 'react'
+import type { Atom } from 'effect/reactivity'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -12,12 +12,12 @@ import type {
   MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderEntry, TurnLocation, UserTextFacts, UserTextInput,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
-  HostObservable, InjectFace, KeyedSnapshotSelectorHook, PropsLocale, PropsRenderSlots, PropsRuntime,
-  PropsRenderFactories, PropsStore, SlotHookFactory, SnapshotSelectorHook,
+  HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
+  PropsRenderFactories, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConnectionStateSource } from '@deepseek-ai/dsh-client-connection/client'
-import type { FileDragActions, MarkdownDelegateFenceInfo, MarkdownFileMentions, MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { FileDragActions, MarkdownDelegate, MarkdownDelegateFenceInfo, MarkdownFileMentions, MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ChatKey } from '../locale.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -32,9 +32,6 @@ import type {
 } from './snapshot.ts'
 import type { TurnProcessSpec } from './turn-process.ts'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
-
-/** Selector hook over the current Conversation binding's Chat target. */
-export type UseChat = SnapshotSelectorHook<ChatSnapshot>
 
 /** Row-local operations supplied by the containing viewport. */
 export interface FlowMotionRows {
@@ -51,19 +48,6 @@ export interface FlowMotionRows {
    */
   hideNow?(element: HTMLElement, commit: () => void): void
 }
-
-/** Per-key selector hook over one Chat Node. */
-export type UseChatNode = KeyedSnapshotSelectorHook<ChatConversationViewNode | undefined>
-
-/** Per-key selector hook over one Chat Node's Turn-process presentation. */
-export type UseChatNodeProcess = KeyedSnapshotSelectorHook<ChatTurnProcessPresentation | undefined>
-
-/**
- * Selector hook over the live presentation policy. Callers select one field or
- * a derived conclusion, never the whole policy, so a mode change re-renders
- * only components whose selected value changed.
- */
-export type UsePresentation = SnapshotSelectorHook<ChatPresentationPolicy>
 
 /** Where in a file an open should land. */
 export interface OpenFileOptions {
@@ -133,7 +117,7 @@ export interface QuotaNoticeOwnerProps {
 
 /** Quota notice host share: the notice on display and its dismissal. */
 export interface QuotaNoticeInjected {
-  hooks: {
+  sources: {
     /** The notice on display, or none. */
     notice: HostObservable<QuotaNoticeState | null>
   }
@@ -174,64 +158,6 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Hook constrained to business data published on the current Chat Node's Turn. */
-export type UseChatNodeTurnData = <Key extends Extract<keyof ConversationTurnDataMap, string>>(
-  key: Key,
-) => Readonly<ConversationTurnDataMap[Key]> | undefined
-
-/**
- * Subscribe to enclosing-Turn resets and own one initially collapsed disclosure.
- * Each invocation has independent open state; display-mode changes do not reset it.
- * @returns the current open state, explicit setter, and toggle action.
- */
-export type UseDisclosure = () => {
-  readonly expanded: boolean
-  /** @param open - whether this disclosure is expanded. */
-  readonly setExpanded: (open: boolean) => void
-  readonly toggle: () => void
-}
-
-/**
- * Searchable process hiding bound to the current node render's viewport.
- * @param hidden - desired hidden state.
- * @param reveal - browser-find and focus-protection callback.
- * @returns the stable process-container ref.
- */
-export type UseGroupAction = (hidden: boolean, reveal: () => void) => RefObject<HTMLDivElement>
-
-/**
- * Plain header visibility bound to the flow's viewport, including growth on reveal.
- * @param ref - stable header element.
- * @param hidden - desired hidden state.
- */
-export type UseGroupHeaderAction = (ref: RefObject<HTMLElement | null>, hidden: boolean) => void
-
-/** Viewport capability supplied once for each rendered Chat flow. */
-export interface ChatFlowHookContext {
-  readonly motion: FlowMotionRows
-}/** Flow-wide behavior hooks bound to one viewport, independently of Session identity. */
-export interface ChatFlowInjected {
-  hooks: {
-    groupAction: SlotHookFactory<'conversation.chat.flow', UseGroupAction>
-    groupHeaderAction: SlotHookFactory<'conversation.chat.flow', UseGroupHeaderAction>
-  }
-}
-
-/** Stable sources and capabilities bound to one rendered Chat Node. */
-export interface ChatNodeHookContext {
-  readonly turnData: ConversationLocationDataStore<ConversationTurnDataMap> | undefined
-  readonly disclosureReset: ObservableSnapshot<number>
-  readonly useGroupAction: UseGroupAction
-}
-
-/** Slot-level Hook factories for keyed Chat renderers. */
-export interface ChatNodeInjected {
-  hooks: {
-    turnData: SlotHookFactory<'conversation.chat.node', UseChatNodeTurnData>
-    disclosure: SlotHookFactory<'conversation.chat.node', UseDisclosure>
-    groupAction: SlotHookFactory<'conversation.chat.node', UseGroupAction>
-  }
-}
 
 /**
  * Owner currency of the message-source decoration above one user message bubble.
@@ -259,6 +185,16 @@ export interface ChatNodeOwnerProps {
   loadImage: MessageImageLoader
   /** Turn-process state when this Node belongs to a projected Turn. */
   turnProcess?: TurnProcessOwnerProps | undefined
+  /** Viewport-local fold clock and row transitions. */
+  readonly motion: FlowMotionRows
+  /** Parent process reset generation; nested disclosures retain their own state otherwise. */
+  readonly disclosureReset: Atom.Atom<number>
+  /** Narrow read capability over one kind of enclosing-Turn business data. */
+  readonly turnData: <Key extends Extract<keyof ConversationTurnDataMap, string>>(
+    key: Key,
+  ) => Atom.Atom<Readonly<ConversationTurnDataMap[Key]> | undefined> | undefined
+  /** Explicit native Markdown delegates scoped to this viewport. */
+  readonly markdown?: MarkdownDelegate | undefined
 }
 
 /** One attachment in the original user-message display order. */
@@ -296,7 +232,7 @@ export interface TurnProcessOwnerProps {
 
 /** Shared presentation policy source for renderers that depend on the work-details mode. */
 export interface PresentationInjected {
-  hooks: {
+  sources: {
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
   }
@@ -327,7 +263,7 @@ export interface ChatScrollPosition {
 
 /** Shared settings source for the performance row, composer, and turn tail. */
 export interface PerformanceUsageInjected {
-  hooks: {
+  sources: {
     /** Accepted performance and usage detail preference. */
     performanceUsage: ObservableSnapshot<PerformanceUsageMode>
   }
@@ -341,13 +277,13 @@ export interface ChatViewInjected {
   resolveFilePath: (path: string) => string
   /** Dispatch one gesture to the Conversation plugin registry. */
   dispatchInteraction: (gesture: TextInteractionGesture) => string | null
-  hooks: {
+  sources: {
     /** Live plugin IDs; removed plugins dismiss their active surface. */
     interactionIds: ObservableSnapshot<readonly string[]>
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
   }
-  keyedHooks: {
+  keyedSources: {
     /** Resolve the stable source for one Chat Node key. */
     chatNode: (key: string) => ChatNodeSource
     /** Observe assembler-owned bottom membership for one Node. */
@@ -377,8 +313,8 @@ export interface ChatViewInjected {
 }
 
 /** Session-owned node sources shared with the view, plus the flow's connection state. */
-export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
-  hooks: Pick<ChatViewInjected['hooks'], 'presentation'> & {
+export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedSources'> & {
+  sources: Pick<ChatViewInjected['sources'], 'presentation'> & {
     /** Client connection lifecycle; the running clock pauses while it is not connected. */
     connectionState: ConnectionStateSource
   }
@@ -391,6 +327,8 @@ export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]
   readonly lastInputTurn: number | undefined
   readonly deferCollapse: boolean
+  readonly motion: FlowMotionRows
+  readonly markdown?: MarkdownDelegate | undefined
 }
 
 /** Full props of the Chat-owned flow renderer. */
@@ -415,9 +353,9 @@ export type MessageImagesProps =
   PropsRuntime<'conversation.chat.user.images' | 'conversation.chat.message.images'> & PropsRenderFactories
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface SessionStandardProps {
-    /** Selector hook over the current Conversation binding's Chat target. */
-    useChat: UseChat
+  interface SessionStandardSources {
+    /** Current Conversation binding's authoritative Chat target. */
+    chat: ChatSnapshot
   }
 
   interface LocaleNamespaceMap {
@@ -466,8 +404,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       kind: 'single'
       scope: 'session'
       owner: ChatFlowOwnerProps
-      hookContext: ChatFlowHookContext
-      inject: ChatFlowInjected
     }
     /**
      * Final Chat node renderer, keyed by `ChatNodeKind`. The component receives
@@ -479,8 +415,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ChatNodeOwnerProps
       keyProps: { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }
-      hookContext: ChatNodeHookContext
-      inject: ChatNodeInjected
     }
     /**
      * Message-source decoration owned and rendered by the user Node entry.

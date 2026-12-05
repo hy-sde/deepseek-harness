@@ -1,6 +1,3 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { RefObject } from 'react'
-import { supportsHighlighting } from './highlight.ts'
 
 const noop = (): void => {}
 
@@ -44,29 +41,9 @@ class HighlightViewport {
 
 const highlightViewport = new HighlightViewport()
 
-/**
- * Activate one supported code surface when it first intersects the viewport.
- * Activation lasts for the component lifetime; browsers without
- * IntersectionObserver activate immediately.
- * @param target - Code surface whose plain rendering reserves its geometry.
- * @param lang - Optional language hint.
- * @returns Whether this component may build highlighted output.
+/** Observe a native mounted code surface until its first viewport intersection.
+ * The mounting component owns the returned cleanup through its Effect scope.
  */
-export function useViewportHighlighting(
-  target: RefObject<Element>,
-  lang: string | undefined,
-): boolean {
-  const supported = supportsHighlighting(lang)
-  const [activated, setActivated] = useState(false)
-  const activate = useCallback(() => { setActivated(true) }, [])
-
-  useEffect(() => {
-    if (activated || !supported) return
-    const element = target.current
-    /* v8 ignore next -- React attaches the host ref before running effects. */
-    if (element === null) return
-    return highlightViewport.observe(element, activate)
-  }, [activate, activated, supported, target])
-
-  return activated && supported
+export function observeHighlightViewport(element: Element, activate: () => void): () => void {
+  return highlightViewport.observe(element, activate)
 }

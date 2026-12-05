@@ -1,14 +1,6 @@
-// SegmentedControl: a tablist of two or more equal-width segments with one
-// sliding indicator, for switching a card or panel between a few modes. The
-// owner holds the selection; `label` is required so the tablist never ships
-// without an accessible name, and every segment label is owner-localized.
-// Each tab is `<id>-<value>` and controls the panel `<id>-<value>-panel`, the
-// element the owner renders for that mode and points back at the tab with
-// `aria-labelledby`.
-
-import { useEffect, useRef } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
-import clsx from 'clsx'
+import { Component, Mount, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
 import css from './SegmentedControl.module.css'
 
 /** One segment of a {@link SegmentedControl}. */
@@ -53,88 +45,62 @@ function walk<Value extends string>(
   return undefined
 }
 
-/**
- * Render a segmented control.
- * @param props.id - the owner's base id: each tab is `<id>-<value>` and names
- * `<id>-<value>-panel` as the panel it controls.
- * @param props.value - the selected option's value; the control is fully controlled.
- * @param props.options - the segments in display order; at least two.
- * @param props.onChange - called with the value a click or a walk key asks for,
- * never with the value already selected.
- * @param props.label - localized accessible name of the tablist.
- * @param props.disabled - lock every segment, typically while the shown panel
- * has a write or a fetch in flight that switching would orphan.
- * @param props.className - extra class for layout placement.
- * @returns the tablist element.
- */
-export function SegmentedControl<Value extends string>({
-  id, value, options, onChange, label, disabled = false, className,
-}: {
-  id: string
-  value: Value
-  options: readonly SegmentedControlOption<Value>[]
-  onChange: (next: Value) => void
-  label: string
-  disabled?: boolean
-  // `| undefined` so a caller can forward an optional class straight through
-  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
-  className?: string | undefined
-}) {
-  const list = useRef<HTMLDivElement>(null)
-  const selected = options.findIndex(option => option.value === value)
-
-  // A walk key reports the next value and the owner re-renders with it; the
-  // keyboard then follows the selection so the roving tabindex stays usable.
-  useEffect(() => {
-    const root = list.current
-    /* v8 ignore next -- the ref is attached to the always-rendered root before any effect runs. */
-    if (root === null) return
-    if (!root.contains(document.activeElement)) return
+const FollowSelection = Mount.make('SegmentedControl.FollowSelection', {
+  args: { value: Schema.String },
+}, (root: HTMLDivElement, _args, changes) => Stream.runForEach(changes, () => Effect.sync(() => {
+  if (root.contains(root.ownerDocument.activeElement)) {
     root.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus()
-  }, [value])
-
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (!isWalkKey(event.key)) return
-    event.preventDefault()
-    const target = walk(options, selected, event.key)
-    if (target !== undefined && target.value !== value) onChange(target.value)
   }
+})).pipe(Effect.as(Component.noop)))
 
-  const indicator = {
-    '--dsh-segment-count': String(options.length),
-    '--dsh-segment-index': String(selected),
-  } as CSSProperties
-
-  return (
-    <div
-      ref={list}
-      role="tablist"
-      aria-label={label}
-      className={clsx(css.control, className)}
-      style={indicator}
-    >
-      <span aria-hidden="true" className={css.indicator} />
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <button
-            key={option.value}
-            id={`${id}-${option.value}`}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-controls={`${id}-${option.value}-panel`}
-            tabIndex={active ? 0 : -1}
-            disabled={disabled || option.disabled === true}
-            title={option.title}
-            className={css.tab}
-            onClick={() => { if (!active) onChange(option.value) }}
-            onKeyDown={onKeyDown}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+/** Controlled equal-width tabs; `Selected` requests a new owner-held value. */
+export const SegmentedControl = Html.component({
+  name: 'SegmentedControl',
+  model: Schema.Struct({}),
+  message: Schema.Struct({ _tag: Schema.Literal('Select'), value: Schema.String }),
+  events: UiSchema.TaggedEnum({ Selected: { value: Schema.String } }),
+  props: Schema.Struct({
+    id: Schema.String,
+    value: Schema.String,
+    options: Schema.Array(Schema.Struct({
+      value: Schema.String,
+      label: Schema.String,
+      disabled: Schema.optional(Schema.Boolean),
+      title: Schema.optional(Schema.String),
+    })),
+    label: Schema.String,
+    disabled: Schema.optional(Schema.Boolean),
+    className: Schema.optional(Schema.String),
+  }),
+}).make({
+  init: () => ({}),
+  update: $ => $.props.disabled === true || $.message.value === $.props.value
+    || !$.props.options.some(option => option.value === $.message.value && option.disabled !== true)
+    ? $.model
+    : $.emit({ _tag: 'Selected', value: $.message.value }),
+  view: h => {
+    const { id, value, options, label, disabled = false, className } = h.props
+    const selected = options.findIndex(option => option.value === value)
+    return h.div.attr('role', 'tablist').attr('aria-label', label)
+      .class(css.control, className ?? false)
+      .style({ '--dsh-segment-count': String(options.length), '--dsh-segment-index': String(selected) })
+      .onMount(FollowSelection({ value }))
+      .children(
+        h.span.attr('aria-hidden', 'true').class(css.indicator),
+        ...options.map(option => {
+          const active = option.value === value
+          return h.button.key(option.value).attr('id', `${id}-${option.value}`)
+            .attr('type', 'button').attr('role', 'tab').attr('aria-selected', String(active))
+            .attr('aria-controls', `${id}-${option.value}-panel`).prop('tabIndex', active ? 0 : -1)
+            .prop('disabled', disabled || option.disabled === true).attr('title', option.title)
+            .class(css.tab).on('click', () => active ? undefined : { _tag: 'Select', value: option.value })
+            .on('keydown', ({ key }) => {
+              if (!isWalkKey(key)) return undefined
+              const target = walk(options, selected, key)
+              return target === undefined ? undefined : { _tag: 'Select', value: target.value }
+            }, { preventDefault: true })
+            .children(option.label)
+        }),
+      )
+  },
+})

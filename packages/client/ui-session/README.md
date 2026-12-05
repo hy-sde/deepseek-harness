@@ -1,5 +1,5 @@
 ---
-description: "React and Slot adapters for Session Controller lists, interaction state, and per-session context."
+description: "Native Atom and Slot adapters for Session Controller lists, interaction state, and per-session context."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-session
@@ -8,13 +8,13 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use this package to expose the Session catalog and retain information through standard Slot hooks. It materializes per-`SessionBinding` hooks and props, while `SessionProvider` can inherit an outer binding or bind an explicit `SessionReference`. It owns process-local pending-interaction policy without owning Controller transport, history, or references.
+Use this package to read the Session catalog and retain information through native Slot `sources` atoms and `keyedSources` atom families. Contributions declare those two compartments and plain `props`. The h-first `SessionArea(h, { owner, children, empty?, session? })` seat passes owner data and native scoped props to `children(h, props)`. Omitting `session` inherits the surrounding binding; an explicit `SessionReference` or `undefined` overrides that subtree without acquiring or releasing a reference. It owns process-local pending-interaction policy without owning Controller transport, history, or references.
 
-Domain plugins publish requests awaiting the user through `ctx.uiSession.registerPendingInteraction(precedence)`, and `ctx.uiSession.pendingInteractions` exposes each Session's highest-precedence request read-only. The Session status table and `useSessionStatus` belong to [`dsh-client-ui-session-status`](../ui-session-status/README.md).
+Domain plugins publish requests awaiting the user through `ctx.uiSession.registerPendingInteraction(precedence)`, and `ctx.uiSession.pendingInteractions` exposes each Session's highest-precedence request read-only. The Session status table and `sources.sessionStatus` belong to [`dsh-client-ui-session-status`](../ui-session-status/README.md).
 
 ## Table of Contents
 
-- [Access Hooks](#access-hooks)
+- [Access atoms](#access-atoms)
 - [Sub-services](#sub-services)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -22,10 +22,10 @@ Domain plugins publish requests awaiting the user through `ctx.uiSession.registe
 
 -----
 
-<a id="access-hooks"></a>
-## Access Hooks
+<a id="access-atoms"></a>
+## Access atoms
 
-The package injects the Client `remoteAccess` service and publishes Session access Hooks over its `source()`: the root `useSessionAccess(sessionId, action)` answers on one Session resource, and the Session-scope `useAccess(action)` answers on the bound Session's resource; the `global` resource's answer is a different Hook, `useRemoteAccess(action)`, so neither shadows the other. `ctx.uiSession.whenAccess(sessionId, action, callback)` is the JS counterpart of `useSessionAccess`: it keeps the callback's effects installed while the current Peer may call `action` on that Session, with the semantics of `ctx.remoteAccess.whenAccess`. The SessionMaybe-scope `useAccess(action)` returns `undefined` while no Session is bound, which callers treat as not allowed; a decision on the `global` resource reads `useRemoteAccess` instead. Snapshot semantics belong to [`dsh-api-remote-access`](../../api/remote-access/README.md#client-face).
+The package injects the Client `remoteAccess` service and publishes access atoms over its `source()`: root `keyedSources.sessionAccess(sessionId, action)` answers for one Session resource, and scoped `keyedSources.access(action)` answers for the bound Session. `ctx.uiSession.whenAccess(sessionId, action, callback)` keeps effects installed while the current Peer may call that action, with the semantics of `ctx.remoteAccess.whenAccess`. A `session-maybe` access atom contains `undefined` without a Session; callers treat that as not allowed. Global-resource access remains separate. Snapshot semantics belong to [`dsh-api-remote-access`](../../api/remote-access/README.md#client-face).
 
 <a id="sub-services"></a>
 ## Sub-services
@@ -39,7 +39,7 @@ None, as this package adapts browser-side Session state and registers nothing mo
 
 #### KV Cache effect
 
-None; Session selectors and Slot scopes do not assemble model requests.
+None; Session atoms and Slot scopes do not assemble model requests.
 
 ## Known Limitations and Deferred Work
 

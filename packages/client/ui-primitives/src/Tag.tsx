@@ -1,8 +1,4 @@
-// Tag: read-only capsule badge. The selectable capsule button is `Pill` —
-// a tag takes no `onClick` and no `active`, and carries no copy of its own.
-
-import type { ReactNode } from 'react'
-import clsx from 'clsx'
+import type { Html } from '@effect/ui/html'
 import css from './Tag.module.css'
 
 /** Palette selector; each tone names one shipped appearance. */
@@ -25,18 +21,14 @@ export type TagTone =
   | 'danger'
 
 /**
- * Render a read-only tag.
- * @param props.tone - which palette to use (default `outline`).
- * @param props.className - extra class for layout placement.
- * @param props.children - the localized label, owned by the render site.
- * @returns the tag element.
+ * Build a read-only capsule badge; native content is appended with `.children`.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Palette and placement class.
+ * @returns A native span builder.
  */
-export function Tag({ tone = 'outline', className, children }: {
+export function Tag<Msg>(h: Html.H<Msg>, { tone = 'outline', className }: {
   tone?: TagTone
-  // `| undefined` so a caller can forward an optional class straight through
-  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
   className?: string | undefined
-  children?: ReactNode
-}) {
-  return <span className={clsx(css.tag, className)} data-tone={tone}>{children}</span>
+} = {}) {
+  return h.span.class(css.tag, className ?? false).attr('data-tone', tone)
 }

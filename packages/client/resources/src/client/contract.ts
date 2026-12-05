@@ -5,7 +5,7 @@
  * `dsh-resource://<type>/…` URL: the host names the protocol. The protocol's
  * owning client package registers one {@link ResourceProvider} that turns an
  * address into a frame stream, and any slot component reads that stream through
- * {@link UseResource}. A protocol that needs a scope (a session, a workspace)
+ * {@link ResourceAtoms}. A protocol that needs a scope (a session, a workspace)
  * encodes it in the path, as `dsh-resource://file/session/<sessionId>/<absolute
  * path>` does; the model itself knows only addresses. Addresses under any other
  * scheme (`sidebar://guide`) are navigation addresses and name no resource.
@@ -17,11 +17,12 @@
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Atom } from 'effect/reactivity'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface GlobalStandardProps {
-    /** Live value of one address, resolved through the provider registered for its protocol. */
-    useResource: UseResource
+  interface GlobalStandardKeyedSources {
+    /** Resolve a native atom over the registered provider's current resource state. */
+    resource: ResourceAtoms
   }
 }
 
@@ -43,7 +44,7 @@ export type ResourceProtocol = Extract<keyof ResourceProtocolMap, string>
  */
 export type ResourceStatus = 'none' | 'loading' | 'live' | 'failed'
 
-/** One address's current state, as `useResource` returns it. */
+/** One address's current state, published through its resource atom. */
 export interface ResourceSnapshot<Value> {
   readonly status: ResourceStatus
   /** The latest `ok` frame's value; kept through a later failure frame, absent before the first. */
@@ -53,13 +54,13 @@ export interface ResourceSnapshot<Value> {
 }
 
 /**
- * Global standard hook: the current state of one address, typed by the
- * protocol named as the type argument. Present on every slot component's
- * props, whatever its scope.
+ * Global keyed atom resolver. Resolving an address does not hold it open;
+ * native readers hold the registry source until their atom subscription ends.
+ * The protocol type argument selects the provider-owned value type.
  */
-export type UseResource = <P extends ResourceProtocol>(
+export type ResourceAtoms = <P extends ResourceProtocol>(
   address: string,
-) => ResourceSnapshot<ResourceProtocolMap[P]>
+) => Atom.Atom<ResourceSnapshot<ResourceProtocolMap[P]>>
 
 /** What a provider's `open` receives beside the address. */
 export interface ResourceOpenContext {
@@ -113,5 +114,3 @@ export interface Resources {
    */
   source(address: string): ObservableSnapshot<ResourceSnapshot<unknown>>
 }
-
-export { resourceSource } from './effect-seat.ts'

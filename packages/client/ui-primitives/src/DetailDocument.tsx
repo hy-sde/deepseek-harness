@@ -1,4 +1,6 @@
-import { useMemo, type ReactNode } from 'react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
 import { Button } from './Button.tsx'
 import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './markdown/MarkdownText.tsx'
 import { StateDot } from './StateDot.tsx'
@@ -43,16 +45,14 @@ export interface DetailDocumentCopy {
 }
 
 /**
- * Assemble reference-stable labels for {@link DetailDocument} from translated strings.
- * @param copy - the translated strings.
- * @returns labels that keep their identity while the strings stay equal.
+ * Assemble native detail-document labels from owner-translated strings.
+ * @param copy - The translated strings.
+ * @returns Complete labels for document and Markdown chrome.
  */
-export function useDetailDocumentLabels(copy: DetailDocumentCopy): DetailDocumentLabels {
+export function detailDocumentLabels(copy: DetailDocumentCopy): DetailDocumentLabels {
   const { title, loading, retry, footnotes } = copy
   const { copy: copyLabel, copied: copiedLabel, codeBlock: codeLabel, wrap: wrapLabel, unwrap: unwrapLabel } = copy
-  const markdown = useMemo(() => ({ code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes }),
-    [copyLabel, copiedLabel, codeLabel, wrapLabel, unwrapLabel, footnotes])
-  return useMemo(() => ({ title, loading, retry, markdown }), [title, loading, retry, markdown])
+  return { title, loading, retry, markdown: { code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes } }
 }
 
 /** Localized chrome of a detail document. */
@@ -66,55 +66,35 @@ export interface DetailDocumentLabels {
   readonly markdown: MarkdownLabels
 }
 
-/**
- * A section showing a long Markdown description, without a heading of its own: three skeleton lines while it loads, the
- * document once found, or the owner's failure message with a retry. Nothing renders for `none`. A document taller than
- * the section's height limit scrolls inside it, and the scroll region, named by `labels.title`, takes keyboard focus.
- * Raw HTML is omitted, relative links stay text, and only images the owner's `images` resolver accepts, or absolute
- * HTTP(S) images, load.
- * @param props.state - the read to show.
- * @param props.labels - localized region name, placeholder name, retry text, and Markdown chrome; keep `markdown` reference-stable.
- * @param props.images - resolves the document's relative image destinations to displayable URLs.
- * @param props.onRetry - reads the document again after a failure.
- * @returns the section, or null.
- */
-export function DetailDocument({ state, labels, images, onRetry }: {
-  readonly state: DetailDocumentState
-  readonly labels: DetailDocumentLabels
-  readonly images?: MarkdownPathImages | undefined
-  readonly onRetry: () => void
-}): ReactNode {
-  if (state.status === 'none') return null
-  let body: ReactNode
-  switch (state.status) {
-    case 'found':
-      body = (
-        <div className={css.document} role="region" aria-label={labels.title} tabIndex={0}>
-          <MarkdownText text={state.markdown} labels={labels.markdown} pathImages={images} omitHtml />
-        </div>
-      )
-      break
-    case 'error':
-      body = (
-        <div className={css.failure}>
-          <p className={css.error} role="alert"><StateDot state="error" />{state.message}</p>
-          <Button variant="outline" size="sm" onClick={onRetry}>{labels.retry}</Button>
-        </div>
-      )
-      break
-    case 'loading':
-      body = (
-        <div className={css.skeleton} role="status" aria-label={labels.loading} aria-busy="true">
-          <span className={`${css.bar} ${css.long}`} />
-          <span className={`${css.bar} ${css.long}`} />
-          <span className={`${css.bar} ${css.short}`} />
-        </div>
-      )
-      break
-  }
-  return (
-    <section className={css.section} data-detail-document>
-      {body}
-    </section>
-  )
-}
+/** Native detail document, with owner-held reads and localized retry behavior. */
+export const DetailDocument = Html.component({
+  name: 'DetailDocument',
+  props: componentProps<{
+    readonly state: DetailDocumentState
+    readonly labels: DetailDocumentLabels
+    readonly images?: MarkdownPathImages | undefined
+    readonly onRetry: () => void
+  }>(),
+  model: Schema.Struct({}),
+  message: Schema.Struct({ _tag: Schema.Literal('Retry') }),
+}).make({
+  init: () => ({}),
+  update: $ => {
+    $.props.onRetry()
+    return $.model
+  },
+  view: h => {
+    const { state, labels, images } = h.props
+    if (state.status === 'none') return h.text('')
+    return h.section.class(css.section).attr('data-detail-document', '').children(
+      state.status === 'found' ? h.div.class(css.document).attr('role', 'region').attr('aria-label', labels.title).prop('tabIndex', 0).children(
+        MarkdownText(h, { props: { text: state.markdown, labels: labels.markdown, pathImages: images, omitHtml: true } }),
+      ) : state.status === 'error' ? h.div.class(css.failure).children(
+        h.p.class(css.error).attr('role', 'alert').children(StateDot(h, { props: { state: 'error' } }), state.message),
+        Button(h, { variant: 'outline', size: 'sm' }).on('click', { _tag: 'Retry' }).children(labels.retry),
+      ) : h.div.class(css.skeleton).attr('role', 'status').attr('aria-label', labels.loading).attr('aria-busy', 'true').children(
+        h.span.class(css.bar, css.long), h.span.class(css.bar, css.long), h.span.class(css.bar, css.short),
+      ),
+    )
+  },
+})

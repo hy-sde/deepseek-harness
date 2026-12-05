@@ -1,133 +1,102 @@
-/** Common browser chrome; a presentation adapter attaches the page inside its content container. */
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import {
-  Button,
-  IconChevronLeftOutlineRegular,
-  IconChevronRightOutlineRegular,
-  IconLinkOutlineRegular,
-  IconRefreshOutlineRegular, Tooltip,
-  IconRightUpOutlineRegular,
-  SHIELD_OUTLINE_PATH,
-  ICON_REGULAR_STROKE,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+/** Common browser chrome; a scoped mount attaches the authoritative page presentation. */
+import { Component, Mount, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
+import { Atom } from 'effect/reactivity'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { Button, componentProps, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconLinkOutlineRegular, IconRefreshOutlineRegular, Tooltip, IconRightUpOutlineRegular, SHIELD_OUTLINE_PATH, ICON_REGULAR_STROKE } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { BrowserInjected } from '../BrowserController.ts'
+import type { BrowserControllerState } from '../BrowserController.ts'
 import { emptyBrowserFrame } from '../BrowserFrame.ts'
 import { currentBrowserTarget } from '../BrowserPersistence.ts'
-import type { BrowserStore } from '../store.ts'
+import type { BrowserStore, BrowserState } from '../store.ts'
+import type { SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import css from './Browser.module.css'
 
 const EMPTY_FRAME = emptyBrowserFrame()
+export type BrowserBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsStore<BrowserStore> & PropsLocale<'sidebarBrowser'> & InjectFace<BrowserInjected>
+type ContentProps = BrowserBodyProps & { readonly tab: SidebarRightTabInfo['tab'] }
+const TabRead = atomRead('Browser.Tab', (info: SidebarRightTabInfo) => info.tab)
+const BrowserRead = atomRead('Browser.State', (state: BrowserControllerState | undefined) => state)
+const SavedAtoms = Atom.family((store: BrowserBodyProps['store']) => Atom.family((id: string) => Atom.map(store, state => state.byTab[id])))
+const SavedRead = atomRead('Browser.Saved', (state: BrowserState['byTab'][string]) => state)
+const Message = UiSchema.TaggedEnum({ Mounted: {}, Draft: { value: Schema.String, revision: Schema.Number } })
 
-function SandboxPolicyIcon({ sandboxed }: { readonly sandboxed: boolean }): ReactNode {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
-      <path d={SHIELD_OUTLINE_PATH} stroke="currentColor" strokeWidth={ICON_REGULAR_STROKE} strokeLinejoin="round" />
-      {sandboxed
-        ? <path d="M12.1654 5.7552L8.9447 9.41475C8.73044 9.65816 8.53628 9.8804 8.35774 10.0423C8.1713 10.2114 7.94235 10.3717 7.64016 10.4254C7.48207 10.4535 7.32 10.4552 7.16151 10.4294C6.85843 10.3801 6.62728 10.2223 6.43836 10.0559C6.25752 9.89653 6.06037 9.67732 5.84264 9.43705L4.72925 8.20897L5.63557 7.38707L6.74897 8.61594C6.98603 8.87755 7.12974 9.03533 7.24673 9.13839C7.31033 9.19443 7.34485 9.21476 7.35823 9.22122C7.38068 9.22484 7.40352 9.22515 7.42593 9.22122C7.40522 9.22502 7.42893 9.23294 7.53583 9.136C7.65132 9.03126 7.79316 8.87139 8.02643 8.60638L11.2479 4.94763L12.1654 5.7552Z" fill="currentColor" />
-        : <path d="M10.6074 4.40278L8.00975 6.99973L10.6074 9.59739L9.59736 10.6074L6.9997 8.00978L4.40274 10.6074L3.3927 9.59739L5.98966 6.99973L3.3927 4.40278L4.40274 3.39273L6.9997 5.98969L9.59736 3.39273L10.6074 4.40278Z" fill="currentColor" transform="translate(1.2 0.8)" />}
-    </svg>
-  )
-}
+const AttachBrowser = Mount.make('Browser.Attach', { args: { props: componentProps<ContentProps>(), viewportId: Schema.String, initial: componentProps<BrowserState['byTab'][string]>() } }, (_node: HTMLDivElement, { props, viewportId, initial }) => Effect.gen(function* () {
+  const { tab } = props
+  yield* Effect.acquireRelease(Effect.sync(() => {
+    const unbind = tab.actions.bindCommands({ refresh: () => { props.reload(tab.id) } })
+    const hide = props.mount({ tabId: tab.id, signal: tab.signal, viewportId, applicationOrigin: window.location.origin, initial, initialUrl: tab.navigation.params?.url,
+      openTab: url => { tab.actions.openTab('browser', { params: { url }, revealIfOpened: false }) } })
+    return () => { hide(); unbind() }
+  }), release => Effect.sync(release))
+  return Message.Mounted()
+}))
 
-/** Browser body props assembled by the tab seat. */
-export type BrowserBodyProps = PropsRuntime<'sidebar.right.pane.tab'>
-  & PropsStore<BrowserStore>
-  & PropsLocale<'sidebarBrowser'>
-  & InjectFace<BrowserInjected>
+export const BrowserBody = Html.component({ name: 'BrowserBody', props: componentProps<BrowserBodyProps>(), model: Schema.Void, message: Schema.Never,
+  reads: { tab: { owner: TabRead, select: (_model, props) => props.sources.tabInfo } },
+}).make({ init: () => undefined, update: $ => $.model,
+  view: h => BrowserContent(h, { key: h.reads.tab.id, props: { ...h.props, tab: h.reads.tab } }),
+})
 
-function useBrowserDraft(url: string | undefined, revision: number): readonly [string, (value: string) => void] {
-  const [edit, setEdit] = useState<{ readonly revision: number; readonly value: string }>()
-  return [edit?.revision === revision ? edit.value : url ?? '',
-    (value) => { setEdit({ revision, value }) }]
-}
-
-/** Render provider-neutral navigation state and optional controls. */
-export function BrowserBody(props: BrowserBodyProps): ReactNode {
-  const { mount, loadUrl, restore, goBack, goForward, reload, setSandbox, useBrowserState, useStore, useTabInfo, t } = props
-  const { tab } = useTabInfo()
-  useEffect(() => tab.actions.bindCommands({ refresh: () => { reload(tab.id) } }), [tab.actions, tab.id, reload])
-  const saved = useStore(state => state.byTab[tab.id])
-  const initial = useRef(saved)
-  const initialUrl = useRef(tab.navigation.params?.url)
-  const viewportId = useId()
-  const [mountEpoch, setMountEpoch] = useState(0)
-  const state = useBrowserState(tab.id)
-  const frame = state?.frame ?? EMPTY_FRAME
-  const restoreTarget = state === undefined ? currentBrowserTarget(initial.current) : state.restoreTarget
-  const target = frame.target ?? restoreTarget
-  const [draft, setDraft] = useBrowserDraft(target?.url ?? initialUrl.current, state?.addressRevision ?? 0)
-
-  useLayoutEffect(() => {
-    const hide = mount({
-      tabId: tab.id, signal: tab.signal, viewportId, applicationOrigin: window.location.origin,
-      initial: initial.current, initialUrl: initialUrl.current,
-      openTab: (url) => { tab.actions.openTab('browser', { params: { url }, revealIfOpened: false }) },
-    })
-    setMountEpoch(value => value + 1)
-    return hide
-  }, [mount, tab.id, tab.signal, tab.actions, viewportId, props.actions])
-
-  const unknown = frame.address === 'unknown'
-  const externalUrl = unknown ? undefined : target?.url
-  const sandboxed = frame.sandboxEnabled
-  const failure = state?.addressFailure
-  const error = frame.error
-  const submit = (event: FormEvent): void => { event.preventDefault(); loadUrl(tab.id, draft) }
-
-  return (
-    <div className={css.root}>
-      <form className={css.toolbar} onSubmit={submit}>
-        <button type="button" className={css.tool} aria-label={t('back')} title={t('back')} disabled={!frame.canGoBack} onClick={() => { goBack(tab.id) }}><IconChevronLeftOutlineRegular /></button>
-        <button type="button" className={css.tool} aria-label={t('forward')} title={t('forward')} disabled={!frame.canGoForward} onClick={() => { goForward(tab.id) }}><IconChevronRightOutlineRegular /></button>
-        <Tooltip label={t('reload')} shortcutKeys={tab.refreshShortcut?.keys} side="bottom" delayMs={500}>
-          <button type="button" className={css.tool} aria-label={t('reload')} aria-keyshortcuts={tab.refreshShortcut?.aria} disabled={target === undefined || mountEpoch === 0} onClick={() => { reload(tab.id) }}><IconRefreshOutlineRegular /></button>
-        </Tooltip>
-        <div className={css.addressBox}>
-          <input
-            className={[css.address, unknown ? css.addressUnknown : ''].join(' ')}
-            value={draft}
-            aria-label={t('address.placeholder')}
-            placeholder={t('address.placeholder')}
-            spellCheck={false}
-            onChange={(event) => { setDraft(event.currentTarget.value) }}
-          />
-          {unknown && <span className={css.addressChanged}>{t('address.changed')}</span>}
-          <button type="submit" className={[css.tool, css.addressGo].join(' ')} aria-label={t('go')} title={t('go')}><IconLinkOutlineRegular /></button>
-        </div>
-        <button type="button" className={css.tool} aria-label={t('external')} title={t('external')} disabled={externalUrl === undefined}
-          onClick={externalUrl === undefined ? undefined : () => { window.open(externalUrl, '_blank', 'noopener,noreferrer') }}
-        ><IconRightUpOutlineRegular size={14} /></button>
-        {sandboxed !== undefined && <button
-          type="button"
-          className={[css.tool, sandboxed ? '' : css.sandboxOff].join(' ')}
-          aria-label={t(sandboxed ? 'sandbox.disable' : 'sandbox.enable')}
-          title={t(sandboxed ? 'sandbox.disable' : 'sandbox.enable')}
-          aria-pressed={!sandboxed}
-          onClick={() => { setSandbox(tab.id, !sandboxed) }}
-        ><SandboxPolicyIcon sandboxed={sandboxed} /></button>}
-      </form>
-      {sandboxed === false && <div className={css.sandboxWarning} role="status">{t('sandbox.warning')}</div>}
-      {error !== undefined && <div className={css.failure} role="status">{error.code !== undefined && error.description !== undefined
-        ? t('load.failed.detail', { code: String(error.code), description: error.description })
-        : t('load.failed')}</div>}
-      {failure !== undefined && <div className={css.failure} role="alert">{t(`error.${failure}`)}</div>}
-      <div className={css.content} aria-busy={frame.loading}>
-        <div id={viewportId} className={css.viewport} aria-label={t('type.label')} />
-        {restoreTarget !== undefined && <section className={css.restore} aria-label={t('restore.previous')}>
-          <p className={css.restoreLabel}>{t('restore.previous')}</p>
-          <p className={css.restoreTitle}>{restoreTarget.title}</p>
-          <p className={css.restoreUrl}>{restoreTarget.url}</p>
-          <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={() => { restore(tab.id) }}>
-            {t('restore.action')}
-          </Button>
-        </section>}
-        {restoreTarget === undefined && (target === undefined || frame.loading) && error === undefined && <div className={css.placeholder}>
-          <div className={css.start}>{t(target === undefined ? 'start' : 'loading')}</div>
-        </div>}
-      </div>
-      {unknown && <p className={css.limit}>{t('address.unknown')}</p>}
-    </div>
-  )
-}
+const BrowserContent = Html.component({ name: 'BrowserContent', props: componentProps<ContentProps>(),
+  model: componentProps<{ readonly mounted: boolean; readonly edit?: { readonly revision: number; readonly value: string } }>(), message: Message,
+  reads: {
+    state: { owner: BrowserRead, select: (_model, props) => props.keyedSources.browserState(props.tab.id) },
+    saved: { owner: SavedRead, select: (_model, props) => SavedAtoms(props.store)(props.tab.id) },
+  },
+}).make({ init: () => ({ mounted: false }), update: $ => $.message._tag === 'Mounted' ? $.evolve({ mounted: true }) : $.evolve({ edit: { value: $.message.value, revision: $.message.revision } }),
+  view: (h, model) => {
+    const props = h.props
+    const { tab, t } = props
+    const state = h.reads.state
+    const frame = state?.frame ?? EMPTY_FRAME
+    const restoreTarget = state === undefined ? currentBrowserTarget(h.reads.saved) : state.restoreTarget
+    const target = frame.target ?? restoreTarget
+    const revision = state?.addressRevision ?? 0
+    const draft = model.edit?.revision === revision ? model.edit.value : target?.url ?? tab.navigation.params?.url ?? ''
+    const unknown = frame.address === 'unknown'
+    const externalUrl = unknown ? undefined : target?.url
+    const sandboxed = frame.sandboxEnabled
+    const viewportId = h.id('viewport')
+    const tool = (label: string) => h.button.attr('type', 'button').class(css.tool).attr('aria-label', label).attr('title', label)
+    return h.div.class(css.root).children(
+      h.form.class(css.toolbar).on('submit', () => { props.loadUrl(tab.id, draft) }).children(
+        tool(t('back')).prop('disabled', !frame.canGoBack).on('click', () => { props.goBack(tab.id) }).children(IconChevronLeftOutlineRegular(h)),
+        tool(t('forward')).prop('disabled', !frame.canGoForward).on('click', () => { props.goForward(tab.id) }).children(IconChevronRightOutlineRegular(h)),
+        Tooltip(h, { props: { label: t('reload'), shortcutKeys: tab.refreshShortcut?.keys, side: 'bottom', delayMs: 500 }, view: tip => [
+          tip.trigger(h.button.attr('type', 'button').class(css.tool).attr('aria-label', t('reload')).attr('aria-keyshortcuts', tab.refreshShortcut?.aria)
+            .prop('disabled', target === undefined || !model.mounted).on('click', () => { props.reload(tab.id) }).children(IconRefreshOutlineRegular(h))),
+          tip.open ? tip.popup(h.span) : undefined,
+        ] }),
+        h.div.class(css.addressBox).children(
+          h.input.class(css.address, unknown && css.addressUnknown).value(draft).attr('aria-label', t('address.placeholder')).attr('placeholder', t('address.placeholder')).prop('spellcheck', false)
+            .on('input', ({ value }) => Message.Draft({ value, revision })),
+          unknown ? h.span.class(css.addressChanged).children(t('address.changed')) : undefined,
+          h.button.attr('type', 'submit').class(css.tool, css.addressGo).attr('aria-label', t('go')).attr('title', t('go')).children(IconLinkOutlineRegular(h)),
+        ),
+        tool(t('external')).prop('disabled', externalUrl === undefined).on('click', () => { if (externalUrl !== undefined) window.open(externalUrl, '_blank', 'noopener,noreferrer') }).children(IconRightUpOutlineRegular(h, { props: { size: 14 } })),
+        sandboxed === undefined ? undefined : tool(t(sandboxed ? 'sandbox.disable' : 'sandbox.enable')).class(!sandboxed && css.sandboxOff).attr('aria-pressed', String(!sandboxed))
+          .on('click', () => { props.setSandbox(tab.id, !sandboxed) }).children(
+            h.svg.attr('width', '15').attr('height', '15').attr('viewBox', '0 0 16 16').attr('fill', 'none').attr('aria-hidden', 'true').children(
+              h.path.attr('d', SHIELD_OUTLINE_PATH).attr('stroke', 'currentColor').attr('stroke-width', String(ICON_REGULAR_STROKE)).attr('stroke-linejoin', 'round'),
+              sandboxed ? h.path.attr('d', 'M12.1654 5.7552L8.9447 9.41475C8.73044 9.65816 8.53628 9.8804 8.35774 10.0423C8.1713 10.2114 7.94235 10.3717 7.64016 10.4254C7.48207 10.4535 7.32 10.4552 7.16151 10.4294C6.85843 10.3801 6.62728 10.2223 6.43836 10.0559C6.25752 9.89653 6.06037 9.67732 5.84264 9.43705L4.72925 8.20897L5.63557 7.38707L6.74897 8.61594C6.98603 8.87755 7.12974 9.03533 7.24673 9.13839C7.31033 9.19443 7.34485 9.21476 7.35823 9.22122C7.38068 9.22484 7.40352 9.22515 7.42593 9.22122C7.40522 9.22502 7.42893 9.23294 7.53583 9.136C7.65132 9.03126 7.79316 8.87139 8.02643 8.60638L11.2479 4.94763L12.1654 5.7552Z').attr('fill', 'currentColor')
+                : h.path.attr('d', 'M10.6074 4.40278L8.00975 6.99973L10.6074 9.59739L9.59736 10.6074L6.9997 8.00978L4.40274 10.6074L3.3927 9.59739L5.98966 6.99973L3.3927 4.40278L4.40274 3.39273L6.9997 5.98969L9.59736 3.39273L10.6074 4.40278Z').attr('fill', 'currentColor').attr('transform', 'translate(1.2 0.8)'),
+            )),
+      ),
+      sandboxed === false ? h.div.class(css.sandboxWarning).attr('role', 'status').children(t('sandbox.warning')) : undefined,
+      frame.error === undefined ? undefined : h.div.class(css.failure).attr('role', 'status').children(frame.error.code !== undefined && frame.error.description !== undefined ? t('load.failed.detail', { code: String(frame.error.code), description: frame.error.description }) : t('load.failed')),
+      state?.addressFailure === undefined ? undefined : h.div.class(css.failure).attr('role', 'alert').children(t(`error.${state.addressFailure}`)),
+      h.div.class(css.content).attr('aria-busy', String(frame.loading)).children(
+        h.div.attr('id', viewportId).class(css.viewport).attr('aria-label', t('type.label')).onMount(AttachBrowser({ props, viewportId, initial: h.reads.saved })),
+        restoreTarget === undefined ? undefined : h.section.class(css.restore).attr('aria-label', t('restore.previous')).children(
+          h.p.class(css.restoreLabel).children(t('restore.previous')), h.p.class(css.restoreTitle).children(restoreTarget.title), h.p.class(css.restoreUrl).children(restoreTarget.url),
+          Button(h, { variant: 'primary', size: 'sm' }).prop('disabled', !model.mounted).on('click', () => { props.restore(tab.id) }).children(t('restore.action')),
+        ),
+        restoreTarget === undefined && (target === undefined || frame.loading) && frame.error === undefined ? h.div.class(css.placeholder).children(h.div.class(css.start).children(t(target === undefined ? 'start' : 'loading'))) : undefined,
+      ),
+      unknown ? h.p.class(css.limit).children(t('address.unknown')) : undefined,
+    )
+  },
+})

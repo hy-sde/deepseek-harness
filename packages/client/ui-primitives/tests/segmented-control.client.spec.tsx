@@ -1,180 +1,133 @@
 // @vitest-environment jsdom
-/** The segmented control is a tablist whose selection the owner holds. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { BrowserHost } from '@effect/ui/html'
+import { Effect } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { SegmentedControl } from '../src/SegmentedControl.tsx'
+import { nativeDOM, settle } from './native-controls.ts'
 
-afterEach(cleanup)
-
-type Mode = 'catalog' | 'custom' | 'import'
-
-const OPTIONS: ReadonlyArray<{ value: Mode; label: string; disabled?: boolean; title?: string }> = [
-  { value: 'catalog', label: 'Catalog' },
-  { value: 'custom', label: 'Custom' },
-  { value: 'import', label: 'Import' },
+const options = [
+  { value: 'catalog', label: 'Catalog' }, { value: 'custom', label: 'Custom' }, { value: 'import', label: 'Import' },
 ]
-
-function mount(value: Mode, extra: {
-  options?: typeof OPTIONS
-  className?: string
-  disabled?: boolean
-} = {}) {
-  const onChange = vi.fn<(next: Mode) => void>()
-  const view = render(
-    <SegmentedControl
-      id="add"
-      label="Add mode"
-      value={value}
-      options={extra.options ?? OPTIONS}
-      onChange={onChange}
-      {...extra.className === undefined ? {} : { className: extra.className }}
-      {...extra.disabled === undefined ? {} : { disabled: extra.disabled }}
-    />,
-  )
-  return { view, onChange }
-}
-
-function tab(name: string): HTMLButtonElement {
-  return screen.getByRole<HTMLButtonElement>('tab', { name })
-}
+const props = { id: 'add', value: 'catalog', options, label: 'Add mode', className: 'placed' }
 
 describe('SegmentedControl', () => {
-  it('exposes a named tablist with one tab per option and the owner-held selection', () => {
-    mount('custom')
-    const list = screen.getByRole('tablist', { name: 'Add mode' })
-    expect(list.querySelectorAll('[role="tab"]')).toHaveLength(3)
-    expect(tab('Catalog').getAttribute('aria-selected')).toBe('false')
-    expect(tab('Custom').getAttribute('aria-selected')).toBe('true')
-    expect(tab('Import').getAttribute('aria-selected')).toBe('false')
-  })
-
-  it('reports the clicked option and stays silent on the one already selected', () => {
-    const { onChange } = mount('catalog')
-    fireEvent.click(tab('Custom'))
-    expect(onChange).toHaveBeenCalledWith('custom')
-    onChange.mockClear()
-    fireEvent.click(tab('Catalog'))
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('refuses a disabled option and carries its lock reason as the hover title', () => {
-    const { onChange } = mount('catalog', {
-      options: [OPTIONS[0]!, { value: 'custom', label: 'Custom', disabled: true, title: 'No protocol is mounted' }],
-    })
-    const locked = tab('Custom')
-    expect(locked.disabled).toBe(true)
-    expect(locked.getAttribute('title')).toBe('No protocol is mounted')
-    fireEvent.click(locked)
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('keeps only the selected tab in the tab sequence', () => {
-    mount('custom')
-    expect(tab('Catalog').tabIndex).toBe(-1)
-    expect(tab('Custom').tabIndex).toBe(0)
-    expect(tab('Import').tabIndex).toBe(-1)
-  })
-
-  it('moves the selection with the arrow keys, wrapping at either end', () => {
-    const { onChange } = mount('import')
-    fireEvent.keyDown(tab('Import'), { key: 'ArrowRight' })
-    expect(onChange).toHaveBeenLastCalledWith('catalog')
-    fireEvent.keyDown(tab('Import'), { key: 'ArrowLeft' })
-    expect(onChange).toHaveBeenLastCalledWith('custom')
-  })
-
-  it('jumps to the first and last enabled options with Home and End, skipping disabled ones', () => {
-    const { onChange } = mount('custom', {
-      options: [
-        { value: 'catalog', label: 'Catalog', disabled: true },
-        OPTIONS[1]!,
-        { value: 'import', label: 'Import', disabled: true },
-      ],
-    })
-    fireEvent.keyDown(tab('Custom'), { key: 'Home' })
-    fireEvent.keyDown(tab('Custom'), { key: 'End' })
-    fireEvent.keyDown(tab('Custom'), { key: 'ArrowRight' })
-    // Every enabled neighbour is the selected one itself, so nothing changes.
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('lands Home and End on the first and last enabled options, not the first and last options', () => {
-    const { onChange } = mount('import', {
-      options: [{ value: 'catalog', label: 'Catalog', disabled: true }, OPTIONS[1]!, OPTIONS[2]!],
-    })
-    fireEvent.keyDown(tab('Import'), { key: 'Home' })
-    expect(onChange).toHaveBeenLastCalledWith('custom')
-    onChange.mockClear()
-    fireEvent.keyDown(tab('Import'), { key: 'End' })
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('skips disabled options while walking with the arrow keys', () => {
-    const { onChange } = mount('catalog', {
-      options: [OPTIONS[0]!, { value: 'custom', label: 'Custom', disabled: true }, OPTIONS[2]!],
-    })
-    fireEvent.keyDown(tab('Catalog'), { key: 'ArrowRight' })
-    expect(onChange).toHaveBeenLastCalledWith('import')
-    fireEvent.keyDown(tab('Catalog'), { key: 'End' })
-    expect(onChange).toHaveBeenLastCalledWith('import')
-  })
-
-  it('moves keyboard focus onto the newly selected tab once the owner adopts it', () => {
-    const { view, onChange } = mount('catalog')
-    tab('Catalog').focus()
-    fireEvent.keyDown(tab('Catalog'), { key: 'ArrowRight' })
-    view.rerender(
-      <SegmentedControl id="add" label="Add mode" value="custom" options={OPTIONS} onChange={onChange} />,
-    )
-    expect(document.activeElement).toBe(tab('Custom'))
-  })
-
-  it('leaves unrelated keys alone', () => {
-    const { onChange } = mount('catalog')
-    fireEvent.keyDown(tab('Catalog'), { key: 'Enter' })
-    fireEvent.keyDown(tab('Catalog'), { key: 'a' })
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('places the sliding indicator by selected index and option count', () => {
-    mount('import')
-    const list = screen.getByRole('tablist')
-    expect(list.style.getPropertyValue('--dsh-segment-count')).toBe('3')
-    expect(list.style.getPropertyValue('--dsh-segment-index')).toBe('2')
-  })
-
-  it('keeps a caller class alongside its own so a render site can place it', () => {
-    mount('catalog', { className: 'placed' })
-    const list = screen.getByRole('tablist')
+  it('preserves named tablist, roving tab stops, panel links and sliding indicator placement', () => nativeDOM(container => Effect.gen(function*() {
+    yield* BrowserHost.mountEffect(SegmentedControl, { ...props, value: 'import' }, container)
+    const list = container.querySelector<HTMLElement>('[role="tablist"]')!
+    expect(list.getAttribute('aria-label')).toBe('Add mode')
     expect(list.classList.contains('placed')).toBe(true)
     expect(list.classList.length).toBeGreaterThan(1)
-  })
+    expect(list.style.getPropertyValue('--dsh-segment-count')).toBe('3')
+    expect(list.style.getPropertyValue('--dsh-segment-index')).toBe('2')
+    expect(list.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    for (const option of options) {
+      const tab = container.querySelector<HTMLButtonElement>(`#add-${option.value}`)!
+      expect(tab.getAttribute('aria-selected')).toBe(String(option.value === 'import'))
+      expect(tab.tabIndex).toBe(option.value === 'import' ? 0 : -1)
+      expect(tab.getAttribute('aria-controls')).toBe(`add-${option.value}-panel`)
+    }
+  })))
 
-  it('names each tab and the panel it controls from the owner id, so panels can point back', () => {
-    mount('catalog')
-    const catalog = tab('Catalog')
-    expect(catalog.id).toBe('add-catalog')
-    expect(catalog.getAttribute('aria-controls')).toBe('add-catalog-panel')
-    expect(tab('Import').getAttribute('aria-controls')).toBe('add-import-panel')
-  })
+  it('requests clicked options without changing owner-held selection and ignores an already selected option', () => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    yield* BrowserHost.mountEffect(SegmentedControl, props, container, { onEmit: event => { selected.push(event.value) } })
+    container.querySelector<HTMLButtonElement>('#add-custom')!.click()
+    yield* settle
+    expect(selected).toEqual(['custom'])
+    container.querySelector<HTMLButtonElement>('#add-catalog')!.click()
+    yield* settle
+    expect(selected).toEqual(['custom'])
+    expect(container.querySelector('[aria-selected="true"]')?.id).toBe('add-catalog')
+  })))
 
-  it('locks every segment while the owner reports the control disabled', () => {
-    // A disabled button is unfocusable, so the walk keys cannot originate on
-    // one; the click path is what a pointer can still reach.
-    const { onChange } = mount('catalog', { disabled: true })
-    for (const name of ['Catalog', 'Custom', 'Import']) expect(tab(name).disabled).toBe(true)
-    fireEvent.click(tab('Custom'))
-    expect(onChange).not.toHaveBeenCalled()
-  })
+  it('refuses disabled options, preserves their reason and locks every segment when disabled', () => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    const root = yield* BrowserHost.mountEffect(SegmentedControl, {
+      ...props, options: [options[0]!, { value: 'custom', label: 'Custom', disabled: true, title: 'No protocol is mounted' }],
+    }, container, { onEmit: event => { selected.push(event.value) } })
+    const locked = container.querySelector<HTMLButtonElement>('#add-custom')!
+    expect(locked.disabled).toBe(true)
+    expect(locked.title).toBe('No protocol is mounted')
+    locked.click()
+    yield* settle
+    expect(selected).toEqual([])
+    root.setProps({ ...props, disabled: true })
+    yield* settle
+    for (const tab of container.querySelectorAll<HTMLButtonElement>('[role="tab"]')) expect(tab.disabled).toBe(true)
+    container.querySelector<HTMLButtonElement>('#add-custom')!.click()
+    yield* settle
+    expect(selected).toEqual([])
+  })))
 
-  it('never submits a surrounding form', () => {
-    const onSubmit = vi.fn((event: { preventDefault: () => void }) => { event.preventDefault() })
-    render(
-      <form onSubmit={onSubmit}>
-        <SegmentedControl id="add" label="Add mode" value="catalog" options={OPTIONS} onChange={() => {}} />
-      </form>,
-    )
-    fireEvent.click(tab('Custom'))
-    expect(onSubmit).not.toHaveBeenCalled()
-  })
+  it.each([
+    ['ArrowRight', 'catalog'], ['ArrowDown', 'catalog'], ['ArrowLeft', 'custom'], ['ArrowUp', 'custom'],
+    ['Home', 'catalog'], ['End', undefined], ['Enter', undefined], ['a', undefined],
+  ] as const)('walks or ignores %s from the selected tab', (key, expected) => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    yield* BrowserHost.mountEffect(SegmentedControl, { ...props, value: 'import' }, container, {
+      onEmit: event => { selected.push(event.value) },
+    })
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    container.querySelector('#add-import')!.dispatchEvent(event)
+    yield* settle
+    expect(selected).toEqual(expected === undefined ? [] : [expected])
+    expect(event.defaultPrevented).toBe(key !== 'Enter' && key !== 'a')
+  })))
+
+  it('skips locked options for arrows, Home and End, and ignores walks with only the selected option enabled', () => nativeDOM(container => Effect.gen(function*() {
+    const selected: string[] = []
+    const root = yield* BrowserHost.mountEffect(SegmentedControl, {
+      ...props, options: [options[0]!, { value: 'custom', label: 'Custom', disabled: true }, options[2]!],
+    }, container, { onEmit: event => { selected.push(event.value) } })
+    for (const key of ['ArrowRight', 'End']) {
+      container.querySelector('#add-catalog')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      yield* settle
+    }
+    expect(selected).toEqual(['import', 'import'])
+    selected.length = 0
+    root.setProps({ ...props, value: 'import', options: [{ value: 'catalog', label: 'Catalog', disabled: true }, options[1]!, options[2]!] })
+    yield* settle
+    container.querySelector('#add-import')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    yield* settle
+    expect(selected).toEqual(['custom'])
+    selected.length = 0
+    root.setProps({ ...props, value: 'custom', options: [
+      { value: 'catalog', label: 'Catalog', disabled: true }, options[1]!, { value: 'import', label: 'Import', disabled: true },
+    ] })
+    yield* settle
+    for (const key of ['Home', 'End', 'ArrowRight']) {
+      container.querySelector('#add-custom')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      yield* settle
+    }
+    expect(selected).toEqual([])
+  })))
+
+  it('moves focus after the owner adopts a selection without stealing focus from outside', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(SegmentedControl, props, container)
+    const catalog = container.querySelector<HTMLButtonElement>('#add-catalog')!
+    catalog.focus()
+    catalog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    yield* settle
+    expect(document.activeElement).toBe(catalog)
+    root.setProps({ ...props, value: 'custom' })
+    yield* settle
+    expect(document.activeElement).toBe(container.querySelector('#add-custom'))
+    const outside = document.createElement('button')
+    container.append(outside)
+    outside.focus()
+    root.setProps({ ...props, value: 'import' })
+    yield* settle
+    expect(document.activeElement).toBe(outside)
+  })))
+
+  it('never submits a surrounding form', () => nativeDOM(container => Effect.gen(function*() {
+    const form = document.createElement('form')
+    container.append(form)
+    let submits = 0
+    form.addEventListener('submit', event => { event.preventDefault(); submits += 1 })
+    yield* BrowserHost.mountEffect(SegmentedControl, props, form)
+    form.querySelector<HTMLButtonElement>('#add-custom')!.click()
+    yield* settle
+    expect(submits).toBe(0)
+  })))
 })

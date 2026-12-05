@@ -11,9 +11,12 @@
  * full parse self-heals it.
  */
 
-import { memo, useMemo, useRef } from 'react'
-import type { ReactNode } from 'react'
-import clsx from 'clsx'
+import { Mount } from '@effect/ui'
+import type { View } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
+import { componentProps } from '../props.ts'
+import type { MarkdownDelegate } from './MarkdownDelegate.tsx'
 import { copyKatexAsTex } from './copy-tex.ts'
 import { IncrementalMarkdownParser } from './incremental.ts'
 import { parseGfm, parseGfmWithMath } from './parse.ts'
@@ -28,18 +31,21 @@ import css from './MarkdownText.module.css'
 export type { MarkdownCodeLabels, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages } from './render.tsx'
 
 /** One settled full render: parse with math, resolve references, append the footnote section. */
-function renderSettled(
+function renderSettled<Msg>(
+  h: Html.H<Msg>,
   text: string,
   labels: MarkdownLabels,
   fileMentions: MarkdownFileMentions | undefined,
   pathImages: MarkdownPathImages | undefined,
   omitHtml: boolean,
-): ReactNode[] {
+  delegate: MarkdownDelegate,
+): View.Input<Msg>[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
   collectReferenceTargets(root.children, targets)
   const context: MarkdownRenderContext = {
     streaming: false,
+    delegate,
     labels,
     fileMentions,
     pathImages,
@@ -49,14 +55,14 @@ function renderSettled(
     footnoteCounts: new Map(),
   }
   const blocks = wrapBlockChildren(
-    renderBlocks(root.children.map((node, index) => ({
+    renderBlocks(h, root.children.map((node, index) => ({
       node,
       /* v8 ignore next -- parseFull uses parseGfm, which stamps every top-level node. */
       key: node.position?.start.offset ?? -(index + 1),
     })), context),
     false,
   )
-  const section = renderFootnoteSection(context)
+  const section = renderFootnoteSection(h, context)
   return section === null ? blocks : [...blocks, '\n', section]
 }
 
@@ -66,22 +72,22 @@ function renderSettled(
  * rendering consumed (footnote numbering assigned to frozen references is
  * final, so the tail continues from a copy of it each frame).
  */
-class StreamingRenderer {
+class StreamingRenderer<Msg> {
   private readonly parser = new IncrementalMarkdownParser(parseGfm)
   private generation = -1
   private frozenCount = 0
-  private frozenElements: ReactNode[] = []
+  private frozenElements: View.Input<Msg>[] = []
   private frozenTargets: ReferenceTargets = createReferenceTargets()
   private frozenFootnoteOrder: string[] = []
   private frozenFootnoteCounts = new Map<string, number>()
   private lastText: string | null = null
-  private lastRendered: ReactNode[] = []
+  private lastRendered: View.Input<Msg>[] = []
 
   /**
    * @param labels - Localized Markdown chrome baked into cached elements; the owner replaces the renderer when it changes.
    * @param omitHtml - Whether raw HTML renders nothing; the owner replaces the renderer when it changes.
    */
-  constructor(private readonly labels: MarkdownLabels, readonly omitHtml: boolean) {}
+  constructor(private readonly labels: MarkdownLabels, readonly omitHtml: boolean, readonly delegate: MarkdownDelegate) {}
 
   /**
    * Render the current accumulated text. Idempotent per text value, so React
@@ -89,7 +95,7 @@ class StreamingRenderer {
    * @param text - The full accumulated markdown source.
    * @returns Frozen elements, re-rendered tail, and the footnote section.
    */
-  render(text: string): ReactNode[] {
+  render(h: Html.H<Msg>, text: string): View.Input<Msg>[] {
     if (text === this.lastText) return this.lastRendered
     const { frozen, tail, generation } = this.parser.update(text)
     if (generation !== this.generation) {
@@ -113,6 +119,7 @@ class StreamingRenderer {
     if (newlyFrozen.length > 0) {
       const frozenContext: MarkdownRenderContext = {
         streaming: true,
+        delegate: this.delegate,
         labels: this.labels,
         fileMentions: undefined,
         pathImages: undefined,
@@ -124,7 +131,7 @@ class StreamingRenderer {
       // Separator newlines are cached alongside the elements so the
       // assembled children match the settled pipeline's block wrapping.
       const batch = [...this.frozenElements]
-      for (const element of renderBlocks(newlyFrozen, frozenContext)) {
+      for (const element of renderBlocks(h, newlyFrozen, frozenContext)) {
         if (batch.length > 0) batch.push('\n')
         batch.push(element)
       }
@@ -133,6 +140,7 @@ class StreamingRenderer {
     }
     const tailContext: MarkdownRenderContext = {
       streaming: true,
+      delegate: this.delegate,
       labels: this.labels,
       fileMentions: undefined,
       pathImages: undefined,
@@ -142,11 +150,11 @@ class StreamingRenderer {
       footnoteCounts: new Map(this.frozenFootnoteCounts),
     }
     const children = [...this.frozenElements]
-    for (const element of renderBlocks(tail, tailContext)) {
+    for (const element of renderBlocks(h, tail, tailContext)) {
       if (children.length > 0) children.push('\n')
       children.push(element)
     }
-    const section = renderFootnoteSection(tailContext)
+    const section = renderFootnoteSection(h, tailContext)
     if (section !== null) children.push('\n', section)
     this.lastText = text
     this.lastRendered = children
@@ -186,9 +194,7 @@ class StreamingRenderer {
  * renders as markup, and unsafe protocols are disabled. Local links without an opener remain text;
  * absolute HTTP(S) images render directly.
  */
-export const MarkdownText = memo(function MarkdownText({
-  text, streaming = false, labels, fileMentions, pathImages, variant = 'body', omitHtml = false, textInteractionSource = false,
-}: {
+export interface MarkdownTextProps {
   text: string
   streaming?: boolean
   labels: MarkdownLabels
@@ -197,22 +203,51 @@ export const MarkdownText = memo(function MarkdownText({
   variant?: 'body' | 'compact'
   omitHtml?: boolean
   textInteractionSource?: boolean
-}) {
-  const streamRef = useRef<StreamingRenderer | null>(null)
-  const streamLabelsRef = useRef<MarkdownLabels>(labels)
-  const children = useMemo(() => {
+  delegate?: MarkdownDelegate | undefined
+}
+
+const emptyDelegate: MarkdownDelegate = {}
+class MarkdownRenderCache {
+  stream: StreamingRenderer<never> | null = null
+  labels: MarkdownLabels | undefined
+}
+
+const CopyMath = Mount.make('Markdown.CopyMath', {}, (node: HTMLDivElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const copy = (event: ClipboardEvent) => { copyKatexAsTex(event, node) }
+      node.addEventListener('copy', copy)
+      return copy
+    }),
+    copy => Effect.sync(() => { node.removeEventListener('copy', copy) }),
+  ).pipe(Effect.flatMap(() => Effect.never)))
+
+export const MarkdownText = Html.component({
+  name: 'MarkdownText',
+  props: componentProps<MarkdownTextProps>(),
+  model: componentProps<MarkdownRenderCache>(),
+  message: Schema.Never,
+}).make({
+  init: () => new MarkdownRenderCache(),
+  update: $ => $.model,
+  view: (h, cache) => {
+    const { text, labels, streaming = false, fileMentions, pathImages, variant = 'body',
+      omitHtml = false, textInteractionSource = false, delegate = emptyDelegate } = h.props
+    let children: View.Input<never>[]
     if (!streaming) {
-      streamRef.current = null
-      return renderSettled(text, labels, fileMentions, pathImages, omitHtml)
+      cache.stream = null
+      children = renderSettled(h, text, labels, fileMentions, pathImages, omitHtml, delegate)
+    } else {
+      if (cache.stream === null || cache.labels !== labels || cache.stream.omitHtml !== omitHtml
+        || cache.stream.delegate !== delegate) {
+        cache.stream = new StreamingRenderer(labels, omitHtml, delegate)
+        cache.labels = labels
+      }
+      children = cache.stream.render(h, text)
     }
-    if (streamRef.current === null || streamLabelsRef.current !== labels || streamRef.current.omitHtml !== omitHtml) {
-      streamRef.current = new StreamingRenderer(labels, omitHtml)
-      streamLabelsRef.current = labels
-    }
-    return streamRef.current.render(text)
-  }, [text, streaming, labels, fileMentions, pathImages, omitHtml])
-  return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
-    data-text-interaction-source={textInteractionSource ? '' : undefined}
-    data-markdown-variant={variant === 'compact' ? variant : undefined}
-    onCopy={(event) => { copyKatexAsTex(event.nativeEvent, event.currentTarget) }}>{children}</div>
+    return h.div.class(css.markdown, variant === 'compact' && css.compact)
+      .attr('data-text-interaction-source', textInteractionSource ? '' : undefined)
+      .attr('data-markdown-variant', variant === 'compact' ? variant : undefined)
+      .onMount(CopyMath()).children(children)
+  },
 })

@@ -1,36 +1,36 @@
-// Pill: capsule at the 24px text-line size, selectable when given `onClick`
-// (view switcher tabs, filters) and a static span otherwise — TerminalBlock's
-// exit status is the read-only case. The 11px read-only badge is `Tag`; size
-// separates the two as much as interactivity does.
-
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import clsx from 'clsx'
+import type { Html } from '@effect/ui/html'
 import css from './Pill.module.css'
 
-/**
- * Render a pill chip. Interactive when onClick is supplied (renders a button);
- * otherwise a static span.
- * @param props.active - selected/active visual state.
- * @returns pill element.
- */
-export function Pill({ active = false, className, children, onClick, ...rest }: {
+/** Capsule appearance; interactivity explicitly selects a native button. */
+export interface PillProps {
   active?: boolean
-  // `| undefined` so a caller can forward an optional class straight through
-  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
   className?: string | undefined
-  children?: ReactNode
-} & ButtonHTMLAttributes<HTMLButtonElement>) {
-  if (!onClick) {
-    return <span className={clsx(css.pill, active && css.active, className)}>{children}</span>
-  }
-  return (
-    <button
-      type="button"
-      className={clsx(css.pill, css.interactive, active && css.active, className)}
-      onClick={onClick}
-      {...rest}
-    >
-      {children}
-    </button>
-  )
+  interactive?: boolean
+}
+
+/**
+ * Build an interactive capsule with typed native button events and refs.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Interactive appearance and optional selected state.
+ * @returns A native button builder.
+ */
+export function Pill<Msg>(h: Html.H<Msg>, props: PillProps & { interactive: true }): Html.H<Msg>['button']
+/**
+ * Build a read-only capsule.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Optional selected state and placement.
+ * @returns A native span builder.
+ */
+export function Pill<Msg>(h: Html.H<Msg>, props?: PillProps & { interactive?: false }): Html.H<Msg>['span']
+/**
+ * Build a capsule whose native element follows its interactive flag.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Capsule appearance and interactive state.
+ * @returns A native span or button builder; append content with `.children`.
+ */
+export function Pill<Msg>(h: Html.H<Msg>, props: PillProps): Html.H<Msg>['span'] | Html.H<Msg>['button']
+export function Pill<Msg>(h: Html.H<Msg>, { active = false, className, interactive = false }: PillProps = {}) {
+  return interactive
+    ? h.button.attr('type', 'button').class(css.pill, css.interactive, active && css.active, className ?? false)
+    : h.span.class(css.pill, active && css.active, className ?? false)
 }

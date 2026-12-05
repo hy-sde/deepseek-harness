@@ -1,4 +1,4 @@
-/** Session Controller adapter for React selector hooks and Slot scope data. */
+/** Session Controller adapter for native Atom reads and Slot scope data. */
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type {
   ISessions,
@@ -6,34 +6,30 @@ import type {
   SessionListState,
   SessionReference,
   SessionRetainInfo,
+  SessionProjectionMap,
   SessionSnapshot,
-  UseProjection,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AccessEffect, RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
+import type { Atom } from 'effect/reactivity'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
-import { standardHookPropName } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   HostObservable,
   KeyedStandardSource,
-  MaybeSnapshotSelectorHook,
   RootStandardSourceContribution,
   ScopedStandardSourceBinding,
   SlotScopeAdapter,
-  SnapshotSelectorHook,
   StandardSourceBinding,
 } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only service merge for ctx.slots.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { renderSessionArea } from './session-provider.tsx'
+import { renderSessionArea } from './session-area.ts'
 
-/** Selector hook over the Session Controller list and current selection. */
-export type UseSessions = SnapshotSelectorHook<SessionListState>
-/** Selector hook over one Session's lifecycle and control state. */
-export type SessionSnapshotSelector = SnapshotSelectorHook<SessionSnapshot>
-/** Public name for the Session lifecycle selector hook. */
-export type UseSession = SessionSnapshotSelector
+/** Key-addressed Host projection atoms; missing values remain observable. */
+export type SessionProjectionAtoms = {
+  <Key extends Extract<keyof SessionProjectionMap, string>>(key: Key): Atom.Atom<SessionProjectionMap[Key] | undefined>
+}
 
 /** Common identity carried by every Session-scoped pending interaction. */
 export interface SessionPendingInteractionBase {
@@ -54,37 +50,6 @@ export type SessionPendingInteraction =
     ? SessionPendingInteractionBase
     : SessionPendingInteractionMap[keyof SessionPendingInteractionMap]
 
-/** Selector hook for explicit or surrounding-Provider Session reference counts. */
-export interface UseSessionRetainInfo {
-  /**
-   * Read the complete retain information for an explicit Session identity.
-   * @param sessionId - Session identity to inspect without retaining it.
-   * @returns current local reference counts, or absence while the source is unavailable.
-   */
-  (sessionId: SessionId): SessionRetainInfo | undefined
-  /**
-   * Select from the retain information for an explicit Session identity.
-   * @param sessionId - Session identity to inspect without retaining it.
-   * @param selector - projection over the current value.
-   * @param equal - optional selected-value equality.
-   * @returns selected value.
-   */
-  <Selected>(
-    sessionId: SessionId,
-    selector: (value: SessionRetainInfo | undefined) => Selected,
-    equal?: (left: Selected, right: Selected) => boolean,
-  ): Selected
-  /**
-   * Select from the surrounding Provider's Session retain information.
-   * @param selector - projection receiving absence outside a Session binding.
-   * @param equal - optional selected-value equality.
-   * @returns selected value.
-   */
-  <Selected>(
-    selector: (value: SessionRetainInfo | undefined) => Selected,
-    equal?: (left: Selected, right: Selected) => boolean,
-  ): Selected
-}
 
 /** Publish one pending interaction and define how plugin teardown delegates it. */
 export type PendingInteractionPublisher<T extends SessionPendingInteractionBase> = (
@@ -105,8 +70,8 @@ class PendingInteractionDomain<T extends SessionPendingInteractionBase> {
     private readonly changed: () => void,
   ) {}
 
-  valuesSnapshot(): readonly T[] {
-    return [...this.values.values()].map(entry => entry.interaction)
+  forEach(visit: (interaction: T, precedence: number) => void): void {
+    for (const { interaction } of this.values.values()) visit(interaction, this.precedence(interaction))
   }
 
   publish(interaction: T, delegate: () => Promise<void>): () => void {
@@ -137,34 +102,40 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     session: SessionReference
   }
 
-  interface GlobalStandardProps {
-    /** Session list and current selection. */
-    useSessions: UseSessions
-    useSessionRetainInfo: UseSessionRetainInfo
-    /** Whether the current Peer may call `action` on one Session resource. */
-    useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean
+  interface GlobalStandardSources {
+    sessions: SessionListState
+  }
+
+  interface GlobalStandardKeyedSources {
+    sessionRetainInfo: (sessionId: SessionId) => Atom.Atom<SessionRetainInfo | undefined>
+    sessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => Atom.Atom<boolean>
   }
 
   interface SessionStandardProps {
-    /** Current Session lifecycle and control state. */
-    useSession: SessionSnapshotSelector
-    /** Current Session identity. */
     sessionId: SessionId
-    /** Host-computed projection values addressed by projection key. */
-    useProjection: UseProjection
-    /** Whether the current Peer may call `action` on this Session resource. */
-    useAccess: (action: RemoteEndpoint) => boolean
+  }
+
+  interface SessionStandardSources {
+    session: SessionSnapshot
+  }
+
+  interface SessionStandardKeyedSources {
+    projection: SessionProjectionAtoms
+    access: (action: RemoteEndpoint) => Atom.Atom<boolean>
   }
 
   interface SessionMaybeStandardProps {
-    /** Current Session state, absent while no Session is selected. */
-    useSession: MaybeSnapshotSelectorHook<SessionSnapshot>
-    /** Current Session identity, absent while no Session is selected. */
     sessionId: SessionId | undefined
-    /** Host-computed projection values; every key is absent without a Session. */
-    useProjection: UseProjection
-    /** The bound Session's access answer; `undefined` without a Session, which callers treat as not allowed. */
-    useAccess: (action: RemoteEndpoint) => boolean | undefined
+  }
+
+  interface SessionMaybeStandardSources {
+    session: SessionSnapshot | undefined
+  }
+
+  interface SessionMaybeStandardKeyedSources {
+    projection: SessionProjectionAtoms
+    /** Absence is not permission to perform the action. */
+    access: (action: RemoteEndpoint) => Atom.Atom<boolean | undefined>
   }
 }
 
@@ -189,30 +160,30 @@ declare module '@deepseek-ai/cordis' {
 export interface UiSessionService extends UiSession {}
 
 type SessionSourceRoster = readonly string[] | undefined
-type StandardMemberKind = 'hook' | 'keyed hook' | 'prop'
+type StandardMemberKind = 'source' | 'keyed source' | 'prop'
 
 type SessionSourceRecord<Roster extends SessionSourceRoster, Value> =
   Roster extends readonly string[] ? Readonly<Record<Roster[number], Value>> : never
 
 /** Bare values produced by one Session-scoped source contribution. */
 export interface SessionSourceContribution<
-  Hooks extends SessionSourceRoster = SessionSourceRoster,
-  KeyedHooks extends SessionSourceRoster = SessionSourceRoster,
+  Sources extends SessionSourceRoster = SessionSourceRoster,
+  KeyedSources extends SessionSourceRoster = SessionSourceRoster,
   Props extends SessionSourceRoster = SessionSourceRoster,
 > {
-  readonly hooks?: SessionSourceRecord<Hooks, HostObservable<unknown>>
-  readonly keyedHooks?: SessionSourceRecord<KeyedHooks, KeyedStandardSource>
+  readonly sources?: SessionSourceRecord<Sources, HostObservable<unknown>>
+  readonly keyedSources?: SessionSourceRecord<KeyedSources, KeyedStandardSource>
   readonly props?: SessionSourceRecord<Props, unknown>
 }
 
 /** Static roster and per-Session resolver for one standard-props contribution. */
 export interface SessionSourceDescriptor<
-  Hooks extends SessionSourceRoster = SessionSourceRoster,
-  KeyedHooks extends SessionSourceRoster = SessionSourceRoster,
+  Sources extends SessionSourceRoster = SessionSourceRoster,
+  KeyedSources extends SessionSourceRoster = SessionSourceRoster,
   Props extends SessionSourceRoster = SessionSourceRoster,
 > {
-  readonly hooks?: Hooks
-  readonly keyedHooks?: KeyedHooks
+  readonly sources?: Sources
+  readonly keyedSources?: KeyedSources
   readonly props?: Props
   /**
    * Resolve every declared member for one Session binding.
@@ -220,26 +191,26 @@ export interface SessionSourceDescriptor<
    * @returns all declared bare sources and stable props.
    */
   resolve(binding: SessionBinding): SessionSourceContribution<
-    NoInfer<Hooks>,
-    NoInfer<KeyedHooks>,
+    NoInfer<Sources>,
+    NoInfer<KeyedSources>,
     NoInfer<Props>
   >
 }
 
 interface RuntimeSessionSourceContribution {
-  readonly hooks?: Readonly<Record<string, HostObservable<unknown>>>
-  readonly keyedHooks?: Readonly<Record<string, KeyedStandardSource>>
+  readonly sources?: Readonly<Record<string, HostObservable<unknown>>>
+  readonly keyedSources?: Readonly<Record<string, KeyedStandardSource>>
   readonly props?: Readonly<Record<string, unknown>>
 }
 
 interface RuntimeSessionSourceDescriptor {
-  readonly hooks?: readonly string[]
-  readonly keyedHooks?: readonly string[]
+  readonly sources?: readonly string[]
+  readonly keyedSources?: readonly string[]
   readonly props?: readonly string[]
   resolve(binding: SessionBinding): RuntimeSessionSourceContribution
 }
 
-type RuntimePendingDomain = PendingInteractionDomain<SessionPendingInteractionBase>
+type RuntimePendingDomain = Pick<PendingInteractionDomain<SessionPendingInteractionBase>, 'forEach'>
 
 interface MaterializedBinding {
   readonly owner: SessionBinding
@@ -253,12 +224,12 @@ interface BindingSource extends HostObservable<StandardSourceBinding> {
 }
 
 const BUILTIN_SOURCE = {
-  hooks: ['session'],
-  keyedHooks: ['projection'],
+  sources: ['session'],
+  keyedSources: ['projection'],
   props: ['sessionId'],
   resolve: binding => ({
-    hooks: { session: binding.session },
-    keyedHooks: { projection: key => binding.session.projections.faceOf(key) },
+    sources: { session: binding.session },
+    keyedSources: { projection: key => binding.session.projections.faceOf(key) },
     props: { sessionId: binding.sessionId },
   }),
 } satisfies SessionSourceDescriptor<
@@ -328,7 +299,7 @@ export class UiSession extends Service {
 
   /**
    * Resolve a stable renderer source for an owned Session reference or explicit absence.
-   * @param reference - active reference supplied by the Provider owner, or absence.
+   * @param reference - active reference supplied by the area owner, or absence.
    * @returns the binding source, which falls back to the absent projection when its generation ends.
    * @throws when the reference does not belong to the active Controller generation.
    */
@@ -345,8 +316,8 @@ export class UiSession extends Service {
   /**
    * Keep `callback`'s effects installed while the current Peer may call
    * `action` on one Session resource, with the semantics of
-   * `ctx.remoteAccess.whenAccess`: `useSessionAccess` answers the same
-   * question during render.
+   * `ctx.remoteAccess.whenAccess`; `keyedSources.sessionAccess` exposes the
+   * same answer as an Atom during render.
    * @param sessionId - the Session resource the guarded effects depend on.
    * @param action - endpoint action the guarded effects depend on.
    * @param callback - creates one disposer or an iterable of disposers.
@@ -366,11 +337,11 @@ export class UiSession extends Service {
    * @returns disposer owned by the caller's Cordis fiber.
    */
   provide<
-    const Hooks extends SessionSourceRoster = undefined,
-    const KeyedHooks extends SessionSourceRoster = undefined,
+    const Sources extends SessionSourceRoster = undefined,
+    const KeyedSources extends SessionSourceRoster = undefined,
     const Props extends SessionSourceRoster = undefined,
-  >(descriptor: SessionSourceDescriptor<Hooks, KeyedHooks, Props>): () => void {
-    const runtimeDescriptor = descriptor as unknown as RuntimeSessionSourceDescriptor
+  >(descriptor: SessionSourceDescriptor<Sources, KeyedSources, Props>): () => void {
+    const runtimeDescriptor: RuntimeSessionSourceDescriptor = descriptor
     const dispose = this.ctx.effect(() => {
       this.descriptors.push(runtimeDescriptor)
       try {
@@ -401,13 +372,12 @@ export class UiSession extends Service {
     const domain = new PendingInteractionDomain(precedence, () => {
       this.publishPendingInteractions()
     })
-    const runtimeDomain = domain as unknown as RuntimePendingDomain
     this.ctx.effect(() => {
-      this.pendingDomains.push(runtimeDomain)
+      this.pendingDomains.push(domain)
       this.publishPendingInteractions()
       return async () => {
         const delegates = domain.release()
-        const index = this.pendingDomains.indexOf(runtimeDomain)
+        const index = this.pendingDomains.indexOf(domain)
         this.pendingDomains.splice(index, 1)
         this.publishPendingInteractions()
         await Promise.allSettled(delegates.map(delegate => Promise.resolve().then(delegate)))
@@ -471,13 +441,12 @@ export class UiSession extends Service {
       precedence: number
     }>()
     for (const domain of this.pendingDomains) {
-      for (const interaction of domain.valuesSnapshot()) {
-        const precedence = domain.precedence(interaction)
+      domain.forEach((interaction, precedence) => {
         const previous = next.get(interaction.sessionId)
         if (previous === undefined || precedence >= previous.precedence) {
           next.set(interaction.sessionId, { interaction, precedence })
         }
-      }
+      })
     }
     const projected = new Map(
       [...next].map(([sessionId, value]) => [sessionId, value.interaction] as const),
@@ -506,38 +475,38 @@ export class UiSession extends Service {
   }
 
   private materialize(binding: SessionBinding): ScopedStandardSourceBinding {
-    const hooks: Record<string, HostObservable<unknown>> = {}
-    const keyedHooks: Record<string, KeyedStandardSource> = {}
+    const sources: Record<string, HostObservable<unknown>> = {}
+    const keyedSources: Record<string, KeyedStandardSource> = {}
     const props: Record<string, unknown> = {}
     const finalProps = new Set<string>()
     for (const descriptor of this.descriptors) {
       const contribution = descriptor.resolve(binding)
       validateContribution(descriptor, contribution)
-      copyDeclared('hook', hooks, descriptor.hooks, contribution.hooks, finalProps)
-      copyDeclared('keyed hook', keyedHooks, descriptor.keyedHooks, contribution.keyedHooks, finalProps)
+      copyDeclared('source', sources, descriptor.sources, contribution.sources, finalProps)
+      copyDeclared('keyed source', keyedSources, descriptor.keyedSources, contribution.keyedSources, finalProps)
       copyDeclared('prop', props, descriptor.props, contribution.props, finalProps)
     }
     const value: ScopedStandardSourceBinding = {
       key: binding.sessionId,
       ctx: binding.ctx,
-      hooks,
-      keyedHooks,
+      sources,
+      keyedSources,
       props,
     }
     return value
   }
 
   private materializeAbsent(): StandardSourceBinding {
-    const hooks: Record<string, undefined> = {}
-    const keyedHooks: Record<string, undefined> = {}
+    const sources: Record<string, undefined> = {}
+    const keyedSources: Record<string, undefined> = {}
     const props: Record<string, undefined> = {}
     const finalProps = new Set<string>()
     for (const descriptor of this.descriptors) {
-      declareAbsent('hook', hooks, descriptor.hooks, finalProps)
-      declareAbsent('keyed hook', keyedHooks, descriptor.keyedHooks, finalProps)
+      declareAbsent('source', sources, descriptor.sources, finalProps)
+      declareAbsent('keyed source', keyedSources, descriptor.keyedSources, finalProps)
       declareAbsent('prop', props, descriptor.props, finalProps)
     }
-    return { key: undefined, hooks, keyedHooks, props }
+    return { key: undefined, sources, keyedSources, props }
   }
 }
 
@@ -558,8 +527,8 @@ function validateContribution(
   descriptor: RuntimeSessionSourceDescriptor,
   contribution: RuntimeSessionSourceContribution,
 ): void {
-  rejectUndeclared('hook', descriptor.hooks, contribution.hooks)
-  rejectUndeclared('keyed hook', descriptor.keyedHooks, contribution.keyedHooks)
+  rejectUndeclared('source', descriptor.sources, contribution.sources)
+  rejectUndeclared('keyed source', descriptor.keyedSources, contribution.keyedSources)
   rejectUndeclared('prop', descriptor.props, contribution.props)
 }
 
@@ -603,7 +572,7 @@ function declareAbsent(
 }
 
 function claimStandardProp(kind: StandardMemberKind, name: string, finalProps: Set<string>): void {
-  const propName = kind === 'prop' ? name : standardHookPropName(name)
+  const propName = kind === 'source' ? `sources.${name}` : kind === 'keyed source' ? `keyedSources.${name}` : name
   if (finalProps.has(propName)) {
     throw new Error(`uiSession.provide: duplicate ${kind} '${name}' at prop '${propName}'`)
   }
@@ -620,10 +589,10 @@ export const inject = ['sessions', 'slots', 'remoteAccess']
 export function apply(ctx: Context): void {
   const service = new UiSession(ctx, ctx.sessions)
   ctx.slots.provideRoot({
-    hooks: {
+    sources: {
       sessions: ctx.sessions.list,
     },
-    keyedHooks: {
+    keyedSources: {
       sessionRetainInfo: key => ctx.sessions.retainInfo(key as SessionId),
       sessionAccess: (sessionId, action) => action === undefined
         ? undefined
@@ -632,9 +601,9 @@ export function apply(ctx: Context): void {
   } satisfies RootStandardSourceContribution)
   ctx.slots.installScope('session', service.adapter)
   service.provide({
-    keyedHooks: ['access'],
+    keyedSources: ['access'],
     resolve: binding => ({
-      keyedHooks: { access: action => ctx.remoteAccess.source('session', binding.sessionId, action) },
+      keyedSources: { access: action => ctx.remoteAccess.source('session', binding.sessionId, action) },
     }),
   })
 }

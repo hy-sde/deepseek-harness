@@ -1,8 +1,7 @@
 /** Follow-tail ownership, saved-position restoration, and sampled reader movement. */
-import { useLayoutEffect, useState } from 'react'
 import type { ChatScrollPosition, ChatViewSlotProps } from '../contract/slots.ts'
 import type { ChatViewport, ViewportLanding, ViewportScroll } from './use-chat-viewport.ts'
-import { useScrollFollow, type ScrollFollow } from './use-scroll-follow.ts'
+import { ScrollFollow } from './use-scroll-follow.ts'
 
 const FOLLOW_THRESHOLD = 24
 const SCROLL_SAMPLE_INTERVAL_MS = 500
@@ -259,25 +258,3 @@ export class ChatReading {
   }
 }
 
-/**
- * Retain reading policy and expose only changes in visible reading state.
- * @param viewport - turn-aware DOM operations.
- * @param store - Session-owned semantic scroll memory.
- * @param initialTurn - latest loaded turn before the first landing.
- * @returns the reading owner and its React-visible state.
- */
-export function useChatReading(
-  viewport: ChatViewport, store: PositionStore, initialTurn: number | null,
-): { reading: ChatReading; state: ChatReadingState } {
-  const [state, setState] = useState<ChatReadingState>(() => ({
-    initialized: false,
-    followingTail: store.read() === null,
-    activeTurn: initialTurn,
-  }))
-  const follow = useScrollFollow(state.followingTail, FOLLOW_THRESHOLD + 1)
-  const [reading] = useState(() => new ChatReading(viewport, store, state, setState, follow))
-  useLayoutEffect(() => { reading.setStore(store) }, [reading, store])
-  useLayoutEffect(() => reading.bindFolds(), [reading])
-  useLayoutEffect(() => () => { reading.dispose() }, [reading])
-  return { reading, state }
-}

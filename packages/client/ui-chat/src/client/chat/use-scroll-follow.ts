@@ -1,5 +1,4 @@
 /** Independent bottom-follow intent and native scrolling, without paging or DOM observers. */
-import { useState } from 'react'
 
 /** Scroll position, caller-supplied floor, and viewport height; raw measurements use the physical floor. */
 export interface ViewportMetrics {
@@ -170,13 +169,3 @@ export class ScrollFollow {
   }
 }
 
-/**
- * Retain one independent follow controller without React updates for scroll samples.
- * @param initial - initial follow intent.
- * @param threshold - accepted distance from the floor, in pixels.
- * @returns the stable controller shared by the caller's scroll and resize handlers.
- */
-export function useScrollFollow(initial: boolean, threshold: number): ScrollFollow {
-  const [follow] = useState(() => new ScrollFollow(initial, threshold))
-  return follow
-}

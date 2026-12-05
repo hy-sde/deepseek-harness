@@ -1,29 +1,31 @@
-/** Resident conversation navigation and Session-specific header content. */
-import clsx from 'clsx'
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import type { Atom } from 'effect/reactivity'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConversationHeaderProps } from '../contract/slots.ts'
 import { conversationPhase } from '../contract/snapshot.ts'
 import css from './ConversationRoot.module.css'
 
-/**
- * Keeps global navigation available before a Session exists.
- * @param props - Optional Session sources and authorized header slots.
- * @returns The persistent header with any selected Session's title and views.
- */
-export function ConversationHeader({ sessionId, useSession, useConversation, renderSlot }: ConversationHeaderProps) {
-  const session = useSession(s => s)
-  const conversation = useConversation(s => s)
-  const blank = session === undefined || conversation === undefined
-    || (session.blank && conversationPhase(session, conversation) === 'blank')
-  return (
-    <header className={clsx(css.header, blank && css.headerBlank)} data-window-drag>
-      <div className={css.headerLeading} data-conversation-header-leading="">
-        {renderSlot('conversation.header.leading', {})}
-      </div>
-      {sessionId === undefined
-        // The empty title row keeps the blank-Session header height, so the
-        // Hero centers its input card at the same offset before a Session exists.
-        ? <div className={css.titleRow} />
-        : renderSlot('conversation.session.header', { hideChrome: blank })}
-    </header>
-  )
-}
+type Value<A> = A extends Atom.Atom<infer V> ? V : never
+const Session = atomRead('ConversationHeader.Session', (s: Value<ConversationHeaderProps['sources']['session']>) => s)
+const Conversation = atomRead('ConversationHeader.Conversation', (s: Value<ConversationHeaderProps['sources']['conversation']>) => s)
+
+/** Global navigation remains available before a Session exists. */
+export const ConversationHeader = Html.component({
+  name: 'ConversationHeader', props: componentProps<ConversationHeaderProps>(), model: Schema.Void, message: Schema.Never,
+  reads: {
+    session: { owner: Session, select: (_model, props) => props.sources.session },
+    conversation: { owner: Conversation, select: (_model, props) => props.sources.conversation },
+  },
+}).make({
+  init: () => undefined, update: $ => $.model,
+  view: h => {
+    const { session, conversation } = h.reads
+    const blank = session === undefined || conversation === undefined || (session.blank && conversationPhase(session, conversation) === 'blank')
+    return h.header.class(css.header, blank && css.headerBlank).attr('data-window-drag', '').children(
+      h.div.class(css.headerLeading).attr('data-conversation-header-leading', '').children(h.props.renderSlot(h, 'conversation.header.leading', {})),
+      h.props.sessionId === undefined ? h.div.class(css.titleRow) : h.props.renderSlot(h, 'conversation.session.header', { hideChrome: blank }),
+    )
+  },
+})

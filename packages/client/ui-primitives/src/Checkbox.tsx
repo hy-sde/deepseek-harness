@@ -1,38 +1,33 @@
-/** Controlled native checkbox with a caller-owned visible and accessible label. */
-
-import clsx from 'clsx'
+import type { Html } from '@effect/ui/html'
 import { IconCheckOutlineRegular } from './icons/index.tsx'
 import css from './Checkbox.module.css'
 
-/**
- * Render a labeled checkbox with native keyboard and form semantics.
- * @param props.checked - current checked state.
- * @param props.onChange - receives the requested checked state.
- * @param props.label - localized visible and accessible label.
- * @param props.disabled - whether the control refuses changes.
- * @param props.title - optional localized hover text.
- * @param props.className - extra class for the label's placement.
- * @param props.modalAutofocus - designate the input for the owning Modal's initial focus without React autoFocus.
- * @returns the label containing its checkbox.
- */
-export function Checkbox({ checked, onChange, label, disabled = false, title, className, modalAutofocus = false }: {
+/** Controlled checkbox data and caller-localized label. */
+export interface CheckboxProps {
   checked: boolean
-  onChange: (next: boolean) => void
   label: string
   disabled?: boolean
   title?: string | undefined
   className?: string | undefined
   modalAutofocus?: boolean
-}) {
-  return (
-    <label className={clsx(css.checkbox, className)} title={title}>
-      <span className={css.control}>
-        <input type="checkbox" checked={checked} disabled={disabled}
-          data-modal-autofocus={modalAutofocus || undefined}
-          onChange={(event) => { onChange(event.target.checked) }} />
-        <span className={css.mark} aria-hidden="true"><IconCheckOutlineRegular size={12} /></span>
-      </span>
-      <span>{label}</span>
-    </label>
-  )
+}
+
+/**
+ * Build a labeled checkbox with native keyboard and form semantics.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Checked state, label, disabled state and label placement.
+ * @returns An input builder; `.on('change', ({checked}) => message)` and refs target the input, not its label.
+ */
+export function Checkbox<Msg>(h: Html.H<Msg>, { checked, label, disabled = false, title, className, modalAutofocus = false }: CheckboxProps) {
+  return h.input.attr('type', 'checkbox').checked(checked).prop('disabled', disabled)
+    .attr('data-modal-autofocus', modalAutofocus ? 'true' : undefined)
+    .forward(node => h.label.class(css.checkbox, className ?? false).attr('title', title).children(
+      h.span.class(css.control).children(
+        node,
+        h.span.class(css.mark).attr('aria-hidden', 'true').children(
+          IconCheckOutlineRegular(h, { props: { size: 12 } }),
+        ),
+      ),
+      h.span.children(label),
+    ))
 }

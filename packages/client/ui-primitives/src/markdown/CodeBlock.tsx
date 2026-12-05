@@ -1,268 +1,216 @@
-import { Fragment, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, ReactNode, Ref } from 'react'
-import clsx from 'clsx'
-import { writeClipboard } from '../clipboard.ts'
+import { Command, Mount, UiSchema } from '@effect/ui'
+import type { View } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
+import { componentProps } from '../props.ts'
 import { CodeToolbar, type CodeToolbarLabels } from '../CodeToolbar.tsx'
-import {
-  diffFenceTokens, isDiffContent, isDiffFenceLanguage, parseDiffFence,
-} from './diff-fence.ts'
+import { GrammarRevision } from '../code-highlighting.ts'
+import { CopyOutput, ResetCopied } from '../output-block-commands.ts'
+import { diffFenceTokens, isDiffContent, isDiffFenceLanguage, parseDiffFence } from './diff-fence.ts'
 import type { DiffRow } from './diff-fence.ts'
-import {
-  StreamingHighlightSession, grammarLoadCount, highlightToHtml, subscribeGrammarLoaded,
-} from './highlight.ts'
+import { StreamingHighlightSession, highlightLines, supportsHighlighting } from './highlight.ts'
 import type { HighlightSpan, StreamingHighlightFrame } from './highlight.ts'
-import { useViewportHighlighting } from './useViewportHighlighting.ts'
+import { observeHighlightViewport } from './useViewportHighlighting.ts'
 import css from './CodeBlock.module.css'
 
 export interface CodeBlockProps {
-  /** The source text, rendered verbatim (trailing newline trimmed for display). */
   code: string
-  /** Grammar hint (markdown fence info string or a fixed caller id); unknown = plain. */
   lang?: string | undefined
-  /**
-   * Render unified-diff rows: row colors by marker column, and each file's
-   * removed and added sides tokenized with the language its header names.
-   * Omitted, a `diff` or `patch` `lang` selects them; `true` or `false` forces
-   * the choice for any `lang`.
-   */
   diff?: boolean | undefined
-  /**
-   * The code is still growing (a streaming markdown fence): highlight through
-   * a per-instance {@link StreamingHighlightSession}, which re-tokenizes only
-   * appended text and keeps completed line groups (and DOM) untouched. The
-   * caller must keep the component instance stable across growth (a
-   * stream-stable React key); an unchanged streamed fence also retains that
-   * tree when it settles. Cold settled callers get shiki's HTML.
-   */
   streaming?: boolean | undefined
-  /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
-  /** Ref for the stable source-content wrapper, for owners that use it as a scrollport. */
-  contentRef?: Ref<HTMLDivElement> | undefined
-  /** Show a numbered gutter without adding numbers to copied source. Defaults to false. */
+  contentRef?: ((node: HTMLDivElement | null) => void) | undefined
   lineNumbers?: boolean | undefined
-  /** Show the language and copy header; false when the caller supplies a toolbar. Defaults to true. */
   showHeader?: boolean | undefined
-  /** Copy-button idle label; the owner passes localized copy (this package is cordis-free, so copy arrives via props). */
   copyLabel: string
-  /** Copy-button label during the post-copy confirmation window. */
   copiedLabel: string
-  /** Enable the shared card toolbar and spacing; omit for custom toolbar layouts. */
   toolbarLabels?: CodeToolbarLabels | undefined
-  /** With toolbarLabels, use the owner's wrapping preference and omit the toolbar's local wrap action. */
   wrap?: boolean | undefined
 }
 
-/**
- * The `pre` attributes shiki's HTML arm emits for the css-variables theme,
- * mirrored so the streaming arm's tree is interchangeable with the settled
- * swap (`tests/streaming-code-block.client.spec.tsx` pins the two arms'
- * parity).
- */
-const SHIKI_PRE_PROPS = {
-  className: 'shiki css-variables',
-  style: { backgroundColor: 'var(--shiki-background)', color: 'var(--shiki-foreground)' },
-  tabIndex: 0,
-} as const
+const Message = UiSchema.TaggedEnum({
+  Activate: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {}, Wrap: {},
+})
+type Message = typeof Message.Type
 
-/** Completed-line group size; React reconciles groups while the DOM remains line-for-line identical. */
-const STREAMING_LINE_GROUP_SIZE = 32
+const ActivateHighlight = Mount.make('CodeBlock.Viewport', { args: { supported: Schema.Boolean } },
+  (node: HTMLDivElement, _args, changes) => Stream.runHead(changes.pipe(Stream.filter(args => args.supported))).pipe(
+    Effect.flatMap(() => Effect.async<void>((resume) => {
+      const dispose = observeHighlightViewport(node, () => { resume(Effect.void) })
+      return Effect.sync(dispose)
+    })),
+  ))
 
-/** Line class per row kind; context rows keep the block's default ink. */
+const ContentRef = Mount.make('CodeBlock.ContentRef', { args: componentProps<{ ref: CodeBlockProps['contentRef'] }>() },
+  (node: HTMLDivElement, _args, changes) => Effect.gen(function* () {
+    let current: CodeBlockProps['contentRef']
+    yield* Effect.addFinalizer(() => Effect.sync(() => { current?.(null) }))
+    yield* Stream.runForEach(changes, ({ ref }) => Effect.sync(() => {
+      if (current === ref) return
+      current?.(null)
+      current = ref
+      current?.(node)
+    }))
+  }))
+
 const DIFF_ROW_CLASS: Record<DiffRow['kind'], string | undefined> = {
-  add: css.diffAdd,
-  del: css.diffDel,
-  hunk: css.diffHunk,
-  meta: css.diffMeta,
-  context: css.diffContext,
+  add: css.diffAdd, del: css.diffDel, hunk: css.diffHunk, meta: css.diffMeta, context: css.diffContext,
 }
 
-/** One diff row: optional marker column, then the body with its token colors. */
-function renderDiffRow(row: DiffRow, index: number, tokens: readonly HighlightSpan[] | undefined): ReactNode {
-  const kindClass = DIFF_ROW_CLASS[row.kind]
-  return (
-    <Fragment key={index}>
-      {index > 0 && '\n'}
-      <span className={clsx('line', css.diffLine, kindClass)}>
-        {isDiffContent(row)
-          ? <Fragment>
-            <span className={css.diffMarker}>{row.marker}</span>
-            {tokens === undefined
-              ? row.body
-              : tokens.map((span, spanIndex) => <span key={spanIndex} style={span.style}>{span.text}</span>)}
-          </Fragment>
-          : row.raw}
-      </span>
-    </Fragment>
-  )
+function tokens<Msg>(h: Html.H<Msg>, spans: readonly HighlightSpan[]) {
+  return spans.map((span, index) => h.span.key(index).style(span.style).children(span.text))
 }
 
-function renderLine(line: readonly HighlightSpan[], index: number): ReactNode {
-  return (
-    <Fragment key={index}>
-      {index > 0 && '\n'}
-      <span className="line">
-        {line.map((span, spanIndex) => <span key={spanIndex} style={span.style}>{span.text}</span>)}
-      </span>
-    </Fragment>
-  )
+function line<Msg>(h: Html.H<Msg>, spans: readonly HighlightSpan[], index: number) {
+  return h.span.key(index).class('line').children(tokens(h, spans))
 }
 
-export function CodeBlock({
-  code, lang, diff, streaming, className, contentRef, lineNumbers = false, showHeader = true, copyLabel, copiedLabel, toolbarLabels, wrap,
-}: CodeBlockProps) {
-  const trimmed = code.endsWith('\n') ? code.slice(0, -1) : code
-  const diffRows = useMemo(() => ((diff ?? isDiffFenceLanguage(lang)) ? parseDiffFence(trimmed) : undefined),
-    [trimmed, lang, diff])
-  const sourceLines = lineNumbers ? trimmed.split('\n') : undefined
-  const rootRef = useRef<HTMLDivElement>(null)
-  // Diff rows join the same viewport gate as grammar-highlighted fences, so an
-  // off-screen fence paints its row colors without tokenizing the body.
-  const highlighting = useViewportHighlighting(rootRef, diffRows === undefined ? lang : 'diff')
-  // Re-render when a lazy grammar finishes loading, so a fence that showed plain
-  // text while its language's grammar imported picks up highlighting. The
-  // snapshot value is opaque; only its change across renders drives the memo.
-  const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  // Each file's old and new sides are tokenized separately; a growing fence
-  // re-tokenizes per chunk because that grouping has no incremental path, and
-  // diffs in a fence are short enough to accept it.
-  const diffTokens = useMemo(
-    () => (diffRows === undefined || !highlighting ? undefined : diffFenceTokens(diffRows)),
-    [diffRows, highlighting, loaded],
-  )
-  // Streaming state lives in refs mutated inside the memo (the MarkdownText
-  // streaming-cache pattern): the session's caches carry across chunks only
-  // because the owner keys this instance stably while the fence grows.
-  const sessionRef = useRef<StreamingHighlightSession | null>(null)
-  const lineCacheRef = useRef<{
-    code: string
-    lang: string | undefined
-    generation: number
-    frame: StreamingHighlightFrame
-    groups: ReactNode[]
-    pending: ReactNode[]
-    nextLine: number
-    body: ReactNode
-  } | null>(null)
-  const settledRef = useRef(false)
-  const streamedBody = useMemo(() => {
-    // A diff fence draws its own rows; the session's single-language stream is unused.
-    if (!highlighting || diffRows !== undefined) {
-      sessionRef.current = null
-      lineCacheRef.current = null
-      settledRef.current = false
+class HighlightCache {
+  session: StreamingHighlightSession | null = null
+  frame: StreamingHighlightFrame | undefined
+  code: string | undefined
+  lang: string | undefined
+  lines: View.Content<Message>[] = []
+  body: View.Content<Message> | undefined
+  settled = false
+
+  render(h: Html.H<Message>, code: string, lang: string | undefined, streaming: boolean): View.Content<Message> | undefined {
+    if (!streaming) {
+      this.settled = true
+      if (this.code === code && this.lang === lang && this.body !== undefined) return this.body
+      this.session = null
+      this.frame = undefined
+      this.lines = []
+      this.body = undefined
       return undefined
     }
-    if (streaming !== true) {
-      const previous = lineCacheRef.current
-      if (previous !== null && previous.code === trimmed && previous.lang === lang) {
-        settledRef.current = true
-        return previous.body
+    if (this.settled) {
+      this.session = null
+      this.frame = undefined
+      this.lines = []
+      this.settled = false
+    }
+    this.session ??= new StreamingHighlightSession()
+    const frame = this.session.updateFrame(code, lang)
+    if (frame === undefined) { this.body = undefined; return undefined }
+    if (this.frame === frame && this.code === code && this.lang === lang) return this.body
+    if (this.frame?.generation !== frame.generation) this.lines = []
+    for (const spans of frame.appended) this.lines.push(line(h, spans, this.lines.length))
+    const tail = frame.tail.map((spans, index) => line(h, spans, this.lines.length + index))
+    const children: View.Input<Message>[] = []
+    for (const node of [...this.lines, ...tail]) {
+      if (children.length > 0) children.push('\n')
+      children.push(node)
+    }
+    this.frame = frame
+    this.code = code
+    this.lang = lang
+    this.body = highlightedPre(h, children)
+    return this.body
+  }
+}
+
+function highlightedPre<Msg>(h: Html.H<Msg>, children: View.Input<Msg>) {
+  return h.pre.class('shiki', 'css-variables').style({
+    backgroundColor: 'var(--shiki-background)', color: 'var(--shiki-foreground)',
+  }).attr('tabindex', '0').children(h.code.children(children))
+}
+
+interface Model {
+  activated: boolean
+  copied: boolean
+  wrapped: boolean
+  cache: HighlightCache
+}
+
+export const CodeBlock = Html.component({
+  name: 'CodeBlock',
+  props: componentProps<CodeBlockProps>(),
+  model: componentProps<Model>(),
+  message: Message,
+  reads: { grammar: GrammarRevision },
+}).make({
+  init: () => ({ activated: false, copied: false, wrapped: true, cache: new HighlightCache() }),
+  update: ($, message) => {
+    switch (message._tag) {
+      case 'Activate': return $.evolve({ activated: true })
+      case 'Wrap': return $.evolve({ wrapped: !$.model.wrapped })
+      case 'Copy': {
+        if ($.model.copied) return $.model
+        const source = $.props.code
+        const text = source.endsWith('\n') ? source.slice(0, -1) : source
+        return $.run(CopyOutput({ text }).pipe(Command.map(ok => Message.Copied({ ok }))))
       }
-      sessionRef.current = null
-      lineCacheRef.current = null
-      settledRef.current = true
-      return undefined
+      case 'Copied': return message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => Message.ResetCopied())))
+        : $.model
+      case 'ResetCopied': return $.evolve({ copied: false })
     }
-    if (settledRef.current) {
-      sessionRef.current = null
-      lineCacheRef.current = null
-      settledRef.current = false
+  },
+  view: (h, model) => {
+    const { code, lang, diff, streaming = false, className, contentRef, lineNumbers = false,
+      showHeader = true, copyLabel, copiedLabel, toolbarLabels, wrap } = h.props
+    const trimmed = code.endsWith('\n') ? code.slice(0, -1) : code
+    const diffRows = (diff ?? isDiffFenceLanguage(lang)) ? parseDiffFence(trimmed) : undefined
+    const supported = supportsHighlighting(diffRows === undefined ? lang : 'diff')
+    const highlighting = model.activated && supported
+    const sourceLines = lineNumbers ? trimmed.split('\n') : undefined
+    const wrapped = wrap ?? model.wrapped
+    let body: View.Content<Message>
+    if (diffRows !== undefined) {
+      const highlighted = highlighting ? diffFenceTokens(diffRows) : undefined
+      const rows: View.Input<Message>[] = []
+      for (const [index, row] of diffRows.rows.entries()) {
+        if (index > 0) rows.push('\n')
+        const spans = highlighted?.get(index)
+        rows.push(h.span.key(index).class('line', css.diffLine, DIFF_ROW_CLASS[row.kind] ?? false).children(
+          isDiffContent(row)
+            ? [h.span.class(css.diffMarker).children(row.marker), ...(spans === undefined ? [row.body] : tokens(h, spans))]
+            : row.raw,
+        ))
+      }
+      body = h.pre.class(css.plain).children(h.code.children(rows))
+    } else {
+      const streamed = highlighting ? model.cache.render(h, trimmed, lang, streaming) : undefined
+      const highlighted = highlighting && !streaming && streamed === undefined ? highlightLines(trimmed, lang) : undefined
+      if (streamed !== undefined) body = streamed
+      else if (highlighted !== undefined) {
+        const children: View.Input<Message>[] = []
+        for (const [index, spans] of highlighted.entries()) {
+          if (index > 0) children.push('\n')
+          children.push(line(h, spans, index))
+        }
+        body = highlightedPre(h, children)
+      } else {
+        const children: View.Input<Message>[] = []
+        if (sourceLines === undefined) children.push(trimmed)
+        else for (const [index, text] of sourceLines.entries()) {
+          if (index > 0) children.push('\n')
+          children.push(h.span.key(index).class('line').children(text))
+        }
+        body = h.pre.class(css.plain).children(h.code.children(children))
+      }
     }
-    sessionRef.current ??= new StreamingHighlightSession()
-    const frame = sessionRef.current.updateFrame(trimmed, lang)
-    if (frame === undefined) {
-      lineCacheRef.current = null
-      return undefined
-    }
-    const previous = lineCacheRef.current
-    if (previous?.frame === frame && previous.code === trimmed && previous.lang === lang) {
-      return previous.body
-    }
-    const sameGeneration = previous?.generation === frame.generation
-    const groups = sameGeneration ? [...previous.groups] : []
-    let pending = sameGeneration ? [...previous.pending] : []
-    let nextLine = sameGeneration ? previous.nextLine : 0
-    for (const line of frame.appended) {
-      pending.push(renderLine(line, nextLine))
-      nextLine += 1
-      if (pending.length !== STREAMING_LINE_GROUP_SIZE) continue
-      const start = nextLine - pending.length
-      groups.push(<Fragment key={start}>{pending}</Fragment>)
-      pending = []
-    }
-    const tail = frame.tail.map((line, index) => renderLine(line, nextLine + index))
-    const tailGroup = <Fragment key={nextLine - pending.length}>{[...pending, ...tail]}</Fragment>
-    const body = <pre {...SHIKI_PRE_PROPS}><code>{groups}{tailGroup}</code></pre>
-    lineCacheRef.current = {
-      code: trimmed, lang, generation: frame.generation, frame, groups, pending, nextLine, body,
-    }
-    return body
-  }, [streaming, highlighting, diffRows, trimmed, lang, loaded])
-  const html = useMemo(
-    () => (diffRows === undefined && highlighting && streaming !== true && streamedBody === undefined
-      ? highlightToHtml(trimmed, lang)
-      : undefined),
-    [diffRows, streaming, highlighting, streamedBody, trimmed, lang, loaded],
-  )
-  const [copied, setCopied] = useState(false)
-  const [localWrapped, setWrapped] = useState(true)
-  const wrapped = wrap ?? localWrapped
-
-  const onCopy = useCallback(() => {
-    if (copied) return
-    /* v8 ignore next -- both arms always mount a <pre>; trimmed is the
-       typed fallback if the DOM shape ever diverges. */
-    const text = rootRef.current?.querySelector('pre')?.textContent ?? trimmed
-    void writeClipboard(text).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      window.setTimeout(() => { setCopied(false) }, 1000)
-    })
-  }, [copied, trimmed])
-
-  // shiki's HTML output is a static span tree it generated from `code` (no
-  // user HTML passes through), the sanctioned innerHTML consumption path per
-  // shiki's own docs.
-  const body = diffRows !== undefined
-    ? (
-      <pre className={css.plain}><code>{diffRows.rows.map((row, index) => renderDiffRow(row, index, diffTokens?.get(index)))}</code></pre>
-    )
-    : streamedBody !== undefined
-      ? streamedBody
-      : html === undefined
-        ? (
-          <pre className={css.plain}><code>{sourceLines === undefined ? trimmed : sourceLines.map((line, index) => (
-            <Fragment key={index}>{index > 0 && '\n'}<span className="line">{line}</span></Fragment>
-          ))}</code></pre>
-        )
-        : (
-          <div dangerouslySetInnerHTML={{ __html: html }} />
-        )
-
-  return (
-    <div ref={rootRef} className={clsx(css.block, 'md-code-block', lineNumbers && css.numbered, diffRows !== undefined && !lineNumbers && css.diffFence, toolbarLabels !== undefined && css.card, className)}
-      data-line-numbers={lineNumbers || undefined}
-      data-code-wrap={toolbarLabels === undefined ? undefined : wrapped}
-      style={sourceLines === undefined ? undefined : {
+    return h.div.class(css.block, 'md-code-block', lineNumbers && css.numbered,
+      diffRows !== undefined && !lineNumbers && css.diffFence, toolbarLabels !== undefined && css.card, className ?? false)
+      .attr('data-line-numbers', lineNumbers ? 'true' : undefined)
+      .attr('data-code-wrap', toolbarLabels === undefined ? undefined : String(wrapped))
+      .style(sourceLines === undefined ? {} : {
         '--dsl-code-block-line-number-width': `${Math.max(2, String(sourceLines.length).length)}ch`,
-      } as CSSProperties}>
-      {/* These paired attributes are stable semantic hooks for owner styling and DOM tests. */}
-      {showHeader && <div className={css.bannerWrap}>
-        {toolbarLabels !== undefined ? <CodeToolbar
-          lang={lang} labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel}
-          copied={copied} wrapped={wrapped} onCopy={onCopy}
-          onWrap={wrap === undefined ? () => { setWrapped(value => !value) } : undefined}
-        /> : <div className={css.banner} data-code-block-banner>
-          <div className={css.infostring} data-text-interaction-exclude="">{lang ?? ''}</div>
-          <div className={css.action}>
-            <button type="button" className={css.copyButton} onClick={onCopy}>
-              {copied ? copiedLabel : copyLabel}
-            </button>
-          </div>
-        </div>}
-      </div>}
-      <div ref={contentRef} className={css.content} data-code-block-content>{body}</div>
-    </div>
-  )
-}
+      })
+      .onMount(ActivateHighlight({ supported }).pipe(Mount.map(() => Message.Activate())))
+      .children(
+        showHeader && h.div.class(css.bannerWrap).children(toolbarLabels !== undefined
+          ? CodeToolbar(h, { props: { lang, labels: toolbarLabels, copyLabel, copiedLabel,
+            copied: model.copied, wrapped, wrappable: wrap === undefined },
+          onEmit: { Copy: () => Message.Copy(), Wrap: () => Message.Wrap() } })
+          : h.div.class(css.banner).attr('data-code-block-banner', '').children(
+            h.div.class(css.infostring).attr('data-text-interaction-exclude', '').children(lang ?? ''),
+            h.div.class(css.action).children(h.button.attr('type', 'button').class(css.copyButton)
+              .on('click', Message.Copy()).children(model.copied ? copiedLabel : copyLabel)),
+          )),
+        h.div.class(css.content).attr('data-code-block-content', '')
+          .onMount(ContentRef({ ref: contentRef })).children(body),
+      )
+  },
+})

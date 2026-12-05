@@ -1,48 +1,35 @@
-// Switch: two-state toggle. `label` is required and has no default, so a render
-// site cannot ship the control without an accessible name.
-
-import clsx from 'clsx'
+import { Component, Mount } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
+import { Effect } from 'effect'
 import css from './Switch.module.css'
 
-/**
- * Render a toggle switch.
- * @param props.checked - the current state; the control is fully controlled.
- * @param props.onChange - called with the state the click asks for.
- * @param props.label - localized accessible name, owned by the render site.
- * @param props.disabled - whether the control refuses input; owners also set it
- * while a write is in flight, not only when a deployment locks the toggle.
- * @param props.title - localized hover text, typically why the toggle is locked.
- * @param props.className - extra class for layout placement.
- * @param props.autoFocus - whether the control takes focus when it mounts enabled.
- * @param props.describedBy - id of the element that describes the control.
- * @returns the switch element.
- */
-export function Switch({ checked, onChange, label, disabled = false, title, className, autoFocus, describedBy }: {
+/** Controlled switch state and caller-owned accessible copy. */
+export interface SwitchProps {
   checked: boolean
-  onChange: (next: boolean) => void
   label: string
   disabled?: boolean
   title?: string | undefined
-  // `| undefined` so a caller can forward an optional class straight through
-  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
   className?: string | undefined
   autoFocus?: boolean
   describedBy?: string | undefined
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      aria-describedby={describedBy}
-      title={title}
-      disabled={disabled}
-      autoFocus={autoFocus}
-      className={clsx(css.switch, className)}
-      onClick={() => { onChange(!checked) }}
-    >
-      <span className={css.thumb} />
-    </button>
-  )
+}
+
+const FocusSwitch = Mount.make('Switch.Focus', {}, (node: HTMLButtonElement) => Effect.sync(() => {
+  if (!node.disabled) node.focus()
+  return Component.noop
+}))
+
+/**
+ * Build a controlled switch with a native button target.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Current checked state, localized name and optional chrome.
+ * @returns A button builder; the owner attaches `.on('click', message)` and updates checked.
+ */
+export function Switch<Msg>(h: Html.H<Msg>, { checked, label, disabled = false, title, className, autoFocus, describedBy }: SwitchProps) {
+  const button = h.button.attr('type', 'button').attr('role', 'switch')
+    .attr('aria-checked', checked ? 'true' : 'false').attr('aria-label', label)
+    .attr('aria-describedby', describedBy).attr('title', title)
+    .prop('disabled', disabled).class(css.switch, className ?? false)
+    .children(h.span.class(css.thumb))
+  return autoFocus ? button.onMount(FocusSwitch()) : button
 }

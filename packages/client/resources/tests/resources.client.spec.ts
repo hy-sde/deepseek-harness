@@ -6,10 +6,12 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { AtomRegistry } from 'effect/reactivity'
+import { SnapshotAtoms, atomRead } from '@deepseek-ai/dsh-client-store'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import { protocolOf, RESOURCE_SCHEME, ResourceRegistry } from '../src/client/resources.ts'
-import type { ResourceOpenContext, ResourceProvider } from '../src/client/contract.ts'
+import type { ResourceOpenContext, ResourceProvider, ResourceSnapshot } from '../src/client/contract.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface ResourceProtocolMap {
@@ -433,5 +435,76 @@ describe('ResourceRegistry stream generations', () => {
     await closed.promise
     expect(source.getSnapshot()).toEqual({ status: 'live', value: 1, failure: undefined })
     unsubscribe()
+  })
+})
+
+describe('native resource reads', () => {
+  it('resolves without opening and shares the first native subscription with pins and other readers', async () => {
+    const b = bench()
+    b.registry.register(b.provider)
+    const atoms = new SnapshotAtoms()
+    const atom = atoms.of(b.registry.source(A))
+    expect(atoms.of(b.registry.source(A))).toBe(atom)
+    expect(b.provider.open).not.toHaveBeenCalled()
+    const readers = AtomRegistry.make()
+    onTestFinished(() => { readers.dispose() })
+    readers.mount(atom)
+    readers.mount(atoms.of(b.registry.source(A)))
+    expect(b.provider.open).toHaveBeenCalledTimes(1)
+    const pin = new AbortController()
+    onTestFinished(() => { pin.abort() })
+    b.registry.pin(A, pin.signal)
+    b.last().push('shared')
+    await expect.poll(() => readers.get(atom)).toMatchObject({ status: 'live', value: 'shared' })
+    readers.dispose()
+    expect(b.last().ctx.signal.aborted).toBe(false)
+    pin.abort()
+    expect(b.last().ctx.signal.aborted).toBe(true)
+    expect(b.snapshot()).toMatchObject({ status: 'loading', value: undefined })
+  })
+
+  it('preserves the last value beside a failure and updates selected native reads on recovery', async () => {
+    const b = bench()
+    b.registry.register(b.provider)
+    const atom = new SnapshotAtoms().of(b.registry.source(A))
+    const Status = atomRead('resources/test-status', (snapshot: ResourceSnapshot<unknown>) => snapshot.status)
+    const readers = AtomRegistry.make()
+    onTestFinished(() => { readers.dispose() })
+    readers.mount(Status.family(atom))
+    expect(readers.get(Status.family(atom))).toBe('loading')
+    b.last().push('first')
+    await expect.poll(() => readers.get(Status.family(atom))).toBe('live')
+    const failure = new RemoteError('gateway/bad-request', 'refused', {})
+    b.last().fail(failure)
+    await expect.poll(() => readers.get(Status.family(atom))).toBe('failed')
+    expect(readers.get(atom)).toEqual({ status: 'failed', value: 'first', failure })
+    b.last().push('recovered')
+    await expect.poll(() => readers.get(atom)).toEqual({ status: 'live', value: 'recovered', failure: undefined })
+  })
+
+  it('does not retain an old value when a fresh native reader reopens the same stable atom', async () => {
+    const b = bench()
+    b.registry.register(b.provider)
+    const atoms = new SnapshotAtoms()
+    const atom = atoms.of(b.registry.source(A))
+    const first = AtomRegistry.make()
+    onTestFinished(() => { first.dispose() })
+    first.mount(atom)
+    b.last().push('old')
+    await expect.poll(() => first.get(atom)).toMatchObject({ status: 'live', value: 'old' })
+    const oldFeed = b.last()
+    first.dispose()
+    expect(oldFeed.ctx.signal.aborted).toBe(true)
+    const current = AtomRegistry.make()
+    onTestFinished(() => { current.dispose() })
+    current.mount(atoms.of(b.registry.source(A)))
+    expect(b.provider.open).toHaveBeenCalledTimes(2)
+    expect(current.get(atom)).toMatchObject({ status: 'loading', value: undefined })
+    b.last().push('current')
+    await expect.poll(() => current.get(atom)).toMatchObject({ status: 'live', value: 'current' })
+    oldFeed.push('late')
+    await oldFeed.closed
+    expect(current.get(atom)).toBe(b.snapshot())
+    expect(current.get(atom)).toMatchObject({ value: 'current' })
   })
 })

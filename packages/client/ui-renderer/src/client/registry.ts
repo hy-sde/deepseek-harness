@@ -663,13 +663,13 @@ export class SlotRegistry extends Service {
 
   /** Validate and atomically publish the current root contribution roster. */
   private rebuildRootBinding(): void {
-    const hooks: Record<string, HostObservable<unknown>> = {}
-    const keyedHooks: Record<string, import('@deepseek-ai/dsh-client-ui-slots').KeyedStandardSource> = {}
+    const sources: Record<string, HostObservable<unknown>> = {}
+    const keyedSources: Record<string, import('@deepseek-ai/dsh-client-ui-slots').KeyedStandardSource> = {}
     const props: Record<string, unknown> = {}
     const finalProps = new Set<string>()
     for (const contribution of this._rootContributions) {
-      copyUnique('hook', hooks, contribution.hooks, finalProps, standardHookPropName)
-      copyUnique('keyed hook', keyedHooks, contribution.keyedHooks, finalProps, standardHookPropName)
+      copyUnique('hook', sources, contribution.hooks, finalProps, standardHookPropName)
+      copyUnique('keyed hook', keyedSources, contribution.keyedHooks, finalProps, standardHookPropName)
       copyUnique('prop', props, contribution.props, finalProps, name => name)
     }
     this._rootBinding = { key: undefined, hooks, keyedHooks, props }

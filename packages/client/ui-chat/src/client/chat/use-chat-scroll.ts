@@ -1,11 +1,11 @@
-/** Composes viewport operations, reading policy, and history navigation for Chat. */
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+/** Composes viewport operations, reading policy, and history navigation for a native Chat occurrence. */
 import type { TranscriptViewMode } from '../../chat-settings.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
-import { useChatNavigation, type ChatNavigation, type ChatNavigationInput } from './use-chat-navigation.ts'
-import { useChatReading, type ChatReadingState } from './use-chat-reading.ts'
-import { useChatViewport } from './use-chat-viewport.ts'
+import { ChatNavigation, type ChatNavigationInput } from './use-chat-navigation.ts'
+import { ChatReading, type ChatReadingState } from './use-chat-reading.ts'
+import { ChatViewport } from './use-chat-viewport.ts'
+import { ScrollFollow } from './use-scroll-follow.ts'
 import type { FlowMotionRows } from './flow-motion.ts'
 
 /** Committed content and Session operations used to reconcile scroll ownership. */
@@ -16,194 +16,182 @@ export interface ChatScrollInput extends ChatNavigationInput {
   readonly lastIsUser: boolean
   readonly steeringId: string | null
   readonly submissionId: string | null
-  /** The latest visible submission steers the running Turn instead of opening a new one. */
   readonly submissionSteers: boolean
   readonly running: boolean
-  /** Enable the browser-local delayed-fold experiment and its input reveal animation. */
   readonly deferCompletedTurns: boolean
-  /** A changed work-details preference resets fold reservations after the layout settles. */
   readonly transcriptView: TranscriptViewMode
   readonly loadedTurns: ReturnType<ChatSnapshot['navigation']['items']>
 }
 
-interface ChatScrollState extends ChatReadingState {
-  readonly listRef: RefObject<HTMLDivElement>
-  readonly columnRef: RefObject<HTMLDivElement>
+export interface ChatScrollState extends ChatReadingState {
   readonly busyTurn: number | null
-  readonly navigateToTurn: ChatNavigation['navigateToTurn']
-  readonly loadEarlier: ChatNavigation['loadEarlier']
   readonly historyInputHeld: boolean
   readonly historyProcessing: boolean
   readonly historyPending: boolean
-  readonly historyEdgeRef: (element: HTMLDivElement | null) => void
-  readonly returnToBottom: () => void
-  readonly motion: FlowMotionRows
 }
 
-/**
- * Coordinate scroll policy after Chat content commits. Initial history must be available
- * before automatic scroll or resize handling can initialize reading state and fold motion.
- * New submitted input supersedes pending reader sampling.
- * @param input - current Chat content, scroll memory, and history operations.
- * @returns element refs, visible reading state, and navigation callbacks.
- */
-export function useChatScroll(input: ChatScrollInput): ChatScrollState {
-  const {
-    isOpen, order, firstSeq, lastKey, lastIsUser, steeringId, submissionId, submissionSteers, running,
-    deferCompletedTurns, loadedTurns, chatScroll, hasMore, loadingOlder, historyLoadStatus,
-    loadOlder, consumeOlder, loadThrough, transcriptView,
-  } = input
-  const { viewport, listRef, columnRef } = useChatViewport()
-  const [historyInputHeld, setHistoryInputHeld] = useState(false)
-  const { reading, state } = useChatReading(viewport, chatScroll, loadedTurns.at(-1)?.turn ?? null)
-  const navigationInput = useMemo(() => ({
-    firstSeq, loadingOlder, hasMore, historyLoadStatus, isOpen, loadOlder, consumeOlder, loadThrough,
-  }), [firstSeq, loadingOlder, hasMore, historyLoadStatus, isOpen, loadOlder, consumeOlder, loadThrough])
-  const { navigation, busyTurn, historyPending, historyProcessing } = useChatNavigation(viewport, reading, navigationInput)
-  const content = useRef<{ input: ChatScrollInput; applied: ChatScrollInput | null; opened: boolean }>({
-    input, applied: null, opened: false,
-  })
-  // A fold batch owns layout and scrolling until it lands: at the tail for own input or a following
-  // reader, otherwise with the reader's content still. Growth consumes any room the landing installed.
-  const cancelPendingFollow = useCallback(() => { viewport.motion.cancelInput() }, [viewport])
+/** Native mount owns DOM resources; commit runs after the corresponding content has landed. */
+export class ChatScrollController {
+  readonly viewport = new ChatViewport()
+  readonly reading: ChatReading
+  readonly navigation: ChatNavigation
+  readonly motion: FlowMotionRows = this.viewport.motion
+  private list: HTMLDivElement | null = null
+  private column: HTMLDivElement | null = null
+  private mounted = false
+  private opened = false
+  private applied: ChatScrollInput | null = null
+  private state: ChatScrollState
+  private disconnect: (() => void) | null = null
+  private cancelViewReset: (() => void) | null = null
 
-  const processContent = useCallback(() => {
-    const current = content.current.input
-    if (!current.isOpen && !content.current.opened) return
-    const previous = content.current.applied
+  constructor(private input: ChatScrollInput, private readonly onChange: (state: ChatScrollState) => void) {
+    this.state = {
+      initialized: false, followingTail: input.chatScroll.read() === null,
+      activeTurn: input.loadedTurns.at(-1)?.turn ?? null, busyTurn: null,
+      historyInputHeld: false, historyPending: false, historyProcessing: false,
+    }
+    this.reading = new ChatReading(this.viewport, input.chatScroll, this.state,
+      state => this.publish(state), new ScrollFollow(this.state.followingTail, 25))
+    this.navigation = new ChatNavigation(this.viewport, this.reading, input,
+      busyTurn => this.publish({ busyTurn }),
+      intent => this.publish({ historyPending: intent === 'manual', historyProcessing: intent !== 'none' }))
+  }
+
+  get snapshot(): ChatScrollState { return this.state }
+  readonly listRef = (element: HTMLDivElement | null): void => { this.list = element }
+  readonly columnRef = (element: HTMLDivElement | null): void => { this.column = element }
+  readonly historyEdgeRef = (element: HTMLDivElement | null): void => { this.viewport.setHistoryEdge(element) }
+  readonly navigateToTurn: ChatNavigation['navigateToTurn'] = item => this.navigation.navigateToTurn(item)
+  readonly loadEarlier = (): void => { this.navigation.loadEarlier() }
+  readonly returnToBottom = (): void => {
+    this.viewport.motion.cancelInput()
+    this.navigation.cancel()
+    this.reading.followTail()
+  }
+
+  mount(): () => void {
+    if (this.mounted) return () => {}
+    this.mounted = true
+    if (this.list !== null && this.column !== null) this.viewport.attach(this.list, this.column)
+    const viewport = this.viewport
+    const reading = this.reading
+    const navigation = this.navigation
+    const disconnectViewport = viewport.connect({
+      scroll: event => {
+        if (!this.opened || (!event.movedByReader && viewport.motion.foldActive())) return
+        reading.onScroll(event)
+      },
+      scrollEnd: outer => { reading.onScrollEnd(outer); navigation.requestHistoryCheck() },
+      interact: () => { navigation.readerInteracted() },
+      history: () => {
+        this.publish({ historyInputHeld: viewport.historyInputHeld })
+        if (this.opened) navigation.requestHistoryCheck()
+      },
+      intent: () => { viewport.motion.cancelInput(); reading.interruptFollow() },
+      resize: () => {
+        if (!this.opened) return
+        navigation.requestHistoryCheck()
+        if (navigation.contentCommitted()) { navigation.reconcile(); return }
+        if (!this.input.deferCompletedTurns || !viewport.motion.foldActive()) reading.onResize()
+        navigation.reconcile()
+      },
+    })
+    const disconnectReading = reading.connect(sample => {
+      navigation.readerSampled(sample)
+      this.processContent()
+      navigation.requestHistoryCheck()
+    })
+    const disconnectFolds = reading.bindFolds()
+    this.disconnect = () => { disconnectViewport(); disconnectReading(); disconnectFolds() }
+    this.commit(this.input)
+    return () => { this.dispose() }
+  }
+
+  commit(input: ChatScrollInput): void {
+    const previous = this.input
+    this.input = input
+    this.reading.setStore(input.chatScroll)
+    this.navigation.setInput(input)
+    if (!this.mounted) return
+    if (!input.deferCompletedTurns) { this.viewport.motion.cancelInput(); this.reading.interruptFollow() }
+    this.viewport.updateTurns(input.loadedTurns)
+    const layoutChanged = previous.order !== input.order || previous.isOpen !== input.isOpen
+    const historyConsumed = previous.historyLoadStatus === 'pendingConsumption' && input.historyLoadStatus === 'idle'
+    if (!input.isOpen || input.historyLoadStatus === 'error') this.viewport.cancelHistoryPrepend()
+    else if (layoutChanged || historyConsumed) {
+      const landing = this.viewport.finishHistoryPrepend()
+      if (landing !== null) this.reading.preservePosition(landing)
+    }
+    if (layoutChanged) this.viewport.invalidate()
+    this.viewport.reclaimBelow()
+    this.processContent()
+    if (layoutChanged && this.opened) this.reading.refreshActiveTurn()
+    if (this.opened) this.navigation.requestHistoryCheck()
+    if (previous.transcriptView !== input.transcriptView) {
+      this.cancelViewReset?.()
+      this.viewport.motion.cancelInput()
+      this.reading.interruptFollow()
+      this.cancelViewReset = this.viewport.motion.onFoldIdle(() => {
+        this.viewport.resetBelow()
+        if (this.opened) this.reading.onResize()
+      })
+    }
+  }
+
+  dispose(): void {
+    this.mounted = false
+    this.cancelViewReset?.()
+    this.cancelViewReset = null
+    this.disconnect?.()
+    this.disconnect = null
+    this.navigation.dispose()
+    this.reading.dispose()
+    this.viewport.detach()
+    this.opened = false
+    this.applied = null
+  }
+
+  private publish(patch: Partial<ChatScrollState>): void {
+    const next = { ...this.state, ...patch }
+    if ((Object.keys(next) as Array<keyof ChatScrollState>).every(key => next[key] === this.state[key])) return
+    this.state = next
+    this.onChange(next)
+  }
+
+  private processContent(): void {
+    const current = this.input
+    if (!current.isOpen && !this.opened) return
+    const previous = this.applied
     const steeringInput = current.steeringId !== null && current.steeringId !== previous?.steeringId
       && current.steeringId !== previous?.submissionId
     const submissionInput = current.submissionId !== null && current.submissionId !== previous?.submissionId
       && current.submissionId !== previous?.steeringId
     const ownInput = (current.lastIsUser && current.lastKey !== previous?.lastKey) || steeringInput || submissionInput
-    if (reading.pending && !ownInput) return
-    content.current.applied = current
-    if (current.isOpen && !content.current.opened) {
-      content.current.opened = true
-      navigation.reset()
-      reading.restore()
+    if (this.reading.pending && !ownInput) return
+    this.applied = current
+    if (current.isOpen && !this.opened) {
+      this.opened = true
+      this.navigation.reset()
+      this.reading.restore()
       return
     }
     if (ownInput) {
-      navigation.cancel()
-      if (current.deferCompletedTurns && reading.followInputFold(true)) return
-      // Steering lands at once: the running Turn keeps streaming above its echo, and that growth would push
-      // the echo down under a native animation.
+      this.navigation.cancel()
+      if (current.deferCompletedTurns && this.reading.followInputFold(true)) return
       const steering = steeringInput || (submissionInput && current.submissionSteers)
-      reading.followTail(current.deferCompletedTurns && !steering ? 'smooth' : 'instant')
+      this.reading.followTail(current.deferCompletedTurns && !steering ? 'smooth' : 'instant')
       return
     }
-    if (navigation.contentCommitted()) {
-      navigation.reconcile()
-      return
-    }
+    if (this.navigation.contentCommitted()) { this.navigation.reconcile(); return }
     const tipChanged = previous === null || current.isOpen !== previous.isOpen
       || current.firstSeq !== previous.firstSeq || current.lastKey !== previous.lastKey
       || current.order.length !== previous.order.length || current.running !== previous.running
       || current.steeringId !== previous.steeringId || current.submissionId !== previous.submissionId
-    if (tipChanged && reading.followingTail) {
-      navigation.cancel()
-      if (current.deferCompletedTurns && reading.followInputFold(false)) return
-      reading.followTail()
-    } else navigation.reconcile()
-  }, [reading, navigation])
-
-  useLayoutEffect(() => {
-    const disconnectViewport = viewport.connect({
-      scroll: (event) => {
-        if (!content.current.opened) return
-        if (!event.movedByReader && viewport.motion.foldActive()) return
-        reading.onScroll(event)
-      },
-      scrollEnd: (outer) => {
-        reading.onScrollEnd(outer)
-        navigation.requestHistoryCheck()
-      },
-      interact: () => { navigation.readerInteracted() },
-      history: () => {
-        setHistoryInputHeld(viewport.historyInputHeld)
-        if (content.current.opened) navigation.requestHistoryCheck()
-      },
-      intent: () => { cancelPendingFollow(); reading.interruptFollow() },
-      resize: () => {
-        if (!content.current.opened) return
-        navigation.requestHistoryCheck()
-        if (navigation.contentCommitted()) {
-          navigation.reconcile()
-          return
-        }
-        if (!content.current.input.deferCompletedTurns || !viewport.motion.foldActive()) reading.onResize()
-        navigation.reconcile()
-      },
-    })
-    const disconnectReading = reading.connect((sample) => {
-      navigation.readerSampled(sample)
-      processContent()
-      navigation.requestHistoryCheck()
-    })
-    return () => {
-      disconnectViewport()
-      disconnectReading()
-      content.current.opened = false
-      content.current.applied = null
-    }
-  }, [viewport, reading, navigation, processContent, cancelPendingFollow])
-
-  useLayoutEffect(() => {
-    const previous = content.current.input
-    content.current.input = {
-      order, lastKey, lastIsUser, steeringId, submissionId, submissionSteers, running, loadedTurns,
-      chatScroll, deferCompletedTurns, transcriptView, ...navigationInput,
-    }
-    if (!deferCompletedTurns) {
-      cancelPendingFollow()
-      reading.interruptFollow()
-    }
-    viewport.updateTurns(loadedTurns)
-    const layoutChanged = previous.order !== order || previous.isOpen !== isOpen
-    const historyConsumed = previous.historyLoadStatus === 'pendingConsumption' && historyLoadStatus === 'idle'
-    if (!isOpen || historyLoadStatus === 'error') viewport.cancelHistoryPrepend()
-    else if (layoutChanged || historyConsumed) {
-      const landing = viewport.finishHistoryPrepend()
-      if (landing !== null) reading.preservePosition(landing)
-    }
-    if (layoutChanged) viewport.invalidate()
-    viewport.reclaimBelow()
-    processContent()
-    if (layoutChanged && content.current.opened) reading.refreshActiveTurn()
-    if (content.current.opened) navigation.requestHistoryCheck()
-  }, [
-    viewport, reading, processContent, navigationInput, isOpen, order, lastKey, lastIsUser,
-    steeringId, submissionId, submissionSteers, running, loadedTurns, chatScroll, deferCompletedTurns, transcriptView,
-    cancelPendingFollow,
-  ])
-
-  const previousView = useRef(transcriptView)
-  useLayoutEffect(() => {
-    if (previousView.current === transcriptView) return
-    previousView.current = transcriptView
-    cancelPendingFollow()
-    reading.interruptFollow()
-    return viewport.motion.onFoldIdle(() => {
-      viewport.resetBelow()
-      if (content.current.opened) reading.onResize()
-    })
-  }, [transcriptView, viewport, reading, cancelPendingFollow])
-
-  const returnToBottom = useCallback(() => {
-    cancelPendingFollow()
-    navigation.cancel()
-    reading.followTail()
-  }, [navigation, reading, cancelPendingFollow])
-
-  return {
-    listRef, columnRef, ...state, busyTurn, motion: viewport.motion,
-    navigateToTurn: navigation.navigateToTurn,
-    loadEarlier: navigation.loadEarlier,
-    historyPending,
-    historyProcessing,
-    historyInputHeld,
-    historyEdgeRef: viewport.setHistoryEdge,
-    returnToBottom,
+    if (tipChanged && this.reading.followingTail) {
+      this.navigation.cancel()
+      if (current.deferCompletedTurns && this.reading.followInputFold(false)) return
+      this.reading.followTail()
+    } else this.navigation.reconcile()
   }
 }

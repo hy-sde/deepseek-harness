@@ -1,12 +1,21 @@
-/** Shared shortcut keycaps; callers supply the effective platform presentation. */
+import type { Html } from '@effect/ui/html'
 import css from './ShortcutKeys.module.css'
-import clsx from 'clsx'
+
+/** Platform-owned effective shortcut presentation. */
+export interface ShortcutKeysProps {
+  keys: readonly string[]
+  variant?: 'plain' | 'tooltip'
+  className?: string | undefined
+}
 
 /**
- * Render one command's keycaps without owning binding defaults or localized copy.
- * @param props - effective key labels, presentation variant and optional interaction styling.
- * @returns unboxed keys by default, or tooltip keycaps with plus-separated combinations grouped together.
+ * Build one command's keycaps without owning defaults or localized copy.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Effective key labels, variant and placement.
+ * @returns Unboxed keys, or tooltip keycaps with joined combinations.
  */
-export function ShortcutKeys({ keys, variant = 'plain', className }: { keys: readonly string[]; variant?: 'plain' | 'tooltip'; className?: string | undefined }) {
-  return <span className={clsx(css.keys, variant === 'tooltip' && css.tooltip, variant === 'tooltip' && keys.includes('+') && css.joined, className)}>{keys.map((key, index) => <kbd key={index} className={key === '+' ? css.separator : css.key}>{key}</kbd>)}</span>
+export function ShortcutKeys<Msg>(h: Html.H<Msg>, { keys, variant = 'plain', className }: ShortcutKeysProps) {
+  return h.span.class(css.keys, variant === 'tooltip' && css.tooltip,
+    variant === 'tooltip' && keys.includes('+') && css.joined, className ?? false)
+    .children(...keys.map(key => h.kbd.class(key === '+' ? css.separator : css.key).children(key)))
 }

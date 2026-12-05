@@ -1,96 +1,88 @@
-import { useRef } from 'react'
-import type { KeyboardEventHandler, ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import clsx from 'clsx'
+import { Component, Mount, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
 import { IconCloseOutlineRegular, IconWarningOutlineRegular } from './icons/index.tsx'
-import { useModalLayer } from './useModalLayer.ts'
+import { ModalLayer } from './useModalLayer.ts'
+import { componentProps } from './props.ts'
 import css from './Modal.module.css'
 
 interface ModalBaseProps {
   open: boolean
-  onClose: () => void
   title: string
   tone?: 'warning'
   description?: string
-  children?: ReactNode
-  footer?: ReactNode
   className?: string
   contentClassName?: string
   shortcutModal?: string
-  onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
+  onKeyDownCapture?: (event: KeyboardEvent) => void
   backdropBlur?: boolean
 }
 
-type ModalProps = ModalBaseProps & (
+/** A headless card has no close button, so it does not require close-button copy. */
+export type ModalProps = ModalBaseProps & (
   | { headless: true; closeLabel?: never }
   | { headless?: false; closeLabel: string }
 )
 
+const ModalMessage = UiSchema.TaggedEnum({ RequestedClose: {} })
+const ModalEvents = UiSchema.TaggedEnum({ RequestedClose: {} })
+const CaptureKeys = Mount.make('DshModalCaptureKeys', {
+  args: { handler: Schema.optional(Schema.declare<(event: KeyboardEvent) => void>((value): value is (event: KeyboardEvent) => void => typeof value === 'function')) },
+}, (node: HTMLDivElement, args, changes) => Effect.gen(function*() {
+  let handler = args.handler
+  const capture = (event: KeyboardEvent): void => { handler?.(event) }
+  yield* Effect.acquireRelease(
+    Effect.sync(() => { node.addEventListener('keydown', capture, true) }),
+    () => Effect.sync(() => { node.removeEventListener('keydown', capture, true) }),
+  )
+  yield* Stream.runForEach(changes, current => Effect.sync(() => { handler = current.handler }))
+  return Component.noop
+}))
+
 /**
- * Render a centered, body-portaled modal over a blurred page mask.
- * @param props.open - whether the dialog is showing.
- * @param props.onClose - application close command, Escape, or mask click; while a menu is open inside the
- * dialog, Escape belongs to that menu first.
- * @param props.title - dialog heading (aria-label in every mode).
- * @param props.tone - warning adds an amber title icon and compact title-to-body spacing; ignored for headless dialogs.
- * @param props.closeLabel - localized accessible close-button label.
- * @param props.description - optional supporting sentence under the title.
- * @param props.children - dialog body; mark its initial-focus control with
- * data-modal-autofocus instead of React autoFocus to preserve return focus.
- * @param props.footer - action row (Cancel / Create).
- * @param props.contentClassName - optional class for a scrollable content region.
- * @param props.backdropBlur - disable when the caller already blurs the page; defaults to true.
- * @param props.shortcutModal - command scope allowed by shortcut owners; unnamed
- * dialogs block application commands unless their owner allows the "other" scope.
- * @param props.headless - render children directly in the card (no default
- * header/close/body chrome); mask, card, Escape, and aria-label remain.
- * @param props.onKeyDownCapture - handle a nested dialog's keys before the document Escape listeners.
- * @returns null when closed; otherwise the overlay tree.
+ * Controlled native dialog. The body and footer are parent-owned named slots;
+ * every dismissal requests closure without changing the owner's open state.
+ * Initial-focus controls use data-modal-autofocus to preserve invoking focus.
  */
-export function Modal({
-  open, onClose, title, closeLabel, description, children, footer, className, contentClassName,
-  onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, tone,
-}: ModalProps) {
-  const dialog = useRef<HTMLDivElement>(null)
-  useModalLayer(dialog, open, onClose)
-
-  if (!open) return null
-
-  return createPortal((
-    <div className={css.root} role="presentation" onKeyDownCapture={onKeyDownCapture}>
-      <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={onClose} />
-      <div
-        ref={dialog}
-        tabIndex={-1}
-        data-shortcut-modal={shortcutModal}
-        className={clsx(css.dialog, !headless && tone === 'warning' && css.warning, className)}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        {headless
-          ? children
-          : (
-            <>
-              <div className={clsx(css.content, contentClassName)}>
-                <div className={css.header}>
-                  <h2 className={css.title}>
-                    {tone === 'warning' && <IconWarningOutlineRegular size={18} className={css.warningIcon} aria-hidden="true" />}
-                    {title}
-                  </h2>
-                  <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
-                    <IconCloseOutlineRegular size={14} />
-                  </button>
-                </div>
-                {description !== undefined && description !== '' && (
-                  <p className={css.description}>{description}</p>
-                )}
-                {children !== undefined && <div className={css.body}>{children}</div>}
-              </div>
-              {footer !== undefined && <div className={css.footer}>{footer}</div>}
-            </>
-          )}
-      </div>
-    </div>
-  ), document.body)
-}
+export const Modal = Html.component({
+  name: 'Modal',
+  props: componentProps<ModalProps>(),
+  model: Schema.Null,
+  message: ModalMessage,
+  events: ModalEvents,
+  slots: ['body', 'footer'],
+}).make({
+  init: () => null,
+  update: ($, _message) => $.emit(ModalMessage.RequestedClose()),
+  view: (h, _model) => {
+    const { open, title, closeLabel, description, className, contentClassName, onKeyDownCapture,
+      headless = false, backdropBlur = true, shortcutModal, tone } = h.props
+    if (!open) return null
+    return h.div.class(css.root).popover('manual', true).attr('role', 'presentation')
+      .onMount(CaptureKeys({ handler: onKeyDownCapture }))
+      .children(
+        h.div.class(css.mask).attr('style', backdropBlur ? undefined : 'backdrop-filter:none')
+          .attr('aria-hidden', 'true').on('click', ModalMessage.RequestedClose()),
+        h.div.class(css.dialog, !headless && tone === 'warning' && css.warning, className ?? false)
+          .attr('tabindex', '-1').attr('data-shortcut-modal', shortcutModal === undefined ? undefined : String(shortcutModal))
+          .attr('role', 'dialog').attr('aria-modal', 'true').attr('aria-label', title)
+          .onMount(ModalLayer({ open: true }).pipe(Mount.map(() => ModalMessage.RequestedClose())))
+          .children(headless ? h.slots.body : [
+            h.div.class(css.content, contentClassName ?? false).children(
+              h.div.class(css.header).children(
+                h.h2.class(css.title).children(
+                  tone === 'warning' ? IconWarningOutlineRegular(h, { props: { size: 18, className: css.warningIcon } }) : null,
+                  title,
+                ),
+                h.button.attr('type', 'button').class(css.close).attr('aria-label', closeLabel)
+                  .on('click', ModalMessage.RequestedClose())
+                  .children(IconCloseOutlineRegular(h, { props: { size: 14 } })),
+              ),
+              description !== undefined && description !== '' ? h.p.class(css.description).children(description) : null,
+              h.slots.body === undefined ? null : h.div.class(css.body).children(h.slots.body),
+            ),
+            h.slots.footer === undefined ? null : h.div.class(css.footer).children(h.slots.footer),
+          ]),
+      )
+  },
+})

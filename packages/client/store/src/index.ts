@@ -21,16 +21,17 @@ import { attachPersistence, devFreeze } from './persist.ts'
 
 export { type EffectStoreHandle, type EffectStoreInstance, defineEffectStore } from './effect/store.component.ts'
 export type { PersistenceSource } from './persist.ts'
+export { SnapshotAtoms, atomRead } from './atoms.ts'
 
 // Store contract types are ui-slots authority; re-exported beside the engine
 // so store consumers get one import path.
 export type {
-  ActionsDecl, BakedActions, BoundActions, DefineStore, HandleOf, MaybeSnapshotSelectorHook,
-  ObservableSnapshot, PropsStore, SnapshotSelectorHook, StoreDecl, StoreFactory,
+  ActionsDecl, BakedActions, BoundActions, DefineStore, HandleOf,
+  ObservableSnapshot, PropsStore, StoreDecl, StoreFactory,
   StoreHandle, StoreInstance, StoreSpec,
 } from './contract.ts'
 
-/** Writable snapshot store (bare data face; React selector hooks are synthesized in ui-renderer). */
+/** Writable snapshot store; components receive read-only atoms and declared actions instead. */
 export interface SnapshotStore<T> extends ObservableSnapshot<T> {
   /**
    * Mutate the state through an immer draft.

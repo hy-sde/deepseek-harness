@@ -1,6 +1,6 @@
 /**
  * Browser half: `ctx.resources` (protocol-registered providers, pinning, live
- * sources) and the `useResource` global standard hook.
+ * sources) and the global keyed resource atom resolver.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only service merge for ctx.slots.
@@ -15,7 +15,7 @@ export type {
   Resources,
   ResourceSnapshot,
   ResourceStatus,
-  UseResource,
+  ResourceAtoms,
 } from './contract.ts'
 export type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 
@@ -24,7 +24,7 @@ export const inject = ['slots']
 
 /**
  * Client plugin body: provide `ctx.resources` and contribute the `resource`
- * root keyed hook that reaches every slot component as `useResource`.
+ * root keyed source that the renderer adapts into resource atoms.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -36,6 +36,6 @@ export function apply(ctx: ClientContext): void {
   // that registered into it.
   ctx.effect(() => () => { void disposeService() }, 'client-resources: service face')
   ctx.slots.provideRoot({
-    keyedHooks: { resource: address => resources.source(address) },
+    keyedSources: { resource: address => resources.source(address) },
   } satisfies RootStandardSourceContribution)
 }

@@ -1,22 +1,29 @@
 /** Accessible menu groups with shared sticky-heading presentation and viewport observation. */
-import { useId, type ReactNode } from 'react'
+import { Component, Mount } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
+import { componentProps } from './props.ts'
 import css from './MenuGroup.module.css'
 
-/**
- * Render a named group with an instance-owned heading id and an inaccessible position sentinel.
- * @param props - Caller-localized label and optional menu rows.
- * @returns A section named by its direct heading, followed by the supplied children.
- */
-export function MenuGroup({ label, children }: { label: string; children?: ReactNode }) {
-  const headingId = useId()
-  return (
-    <section role="group" aria-labelledby={headingId} data-menu-group="" className={css.group}>
-      <span aria-hidden="true" data-menu-group-start="" className={css.start} />
-      <div id={headingId} data-menu-group-heading="" className={css.heading}>{label}</div>
-      {children}
-    </section>
-  )
-}
+export const MenuGroup = Html.component({
+  name: 'MenuGroup', props: componentProps<{ readonly label: string }>(),
+  model: Schema.Struct({}), message: Schema.Never, slots: ['rows'],
+}).make({
+  init: () => ({}), update: $ => $.model,
+  view: h => h.section.attr('role', 'group').attr('aria-labelledby', h.id('heading'))
+    .attr('data-menu-group', '').class(css.group).children(
+      h.span.attr('aria-hidden', 'true').attr('data-menu-group-start', '').class(css.start),
+      h.div.attr('id', h.id('heading')).attr('data-menu-group-heading', '').class(css.heading).children(h.props.label),
+      h.slots.rows,
+    ),
+})
+
+/** Observe only while the native viewport is mounted. */
+export const StickyMenuGroups = Mount.make('StickyMenuGroups', {}, (viewport: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => observeStickyMenuGroups(viewport)),
+    dispose => Effect.sync(dispose),
+  ).pipe(Effect.asVoid, Effect.as(Component.noop)))
 
 /**
  * Update heading backgrounds asynchronously from native intersection and viewport-size observations.

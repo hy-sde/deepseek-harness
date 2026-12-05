@@ -1,16 +1,14 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import clsx from 'clsx'
+import { Command, Mount, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
+import { componentProps } from './props.ts'
+import { CopyOutput, ResetCopied } from './output-block-commands.ts'
 import { FoldToggle } from './FoldToggle.tsx'
-import { writeClipboard } from './clipboard.ts'
 import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
 import cardCss from './CodeCard.module.css'
-import {
-  grammarLoadCount,
-  highlightLines,
-  subscribeGrammarLoaded,
-  type HighlightSpan,
-} from './markdown/highlight.ts'
-import { useViewportHighlighting } from './markdown/useViewportHighlighting.ts'
+import { highlightLines, supportsHighlighting } from './markdown/highlight.ts'
+import { grammarRevision } from './code-highlighting.ts'
+import { observeHighlightViewport } from './markdown/useViewportHighlighting.ts'
 import css from './ReadBlock.module.css'
 
 /**
@@ -56,96 +54,64 @@ export interface ReadBlockLabels extends CodeToolbarLabels {
   expand: (hidden: number) => string
 }
 
-function renderSpans(spans: readonly HighlightSpan[]) {
-  return spans.map((span, index) => <span key={index} style={span.style}>{span.text}</span>)
-}
+const ActivateHighlighting = Mount.make('ReadBlock.ActivateHighlighting', {}, (element: HTMLDivElement) =>
+  Effect.callback<boolean>(resume => {
+    const release = observeHighlightViewport(element, () => { resume(Effect.succeed(true)) })
+    return Effect.sync(release)
+  }))
 
-/**
- * Render a read tool result as a line-numbered, optionally syntax-highlighted
- * file view.
- * @param props - see {@link ReadBlockProps}.
- * @returns the read block element.
- */
-export function ReadBlock({
-  label,
-  labels,
-  lines,
-  totalLines,
-  lang,
-  maxLines = DEFAULT_READ_MAX_LINES,
-  className,
-}: ReadBlockProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const highlighting = useViewportHighlighting(rootRef, lang)
-  // Whole-window highlighting preserves multiline grammar context; copy uses
-  // the same text without gutter or banner chrome.
-  const raw = useMemo(() => lines.map(line => line.text).join('\n'), [lines])
-  // Re-render when a lazy grammar finishes loading, so a read card that showed
-  // plain text while its language's grammar imported picks up highlighting. The
-  // snapshot value is opaque; only its change across renders drives the memo.
-  const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  const highlighted = useMemo(
-    () => highlighting ? highlightLines(raw, lang) : undefined,
-    [highlighting, raw, lang, loaded],
-  )
-  const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [wrapped, setWrapped] = useState(false)
-
-  const onCopy = useCallback(() => {
-    if (copied) return
-    void writeClipboard(raw).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      window.setTimeout(() => { setCopied(false) }, 1000)
-    })
-  }, [copied, raw])
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
-  const hidden = lines.length - maxLines
-  const capped = hidden > 0 && !expanded
-  const headLines = Math.ceil(maxLines / 2)
-  const tailLines = maxLines - headLines
-  // A read is a window when its returned lines are fewer than the file's total;
-  // the note states that so a reader is not misled that the file ends here.
-  const windowed = lines.length < totalLines
-
-  const rows = (slice: readonly (readonly [ReadBlockLine, readonly HighlightSpan[] | undefined])[]) =>
-    slice.map(([line, spans]) => (
-      <div key={line.number} className={css.line}>
-        <span className={css.gutter} aria-hidden>{line.number}</span>
-        <span className={css.content}>{spans === undefined ? line.text : renderSpans(spans)}</span>
-      </div>
+/** Native file window with viewport-lazy highlighting and scoped copy feedback. */
+export const ReadBlock = Html.component({
+  name: 'ReadBlock',
+  props: componentProps<ReadBlockProps>(),
+  model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean, wrapped: Schema.Boolean, activated: Schema.Boolean }),
+  message: UiSchema.TaggedEnum({ Toggle: {}, Wrap: {}, Activate: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+}).make({
+  init: () => ({ expanded: false, copied: false, wrapped: false, activated: false }),
+  update: $ => {
+    switch ($.message._tag) {
+      case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
+      case 'Wrap': return $.evolve({ wrapped: !$.model.wrapped })
+      case 'Activate': return $.evolve({ activated: true })
+      case 'Copy': return $.model.copied || $.props.lines.length === 0 ? $.model
+        : $.run(CopyOutput({ text: $.props.lines.map(line => line.text).join('\n') })
+          .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
+      case 'Copied': return $.message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+        : $.model
+      case 'ResetCopied': return $.evolve({ copied: false })
+    }
+  },
+  view: (h, model) => {
+    const { label, labels, lines, totalLines, lang, maxLines = DEFAULT_READ_MAX_LINES, className } = h.props
+    const { expanded, copied, wrapped, activated } = model
+    h.read(grammarRevision)
+    const raw = lines.map(line => line.text).join('\n')
+    const highlighted = activated && supportsHighlighting(lang) ? highlightLines(raw, lang) : undefined
+    const hidden = lines.length - maxLines
+    const capped = hidden > 0 && !expanded
+    const headLines = Math.ceil(maxLines / 2)
+    const tailLines = maxLines - headLines
+    const gutterDigits = lines.reduce((digits, line) => Math.max(digits, String(line.number).length), 3)
+    const paired = lines.map((line, index) => ({ line, spans: highlighted?.[index] }))
+    const rows = (slice: typeof paired) => slice.map(({ line, spans }) => h.div.key(line.number).class(css.line).children(
+      h.span.class(css.gutter).attr('aria-hidden', 'true').children(String(line.number)),
+      h.span.class(css.content).children(spans === undefined ? line.text
+        : spans.map(span => h.span.style(span.style).children(span.text))),
     ))
-
-  const gutterDigits = lines.reduce((digits, line) => Math.max(digits, String(line.number).length), 3)
-  const gutterStyle = { '--dsl-read-gutter': `${gutterDigits}ch` } as CSSProperties
-
-  const paired = lines.map((line, index): readonly [ReadBlockLine, readonly HighlightSpan[] | undefined] =>
-    [line, highlighted?.[index]])
-
-  return (
-    <div ref={rootRef} className={clsx(cardCss.card, css.block, className)} data-read="" data-code-wrap={wrapped} style={gutterStyle}>
-      <CodeToolbar
-        lang={lang} title={label} status={windowed ? labels.window(lines.length, totalLines) : undefined}
-        labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied} copied={copied} wrapped={wrapped}
-        // Empty files must not replace the clipboard with empty text.
-        onCopy={lines.length > 0 ? onCopy : undefined} onWrap={() => { setWrapped(value => !value) }}
-      />
-      <div className={cardCss.body}>
-        {rows(capped ? paired.slice(0, headLines) : paired)}
-        {hidden > 0 && (
-          <FoldToggle
-            className={css.expand}
-            expanded={expanded}
-            hidden={hidden}
-            labels={labels}
-            onToggle={onToggle}
-          />
-        )}
-        {capped && rows(paired.slice(paired.length - tailLines))}
-      </div>
-    </div>
-  )
-}
+    const root = h.div.class(cardCss.card, css.block, className ?? false).attr('data-read', '')
+      .attr('data-code-wrap', String(wrapped)).style({ '--dsl-read-gutter': `${gutterDigits}ch` })
+    return (supportsHighlighting(lang) ? root.onMount(ActivateHighlighting().pipe(Mount.map(() => ({ _tag: 'Activate' as const })))) : root).children(
+      CodeToolbar(h, { props: {
+        lang, title: label, status: lines.length < totalLines ? labels.window(lines.length, totalLines) : undefined,
+        labels, copyLabel: labels.copy, copiedLabel: labels.copied, copied, wrapped,
+        copyable: lines.length > 0, wrappable: true,
+      }, onEmit: { Copy: () => ({ _tag: 'Copy' }), Wrap: () => ({ _tag: 'Wrap' }) } }),
+      h.div.class(cardCss.body).children(
+        ...rows(capped ? paired.slice(0, headLines) : paired),
+        hidden > 0 ? FoldToggle(h, { className: css.expand, expanded, hidden, labels }).on('click', { _tag: 'Toggle' }) : undefined,
+        ...rows(capped && tailLines > 0 ? paired.slice(paired.length - tailLines) : []),
+      ),
+    )
+  },
+})

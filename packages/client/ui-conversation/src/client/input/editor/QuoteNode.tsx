@@ -1,6 +1,9 @@
 /** Atomic composer quote node and whole-node removal command. */
 
-import type { JSX } from 'react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposerDecorator } from './DecoratorPortals.tsx'
 import { QuotePreview } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -25,28 +28,33 @@ export type SerializedQuoteNode = Spread<{
 /** Remove one quote occurrence by its Lexical identity. */
 export const REMOVE_QUOTE_COMMAND = createCommand<NodeKey>('REMOVE_QUOTE_COMMAND')
 
-/** Pure React face of one quote node. */
-export function QuoteNodeView({ editor, nodeKey, text, summary, labels }: {
+/** Native presentation inputs of one quote occurrence. */
+export interface QuoteNodeViewProps {
   readonly editor: LexicalEditor
   readonly nodeKey: NodeKey
   readonly text: string
   readonly summary?: QuoteSummary | undefined
   readonly labels: QuoteNodeLabels
-}) {
-  return (
-    <QuotePreview
-      text={text}
-      summary={summary}
-      removal={{
-        label: labels.remove,
-        onRemove: () => { editor.dispatchCommand(REMOVE_QUOTE_COMMAND, nodeKey) },
-      }}
-    />
-  )
 }
 
+export const QuoteNodeView = Html.component({
+  name: 'QuoteNodeView', props: componentProps<QuoteNodeViewProps>(),
+  model: Schema.Void, message: Schema.Never,
+}).make({
+  init: () => undefined,
+  update: $ => $.model,
+  view: h => QuotePreview(h, { props: {
+    text: h.props.text,
+    summary: h.props.summary,
+    removal: {
+      label: h.props.labels.remove,
+      onRemove: () => { h.props.editor.dispatchCommand(REMOVE_QUOTE_COMMAND, h.props.nodeKey) },
+    },
+  } }),
+})
+
 /** One selected transcript range represented as an atomic inline decorator. */
-export class QuoteNode extends DecoratorNode<JSX.Element> {
+export class QuoteNode extends DecoratorNode<ComposerDecorator> {
   __text: string
   __summary: QuoteSummary | undefined
   __labels: QuoteNodeLabels
@@ -144,16 +152,11 @@ export class QuoteNode extends DecoratorNode<JSX.Element> {
   }
 
   /** Render the quote body and its independent close control. */
-  override decorate(editor: LexicalEditor): JSX.Element {
-    return (
-      <QuoteNodeView
-        editor={editor}
-        nodeKey={this.__key}
-        text={this.__text}
-        summary={this.__summary}
-        labels={this.__labels}
-      />
-    )
+  override decorate(editor: LexicalEditor): ComposerDecorator {
+    return {
+      kind: 'quote',
+      props: { editor, nodeKey: this.__key, text: this.__text, summary: this.__summary, labels: this.__labels },
+    }
   }
 }
 

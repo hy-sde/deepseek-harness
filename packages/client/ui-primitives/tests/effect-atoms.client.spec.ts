@@ -1,138 +1,167 @@
 // @vitest-environment jsdom
-/**
- * Effect-port render equivalence for Pill, StateDot, and ShortcutKeys: each
- * Effect component must render the same DOM shape as its React twin (tag
- * names, CSS-module classes, data attributes) so both engines stay visually
- * identical while the dual runtime stands.
- */
+import { UiSchema } from '@effect/ui'
+import { BrowserHost, Html, HtmlCommand } from '@effect/ui/html'
+import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { EffectRenderer } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
-import type { EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
-import cssPill from '../src/Pill.module.css'
-import cssDot from '../src/StateDot.module.css'
-import cssKeys from '../src/ShortcutKeys.module.css'
-import { PillEffect } from '../src/Pill.component.ts'
-import { StateDotEffect } from '../src/StateDot.component.ts'
-import { ShortcutKeysEffect } from '../src/ShortcutKeys.component.ts'
+import { Button, ButtonIcon } from '../src/Button.tsx'
+import { Input } from '../src/Input.tsx'
+import { Pill } from '../src/Pill.tsx'
+import { ShortcutKeys } from '../src/ShortcutKeys.tsx'
+import { FoldToggle } from '../src/FoldToggle.tsx'
+import buttonCss from '../src/Button.module.css'
+import pillCss from '../src/Pill.module.css'
+import keyCss from '../src/ShortcutKeys.module.css'
+import { nativeDOM, settle } from './native-controls.ts'
 
-function stubHost(component: unknown, props: Record<string, unknown>): EffectHostFace {
-  const entry: StoredEntry = { component, options: {} }
-  return {
-    entries: () => [entry],
-    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props }),
-    localeSeat: () => undefined,
-    storeSnapshotOf: () => undefined,
-  }
+const ButtonRef = Html.ref('Action', 'button')
+const InputRef = Html.ref('Search', 'input')
+const Messages = UiSchema.TaggedEnum({
+  Clicked: {}, Edited: { value: Schema.String },
+  Focus: { target: Schema.Literals(['button', 'input']) }, Found: { found: Schema.Boolean },
+})
+const props = {
+  show: true, disabled: false, variant: 'outline' as const, interactive: false, active: false,
+  tooltip: false, expanded: false,
 }
-
-/** Mount one component into `container` and wait for the first commit. */
-async function mountEffect(container: HTMLElement, component: unknown, props: Record<string, unknown>) {
-  const renderer = new EffectRenderer(stubHost(component, props))
-  const mount = renderer.mount('t.effect.atoms', container)
-  await new Promise(resolve => setTimeout(resolve, 50))
-  return mount
-}
-
-describe('PillEffect', () => {
-  it('renders an inert span.pill', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, PillEffect, { label: 'Beta', interactive: false })
-    const pill = container.querySelector(`span.${cssPill.pill}`)
-    expect(pill).not.toBeNull()
-    expect(pill?.classList.contains(cssPill.interactive!)).toBe(false)
-    expect(pill?.textContent).toBe('Beta')
-    expect(container.querySelector('button')).toBeNull()
-    mount.dispose()
-  })
-
-  it('renders an interactive button.pill.interactive', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, PillEffect, { label: 'Beta', interactive: true })
-    const pill = container.querySelector(`button.${cssPill.pill}.${cssPill.interactive}`)
-    expect(pill).not.toBeNull()
-    expect(pill?.getAttribute('type')).toBe('button')
-    mount.dispose()
-  })
-
-  it('carries the active class only when active', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const inert = await mountEffect(container, PillEffect, { label: 'x', active: true })
-    expect(container.querySelector(`span.${cssPill.pill}`)?.classList.contains(cssPill.active!)).toBe(true)
-    inert.dispose()
-    container.textContent = ''
-    const off = await mountEffect(container, PillEffect, { label: 'x' })
-    expect(container.querySelector(`span.${cssPill.pill}`)?.classList.contains(cssPill.active!)).toBe(false)
-    off.dispose()
-  })
+const Atoms = Html.component({
+  name: 'AtomsFixture',
+  model: Schema.Struct({ clicks: Schema.Number, edited: Schema.String, found: Schema.Boolean }),
+  message: Messages,
+  props: Schema.Struct({
+    show: Schema.Boolean, disabled: Schema.Boolean,
+    variant: Schema.Literals(['primary', 'ghost', 'outline', 'toolbar']),
+    interactive: Schema.Boolean, active: Schema.Boolean, tooltip: Schema.Boolean, expanded: Schema.Boolean,
+  }),
+}).make({
+  init: () => ({ clicks: 0, edited: '', found: false }),
+  update: ($, message) => {
+    switch (message._tag) {
+      case 'Clicked': return { ...$.model, clicks: $.model.clicks + 1 }
+      case 'Edited': return { ...$.model, edited: message.value }
+      case 'Found': return { ...$.model, found: message.found }
+      case 'Focus': return $.run(message.target === 'button'
+        ? HtmlCommand.focus(ButtonRef, Messages.Found)
+        : HtmlCommand.focus(InputRef, Messages.Found))
+    }
+  },
+  view: h => h.div.children(
+    h.props.show ? [
+      Button(h, { variant: h.props.variant, size: 'sm' }).ref(ButtonRef)
+        .prop('disabled', h.props.disabled).on('click', Messages.Clicked())
+        .children(ButtonIcon(h).children(h.svg.attr('data-testid', 'button-icon')), 'Go'),
+      Input(h, { className: 'placed' }, h.svg.attr('data-testid', 'input-icon'))
+        .ref(InputRef).attr('aria-label', 'Search').attr('placeholder', 'search').value('q')
+        .on('input', ({ value }) => Messages.Edited({ value })),
+    ] : undefined,
+    Pill(h, { interactive: h.props.interactive, active: h.props.active, className: 'capsule' })
+      .on('click', Messages.Clicked()).children('tab'),
+    ShortcutKeys(h, { keys: ['⌘', '+', 'K'], variant: h.props.tooltip ? 'tooltip' : 'plain' }),
+    FoldToggle(h, { expanded: h.props.expanded, hidden: 4, className: 'fold', labels: {
+      collapseAria: 'Collapse lines', expandAria: count => `Expand ${count} lines`,
+      collapse: 'Collapse', expand: count => `Show ${count} more`,
+    } }).on('click', Messages.Clicked()),
+  ),
 })
 
-describe('StateDotEffect', () => {
-  it('renders the ongoing spinner svg with data-state', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, StateDotEffect, { state: 'ongoing' })
-    const spinner = container.querySelector(`svg.${cssDot.spinner}`)
-    expect(spinner).not.toBeNull()
-    expect(spinner?.getAttribute('data-state')).toBe('ongoing')
-    expect(spinner?.getAttribute('viewBox')).toBe('0 0 24 24')
-    expect(spinner?.querySelector('circle')).not.toBeNull()
-    mount.dispose()
-  })
+describe('native atoms', () => {
+  it.each(['button', 'input'] as const)('keeps %s refs on the native target and releases them when removed', target => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    root.send(Messages.Focus({ target }))
+    yield* settle
+    expect(document.activeElement).toBe(container.querySelector(target))
+    expect(root.model()?.found).toBe(true)
+    root.setProps({ ...props, show: false })
+    yield* settle
+    root.send(Messages.Focus({ target }))
+    yield* settle
+    expect(root.model()?.found).toBe(false)
+  })))
 
-  it.each(['done', 'warning', 'error', 'idle'] as const)('renders a span.dot for %s', async (state) => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, StateDotEffect, { state })
-    const dot = container.querySelector(`span.${cssDot.dot}`)
-    expect(dot).not.toBeNull()
-    expect(dot?.getAttribute('data-state')).toBe(state)
-    mount.dispose()
-  })
+  it('renders leading icons, forwards button messages and blocks disabled activation', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    const button = container.querySelector<HTMLButtonElement>('button')!
+    expect(button.textContent).toBe('Go')
+    expect(button.querySelector('[data-testid="button-icon"]')).not.toBeNull()
+    button.click()
+    yield* settle
+    expect(root.model()?.clicks).toBe(1)
+    root.setProps({ ...props, disabled: true })
+    yield* settle
+    button.click()
+    yield* settle
+    expect(root.model()?.clicks).toBe(1)
+  })))
 
-  it('renders step appearance with the check glyph for done', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, StateDotEffect, { state: 'done', appearance: 'step' })
-    const step = container.querySelector(`span.${cssDot.step}`)
-    expect(step).not.toBeNull()
-    expect(step?.getAttribute('data-state')).toBe('done')
-    expect(step?.querySelector('svg[data-icon]')?.getAttribute('data-icon')).toContain('check')
-    mount.dispose()
-  })
-})
+  it('changes variant without replacing the focused native button', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    const button = container.querySelector<HTMLButtonElement>('button')!
+    button.focus()
+    expect(button.classList.contains(buttonCss.outline!)).toBe(true)
+    for (const variant of ['primary', 'ghost', 'toolbar', 'outline'] as const) {
+      root.setProps({ ...props, variant })
+      yield* settle
+      expect(container.querySelector('button')).toBe(button)
+      expect(document.activeElement).toBe(button)
+      expect(button.classList.contains(buttonCss.outline!)).toBe(variant === 'outline')
+    }
+  })))
 
-describe('ShortcutKeysEffect', () => {
-  it('renders kbd.key chips in key order', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, ShortcutKeysEffect, { keys: ['⌘', 'K'] })
-    const keys = container.querySelectorAll(`span.${cssKeys.keys} kbd.${cssKeys.key}`)
-    expect(keys.length).toBe(2)
-    expect(keys[0]?.textContent).toBe('⌘')
-    expect(keys[1]?.textContent).toBe('K')
-    mount.dispose()
-  })
+  it('keeps input value controlled and receives native value payloads through its frame', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    const input = container.querySelector('input')!
+    expect(input.value).toBe('q')
+    expect(input.placeholder).toBe('search')
+    expect(input.parentElement?.classList.contains('placed')).toBe(true)
+    expect(input.previousElementSibling?.querySelector('[data-testid="input-icon"]')).not.toBeNull()
+    input.value = 'qq'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    yield* settle
+    expect(root.model()?.edited).toBe('qq')
+    expect(input.value).toBe('q')
+  })))
 
-  it('renders + as kbd.separator', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, ShortcutKeysEffect, { keys: ['⌘', '+', 'K'] })
-    expect(container.querySelector(`span.${cssKeys.keys} kbd.${cssKeys.separator}`)?.textContent).toBe('+')
-    expect(container.querySelectorAll(`kbd.${cssKeys.key}`).length).toBe(2)
-    mount.dispose()
-  })
+  it('changes static pills into interactive buttons while preserving active and caller styling', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    expect(container.querySelector('.capsule')?.tagName).toBe('SPAN')
+    expect(container.querySelector('.capsule')?.classList.contains(pillCss.active!)).toBe(false)
+    root.setProps({ ...props, interactive: true, active: true })
+    yield* settle
+    const pill = container.querySelector<HTMLButtonElement>('.capsule')!
+    expect(pill.tagName).toBe('BUTTON')
+    expect(pill.type).toBe('button')
+    expect(pill.classList.contains(pillCss.active!)).toBe(true)
+    pill.click()
+    yield* settle
+    expect(root.model()?.clicks).toBe(1)
+    root.setProps({ ...props, active: true })
+    yield* settle
+    expect(container.querySelector('.capsule')?.classList.contains(pillCss.active!)).toBe(true)
+  })))
 
-  it('carries the tooltip variant classes', async () => {
-    const container = document.createElement('div')
-    document.body.append(container)
-    const mount = await mountEffect(container, ShortcutKeysEffect, { keys: ['⌘', '+', 'K'], variant: 'tooltip' })
-    const keys = container.querySelector(`span.${cssKeys.keys}`)
-    expect(keys?.classList.contains(cssKeys.tooltip!)).toBe(true)
-    expect(keys?.classList.contains(cssKeys.joined!)).toBe(true)
-    mount.dispose()
-  })
+  it('keeps shortcut order, separators and tooltip grouping', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    expect([...container.querySelectorAll('kbd')].map(key => key.textContent)).toEqual(['⌘', '+', 'K'])
+    expect(container.querySelector(`kbd.${keyCss.separator}`)?.textContent).toBe('+')
+    expect(container.querySelectorAll(`kbd.${keyCss.key}`)).toHaveLength(2)
+    root.setProps({ ...props, tooltip: true })
+    yield* settle
+    const keys = container.querySelector('kbd')!.parentElement!
+    expect(keys.classList.contains(keyCss.tooltip!)).toBe(true)
+    expect(keys.classList.contains(keyCss.joined!)).toBe(true)
+  })))
+
+  it('preserves localized fold labels and native expanded state', () => nativeDOM(container => Effect.gen(function*() {
+    const root = yield* BrowserHost.mountEffect(Atoms, props, container)
+    const fold = container.querySelector<HTMLButtonElement>('.fold')!
+    expect(fold.getAttribute('aria-label')).toBe('Expand 4 lines')
+    expect(fold.textContent).toBe('Show 4 more')
+    fold.click()
+    yield* settle
+    expect(root.model()?.clicks).toBe(1)
+    root.setProps({ ...props, expanded: true })
+    yield* settle
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    expect(fold.getAttribute('aria-label')).toBe('Collapse lines')
+    expect(fold.textContent).toBe('Collapse')
+  })))
 })

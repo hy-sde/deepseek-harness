@@ -1,4 +1,8 @@
-/** Shared language, wrapping, and clipboard controls for code cards. */
+/** Shared language, wrapping, and clipboard controls for native code cards. */
+import { UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
 import {
   IconCheckOutlineRegular, IconCopyOutlineRegular, IconNowrapFillRegular, IconWrapFillRegular,
 } from './icons/index.tsx'
@@ -6,18 +10,13 @@ import { Tooltip } from './Tooltip.tsx'
 import { supportsHighlighting } from './markdown/highlight.ts'
 import css from './CodeCard.module.css'
 
-/** Localized language fallback and wrapping actions supplied by the card owner. */
 export interface CodeToolbarLabels {
-  /** Title for an absent or unsupported language. */
   codeLabel: string
-  /** Action that enables wrapping. */
   wrapLabel: string
-  /** Action that preserves source columns with horizontal scrolling. */
   unwrapLabel: string
 }
 
-/** Display state and callbacks for a code card's toolbar. */
-interface CodeToolbarProps {
+export interface CodeToolbarProps {
   lang?: string | undefined
   title?: string | undefined
   status?: string | undefined
@@ -26,37 +25,54 @@ interface CodeToolbarProps {
   copiedLabel: string
   copied: boolean
   wrapped: boolean
-  onCopy?: (() => void) | undefined
-  onWrap?: (() => void) | undefined
+  copyable?: boolean | undefined
+  wrappable?: boolean | undefined
 }
 
-/**
- * Render a language label and keyboard-accessible icon actions with tooltips.
- * @param props - Localized labels, current state, and card-owned actions.
- * @returns The shared code-card header.
- */
-export function CodeToolbar({ lang, title, status, labels, copyLabel, copiedLabel, copied, wrapped, onCopy, onWrap }: CodeToolbarProps) {
-  const wrapLabel = wrapped ? labels.unwrapLabel : labels.wrapLabel
-  const clipboardLabel = copied ? copiedLabel : copyLabel
-  return (
-    <div className={css.header} data-code-block-banner>
-      <div className={css.heading}>
-        <span className={css.language}>{supportsHighlighting(lang) ? lang : labels.codeLabel}</span>
-        {title !== undefined && <span className={css.title} title={title}>{title}</span>}
-      </div>
-      <div className={css.actions}>
-        {status !== undefined && <span className={css.status}>{status}</span>}
-        {onWrap !== undefined && <Tooltip label={wrapLabel} side="top" portal>
-          <button type="button" className={css.action} aria-label={labels.wrapLabel} aria-pressed={wrapped} onClick={onWrap}>
-            {wrapped ? <IconNowrapFillRegular size={14} /> : <IconWrapFillRegular size={14} />}
-          </button>
-        </Tooltip>}
-        {onCopy !== undefined && <Tooltip label={clipboardLabel} side="top" portal>
-          <button type="button" className={css.action} aria-label={clipboardLabel} onClick={onCopy}>
-            {copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
-          </button>
-        </Tooltip>}
-      </div>
-    </div>
-  )
-}
+const Actions = UiSchema.TaggedEnum({ Copy: {}, Wrap: {} })
+export const CodeToolbar = Html.component({
+  name: 'CodeToolbar',
+  props: componentProps<CodeToolbarProps>(),
+  model: Schema.Null,
+  message: Actions,
+  events: Actions,
+}).make({
+  init: () => null,
+  update: ($, message) => $.emit(message),
+  view: h => {
+    const { lang, title, status, labels, copyLabel, copiedLabel, copied, wrapped,
+      copyable = true, wrappable = false } = h.props
+    const wrapLabel = wrapped ? labels.unwrapLabel : labels.wrapLabel
+    const clipboardLabel = copied ? copiedLabel : copyLabel
+    return h.div.class(css.header).attr('data-code-block-banner', '').children(
+      h.div.class(css.heading).children(
+        h.span.class(css.language).children(supportsHighlighting(lang) ? lang : labels.codeLabel),
+        title !== undefined && h.span.class(css.title).attr('title', title).children(title),
+      ),
+      h.div.class(css.actions).children(
+        status !== undefined && h.span.class(css.status).children(status),
+        wrappable && Tooltip(h, {
+          props: { label: wrapLabel, side: 'top', portal: true },
+          view: tip => h.span.style({ display: 'contents' }).children(
+            tip.trigger(h.button.attr('type', 'button').class(css.action)
+              .attr('aria-label', labels.wrapLabel).attr('aria-pressed', wrapped ? 'true' : 'false')
+              .on('click', { _tag: 'Wrap' })).children(wrapped
+                ? IconNowrapFillRegular(h, { props: { size: 14 } })
+                : IconWrapFillRegular(h, { props: { size: 14 } })),
+            tip.open ? tip.popup(h.span) : null,
+          ),
+        }),
+        copyable && Tooltip(h, {
+          props: { label: clipboardLabel, side: 'top', portal: true },
+          view: tip => h.span.style({ display: 'contents' }).children(
+            tip.trigger(h.button.attr('type', 'button').class(css.action)
+              .attr('aria-label', clipboardLabel).on('click', { _tag: 'Copy' })).children(copied
+                ? IconCheckOutlineRegular(h, { props: { size: 14 } })
+                : IconCopyOutlineRegular(h, { props: { size: 14 } })),
+            tip.open ? tip.popup(h.span) : null,
+          ),
+        }),
+      ),
+    )
+  },
+})

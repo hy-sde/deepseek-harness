@@ -1,7 +1,9 @@
-import { useCallback, useState, type ReactNode } from 'react'
-import clsx from 'clsx'
+import { Command, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
+import { CopyOutput, ResetCopied } from './output-block-commands.ts'
 import { headTailCap } from './head-tail-cap.ts'
-import { useClipboardCopy } from './use-clipboard-copy.ts'
 import css from './SearchBlock.module.css'
 
 /**
@@ -155,7 +157,7 @@ function toRows(props: SearchBlockProps, collapsed: ReadonlySet<number>): Search
 }
 
 /**
- * A stable React key for a flattened render row: the group-scoped match key, a
+ * A stable key for a flattened render row: the group-scoped match key, a
  * file-index-scoped header key, or the path itself. Rows of different types
  * never collide, since each key carries its type prefix or the group index.
  * @param row - the flattened row.
@@ -169,113 +171,69 @@ function rowKey(row: SearchRow): string {
   }
 }
 
-/**
- * Render a completed search as a grouped-matches or flat-path card.
- * @param props - see {@link SearchBlockProps}.
- * @returns the search block element.
- */
-export function SearchBlock(props: SearchBlockProps) {
-  const { truncated, total, maxLines = DEFAULT_SEARCH_MAX_LINES, className } = props
-  const [expanded, setExpanded] = useState(false)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set())
-
-  // `props` is a fresh object each render, so memoizing on it never hits; the
-  // flatten is cheap, so it runs inline keyed on the collapse set instead.
-  const rows = toRows(props, collapsed)
-  const shown = shownCount(props)
-  const empty = rows.length === 0
-  const { copied, onCopy } = useClipboardCopy(copyText(props))
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
-  const toggleFile = useCallback((index: number) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev)
-      if (next.has(index)) next.delete(index)
-      else next.add(index)
-      return next
-    })
-  }, [])
-
-  const { hidden, capped, headLines, tailLines } = headTailCap(rows.length, maxLines, expanded)
-  const head = capped ? rows.slice(0, headLines) : rows
-  const naturalTail = capped ? rows.slice(rows.length - tailLines) : []
-  // When the tail slice begins inside a file's matches, its own header sits
-  // above the cut and is not shown, so those rows could not be attributed to a
-  // file. Restore the owning header at the top of the tail — unless the head
-  // slice already carries it (a single large file), where it would duplicate.
-  const tailLead = naturalTail[0]
-  const tailHeader = tailLead?.type === 'match'
-    && !head.some(row => row.type === 'file' && row.index === tailLead.fileIndex)
-    ? rows.find((row): row is Extract<SearchRow, { type: 'file' }> =>
-      row.type === 'file' && row.index === tailLead.fileIndex)
-    : undefined
-  // The restored header is itself a row. Left extra it would push the card to
-  // maxLines + 1 and overstate `hidden` by one, so it consumes a tail slot: drop
-  // the tail's first row (the match whose header this is) for it. Visible rows
-  // hold at maxLines and `hidden` stays exact; the dropped match joins the
-  // hidden middle.
-  const tail = tailHeader === undefined ? naturalTail : naturalTail.slice(1)
-
-  const renderRow = (row: SearchRow): ReactNode => {
-    if (row.type === 'path') return <div className={css.line}>{row.path}</div>
-    if (row.type === 'match') {
-      return (
-        <div className={css.line}>
-          <span className={css.lineNumber}>{row.lineNumber}: </span>
-          {row.line}
-        </div>
-      )
+/** Render a completed search as a native grouped-matches or flat-path card. */
+export const SearchBlock = Html.component({
+  name: 'SearchBlock',
+  props: componentProps<SearchBlockProps>(),
+  model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean, collapsed: Schema.Array(Schema.Number) }),
+  message: UiSchema.TaggedEnum({ Toggle: {}, ToggleFile: { index: Schema.Number }, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+}).make({
+  init: () => ({ expanded: false, copied: false, collapsed: [] }),
+  update: $ => {
+    switch ($.message._tag) {
+      case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
+      case 'ToggleFile': {
+        const index = $.message.index
+        return $.evolve({ collapsed: $.model.collapsed.includes(index)
+          ? $.model.collapsed.filter(value => value !== index) : [...$.model.collapsed, index] })
+      }
+      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput({ text: copyText($.props) })
+        .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
+      case 'Copied': return $.message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+        : $.model
+      case 'ResetCopied': return $.evolve({ copied: false })
     }
-    return (
-      <button
-        type="button"
-        className={css.fileHeader}
-        aria-expanded={!row.collapsed}
-        onClick={() => { toggleFile(row.index) }}
-      >
-        <span className={css.filePath}>{row.path}</span>
-        <span className={css.fileCount}>{row.count}</span>
-      </button>
+  },
+  view: (h, model) => {
+    const props = h.props
+    const { truncated, total, maxLines = DEFAULT_SEARCH_MAX_LINES, className, labels } = props
+    const { expanded, copied, collapsed } = model
+    const rows = toRows(props, new Set(collapsed))
+    const shown = shownCount(props)
+    const { hidden, capped, headLines, tailLines } = headTailCap(rows.length, maxLines, expanded)
+    const head = capped ? rows.slice(0, headLines) : rows
+    const naturalTail = capped && tailLines > 0 ? rows.slice(rows.length - tailLines) : []
+    const tailLead = naturalTail[0]
+    const tailHeader = tailLead?.type === 'match'
+      && !head.some(row => row.type === 'file' && row.index === tailLead.fileIndex)
+      ? rows.find((row): row is Extract<SearchRow, { type: 'file' }> => row.type === 'file' && row.index === tailLead.fileIndex)
+      : undefined
+    // Restoring the owning header consumes one tail slot, keeping the cap and hidden count exact.
+    const tail = tailHeader === undefined ? naturalTail : naturalTail.slice(1)
+    const renderRow = (row: SearchRow) => {
+      if (row.type === 'path') return h.div.class(css.line).children(row.path)
+      if (row.type === 'match') return h.div.class(css.line).children(
+        h.span.class(css.lineNumber).children(`${row.lineNumber}: `), row.line,
+      )
+      return h.button.attr('type', 'button').class(css.fileHeader).attr('aria-expanded', String(!row.collapsed))
+        .on('click', { _tag: 'ToggleFile', index: row.index }).children(
+          h.span.class(css.filePath).children(row.path), h.span.class(css.fileCount).children(String(row.count)),
+        )
+    }
+    return h.div.class(css.block, className ?? false).attr('data-search', props.kind).children(
+      h.div.class(css.header).children(
+        h.span.class(css.summary).children(summaryText(props, shown, truncated, total)),
+        rows.length > 0 ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copied ? labels.copied : labels.copy) : undefined,
+      ),
+      rows.length === 0 ? h.div.class(css.empty).children(labels.noResults) : h.div.class(css.body).children(
+        ...head.map(row => h.div.key(rowKey(row)).children(renderRow(row))),
+        hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', String(expanded))
+          .attr('aria-label', expanded ? labels.collapseAria : labels.expandAria(hidden)).on('click', { _tag: 'Toggle' })
+          .children(expanded ? labels.collapse : labels.expand(hidden)) : undefined,
+        tailHeader !== undefined ? h.div.key(`tailHeader:${rowKey(tailHeader)}`).children(renderRow(tailHeader)) : undefined,
+        ...tail.map(row => h.div.key(rowKey(row)).children(renderRow(row))),
+      ),
     )
-  }
-
-  return (
-    <div className={clsx(css.block, className)} data-search={props.kind}>
-      <div className={css.header}>
-        <span className={css.summary}>{summaryText(props, shown, truncated, total)}</span>
-        {!empty && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
-            {copied ? props.labels.copied : props.labels.copy}
-          </button>
-        )}
-      </div>
-      {empty
-        ? <div className={css.empty}>{props.labels.noResults}</div>
-        : (
-          <div className={css.body}>
-            {head.map(row => (
-              <div key={rowKey(row)}>{renderRow(row)}</div>
-            ))}
-            {hidden > 0 && (
-              <button
-                type="button"
-                className={css.expand}
-                aria-expanded={expanded}
-                aria-label={expanded ? props.labels.collapseAria : props.labels.expandAria(hidden)}
-                onClick={onToggle}
-              >
-                {expanded ? props.labels.collapse : props.labels.expand(hidden)}
-              </button>
-            )}
-            {tailHeader !== undefined && (
-              <div key={`tailHeader:${rowKey(tailHeader)}`}>{renderRow(tailHeader)}</div>
-            )}
-            {tail.map(row => (
-              <div key={rowKey(row)}>{renderRow(row)}</div>
-            ))}
-          </div>
-        )}
-    </div>
-  )
-}
+  },
+})

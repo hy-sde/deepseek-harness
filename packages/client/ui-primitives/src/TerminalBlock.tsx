@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
-import clsx from 'clsx'
+import { Command, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
+import { CopyOutput, ResetCopied } from './output-block-commands.ts'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { headTailCap } from './head-tail-cap.ts'
-import { useClipboardCopy } from './use-clipboard-copy.ts'
 import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
@@ -153,142 +155,67 @@ function runState(
   return { state: 'done', label: labels.done }
 }
 
-/**
- * Render one parsed output line. Runs without SGR state render as bare text,
- * so uncolored output carries no span wrappers.
- * @param line - the line's styled runs.
- * @returns the line's children.
- */
-function renderLine(line: AnsiLine) {
-  return line.map((span, index) => span.style === undefined
-    ? span.text
-    : <span key={index} style={span.style}>{span.text}</span>)
-}
-
-/**
- * Render a shell command as a terminal surface.
- * @param props - see {@link TerminalBlockProps}.
- * @returns the terminal block element.
- */
-export function TerminalBlock({
-  command,
-  cwd,
-  home,
-  output,
-  exitCode,
-  signal,
-  running = false,
-  background = false,
-  maxLines = DEFAULT_TERMINAL_MAX_LINES,
-  copyText,
-  runStateDot = true,
-  className,
-  labels,
-}: TerminalBlockProps) {
-  const copy = labels
-  const text = output ?? ''
-  // A command's output ends with a newline; that terminator is not an extra
-  // blank line to draw or to count against the height cap. The check runs on the
-  // PARSED lines rather than on the raw text, because a reset after the final
-  // newline (`line\n\x1b[0m`) leaves the string not ending in one while still
-  // producing a last line with nothing visible in it. A genuinely blank final
-  // line — the double newline — survives, since it has a real empty line before
-  // the terminator. The copy control's payload is unaffected.
-  const lines = useMemo(() => {
-    const parsed = parseAnsiLines(text)
+/** Render a shell command with native scoped copy and expansion state. */
+export const TerminalBlock = Html.component({
+  name: 'TerminalBlock',
+  props: componentProps<TerminalBlockProps>(),
+  model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean }),
+  message: UiSchema.TaggedEnum({ Toggle: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+}).make({
+  init: () => ({ expanded: false, copied: false }),
+  update: $ => {
+    switch ($.message._tag) {
+      case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
+      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput({ text: $.props.copyText ?? $.props.output ?? '' })
+        .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
+      case 'Copied': return $.message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+        : $.model
+      case 'ResetCopied': return $.evolve({ copied: false })
+    }
+  },
+  view: (h, model) => {
+    const { command, cwd, home, output, exitCode, signal, running = false, background = false,
+      maxLines = DEFAULT_TERMINAL_MAX_LINES, copyText, runStateDot = true, className, labels: copy } = h.props
+    const { expanded, copied } = model
+    const parsed = parseAnsiLines(output ?? '')
     const last = parsed[parsed.length - 1]
-    const terminated = parsed.length > 1 && last !== undefined
-      && last.every(span => span.text === '')
-    return terminated ? parsed.slice(0, -1) : parsed
-  }, [text])
-  const [expanded, setExpanded] = useState(false)
-  // The raw output (or the caller's override), never the rendered tree: the
-  // prompt line and the status pill are chrome the user did not run.
-  const { copied, onCopy } = useClipboardCopy(copyText ?? text)
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
-  const status = background ? undefined : statusText(exitCode, signal, copy)
-  const state = runState(running, exitCode, signal, copy)
-  const showState = runStateDot && (!background || running)
-  // A multi-line command gets one prompt row per line, so a two-command shell
-  // snippet reads as the two commands it is instead of collapsing into one
-  // ellipsized row. A trailing newline is a terminator, not an empty command.
-  const commandLines = useMemo(() => {
-    const body = command.endsWith('\n') ? command.slice(0, -1) : command
-    return body.split('\n')
-  }, [command])
-  // Read from the parsed lines the card actually renders, not from the raw text:
-  // output that is only escapes or control bytes (a lone reset, an OSC title, an
-  // erase) survives `text.trim()` yet parses to nothing visible. Judging it on
-  // the raw text would draw an output box of blank rows plus a copy control
-  // for invisible bytes, and hide the placeholder that belongs there.
-  const empty = lines.every(line => line.every(span => span.text.trim() === ''))
-  const { hidden, capped, headLines, tailLines } = headTailCap(lines.length, maxLines, expanded)
-  // A running command with nothing printed yet is banner-only; once it has
-  // printed, the output streams in under the banner as it would in a terminal.
-  const body = !background && (!running || !empty)
-
-  return (
-    <div
-      className={clsx(css.block, className)}
-      data-terminal=""
-      data-running={running ? '' : undefined}
-      data-body={body ? '' : undefined}
-    >
-      <div className={css.header} data-terminal-banner="">
-        <div className={css.prompt}>
-          {showState && <span className={css.runStateLabel} data-terminal-state-label="">{state.label}</span>}
-          {commandLines.map((line, index) => (
-            <div key={index} className={css.promptLine}>
-              {/* One dot for the card, on the first row: the exit status the
-                  view carries is the whole call's, and bash reports no
-                  per-command status, so a dot per row would assert a
-                  per-line outcome nothing here knows. */}
-              {index === 0 && showState && <StateDot state={state.state} className={css.runState} />}
-              {/* The cwd labels the CALL, so only its first row carries it. The
-                  view knows one working directory — where the call started —
-                  and a later line may well run somewhere else (a `cd` in the
-                  command is enough), so repeating the label down the rows would
-                  assert a directory per line that nothing here knows. Later
-                  rows keep a bare `$` to stay aligned as prompts. */}
-              <span className={css.cwd} data-terminal-prompt="">
-                {index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)}
-              </span>
-              <CommandText className={css.command} text={line} label={copy.commandLine(index + 1)} />
-            </div>
-          ))}
-        </div>
-        {status !== undefined && <Pill className={css.status}>{status}</Pill>}
-        {(copyText !== undefined || (!background && !running && !empty)) && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
-            {copied ? copy.copied : copy.copy}
-          </button>
-        )}
-      </div>
-      {body && (empty
-        ? <div className={css.empty}>{copy.noOutput}</div>
-        : (
-          <div className={css.output} data-terminal-output="">
-            {(capped ? lines.slice(0, headLines) : lines).map((line, index) => (
-              <div key={index} className={css.line}>{renderLine(line)}</div>
-            ))}
-            {hidden > 0 && (
-              <button
-                type="button"
-                className={css.expand}
-                aria-expanded={expanded}
-                aria-label={expanded ? copy.collapseAria : copy.expandAria(hidden)}
-                onClick={onToggle}
-              >
-                {expanded ? copy.collapse : copy.expand(hidden)}
-              </button>
-            )}
-            {capped && lines.slice(lines.length - tailLines).map((line, index) => (
-              <div key={index} className={css.line}>{renderLine(line)}</div>
-            ))}
-          </div>
-        ))}
-    </div>
-  )
-}
+    // A parsed empty terminal row is the output terminator even if an ANSI reset follows it.
+    const lines = parsed.length > 1 && last !== undefined && last.every(span => span.text === '')
+      ? parsed.slice(0, -1) : parsed
+    const status = background ? undefined : statusText(exitCode, signal, copy)
+    const state = runState(running, exitCode, signal, copy)
+    const showState = runStateDot && (!background || running)
+    const commandLines = (command.endsWith('\n') ? command.slice(0, -1) : command).split('\n')
+    const empty = lines.every(line => line.every(span => span.text.trim() === ''))
+    const { hidden, capped, headLines, tailLines } = headTailCap(lines.length, maxLines, expanded)
+    const body = !background && (!running || !empty)
+    const rows = (values: AnsiLine[]) => values.map(line => h.div.class(css.line).children(
+      ...line.map(span => span.style === undefined ? span.text : h.span.style(span.style).children(span.text)),
+    ))
+    return h.div.class(css.block, className ?? false).attr('data-terminal', '')
+      .attr('data-running', running ? '' : undefined).attr('data-body', body ? '' : undefined).children(
+        h.div.class(css.header).attr('data-terminal-banner', '').children(
+          h.div.class(css.prompt).children(
+            showState ? h.span.class(css.runStateLabel).attr('data-terminal-state-label', '').children(state.label) : undefined,
+            ...commandLines.map((line, index) => h.div.key(index).class(css.promptLine).children(
+              index === 0 && showState ? StateDot(h, { props: { state: state.state, className: css.runState } }) : undefined,
+              h.span.class(css.cwd).attr('data-terminal-prompt', '').children(index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)),
+              CommandText(h, { props: { className: css.command, text: line, label: copy.commandLine(index + 1) } }),
+            )),
+          ),
+          status !== undefined ? Pill(h, { className: css.status }).children(status) : undefined,
+          copyText !== undefined || (!background && !running && !empty)
+            ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copied ? copy.copied : copy.copy) : undefined,
+        ),
+        body ? empty ? h.div.class(css.empty).children(copy.noOutput)
+          : h.div.class(css.output).attr('data-terminal-output', '').children(
+            ...rows(capped ? lines.slice(0, headLines) : lines),
+            hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', String(expanded))
+              .attr('aria-label', expanded ? copy.collapseAria : copy.expandAria(hidden)).on('click', { _tag: 'Toggle' })
+              .children(expanded ? copy.collapse : copy.expand(hidden)) : undefined,
+            ...rows(capped && tailLines > 0 ? lines.slice(lines.length - tailLines) : []),
+          ) : undefined,
+      )
+  },
+})

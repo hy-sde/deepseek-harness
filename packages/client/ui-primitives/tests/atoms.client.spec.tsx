@@ -2,10 +2,9 @@
 import { createRef, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Button, ConnectionIndicator, Input, Menu, MenuItemButton, Modal, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ConnectionIndicator, Menu, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { POINTER_GRACE_MS } from '../src/pointer-grace.ts'
 import { focusWithoutRing } from '../src/focus.ts'
-import buttonCss from '../src/Button.module.css'
 
 afterEach(cleanup)
 
@@ -64,97 +63,6 @@ it('retains automatic focus styling while typing and restores it for keyboard na
   expect(button.hasAttribute('data-dsh-automatic-focus')).toBe(true)
   fireEvent.keyDown(button, { key: 'ArrowDown' })
   expect(button.hasAttribute('data-dsh-automatic-focus')).toBe(false)
-})
-
-describe('Button', () => {
-  it('exposes its native button for focus and releases the ref on unmount', () => {
-    const ref = createRef<HTMLButtonElement>()
-    const { unmount } = render(<Button ref={ref}>Focus</Button>)
-    expect(ref.current).toBe(screen.getByRole('button', { name: 'Focus' }))
-    ref.current?.focus()
-    expect(document.activeElement).toBe(ref.current)
-    unmount()
-    expect(ref.current).toBeNull()
-  })
-
-  it('renders children, icon, and forwards clicks', () => {
-    const onClick = vi.fn()
-    render(<Button variant="primary" icon={<svg data-testid="ic" />} onClick={onClick}>Go</Button>)
-    const button = screen.getByRole('button', { name: 'Go' })
-    expect(screen.getByTestId('ic')).toBeDefined()
-    fireEvent.click(button)
-    expect(onClick).toHaveBeenCalledTimes(1)
-  })
-
-  it('disabled blocks interaction', () => {
-    const onClick = vi.fn()
-    render(<Button disabled onClick={onClick}>No</Button>)
-    fireEvent.click(screen.getByRole('button'))
-    expect(onClick).not.toHaveBeenCalled()
-  })
-
-  it('selects the outline stylesheet for outlined actions only', () => {
-    const { rerender } = render(<Button variant="outline">Cancel</Button>)
-    const button = screen.getByRole('button', { name: 'Cancel' })
-    expect(button.classList.contains(buttonCss.outline!)).toBe(true)
-    for (const variant of ['primary', 'ghost', 'toolbar'] as const) {
-      rerender(<Button variant={variant}>Cancel</Button>)
-      expect(button.classList.contains(buttonCss.outline!)).toBe(false)
-    }
-  })
-
-  it('keeps the native element and focus when the variant changes', () => {
-    const ref = createRef<HTMLButtonElement>()
-    const { rerender } = render(<Button ref={ref} variant="outline">Open</Button>)
-    const button = screen.getByRole('button')
-    button.focus()
-    rerender(<Button ref={ref} variant="primary">Open</Button>)
-    expect(ref.current).toBe(button)
-    expect(document.activeElement).toBe(button)
-    rerender(<Button ref={ref} variant="outline">Open</Button>)
-    expect(ref.current).toBe(button)
-    expect(document.activeElement).toBe(button)
-  })
-})
-
-describe('Pill', () => {
-  it('is a span when static, a button when clickable', () => {
-    const { rerender } = render(<Pill active>tab</Pill>)
-    expect(screen.queryByRole('button')).toBeNull()
-    rerender(<Pill onClick={() => {}}>tab</Pill>)
-    expect(screen.getByRole('button', { name: 'tab' })).toBeDefined()
-  })
-
-  it('active and className land on both static and interactive forms', () => {
-    const { container, rerender } = render(<Pill className="x">tab</Pill>)
-    const asSpan = container.firstElementChild as HTMLElement
-    expect(asSpan.classList.contains('x')).toBe(true)
-    rerender(<Pill active className="x" onClick={() => {}}>tab</Pill>)
-    const asButton = screen.getByRole('button')
-    expect(asButton.classList.contains('x')).toBe(true)
-  })
-})
-
-describe('Input', () => {
-  it('exposes its native input for focus and releases the ref on unmount', () => {
-    const ref = createRef<HTMLInputElement>()
-    const { unmount } = render(<Input ref={ref} aria-label="Search" />)
-    expect(ref.current).toBe(screen.getByRole('textbox', { name: 'Search' }))
-    ref.current?.focus()
-    expect(document.activeElement).toBe(ref.current)
-    unmount()
-    expect(ref.current).toBeNull()
-  })
-
-  it('forwards value/onChange and renders the leading icon', () => {
-    const onChange = vi.fn()
-    render(<Input icon={<svg data-testid="ic" />} value="q" onChange={onChange} placeholder="search" />)
-    const input = screen.getByPlaceholderText<HTMLInputElement>('search')
-    expect(input.value).toBe('q')
-    fireEvent.change(input, { target: { value: 'qq' } })
-    expect(onChange).toHaveBeenCalled()
-    expect(screen.getByTestId('ic')).toBeDefined()
-  })
 })
 
 describe('MenuItemButton', () => {

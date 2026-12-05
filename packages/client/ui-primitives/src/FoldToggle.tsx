@@ -1,3 +1,5 @@
+import type { Html } from '@effect/ui/html'
+
 interface FoldToggleProps {
   className: string | undefined
   expanded: boolean
@@ -8,26 +10,19 @@ interface FoldToggleProps {
     collapse: string
     expand: (hidden: number) => string
   }
-  onToggle: () => void
 }
 
 /**
- * Render the shared head-tail fold control with caller-owned localized copy.
- * @param props - Fold state, localized labels, and toggle callback.
- * @returns The accessible expand or collapse button.
+ * Build a head-tail fold control with caller-owned localized copy.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Fold state and localized labels.
+ * @returns A native button builder accepting the owner's toggle message.
  */
-export function FoldToggle({
-  className, expanded, hidden, labels, onToggle,
+export function FoldToggle<Msg>(h: Html.H<Msg>, {
+  className, expanded, hidden, labels,
 }: FoldToggleProps) {
-  return (
-    <button
-      type="button"
-      className={className}
-      aria-expanded={expanded}
-      aria-label={expanded ? labels.collapseAria : labels.expandAria(hidden)}
-      onClick={onToggle}
-    >
-      {expanded ? labels.collapse : labels.expand(hidden)}
-    </button>
-  )
+  return h.button.attr('type', 'button').class(className ?? false)
+    .attr('aria-expanded', expanded ? 'true' : 'false')
+    .attr('aria-label', expanded ? labels.collapseAria : labels.expandAria(hidden))
+    .children(expanded ? labels.collapse : labels.expand(hidden))
 }

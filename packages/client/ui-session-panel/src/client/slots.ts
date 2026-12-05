@@ -158,8 +158,8 @@ export type SessionPanelProbes = ReadonlyMap<string, boolean>
 
 /** Business face of the header toggle. */
 export interface SessionPanelToggleInjected {
-  /** Shared visibility and each Session's room to dock; the renderer binds them as `useVisibility` and `useDockable`. */
-  readonly hooks: {
+  /** Shared visibility and each Session's room to dock, adapted to native read atoms by the renderer. */
+  readonly sources: {
     readonly visibility: ObservableSnapshot<SessionPanelVisibility>
     readonly dockable: ObservableSnapshot<SessionPanelDockable>
   }
@@ -174,11 +174,8 @@ export interface SessionPanelToggleInjected {
 
 /** Business face of the panel. */
 export interface SessionPanelInjected {
-  /**
-   * Shared visibility, the projected section roster, and each dock probe's
-   * room; the renderer binds them as `useVisibility`, `useSections`, and `useProbes`.
-   */
-  readonly hooks: {
+  /** Shared visibility, projected section roster, and each dock probe's room. */
+  readonly sources: {
     readonly visibility: ObservableSnapshot<SessionPanelVisibility>
     readonly sections: ObservableSnapshot<readonly SessionPanelSectionEntry[]>
     readonly probes: ObservableSnapshot<SessionPanelProbes>
@@ -211,8 +208,8 @@ export interface SessionPanelInjected {
 
 /** Business face of the project row. */
 export interface ProjectRowInjected {
-  /** Host facts from the connection's ready frame; the renderer binds them as `useHost`. */
-  readonly hooks: { readonly host: ObservableSnapshot<RemoteHostFacts> }
+  /** Host facts from the connection's ready frame, adapted to a native read atom by the renderer. */
+  readonly sources: { readonly host: ObservableSnapshot<RemoteHostFacts> }
 }
 
 /** Full props of the header toggle. */

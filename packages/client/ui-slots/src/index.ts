@@ -13,9 +13,11 @@
  * in THIS compilation unit (so the intersection reads as `never`), but every
  * consumer merges keys in and the intersection is what keeps them string-typed.
  * The rule fires on the empty-map view, not on real redundancy. */
-import type { ReactNode } from 'react'
+import type { Component, View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
+import type { Atom } from 'effect/reactivity'
 import type {
-  BoundActions, HandleOf, PropsStore, SnapshotSelectorHook, StoreDecl,
+  BoundActions, HandleOf, PropsStore, StoreDecl,
 } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, KeyedStandardSource } from './renderer.ts'
 
@@ -235,6 +237,16 @@ export interface SessionMaybeStandardProps {}
  */
 export interface GlobalStandardProps {}
 
+/** Snapshot value maps extended by standard source owners. */
+export interface GlobalStandardSources {}
+export interface SessionStandardSources {}
+export interface SessionMaybeStandardSources {}
+/** Exact atom-returning keyed resolver maps extended by their owners. */
+export interface GlobalStandardKeyedSources {}
+export interface SessionStandardKeyedSources {}
+export interface SessionMaybeStandardKeyedSources {}
+export type SourceAtoms<S> = { readonly [K in keyof S]: Atom.Atom<S[K]> }
+
 /**
  * The session id type as `ui-session`'s SessionStandardProps merge declares it
  * (branded); falls back to `string` in programs without the merge (this
@@ -246,7 +258,16 @@ export type SessionIdOf = SessionStandardProps extends { sessionId: infer S } ? 
 export type ScopeStandardProps<S extends SlotScope> =
   (S extends 'session' ? SessionStandardProps
     : S extends 'session-maybe' ? SessionMaybeStandardProps
-      : object) & GlobalStandardProps
+      : object) & GlobalStandardProps & {
+    readonly sources: SourceAtoms<GlobalStandardSources & (
+      S extends 'session' ? SessionStandardSources
+        : S extends 'session-maybe' ? SessionMaybeStandardSources : object
+    )>
+    readonly keyedSources: GlobalStandardKeyedSources & (
+      S extends 'session' ? SessionStandardKeyedSources
+        : S extends 'session-maybe' ? SessionMaybeStandardKeyedSources : object
+    )
+  }
 
 /**
  * Runtime props share for a slot key: owner share (parent's renderSlot call
@@ -265,7 +286,7 @@ export type PropsRuntime<
 export interface RenderOpts<EntryKey extends string = string> {
   entryKey?: EntryKey
   only?: string
-  fallback?: ReactNode
+  fallback?: View.Content<never>
   /** Type-erased runtime seat; PropsRenderSlots narrows or removes it per slot declaration. */
   hookContext?: unknown
 }
@@ -273,7 +294,7 @@ export interface RenderOpts<EntryKey extends string = string> {
 /** renderSlotChain dispatch options. */
 export interface ChainRenderOpts {
   /** The owner's fallback body, rendered when every entry's selector declines. */
-  fallback?: ReactNode
+  fallback?: View.Content<never>
   /** Render only the owner fallback without resolving or dispatching the chain's scope. */
   fallbackOnly?: boolean
   /**
@@ -293,7 +314,7 @@ export interface ChainRenderOpts {
  */
 export interface HocRenderOpts<EntryKey extends string = string> {
   /** Innermost content wrapped by the slot's layers. */
-  children?: ReactNode
+  children?: View.Content<never>
   /**
    * Dispatch key: layers registered with exactly this `key` join the wildcard
    * layers (registered without `key`); within one `id` the exact-key layer
@@ -337,27 +358,31 @@ type OrdinaryKeysOf<S extends keyof SlotMap & string> = Exclude<S, ContextualKey
  */
 type RenderSlotFn<S extends keyof SlotMap & string> =
   ([HocKeysOf<S>] extends [never] ? object : {
-    <K extends HocKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: HocRenderOpts<EntryKeyOf<K>>): ReactNode
+    <Msg, K extends HocKeysOf<S>>(h: Html.H<Msg>, key: K, owner: OwnerOf<K>, opts?: HocRenderOpts<EntryKeyOf<K>>): View.Content<Msg>
   }) &
   ([Exclude<ContextualKeysOf<S>, HocKeysOf<S>>] extends [never] ? object : {
     <
+      Msg,
       K extends Exclude<ContextualKeysOf<S>, HocKeysOf<S>>,
       EntryKey extends EntryKeyOf<K> = EntryKeyOf<K>,
     >(
+      h: Html.H<Msg>,
       key: K,
       owner: OwnerOf<K> & KeyPropsOf<K, NoInfer<EntryKey>>,
       opts: RenderOpts<EntryKey> & { hookContext: HookContextOf<K> },
-    ): ReactNode
+    ): View.Content<Msg>
   }) &
   ([OrdinaryKeysOf<S>] extends [never] ? object : {
     <
+      Msg,
       K extends OrdinaryKeysOf<S>,
       EntryKey extends EntryKeyOf<K> = EntryKeyOf<K>,
     >(
+      h: Html.H<Msg>,
       key: K,
       owner: OwnerOf<K> & KeyPropsOf<K, NoInfer<EntryKey>>,
       opts?: Omit<RenderOpts<EntryKey>, 'hookContext'>,
-    ): ReactNode
+    ): View.Content<Msg>
   })
 
 /**
@@ -375,27 +400,22 @@ export type MatchedShare<E extends SlotEntryDef, M> =
  * everything inside it.
  */
 export type HocShare<E extends SlotEntryDef> =
-  E['kind'] extends 'hoc' ? { children: ReactNode } : object
+  E['kind'] extends 'hoc' ? { children: View.Content<never> } : object
 
-/** Props of the standard-kit SessionProvider seat. */
-export interface SessionAreaProps {
-  /**
-   * Explicit Session-scope target. Omit this property to inherit the surrounding
-   * binding; pass `undefined` to establish an explicitly absent binding.
-   */
+/** Owner data and a body rendered with explicitly rebound scope capabilities. */
+export interface SessionAreaProps<S extends keyof SlotMap & string, Owner extends object> {
   readonly session?: SlotScopeTargetMap[keyof SlotScopeTargetMap & 'session'] | undefined
-  /** No-session body (also covers a current id whose session cannot be resolved). */
-  empty?: (() => ReactNode) | undefined
-  /** Session body; scoped entries apply their declared remount semantics. */
-  children: ReactNode
+  readonly owner: Owner
+  readonly children: <Msg>(h: Html.H<Msg>, props: Owner & ScopeStandardProps<'session'> & PropsRenderSlots<S> & PropsRenderFactories) => View.Content<Msg>
+  readonly empty?: <Msg>(h: Html.H<Msg>, owner: Owner) => View.Content<Msg>
 }
-
-/**
- * Framework-wired session area component. `ui-session` supplies the current
- * Controller binding through the renderer scope adapter; entries that declare
- * `session` or `session-maybe` children receive this component without importing it.
- */
-export type SessionProviderComponent = (props: SessionAreaProps) => ReactNode
+/** Session-owned present/absent decision; source adaptation stays renderer-owned. */
+export interface SessionAreaBody {
+  readonly children: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
+  readonly empty?: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
+}
+export type SessionAreaComponent<S extends keyof SlotMap & string> =
+  <Msg, Owner extends object>(h: Html.H<Msg>, props: SessionAreaProps<S, Owner>) => View.Content<Msg>
 
 /**
  * Child-slot render share: `renderSlot` statically narrowed to the entry's
@@ -428,17 +448,17 @@ export type PropsRenderSlots<S extends keyof SlotMap & string> = {
    * @param opts - fallback body for the all-null case.
    * @returns rendered node(s).
    */
-  renderSlotChain: <K extends ChainKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: ChainRenderOpts) => ReactNode
+  renderSlotChain: <Msg, K extends ChainKeysOf<S>>(h: Html.H<Msg>, key: K, owner: OwnerOf<K>, opts?: ChainRenderOpts) => View.Content<Msg>
 }) & ([Extract<ScopeOf<S>, 'session' | 'session-maybe'>] extends [never]
   ? object
-  : { SessionProvider: SessionProviderComponent })
+  : { SessionArea: SessionAreaComponent<S> })
 
 /**
  * Registration-position component shape: the bare call signature, so composed
  * constraints check through clean parameter contravariance (FC statics add
  * covariant noise rejecting legitimate narrowings).
  */
-export type SlotComponent<P> = (props: P) => ReactNode
+export type SlotComponent<P> = { readonly props: { readonly Type: P } }
 
 type FactoryDefOf<F extends keyof SlotFactoryMap & string> = SlotFactoryMap[F] & SlotFactoryDef
 type FactoryInputPropsOf<F extends keyof SlotFactoryMap & string> =
@@ -483,7 +503,7 @@ export type FactoryComponentPropsOf<F extends keyof SlotFactoryMap & string> =
   FactoryInputPropsOf<F>
   & FactoryRegistrationPropsOf<F>
   & ScopeStandardProps<FactoryDefOf<F>['scope']>
-  & { useFactorySlot: UseFactorySlot<F> }
+  & { factorySlot: FactorySlot<F> }
 
 /** Complete props received by one caller-selected or fallback local Component. */
 export type FactoryLocalComponentPropsOf<
@@ -505,11 +525,13 @@ export type FactoryLocalComponent<
  * @param fallback - Component used when the occurrence caller makes no selection.
  * @returns a stable Component accepting only the local occurrence props.
  */
-export type UseFactorySlot<F extends keyof SlotFactoryMap & string> =
-  <N extends FactoryLocalNameOf<F>>(
+export type FactorySlot<F extends keyof SlotFactoryMap & string> =
+  <Msg, N extends FactoryLocalNameOf<F>>(
+    h: Html.H<Msg>,
     name: N,
     fallback: FactoryLocalComponent<F, N>,
-  ) => SlotComponent<FactoryLocalInputPropsOf<F, N>>
+    props: FactoryLocalInputPropsOf<F, N>,
+  ) => View.Content<Msg>
 
 /**
  * Render one independently keyed occurrence of a registered Factory.
@@ -518,114 +540,47 @@ export type UseFactorySlot<F extends keyof SlotFactoryMap & string> =
  * @param options - local Component selections and the missing-definition fallback.
  * @returns the Factory occurrence or fallback.
  */
-export type RenderFactorySlot = <F extends keyof SlotFactoryMap & string>(
+export type RenderFactorySlot = <Msg, F extends keyof SlotFactoryMap & string>(
+  h: Html.H<Msg>,
   name: F,
   props: FactoryInputPropsOf<F>,
   options?: {
+    key?: string
     slots?: Partial<{ [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N> }>
-    fallback?: ReactNode
+    fallback?: View.Content<Msg>
   },
-) => ReactNode
+) => View.Content<Msg>
 
 /** Factory rendering capability supplied to every renderer-created Component. */
 export interface PropsRenderFactories {
   renderFactorySlot: RenderFactorySlot
 }
 
-/**
- * Registrant hooks compartment: bare observable sources (getSnapshot +
- * subscribe pairs) supplied under the reserved `hooks` key of an entry's
- * inject face. These retain the original source-to-selector binding and do
- * not participate in render-occurrence context.
- */
-export type HooksSources = Record<string, HostObservable<unknown>>
-
-/** Registrant keyed-hooks compartment: stable key-to-observable resolvers. */
-export type KeyedHooksSources = Record<string, KeyedStandardSource>
-
-/** Selector Hook over an open family of keyed observable sources. */
-export type KeyedSnapshotSelectorHook<Snapshot> = {
-  /** @param key - source key. @returns the current value, or absence when the source is unavailable. */
-  (key: string): Snapshot | undefined
-  /**
-   * @param key - source key.
-   * @param selector - projection over the current keyed value.
-   * @param equal - optional selected-value equality.
-   * @returns the selected value.
-   */
-  <Selected>(
-    key: string,
-    selector: (value: Snapshot | undefined) => Selected,
-    equal?: (left: Selected, right: Selected) => boolean,
-  ): Selected
+/** Bare fixed and keyed observables are accepted only in apply/injection machinery. */
+export type Sources = Record<string, HostObservable<unknown>>
+export type KeyedSources = Record<string, KeyedStandardSource>
+export type StandardPropsOf<K extends keyof SlotMap & string> = ScopeStandardProps<ScopeOf<K>>
+/** Resolve a contextual source for this dispatch's standard kit and owner context. */
+export type SlotSourceFactory<K extends keyof SlotMap & string, Snapshot> =
+  (standard: StandardPropsOf<K>, hookContext: HookContextOf<K>) => HostObservable<Snapshot>
+type BoundSourceOf<Definition> =
+  Definition extends HostObservable<infer Snapshot> ? Atom.Atom<Snapshot>
+    : Definition extends (...args: never[]) => HostObservable<infer Snapshot> ? Atom.Atom<Snapshot> : never
+export type PropsSources<S extends object> = {
+  readonly sources: { readonly [K in keyof S]: BoundSourceOf<S[K]> }
 }
-
-/** Framework-owned props visible while a slot-level contextual Hook is bound. */
-export type StandardPropsOf<K extends keyof SlotMap & string> =
-  (ScopeOf<K> extends 'session' ? SessionStandardProps
-    : ScopeOf<K> extends 'session-maybe' ? SessionMaybeStandardProps
-      : object) &
-  GlobalStandardProps
-
-/**
- * One function-valued slot-level inject.hooks member. The factory is pure and
- * returns the actual custom Hook; it must not invoke a Hook while being bound.
- */
-export type SlotHookFactory<
-  K extends keyof SlotMap & string,
-  Hook extends (...args: never[]) => unknown,
-> = (
-  standard: StandardPropsOf<K>,
-  hookContext: HookContextOf<K>,
-) => Hook
-
-/** Component-side Hook produced from one slot-level inject.hooks member. */
-type BoundHookOf<Definition> =
-  Definition extends HostObservable<infer Snapshot>
-    ? SnapshotSelectorHook<Snapshot>
-    : Definition extends (...args: never[]) => infer Hook
-      ? Hook extends (...args: never[]) => unknown ? Hook : never
-      : never
-
-/**
- * Selector-hook share synthesized from a hooks compartment: each source
- * `name` becomes a `use<Name>` selector hook over its snapshot type.
- */
-export type PropsSlotHooks<HS extends object> = {
-  [N in keyof HS & string as `use${Capitalize<N>}`]:
-  BoundHookOf<HS[N]>
+export type PropsKeyedSources<S extends KeyedSources> = {
+  readonly keyedSources: {
+    readonly [K in keyof S]: (key: string, member?: string) => Atom.Atom<
+      S[K] extends (...args: never[]) => HostObservable<infer Snapshot> | undefined ? Snapshot | undefined : never
+    >
+  }
 }
-
-/** Component-side view of a slot dispatcher's common inject face. */
 export type SlotInjectFace<I extends object> =
-  I extends { hooks: infer HS extends object } ? Omit<I, 'hooks'> & PropsSlotHooks<HS> : I
-
-/** Selector-hook share synthesized from an entry inject hooks compartment. */
-export type PropsHooks<HS extends HooksSources> = {
-  [N in keyof HS & string as `use${Capitalize<N>}`]:
-  SnapshotSelectorHook<HS[N] extends HostObservable<infer T> ? T : never>
-}
-
-/** Selector-hook share synthesized from an entry inject keyed-hooks compartment. */
-export type PropsKeyedHooks<HS extends KeyedHooksSources> = {
-  [N in keyof HS & string as `use${Capitalize<N>}`]: KeyedSnapshotSelectorHook<
-    HS[N] extends (key: string) => HostObservable<infer T> | undefined ? T : never
-  >
-}
-
-/**
- * The component-side view of an inject face: the reserved `hooks`
- * compartment (when declared) arrives as bound `use<Name>` selector hooks;
- * every other member passes through verbatim.
- */
-export type InjectFace<I extends object> =
-  I extends { hooks: infer HS extends HooksSources }
-    ? I extends { keyedHooks: infer KS extends KeyedHooksSources }
-      ? Omit<I, 'hooks' | 'keyedHooks'> & PropsHooks<HS> & PropsKeyedHooks<KS>
-      : Omit<I, 'hooks'> & PropsHooks<HS>
-    : I extends { keyedHooks: infer KS extends KeyedHooksSources }
-      ? Omit<I, 'keyedHooks'> & PropsKeyedHooks<KS>
-      : I
+  Omit<I, 'sources' | 'keyedSources'>
+  & (I extends { sources: infer S extends object } ? PropsSources<S> : object)
+  & (I extends { keyedSources: infer S extends KeyedSources } ? PropsKeyedSources<S> : object)
+export type InjectFace<I extends object> = SlotInjectFace<I>
 
 /**
  * The composed component props intersection: runtime share (SlotMap) +
@@ -695,7 +650,7 @@ type FactoryInjectCollisionKeys<F extends keyof SlotFactoryMap & string> = Extra
     & PropsLocale<FactoryLocaleOf<F>>
     & PropsRenderFactories
     & ScopeStandardProps<FactoryDefOf<F>['scope']>
-    & { useFactorySlot: UseFactorySlot<F> }
+    & { factorySlot: FactorySlot<F> }
   )
 >
 
@@ -704,7 +659,7 @@ type FactoryInputCollisionKeys<F extends keyof SlotFactoryMap & string> = Extrac
   keyof (
     FactoryRegistrationPropsOf<F>
     & ScopeStandardProps<FactoryDefOf<F>['scope']>
-    & { useFactorySlot: UseFactorySlot<F> }
+    & { factorySlot: FactorySlot<F> }
   )
 >
 
@@ -854,9 +809,9 @@ export type KindOptions<
  */
 type RendersCheck<C, D> =
   [keyof D & keyof SlotMap & string] extends [never] ? unknown
-    : C extends (props: infer P) => ReactNode
-      ? ('renderSlot' extends keyof P ? unknown
-        : 'renderSlotChain' extends keyof P ? unknown
+    : C extends Component.Any
+      ? ('renderSlot' extends keyof Component.Props<C> ? unknown
+        : 'renderSlotChain' extends keyof Component.Props<C> ? unknown
           : { 'children declared but the component consumes no renderSlot': keyof D & keyof SlotMap & string })
       : unknown
 

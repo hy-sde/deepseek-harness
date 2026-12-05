@@ -1,4 +1,6 @@
-import clsx from 'clsx'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from './props.ts'
 import { MarkdownText, type MarkdownLabels } from './markdown/MarkdownText.tsx'
 import { LinkIconMedium } from './LinkIcon.tsx'
 import css from './WebBlock.module.css'
@@ -99,98 +101,45 @@ function linkLabel(url: string, title: string | undefined): string {
   }
 }
 
-/**
- * A single URL rendered as a safe external anchor, or as plain text when the
- * URL is not an http(s) link.
- * @param props.url - the URL to render.
- * @param props.label - the visible label.
- * @param props.className - class for the anchor or the plain span.
- * @returns the anchor or span element.
- */
-function SafeLink({ url, label, className }: { url: string; label: string; className?: string | undefined }) {
-  const href = safeHref(url)
-  if (href === undefined) return <span className={className}>{label}</span>
-  return (
-    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
-      <LinkIconMedium kind="url" href={href} className={css.linkIcon} />
-      {label}
-    </a>
-  )
-}
-
-/**
- * One source row in a search card: the safe link plus its snippet and date. The
- * `<li value>` pins the source's 1-based citation index explicitly rather than
- * relying on the `<ol>`'s implicit numbering, so a row reads by its real index
- * even inside the scroll container.
- * @param props.source - the source to render.
- * @param props.ordinal - the source's 1-based position in the full list.
- * @returns the source list item.
- */
-function SourceItem({ source, ordinal }: { source: WebSourceView; ordinal: number }) {
-  return (
-    <li className={css.source} value={ordinal}>
-      <SafeLink url={source.url} label={linkLabel(source.url, source.title)} className={css.sourceLink} />
-      {source.snippet !== undefined && source.snippet !== '' && (
-        <div className={css.snippet}>{source.snippet}</div>
-      )}
-      {source.publishedAt !== undefined && source.publishedAt !== '' && (
-        <div className={css.published}>{source.publishedAt}</div>
-      )}
-    </li>
-  )
-}
-
-/**
- * The search card body: the answer over the full source list, which scrolls in
- * place once it exceeds the `.sources` container height.
- * @param props - see {@link WebSearchBlockProps}.
- * @returns the search card element.
- */
-function WebSearchBlock({ answer, sources, truncated, labels, className }: WebSearchBlockProps) {
-  // A provider may legitimately return no answer and no sources; the chat WebRow
-  // does not show the raw result content, so without this the user would see an
-  // empty card. Mirror the backend's `No results found.` render text.
-  const empty = (answer === undefined || answer === '') && sources.length === 0
-  return (
-    <div className={clsx(css.block, className)} data-web="search">
-      {answer !== undefined && answer !== '' && (
-        <div className={css.answer}><MarkdownText text={answer} labels={labels.markdown} /></div>
-      )}
-      {empty ? (
-        <div className={css.empty}>{labels.noResults}</div>
-      ) : (
-        <ol className={css.sources}>
-          {sources.map((source, index) => <SourceItem key={index} source={source} ordinal={index + 1} />)}
-        </ol>
-      )}
-      {truncated && <div className={css.truncated}>{labels.sourcesTruncated}</div>}
-    </div>
-  )
-}
-
-/**
- * The fetch card body: the linked URL and its HTTP status.
- * @param props - see {@link WebFetchBlockProps}.
- * @returns the fetch card element.
- */
-function WebFetchBlock({ url, statusCode, truncated, labels, className }: WebFetchBlockProps) {
-  return (
-    <div className={clsx(css.block, css.fetch, className)} data-web="fetch">
-      <SafeLink url={url} label={url} className={css.fetchUrl} />
-      <div className={css.fetchMeta}>
-        <span className={css.status}>{labels.http} {statusCode}</span>
-        {truncated && <span className={css.truncated}>{labels.contentTruncated}</span>}
-      </div>
-    </div>
-  )
-}
-
-/**
- * Render a completed web retrieval as a structured card.
- * @param props - see {@link WebBlockProps}; `kind` selects the search or fetch body.
- * @returns the web card element.
- */
-export function WebBlock(props: WebBlockProps) {
-  return props.kind === 'search' ? <WebSearchBlock {...props} /> : <WebFetchBlock {...props} />
-}
+/** Native retrieval card with safe external links and owner-localized chrome. */
+export const WebBlock = Html.component({
+  name: 'WebBlock',
+  props: componentProps<WebBlockProps>(),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: $ => $.model,
+  view: h => {
+    const props = h.props
+    const { labels, className } = props
+    const link = (url: string, label: string, linkClass: string | undefined) => {
+      const href = safeHref(url)
+      return href === undefined ? h.span.class(linkClass ?? false).children(label)
+        : h.a.class(linkClass ?? false).attr('href', href).attr('target', '_blank').attr('rel', 'noopener noreferrer').children(
+          LinkIconMedium(h, { kind: 'url', href, className: css.linkIcon }), label,
+        )
+    }
+    if (props.kind === 'fetch') return h.div.class(css.block, css.fetch, className ?? false).attr('data-web', 'fetch').children(
+      link(props.url, props.url, css.fetchUrl),
+      h.div.class(css.fetchMeta).children(
+        h.span.class(css.status).children(`${labels.http} ${props.statusCode}`),
+        props.truncated ? h.span.class(css.truncated).children(labels.contentTruncated) : undefined,
+      ),
+    )
+    const empty = (props.answer === undefined || props.answer === '') && props.sources.length === 0
+    return h.div.class(css.block, className ?? false).attr('data-web', 'search').children(
+      props.answer !== undefined && props.answer !== '' ? h.div.class(css.answer).children(
+        MarkdownText(h, { props: { text: props.answer, labels: labels.markdown } }),
+      ) : undefined,
+      empty ? h.div.class(css.empty).children(labels.noResults) : h.ol.class(css.sources).children(
+        ...props.sources.map((source, index) => h.li.key(index).class(css.source).attr('value', String(index + 1)).children(
+          link(source.url, linkLabel(source.url, source.title), css.sourceLink),
+          source.snippet !== undefined && source.snippet !== '' ? h.div.class(css.snippet).children(source.snippet) : undefined,
+          source.publishedAt !== undefined && source.publishedAt !== '' ? h.div.class(css.published).children(source.publishedAt) : undefined,
+        )),
+      ),
+      props.truncated ? h.div.class(css.truncated).children(labels.sourcesTruncated) : undefined,
+    )
+  },
+})

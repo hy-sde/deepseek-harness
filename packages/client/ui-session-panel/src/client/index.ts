@@ -70,7 +70,7 @@ export function apply(ctx: ClientContext): void {
       'conversation.session.panel.indicator': { kind: 'list', scope: 'session', inline: true },
     },
     inject: (): SessionPanelToggleInjected => ({
-      hooks: { visibility: state.visibility, dockable: state.dockable },
+      sources: { visibility: state.visibility, dockable: state.dockable },
       toggle: (sessionId) => { state.toggle(sessionId) },
     }),
   }, SessionPanelToggle))
@@ -83,7 +83,7 @@ export function apply(ctx: ClientContext): void {
       'conversation.session.panel.section.actions': { kind: 'keyed', scope: 'session' },
     },
     inject: (): SessionPanelInjected => ({
-      hooks: { visibility: state.visibility, sections, probes: state.probes },
+      sources: { visibility: state.visibility, sections, probes: state.probes },
       createProbeRef: (sessionId, probe) => state.createProbeRef(sessionId, probe),
       closeOverlay: (sessionId) => { state.closeOverlay(sessionId) },
       moveSection: (id, target, placement) => { sections.move(id, target, placement) },
@@ -105,6 +105,6 @@ export function apply(ctx: ClientContext): void {
     id: 'project',
     order: 0,
     locale: NS,
-    inject: (): ProjectRowInjected => ({ hooks: { host } }),
+    inject: (): ProjectRowInjected => ({ sources: { host } }),
   }, ProjectRow))
 }

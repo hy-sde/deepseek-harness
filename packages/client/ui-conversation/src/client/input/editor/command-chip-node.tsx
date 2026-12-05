@@ -6,20 +6,19 @@
  * separator is an ordinary text node after the chip. The detect projection
  * counts the chip as one U+FFFC; see projection.ts.
  */
-import type { JSX } from 'react'
+import type { ComposerDecorator } from './DecoratorPortals.tsx'
 import type {
   LexicalEditor, LexicalNode, NodeKey, SerializedLexicalNode, Spread,
 } from 'lexical'
 import { $createTextNode, DecoratorNode, ParagraphNode } from 'lexical'
 import { mergeRegister } from '@lexical/utils'
 import type { CommandClaim } from '../../contract/input.ts'
-import { CommandChip } from './CommandChip.tsx'
 
 /** JSON form of one command chip (Lexical node serialization contract). */
 export type SerializedCommandChipNode = Spread<{ text: string }, SerializedLexicalNode>
 
 /** One claimed command as an atomic decorator node. */
-export class CommandChipNode extends DecoratorNode<JSX.Element> {
+export class CommandChipNode extends DecoratorNode<ComposerDecorator> {
   /** The claim this chip anchors; its submit closure has no JSON form. */
   __claim: CommandClaim
 
@@ -106,9 +105,9 @@ export class CommandChipNode extends DecoratorNode<JSX.Element> {
     return this.getLatest().__claim
   }
 
-  /** React face rendered into the host element by the decorator portal. */
-  override decorate(): JSX.Element {
-    return <CommandChip token={this.getTextContent()} />
+  /** Typed native decoration rendered into the persistent NodeKey host. */
+  override decorate(): ComposerDecorator {
+    return { kind: 'command', props: { token: this.getTextContent() } }
   }
 }
 

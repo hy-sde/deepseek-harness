@@ -1067,10 +1067,10 @@ importers:
         version: link:../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../ui/packages/ui
       '@effect/ui-kit':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
-        version: link:../../../../../../Documents/github/ui/packages/ui-kit
+        version: link:../../../ui/packages/ui-kit
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -4176,6 +4176,9 @@ importers:
       '@deepseek-ai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
 
   packages/client/script-realm:
     devDependencies:
@@ -4236,7 +4239,7 @@ importers:
         version: link:../../../vendor/cordis
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -4705,7 +4708,7 @@ importers:
         version: link:../../util/workspace-path
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5023,7 +5026,7 @@ importers:
         version: link:../../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@lexical/headless':
         specifier: ^0.49.0
         version: 0.49.0(typescript@6.0.3)
@@ -5291,7 +5294,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5633,7 +5636,7 @@ importers:
         version: link:../ui-theme
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -6006,7 +6009,7 @@ importers:
         version: link:../../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -6099,7 +6102,10 @@ importers:
         version: link:../../util/workspace-path
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
+      '@effect/ui-kit':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
+        version: link:../../../../ui/packages/ui-kit
       '@shikijs/langs':
         specifier: ^4.4.3
         version: 4.4.3
@@ -6256,10 +6262,10 @@ importers:
         version: link:../../util/package-manifest
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@effect/ui-kit':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
-        version: link:../../../../../../../Documents/github/ui/packages/ui-kit
+        version: link:../../../../ui/packages/ui-kit
       '@types/use-sync-external-store':
         specifier: ^1.5.0
         version: 1.7.0
@@ -6355,7 +6361,7 @@ importers:
         version: link:../../util/values
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -6394,7 +6400,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -6431,9 +6437,12 @@ importers:
       '@deepseek-ai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
+      '@effect/ui':
+        specifier: link:/Users/hui/Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
 
   packages/client/ui-session-panel:
     devDependencies:
@@ -6666,7 +6675,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -6742,7 +6751,7 @@ importers:
         version: link:../../settings/settings
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -6881,7 +6890,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -6923,7 +6932,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -6965,7 +6974,7 @@ importers:
         version: link:../ui-slots
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       effect:
         specifier: 4.1.6
         version: 4.1.6
@@ -7061,7 +7070,7 @@ importers:
         version: link:../ui-workspace
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -7377,7 +7386,7 @@ importers:
         version: link:../../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -7549,6 +7558,9 @@ importers:
       '@deepseek-ai/dsh-client-store':
         specifier: workspace:*
         version: link:../store
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7789,7 +7801,7 @@ importers:
         version: link:../../util/workspace-path
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -7886,7 +7898,7 @@ importers:
         version: link:../../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -8021,7 +8033,7 @@ importers:
         version: link:../../typert/protocol
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@testing-library/react':
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -8241,10 +8253,10 @@ importers:
         version: link:../../../vendor/zod
       '@effect/ui':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
-        version: link:../../../../../../../Documents/github/ui/packages/ui
+        version: link:../../../../ui/packages/ui
       '@effect/ui-kit':
         specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
-        version: link:../../../../../../../Documents/github/ui/packages/ui-kit
+        version: link:../../../../ui/packages/ui-kit
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)

@@ -1,84 +1,68 @@
-import type { KeyboardEvent, ReactNode } from 'react'
-import clsx from 'clsx'
+import { Component, UiSchema } from '@effect/ui'
+import { Html, HtmlCommand } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { Pill } from './Pill.tsx'
 import css from './SegmentedTabs.module.css'
 
 /** A tab links its localized label to a caller-owned panel. */
 export interface SegmentedTab<Value extends string = string> {
   value: Value
-  label: ReactNode
+  label: string
   id: string
   panelId: string
 }
 
-/**
- * Render equal-width, controlled tabs with a sliding selection indicator.
- * @param props.items - non-empty ordered tabs with unique values and DOM ids.
- * @param props.value - selected value, which must belong to items.
- * @param props.onChange - selection requested by click, Left/Right, or Home/End.
- * Keyboard selection also moves focus; only the selected tab is a tab stop.
- * @param props.label - localized accessible name for the tab list.
- * @param props.className - layout placement; panels remain caller-owned.
- * @param props.size - `sm` draws 30px tabs with a 2px inset (34px tall); the default `md` draws 34px tabs with a 4px inset (42px tall).
- * @returns the tab list, without its panels.
- */
-export function SegmentedTabs<Value extends string>({ items, value, onChange, label, className, size = 'md' }: {
-  items: readonly [SegmentedTab<Value>, ...SegmentedTab<Value>[]]
-  value: Value
-  onChange: (value: Value) => void
-  label: string
-  className?: string | undefined
-  size?: 'sm' | 'md' | undefined
-}): ReactNode {
-  const selectedIndex = items.findIndex(item => item.value === value)
-
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let next: number
-    switch (event.key) {
-      case 'ArrowLeft': next = (index + items.length - 1) % items.length; break
-      case 'ArrowRight': next = (index + 1) % items.length; break
-      case 'Home': next = 0; break
-      case 'End': next = items.length - 1; break
-      default: return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-    const tablist = event.currentTarget.parentElement
-    const nextItem = items[next]
-    /* v8 ignore next -- the event comes from a mounted direct child and next is bounded by non-empty items. */
-    if (tablist === null || nextItem === undefined) return
-    tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]').item(next).focus()
-    onChange(nextItem.value)
-  }
-
-  return (
-    <div
-      role="tablist"
-      data-size={size}
-      aria-label={label}
-      className={clsx(css.tabs, className)}
-      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
-    >
-      <span
-        className={css.indicator}
-        aria-hidden="true"
-        style={{ width: `calc((100% - 2 * var(--segmented-tabs-inset)) / ${items.length})`, transform: `translateX(${selectedIndex * 100}%)` }}
-      />
-      {items.map((item, index) => (
-        <Pill
-          key={item.value}
-          id={item.id}
-          role="tab"
-          className={css.tab}
-          aria-selected={value === item.value}
-          aria-controls={item.panelId}
-          tabIndex={value === item.value ? 0 : -1}
-          onClick={() => { onChange(item.value) }}
-          onKeyDown={(event) => { onKeyDown(event, index) }}
-        >
-          {item.label}
-        </Pill>
-      ))}
-    </div>
-  )
-}
+/** Controlled equal-width tabs; `Selected` reports click and keyboard selections. */
+export const SegmentedTabs = Html.component({
+  name: 'SegmentedTabs',
+  model: Schema.Struct({}),
+  message: Schema.Struct({ _tag: Schema.Literal('Select'), value: Schema.String, focus: Schema.Boolean }),
+  events: UiSchema.TaggedEnum({ Selected: { value: Schema.String } }),
+  props: Schema.Struct({
+    items: Schema.Array(Schema.Struct({
+      value: Schema.String, label: Schema.String, id: Schema.String, panelId: Schema.String,
+    })),
+    value: Schema.String,
+    label: Schema.String,
+    className: Schema.optional(Schema.String),
+    size: Schema.optional(Schema.Literals(['sm', 'md'])),
+  }),
+}).make({
+  init: () => ({}),
+  update: $ => {
+    const result = $.emit({ _tag: 'Selected', value: $.message.value })
+    return $.message.focus
+      ? result.run(HtmlCommand.focus(Html.ref($.message.value, 'button'), () => Component.noop))
+      : result
+  },
+  view: h => {
+    const { items, value, label, className, size = 'md' } = h.props
+    const selectedIndex = items.findIndex(item => item.value === value)
+    return h.div.attr('role', 'tablist').attr('data-size', size).attr('aria-label', label)
+      .class(css.tabs, className ?? false)
+      .style({ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }).children(
+        h.span.class(css.indicator).attr('aria-hidden', 'true').style({
+          width: `calc((100% - 2 * var(--segmented-tabs-inset)) / ${items.length})`,
+          transform: `translateX(${selectedIndex * 100}%)`,
+        }),
+        ...items.map((item, index) => Pill(h, { interactive: true, className: css.tab })
+          .key(item.value).ref(Html.ref(item.value, 'button')).attr('id', item.id).attr('role', 'tab')
+          .attr('aria-selected', String(value === item.value)).attr('aria-controls', item.panelId)
+          .prop('tabIndex', value === item.value ? 0 : -1)
+          .on('click', { _tag: 'Select', value: item.value, focus: false })
+          .on('keydown', ({ key }) => {
+            let next: number
+            switch (key) {
+              case 'ArrowLeft': next = (index + items.length - 1) % items.length; break
+              case 'ArrowRight': next = (index + 1) % items.length; break
+              case 'Home': next = 0; break
+              case 'End': next = items.length - 1; break
+              default: return undefined
+            }
+            const target = items[next]
+            return target === undefined ? undefined : { _tag: 'Select', value: target.value, focus: true }
+          }, { preventDefault: true, stopPropagation: true })
+          .children(item.label)),
+      )
+  },
+})

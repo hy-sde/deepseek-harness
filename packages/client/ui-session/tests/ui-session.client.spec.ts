@@ -66,7 +66,7 @@ function createSessionsBench(ctx: Context): SessionsBench {
     create: createSession,
     binding: resolveBinding,
     retainInfo,
-  } as unknown as ISessions
+  } as ISessions
 
   return {
     sessions,
@@ -108,7 +108,7 @@ function createSessionsBench(ctx: Context): SessionsBench {
         },
         getSnapshot: () => snapshot.getSnapshot(),
         subscribe: (listener: () => void) => snapshot.subscribe(listener),
-      } as unknown as SessionBinding['session']
+      } as SessionBinding['session']
       const binding: SessionBinding = {
         sessionId: id,
         session,
@@ -248,9 +248,9 @@ describe('UiSession bindings', () => {
     expect(service.adapter.bindingSource(firstRef)).toBe(source)
     expect(source.getSnapshot()).toBe(value)
     expect(value.key).toBe(binding.sessionId)
-    expect(value.hooks.session).toBe(binding.session)
+    expect(value.sources.session).toBe(binding.session)
     expect(value.props.sessionId).toBe(binding.sessionId)
-    expect(value.keyedHooks.projection?.('status')).toBe(binding.session.projections.faceOf('status'))
+    expect(value.keyedSources.projection?.('status')).toBe(binding.session.projections.faceOf('status'))
     expect(bindStoreScope).toHaveBeenCalledOnce()
     expect(bindStoreScope).toHaveBeenCalledWith(value)
     firstRef.release()
@@ -269,8 +269,8 @@ describe('UiSession bindings', () => {
     expect(service.adapter.bindingSource(undefined)).toBe(absent)
     expect(absent.getSnapshot()).toEqual({
       key: undefined,
-      hooks: { session: undefined },
-      keyedHooks: { projection: undefined },
+      sources: { session: undefined },
+      keyedSources: { projection: undefined },
       props: { sessionId: undefined },
     })
     expect(changed).not.toHaveBeenCalled()
@@ -397,9 +397,9 @@ describe('UiSession bindings', () => {
     const custom = createSnapshotStore(1)
     const keyed = (key: string): HostObservable<unknown> => createSnapshotStore(key)
     const remove = service.provide({
-      hooks: ['custom'], keyedHooks: ['customKeyed'], props: ['feature'],
+      sources: ['custom'], keyedSources: ['customKeyed'], props: ['feature'],
       resolve: binding => ({
-        hooks: { custom }, keyedHooks: { customKeyed: keyed }, props: { feature: binding.sessionId },
+        sources: { custom }, keyedSources: { customKeyed: keyed }, props: { feature: binding.sessionId },
       }),
     })
     const removeNeighbor = service.provide({
@@ -410,16 +410,16 @@ describe('UiSession bindings', () => {
     expect(service.bindingSource(b)).toBe(sourceB)
     expect(sourceA.getSnapshot().props.feature).toBe(a.sessionId)
     expect(sourceB.getSnapshot().props.feature).toBe(b.sessionId)
-    expect(sourceA.getSnapshot().hooks.custom).toBe(custom)
-    expect(sourceA.getSnapshot().keyedHooks.customKeyed).toBe(keyed)
-    expect(absent.getSnapshot().hooks).toHaveProperty('custom', undefined)
+    expect(sourceA.getSnapshot().sources.custom).toBe(custom)
+    expect(sourceA.getSnapshot().keyedSources.customKeyed).toBe(keyed)
+    expect(absent.getSnapshot().sources).toHaveProperty('custom', undefined)
     expect(values).toEqual([b.sessionId, b.sessionId])
     remove()
     expect(values.at(-1)).toBeUndefined()
     expect(sourceA.getSnapshot().props).not.toHaveProperty('feature')
     expect(sourceB.getSnapshot().props).not.toHaveProperty('feature')
     expect(sourceA.getSnapshot().props.neighbor).toBe('kept')
-    expect(absent.getSnapshot().hooks).not.toHaveProperty('custom')
+    expect(absent.getSnapshot().sources).not.toHaveProperty('custom')
     remove()
     expect(changedB).toHaveBeenCalledTimes(3)
     removeNeighbor()
@@ -427,8 +427,8 @@ describe('UiSession bindings', () => {
   })
 
   it.each([
-    ['hook', { resolve: () => ({ hooks: { surprise: createSnapshotStore(1) } }) }],
-    ['keyed hook', { resolve: () => ({ keyedHooks: { surprise: () => createSnapshotStore(1) } }) }],
+    ['source', { resolve: () => ({ sources: { surprise: createSnapshotStore(1) } }) }],
+    ['keyed source', { resolve: () => ({ keyedSources: { surprise: () => createSnapshotStore(1) } }) }],
     ['prop', { resolve: () => ({ props: { surprise: 1 } }) }],
   ] as const)('rejects an undeclared %s returned by a contribution', (kind, descriptor) => {
     const ctx = new Context()
@@ -439,8 +439,8 @@ describe('UiSession bindings', () => {
   })
 
   it.each([
-    ['hook', { hooks: ['missing'], resolve: () => ({}) }],
-    ['keyed hook', { keyedHooks: ['missing'], resolve: () => ({}) }],
+    ['source', { sources: ['missing'], resolve: () => ({}) }],
+    ['keyed source', { keyedSources: ['missing'], resolve: () => ({}) }],
     ['prop', { props: ['missing'], resolve: () => ({}) }],
   ] as const)('rejects a missing declared %s', (kind, descriptor) => {
     const ctx = new Context()
@@ -451,8 +451,8 @@ describe('UiSession bindings', () => {
   })
 
   it.each([
-    ['hook', { hooks: ['session'], resolve: () => ({ hooks: { session: createSnapshotStore(1) } }) }],
-    ['keyed hook', { keyedHooks: ['projection'], resolve: () => ({ keyedHooks: { projection: () => createSnapshotStore(1) } }) }],
+    ['source', { sources: ['session'], resolve: () => ({ sources: { session: createSnapshotStore(1) } }) }],
+    ['keyed source', { keyedSources: ['projection'], resolve: () => ({ keyedSources: { projection: () => createSnapshotStore(1) } }) }],
     ['prop', { props: ['sessionId'], resolve: () => ({ props: { sessionId: 'other' } }) }],
   ] as const)('rejects a duplicate declared %s', (kind, descriptor) => {
     const ctx = new Context()
@@ -461,21 +461,22 @@ describe('UiSession bindings', () => {
     expect(() => service.provide(descriptor)).toThrow(`uiSession.provide: duplicate ${kind}`)
   })
 
-  it('rejects cross-compartment collisions at the final standard prop name', () => {
+  it('keeps source names independent across compartments and rejects duplicate paths', () => {
     const ctx = new Context()
     const bench = createSessionsBench(ctx)
     const service = createUiSession(ctx, bench)
     const source = createSnapshotStore(1)
-    service.provide({ hooks: ['feature'], resolve: () => ({ hooks: { feature: source } }) })
+    service.provide({ sources: ['feature'], resolve: () => ({ sources: { feature: source } }) })
+    service.provide({
+      keyedSources: ['feature'], resolve: () => ({ keyedSources: { feature: () => source } }),
+    })
+    service.provide({ props: ['feature'], resolve: () => ({ props: { feature: true } }) })
     const absent = service.bindingSource(undefined)
     const before = absent.getSnapshot()
 
     expect(() => service.provide({
-      keyedHooks: ['feature'], resolve: () => ({ keyedHooks: { feature: () => source } }),
-    })).toThrow("uiSession.provide: duplicate keyed hook 'feature' at prop 'useFeature'")
-    expect(() => service.provide({
-      props: ['useFeature'], resolve: () => ({ props: { useFeature: true } }),
-    })).toThrow("uiSession.provide: duplicate prop 'useFeature' at prop 'useFeature'")
+      sources: ['feature'], resolve: () => ({ sources: { feature: source } }),
+    })).toThrow("uiSession.provide: duplicate source 'feature' at prop 'sources.feature'")
     expect(absent.getSnapshot()).toBe(before)
   })
 
@@ -650,24 +651,24 @@ describe('ui-session apply', () => {
     const retainInfoMatcher: unknown = expect.any(Function)
     const sessionAccessMatcher: unknown = expect.any(Function)
     expect(slots.provideRoot).toHaveBeenCalledWith({
-      hooks: {
+      sources: {
         sessions: bench.sessions.list,
       },
-      keyedHooks: { sessionRetainInfo: retainInfoMatcher, sessionAccess: sessionAccessMatcher },
+      keyedSources: { sessionRetainInfo: retainInfoMatcher, sessionAccess: sessionAccessMatcher },
     })
     expect(slots.installScope).toHaveBeenCalledWith('session', ctx.uiSession.adapter)
     const root = slots.provideRoot.mock.calls[0]![0] as RootStandardSourceContribution
-    expect(root.keyedHooks?.sessionRetainInfo?.(sessionId('s1')))
+    expect(root.keyedSources?.sessionRetainInfo?.(sessionId('s1')))
       .toBe(bench.retainInfo(sessionId('s1')))
-    // `useSessionAccess(sessionId, action)` reads the Session resource's answer; a call without an action names no source.
-    expect(root.keyedHooks?.sessionAccess?.(sessionId('s1'), 'session/fork'))
+    // Explicit Session access atoms and scoped access atoms use the same resource source.
+    expect(root.keyedSources?.sessionAccess?.(sessionId('s1'), 'session/fork'))
       .toBe(remoteAccess.source('session', sessionId('s1'), 'session/fork'))
-    expect(root.keyedHooks?.sessionAccess?.(sessionId('s1'))).toBeUndefined()
+    expect(root.keyedSources?.sessionAccess?.(sessionId('s1'))).toBeUndefined()
 
-    // The Session scope's `useAccess(action)` reads the bound Session's answer from the same source.
+    // Scoped access remains tied to this binding's generation.
     const binding = bench.binding(sessionId('s2'))
     const scoped = ctx.uiSession.bindingSource(bench.reference(binding)).getSnapshot()
-    expect(scoped.keyedHooks.access?.('session/fork')).toBe(remoteAccess.source('session', sessionId('s2'), 'session/fork'))
+    expect(scoped.keyedSources.access?.('session/fork')).toBe(remoteAccess.source('session', sessionId('s2'), 'session/fork'))
 
     // `whenAccess` follows the same Session resource through the service's resource form.
     const guarded = vi.fn(() => () => {})
