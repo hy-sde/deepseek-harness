@@ -254,7 +254,7 @@ export const ChatViewEffect = Html.component({
     const toBottom = props.followingTail
       ? undefined
       : view.div.class(css.toBottomSlot).children(
-        view.el('button')
+        view.button
           .class(css.toBottom)
           .attr('type', 'button')
           .attr('aria-label', t('chat.toBottom'))
