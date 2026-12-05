@@ -8,6 +8,12 @@ packages:
   # Private package owning repository-level benchmark dependencies.
   - benchmarks
   - website
+# Global virtual store (pnpm 12, experimental): node_modules/.pnpm is replaced by
+# symlinks into <store-path>/links/ shared by every checkout/worktree, so each
+# worktree slot no longer materializes its own 1.9G virtual-store projection.
+# See https://pnpm.io/global-virtual-store. TypeScript resolves undeclared hoisted
+# deps via the per-project hidden hoist, which the global store also maintains.
+virtualStoreType: global
 
 overrides:
   zod: 4.6.6
