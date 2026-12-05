@@ -10,6 +10,7 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import css from '../src/client/shell/SidebarRight.module.css'
+import guideCss from '../src/client/tabs/guide/GuideBody.module.css'
 import { ExpandButtonEffect } from '../src/client/effect/expand-button.component.ts'
 import { GuideBodyEffect } from '../src/client/effect/guide-body.component.ts'
 import { GuideTitleEffect } from '../src/client/effect/guide-title.component.ts'
@@ -47,7 +48,7 @@ const view = (sessionId: string, selected: boolean): SidebarSessionViewSnapshot 
   sessionId: sessionId as SessionId,
   reference: { sessionId } as SidebarSessionViewSnapshot['reference'],
   selected,
-  retainTab: () => () => {},
+  retainTab: () => () => { },
 })
 
 const rootLabels = {
@@ -69,7 +70,7 @@ describe('RightbarRootEffect', () => {
     const mount = await mountEffect(container, RightbarRootEffect, {
       views: [view('s1', true), view('s2', false)],
       visible: true,
-      mountView: vi.fn(() => () => {}),
+      mountView: vi.fn(() => () => { }),
       sessionProvider,
       renderSession,
       width: 380,
@@ -94,7 +95,8 @@ describe('RightbarRootEffect', () => {
   it('retains a mounted view and disposes it when the view leaves', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const mountView = vi.fn(() => () => {})
+    const disposer = vi.fn()
+    const mountView = vi.fn(() => disposer)
     const mount = await mountEffect(container, RightbarRootEffect, {
       views: [view('s1', true)],
       visible: true,
@@ -118,16 +120,16 @@ describe('RightbarRootEffect', () => {
     })
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(container.querySelectorAll(`.${css.session}`)).toHaveLength(0)
+    expect(disposer).toHaveBeenCalledTimes(1)
   })
-
   it('forwards the retainTab face through the seat props', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const retainTab = () => () => {}
+    const retainTab = () => () => { }
     await mountEffect(container, RightbarRootEffect, {
       views: [{ ...view('s1', true), retainTab }],
       visible: true,
-      mountView: vi.fn(() => () => {}),
+      mountView: vi.fn(() => () => { }),
       sessionProvider: (_reference: unknown, content: unknown) => content,
       renderSession: (props: { readonly retainTab: unknown }) => {
         expect(props.retainTab).toBe(retainTab)
@@ -145,6 +147,7 @@ describe('RightbarSeatEffect', () => {
     sessionId: 's1',
     width: 380,
     expanded: true,
+    autoFullscreen: false,
     floatsCount: 0,
     fullscreen: false,
     active: true,
@@ -189,18 +192,26 @@ describe('RightbarSeatEffect', () => {
     expect(syncPresentation).toBeDefined()
   })
 
-  it('collapse button closes the panel through both callbacks', async () => {
+  it('collapse button closes the panel through the toggle callback', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const setExpanded = vi.fn()
     const toggleExpanded = vi.fn()
-    await mountEffect(container, RightbarSeatEffect, seatProps({ setExpanded, toggleExpanded }))
+    await mountEffect(container, RightbarSeatEffect, seatProps({ toggleExpanded }))
     const toggle = container.querySelector('[data-sidebar-right-toggle]') as HTMLButtonElement
     expect(toggle.getAttribute('aria-label')).toBe(rootLabels.collapseAria)
     toggle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await new Promise(resolve => setTimeout(resolve, 20))
-    expect(setExpanded).toHaveBeenCalledWith(false)
     expect(toggleExpanded).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops the frame track while auto fullscreen is on', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const syncPresentation = vi.fn()
+    await mountEffect(container, RightbarSeatEffect, seatProps({ autoFullscreen: true, fullscreen: true, syncPresentation }))
+    expect(syncPresentation).toHaveBeenCalledWith({ shown: true, track: false, fullscreen: true })
+    const panel = container.querySelector(`.${css.panel}`) as HTMLElement
+    expect(panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
   })
 
   it('marks a collapsed panel hidden when no float covers the frame', async () => {
@@ -284,7 +295,7 @@ describe('GuideTitleEffect', () => {
     await mountEffect(container, GuideTitleEffect, { title: 'Start here', hookContext: undefined })
     const title = container.firstElementChild as HTMLElement
     expect(title.tagName).toBe('SPAN')
-    expect(title.querySelector(`.${css.titleIcon}`)).not.toBeNull()
+    expect(title.querySelector(`.${guideCss.titleIcon}`)).not.toBeNull()
     expect(title.textContent).toContain('Start here')
   })
 })
@@ -301,7 +312,7 @@ describe('GuideBodyEffect', () => {
     shortcuts: new Map([['guide:guide', { keys: ['Meta', 'G'], aria: 'Meta+G' }]]),
     open: vi.fn(),
     renderChain: vi.fn(() => 'chain'),
-    renderEntry: vi.fn(() => undefined),
+    renderEntry: undefined,
     labels: rootLabels,
     hookContext: undefined,
     ...overrides,
@@ -313,9 +324,9 @@ describe('GuideBodyEffect', () => {
     const renderChain = vi.fn(() => 'chain')
     await mountEffect(container, GuideBodyEffect, bodyProps({ renderChain }))
     expect(renderChain).toHaveBeenCalledWith(
-      expect.objectContaining({ entries, onOpen: undefined, onPinnedChange: undefined }),
+      expect.objectContaining({ entries, onOpen: undefined, onPinnedChange: undefined, onDismiss: undefined }),
     )
-    expect(container.querySelector(`.${css.guide}`)).not.toBeNull()
+    expect(container.querySelector(`.${guideCss.guide}`)).not.toBeNull()
   })
 
   it('ships unhidden entry cells with shortcut hints and opens them', async () => {
@@ -326,8 +337,8 @@ describe('GuideBodyEffect', () => {
     const cells = [...container.querySelectorAll('[data-sidebar-right-guide-entry]')]
     expect(cells.map(cell => cell.getAttribute('data-sidebar-right-guide-entry'))).toEqual(['guide', 'files'])
     const guideCell = cells[0] as HTMLElement
-    expect(guideCell.querySelector(`.${css.entryTitle}`)?.textContent).toBe('Getting started')
-    const keys = guideCell.querySelector(`.${css.shortcutKeys}`)?.textContent ?? ''
+    expect(guideCell.querySelector(`.${guideCss.entryTitle}`)?.textContent).toBe('Getting started')
+    const keys = guideCell.querySelector(`.${guideCss.shortcutKeys}`)?.textContent ?? ''
     expect(keys).toContain('Meta')
     expect(keys).toContain('G')
     guideCell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -346,21 +357,24 @@ describe('GuideBodyEffect', () => {
   it('offers the more menu only when removable entries exist and pins through the chain', async () => {
     const container = document.createElement('div')
     document.body.append(container)
+    const open = vi.fn()
     const setPinned = vi.fn()
-    const renderChain = vi.fn((request: { onOpen?: (id: string) => void; onPinnedChange?: (pinned: string[]) => void }) => {
-      request.onPinnedChange?.(['guide:guide'])
-      request.onOpen?.('files:files')
+    const renderChain = vi.fn((request: {
+      onOpen?: (entryId: string) => void
+      onPinnedChange?: (id: string, pinned: boolean) => void
+    }) => {
+      request.onPinnedChange?.('guide:guide', true)
+      request.onOpen?.('guide:guide')
       return 'chain'
     })
-    await mountEffect(container, GuideBodyEffect, bodyProps({ renderChain, setPinned }))
+    await mountEffect(container, GuideBodyEffect, bodyProps({ open, renderChain, setPinned }))
     const more = container.querySelector('[aria-haspopup=\'menu\']') as HTMLElement
     expect(more).not.toBeNull()
     expect(more.getAttribute('aria-label')).toBe(rootLabels.more)
     more.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await new Promise(resolve => setTimeout(resolve, 20))
-    expect(setPinned).toHaveBeenCalledWith(['guide:guide'])
-    const open = bodyProps({}).open as ReturnType<typeof vi.fn>
-    expect(open).not.toHaveBeenCalled()
+    expect(setPinned).toHaveBeenCalledWith('guide:guide', true)
+    expect(open).toHaveBeenCalledWith('guide')
     expect(renderChain).toHaveBeenCalledTimes(2)
   })
 })
