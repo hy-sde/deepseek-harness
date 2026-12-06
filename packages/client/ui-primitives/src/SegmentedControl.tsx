@@ -74,10 +74,10 @@ export const SegmentedControl = Html.component({
   }),
 }).make({
   init: () => ({}),
-  update: $ => $.props.disabled === true || $.message.value === $.props.value
-    || !$.props.options.some(option => option.value === $.message.value && option.disabled !== true)
+  update: ($, message) => $.props.disabled === true || message.value === $.props.value
+    || !$.props.options.some(option => option.value === message.value && option.disabled !== true)
     ? $.model
-    : $.emit({ _tag: 'Selected', value: $.message.value }),
+    : $.emit({ _tag: 'Selected', value: message.value }),
   view: h => {
     const { id, value, options, label, disabled = false, className } = h.props
     const selected = options.findIndex(option => option.value === value)
@@ -90,13 +90,13 @@ export const SegmentedControl = Html.component({
         ...options.map(option => {
           const active = option.value === value
           return h.button.key(option.value).attr('id', `${id}-${option.value}`)
-            .attr('type', 'button').attr('role', 'tab').attr('aria-selected', String(active))
+            .attr('type', 'button').attr('role', 'tab').attr('aria-selected', active ? 'true' : 'false')
             .attr('aria-controls', `${id}-${option.value}-panel`).prop('tabIndex', active ? 0 : -1)
             .prop('disabled', disabled || option.disabled === true).attr('title', option.title)
             .class(css.tab).on('click', () => active ? undefined : { _tag: 'Select', value: option.value })
             .on('keydown', ({ key }) => {
               if (!isWalkKey(key)) return undefined
-              const target = walk(options, selected, key)
+              const target = walk(options as ReadonlyArray<SegmentedControlOption<string>>, selected, key)
               return target === undefined ? undefined : { _tag: 'Select', value: target.value }
             }, { preventDefault: true })
             .children(option.label)

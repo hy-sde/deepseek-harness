@@ -25,21 +25,22 @@ export interface ToastProps {
 
 const ToastMessage = UiSchema.TaggedEnum({ Done: {}, Action: { index: Schema.Number } })
 const ToastEvents = UiSchema.TaggedEnum({ Done: {} })
-const ToastLifetime = Mount.stream('DshToastLifetime', {
+const ToastLifetime = Mount.makeStream('DshToastLifetime', {
   args: {
     holdMs: Schema.Number,
     anchor: Schema.NullOr(Schema.declare<HTMLElement>((value): value is HTMLElement => value instanceof HTMLElement)),
   },
-}, (node: HTMLElement, args, changes) => Stream.callback<void>(queue => Effect.gen(function*() {
+}, (node, args, changes) => Stream.callback<typeof ToastMessage.Type>(queue => Effect.gen(function*() {
+  const el = node as HTMLElement
   let anchor = args.anchor
   let hold: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
-  const view = node.ownerDocument.defaultView
+  const view = el.ownerDocument.defaultView
   const measure = (): void => {
-    if (anchor === null) node.style.removeProperty('left')
+    if (anchor === null) el.style.removeProperty('left')
     else {
       const rect = anchor.getBoundingClientRect()
-      node.style.left = `${rect.left + rect.width / 2}px`
+      el.style.left = `${rect.left + rect.width / 2}px`
     }
   }
   yield* Effect.acquireRelease(
@@ -55,7 +56,7 @@ const ToastLifetime = Mount.stream('DshToastLifetime', {
     if (hold === current.holdMs) return
     hold = current.holdMs
     clearTimeout(timer)
-    timer = setTimeout(() => { Queue.offerUnsafe(queue, undefined) }, hold + FADE_MS)
+    timer = setTimeout(() => { Queue.offerUnsafe(queue, ToastMessage.Done()) }, hold + FADE_MS)
   }))
 })))
 
@@ -91,7 +92,7 @@ export const Toast = Html.component({
           : h.slots.icon === undefined ? null : h.span.class(css.icon).attr('aria-hidden', 'true').children(h.slots.icon),
         h.span.class(css.text).children(
           text,
-          actions?.map((action, index) => [
+          ...(actions ?? []).flatMap((action, index) => [
             action.prefix,
             h.button.key(action.label).attr('type', 'button').class(css.action)
               .on('click', ToastMessage.Action({ index })).children(action.label),

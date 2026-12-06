@@ -57,7 +57,7 @@ export const Modal = Html.component({
   view: (h, _model) => {
     const { open, title, closeLabel, description, className, contentClassName, onKeyDownCapture,
       headless = false, backdropBlur = true, shortcutModal, tone } = h.props
-    if (!open) return null
+    if (!open) return h.div.attr('hidden', '')
     return h.div.class(css.root).popover('manual', true).attr('role', 'presentation')
       .onMount(CaptureKeys({ handler: onKeyDownCapture }))
       .children(

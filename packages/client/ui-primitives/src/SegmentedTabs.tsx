@@ -29,10 +29,10 @@ export const SegmentedTabs = Html.component({
   }),
 }).make({
   init: () => ({}),
-  update: $ => {
-    const result = $.emit({ _tag: 'Selected', value: $.message.value })
-    return $.message.focus
-      ? result.run(HtmlCommand.focus(Html.ref($.message.value, 'button'), () => Component.noop))
+  update: ($, message) => {
+    const result = $.emit({ _tag: 'Selected', value: message.value })
+    return message.focus
+      ? result.run(HtmlCommand.focus(Html.ref(message.value, 'button'), () => Component.noop))
       : result
   },
   view: h => {
@@ -47,7 +47,7 @@ export const SegmentedTabs = Html.component({
         }),
         ...items.map((item, index) => Pill(h, { interactive: true, className: css.tab })
           .key(item.value).ref(Html.ref(item.value, 'button')).attr('id', item.id).attr('role', 'tab')
-          .attr('aria-selected', String(value === item.value)).attr('aria-controls', item.panelId)
+          .attr('aria-selected', value === item.value ? 'true' : 'false')
           .prop('tabIndex', value === item.value ? 0 : -1)
           .on('click', { _tag: 'Select', value: item.value, focus: false })
           .on('keydown', ({ key }) => {
@@ -61,7 +61,7 @@ export const SegmentedTabs = Html.component({
             }
             const target = items[next]
             return target === undefined ? undefined : { _tag: 'Select', value: target.value, focus: true }
-          }, { preventDefault: true, stopPropagation: true })
+          }, { preventDefault: true })
           .children(item.label)),
       )
   },

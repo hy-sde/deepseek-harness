@@ -143,7 +143,7 @@ const ResetCopy = Command.make('JsonTree.ResetCopy', {
 const MeasureString = Mount.makeStream('JsonTree.MeasureString', {
   args: { lines: Schema.Number, value: Schema.String },
 }, (content: HTMLSpanElement, _args, changes) => Stream.callback<boolean>(queue => Effect.gen(function*() {
-  let disconnect = (): void => {}
+  let disconnect = (): void => { }
   yield* Effect.addFinalizer(() => Effect.sync(() => { disconnect() }))
   yield* Stream.runForEach(changes, ({ lines }) => Effect.sync(() => {
     disconnect()
@@ -178,18 +178,20 @@ const ConstrainString = Mount.make('JsonTree.ConstrainString', {
     const available = bottom - Math.max(top, raw.getBoundingClientRect().top)
     raw.style.maxHeight = `${Math.max(16, available - 4)}px`
   }
-  yield* Effect.acquireRelease(Effect.sync(() => {
+  let dispose = (): void => { }
+  yield* Effect.ensuring(Effect.sync(() => {
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     observer?.observe(raw)
     for (const clip of clips) observer?.observe(clip)
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
-    return observer
-  }), observer => Effect.sync(() => {
-    observer?.disconnect()
-    window.removeEventListener('resize', measure)
-    window.removeEventListener('scroll', measure, true)
-  }))
+    dispose = () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+      raw.style.maxHeight = ''
+    }
+  }), Effect.sync(() => { dispose() }))
   yield* Stream.runForEach(changes, () => Effect.sync(measure))
   return Component.noop
 }))
@@ -252,8 +254,10 @@ function visibleExpanders(model: TreeModel, props: JsonTreeProps): string[] {
   return result
 }
 function freshModel(props: JsonTreeProps): TreeModel {
-  return { data: props.data, expandTopLevel: props.expandTopLevel !== false, entries: new WeakMap(),
-    expanded: {}, strings: {}, tabStopId: null, copy: undefined, sequence: 0 }
+  return {
+    data: props.data, expandTopLevel: props.expandTopLevel !== false, entries: new WeakMap(),
+    expanded: {}, strings: {}, tabStopId: null, copy: undefined, sequence: 0
+  }
 }
 
 function copyAction(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget, persistent = false) {
@@ -263,16 +267,16 @@ function copyAction(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, 
   const state = snapshot?.state ?? 'idle'
   const title = state === 'copied' ? props.labels.copied : state === 'failed' ? props.labels.copyFailed
     : object ? props.labels.copyPrettyJson : props.labels.copyValue
-  return h.span.class(css.copySlot).children((persistent || snapshot !== undefined) && h.button
+  return h.span.class(css.copySlot).children(...(persistent || snapshot !== undefined ? [h.button
     .attr('id', h.id('copy', id)).attr('type', 'button').class(css.actionButton)
     .attr('data-json-copy-button', '').attr('data-state', state).attr('aria-label', title)
     .attr('title', props.labels.copyButtonTitle(title))
-    .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target }) })
+    .on('pointermove', () => Message.Hover({ target }))
     .on('click', Message.Copy({ target, mode: object ? 'prettyJson' : 'value' }))
-    .on('contextmenu', Message.OpenMenu({ target }), { preventDefault: true, stopPropagation: true })
+    .on('contextmenu', Message.OpenMenu({ target }), { preventDefault: true })
     .children(state === 'copied'
       ? IconCheckOutlineRegular(h, { key: `check:${id}`, props: { size: 12 } })
-      : IconCopyOutlineRegular(h, { key: `copy:${id}`, props: { size: 12 } })))
+      : IconCopyOutlineRegular(h, { key: `copy:${id}`, props: { size: 12 } }))] : []))
 }
 
 function stringValue(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget,
@@ -290,7 +294,7 @@ function stringValue(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps,
     h.div.class(css.stringActions).children(
       props.stringWrapping !== undefined && h.button.attr('type', 'button').class(css.actionButton)
         .attr('aria-label', props.stringWrapping.label).attr('title', props.stringWrapping.label)
-        .attr('aria-pressed', String(state.wrapped)).attr('aria-controls', contentsId)
+        .attr('aria-pressed', state.wrapped ? 'true' : 'false').attr('aria-controls', contentsId)
         .on('click', Message.WrapString({ id })).children(IconWrapLinesOutlineRegular(h, { key: `wrap:${id}`, props: { size: 12 } })),
       h.button.attr('type', 'button').class(css.actionButton).attr('aria-label', props.labels.collapseNode)
         .attr('title', props.labels.collapseNode).attr('aria-expanded', 'true').attr('aria-controls', contentsId)
@@ -329,11 +333,11 @@ function treeNode(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps,
   const expanded = isExpanded(model, id)
   const toggle = Message.Expand({ id, expanded: !expanded })
   const fieldNode = field === undefined ? undefined : h.span.class(css.label, expandable && css.clickableLabel)
-    .on('click', expandable ? toggle : undefined).children(`${fieldText(field)}:`)
+    .on('click', expandable ? toggle : () => undefined).children(`${fieldText(field)}:`)
   const row = h.div.key(id).class(css.row).attr('role', 'treeitem')
     .attr('data-json-copy-active', model.data === props.data && model.copy?.id === id ? '' : undefined)
-    .attr('aria-expanded', expandable ? String(expanded) : undefined)
-    .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target }) })
+    .attr('aria-expanded', expandable ? (expanded ? 'true' : 'false') : undefined)
+    .on('pointermove', () => Message.Hover({ target }))
   if (typeof value === 'string') return row.children(...stringValue(h, model, props, target, value, field, lastElement))
   const copy = props.copyable !== false && copyAction(h, model, props, target)
   if (!container) return row.children(copy, fieldNode, primitiveValue(h, value), !lastElement && h.span.class(css.punctuation).children(','))
@@ -343,7 +347,7 @@ function treeNode(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps,
   return row.children(copy,
     h.span.ref(Html.ref(`expander:${id}`, 'span')).class(css.expander, expanded ? css.collapseIcon : css.expandIcon)
       .attr('data-json-expander', '').attr('role', 'button').attr('aria-label', expanded ? props.labels.collapseNode : props.labels.expandNode)
-      .attr('aria-expanded', String(expanded)).attr('aria-controls', expanded ? h.id('contents', id) : undefined)
+      .attr('aria-expanded', expanded ? 'true' : 'false').attr('aria-controls', expanded ? h.id('contents', id) : undefined)
       .prop('tabIndex', tabStopId === id ? 0 : -1).on('focus', Message.Focus({ id })).on('click', toggle)
       .on('keydown', ({ key }) => {
         if (key === 'ArrowRight' || key === 'ArrowLeft') return Message.Expand({ id, expanded: key === 'ArrowRight' })
@@ -363,11 +367,12 @@ export const JsonTree = Html.component({
   name: 'JsonTree', props: componentProps<JsonTreeProps>(), model: componentProps<TreeModel>(), message: Message,
 }).make({
   init: $ => freshModel($.props),
-  update: $ => {
+  update: ($, message) => {
     const changed = $.model.data !== $.props.data || $.model.expandTopLevel !== ($.props.expandTopLevel !== false)
-    const model = changed ? { ...$.model, data: $.props.data, expandTopLevel: $.props.expandTopLevel !== false,
-      tabStopId: null, copy: undefined, sequence: $.model.sequence + 1 } : $.model
-    const message = $.message
+    const model = changed ? {
+      ...$.model, data: $.props.data, expandTopLevel: $.props.expandTopLevel !== false,
+      tabStopId: null, copy: undefined, sequence: $.model.sequence + 1
+    } : $.model
     switch (message._tag) {
       case 'Hover': {
         if ($.props.copyable === false || model.copy?.menuOpen) return model
@@ -377,8 +382,12 @@ export const JsonTree = Html.component({
       }
       case 'ClearCopy': return model.copy?.menuOpen ? model : { ...model, sequence: model.sequence + 1, copy: undefined }
       case 'CloseMenu': return { ...model, sequence: model.sequence + 1, copy: undefined }
-      case 'OpenMenu': return { ...model, copy: { id: pathId(message.target.path), target: message.target,
-        state: model.copy?.state ?? 'idle', menuOpen: true } }
+      case 'OpenMenu': return {
+        ...model, copy: {
+          id: pathId(message.target.path), target: message.target,
+          state: model.copy?.state ?? 'idle', menuOpen: true
+        }
+      }
       case 'Copy': {
         const sequence = model.sequence + 1
         return $.set({ ...model, sequence, copy: { id: pathId(message.target.path), target: message.target, state: 'idle', menuOpen: false } })
@@ -408,8 +417,14 @@ export const JsonTree = Html.component({
       }
       case 'ExpandString': {
         const state = stringState(model, message.id)
-        return { ...model, strings: { ...model.strings, [message.id]: { ...state, expanded: message.expanded,
-          wrapped: message.expanded ? $.props.stringWrapping?.getDefault() ?? false : state.wrapped } } }
+        return {
+          ...model, strings: {
+            ...model.strings, [message.id]: {
+              ...state, expanded: message.expanded,
+              wrapped: message.expanded ? $.props.stringWrapping?.getDefault() ?? false : state.wrapped
+            }
+          }
+        }
       }
       case 'WrapString': {
         const state = stringState(model, message.id)
@@ -438,7 +453,7 @@ export const JsonTree = Html.component({
         props.expandTopLevel !== false ? h.div.class(css.expandedTopLevel).children(
           h.div.class(css.row, css.topLevelBracket).attr('data-json-root-row', '')
             .attr('data-json-copy-active', copy?.id === '' ? '' : undefined)
-            .on('pointermove', event => { event.stopPropagation(); return Message.Hover({ target: rootTarget }) }).children(
+            .on('pointermove', () => Message.Hover({ target: rootTarget })).children(
               props.copyable !== false && copyAction(h, model, props, rootTarget), h.span.class(css.punctuation).children(open)),
           h.div.attr('aria-label', props.label).class(css.container, css.expandedTopLevelContainer).attr('role', 'tree').children(
             ...entries.map(([key, value], index) => treeNode(h, model, props,
@@ -448,7 +463,8 @@ export const JsonTree = Html.component({
           treeNode(h, model, props, rootTarget, undefined, true, tabStopId)),
         copy?.menuOpen === true && Menu(h, {
           key: 'copy-menu',
-          props: { open: true, compact: true, portal: true, align: 'end', contextual: true,
+          props: {
+            open: true, compact: true, portal: true, align: 'end', contextual: true,
             anchor: () => document.getElementById(h.id('copy', copy.id)),
             items: typeof copy.target.value === 'object' && copy.target.value !== null ? [
               { id: 'prettyJson', label: props.labels.copyPrettyJson },
@@ -461,8 +477,9 @@ export const JsonTree = Html.component({
           onEmit: {
             Selected: ({ id }) => Message.Copy({ target: copy.target, mode: id as CopyMode }),
             RequestedClose: () => Message.CloseMenu(),
+            SearchChanged: () => undefined,
           },
-          view: menu => MenuPopup(h, menu),
+          view: menu => h.span.style({ display: 'contents' }).children(...(MenuPopup(h, menu) ?? [])),
         }),
       )
   },

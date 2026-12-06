@@ -179,18 +179,18 @@ export const SearchBlock = Html.component({
   message: UiSchema.TaggedEnum({ Toggle: {}, ToggleFile: { index: Schema.Number }, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
 }).make({
   init: () => ({ expanded: false, copied: false, collapsed: [] }),
-  update: $ => {
-    switch ($.message._tag) {
+  update: ($, message) => {
+    switch (message._tag) {
       case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
       case 'ToggleFile': {
-        const index = $.message.index
+        const index = message.index
         return $.evolve({ collapsed: $.model.collapsed.includes(index)
           ? $.model.collapsed.filter(value => value !== index) : [...$.model.collapsed, index] })
       }
-      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput({ text: copyText($.props) })
+      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput.make({ text: copyText($.props) })
         .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
-      case 'Copied': return $.message.ok
-        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+      case 'Copied': return message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied.make().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
         : $.model
       case 'ResetCopied': return $.evolve({ copied: false })
     }
@@ -216,7 +216,7 @@ export const SearchBlock = Html.component({
       if (row.type === 'match') return h.div.class(css.line).children(
         h.span.class(css.lineNumber).children(`${row.lineNumber}: `), row.line,
       )
-      return h.button.attr('type', 'button').class(css.fileHeader).attr('aria-expanded', String(!row.collapsed))
+      return h.button.attr('type', 'button').class(css.fileHeader).attr('aria-expanded', row.collapsed ? 'false' : 'true')
         .on('click', { _tag: 'ToggleFile', index: row.index }).children(
           h.span.class(css.filePath).children(row.path), h.span.class(css.fileCount).children(String(row.count)),
         )
@@ -228,7 +228,7 @@ export const SearchBlock = Html.component({
       ),
       rows.length === 0 ? h.div.class(css.empty).children(labels.noResults) : h.div.class(css.body).children(
         ...head.map(row => h.div.key(rowKey(row)).children(renderRow(row))),
-        hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', String(expanded))
+        hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', expanded ? 'true' : 'false')
           .attr('aria-label', expanded ? labels.collapseAria : labels.expandAria(hidden)).on('click', { _tag: 'Toggle' })
           .children(expanded ? labels.collapse : labels.expand(hidden)) : undefined,
         tailHeader !== undefined ? h.div.key(`tailHeader:${rowKey(tailHeader)}`).children(renderRow(tailHeader)) : undefined,

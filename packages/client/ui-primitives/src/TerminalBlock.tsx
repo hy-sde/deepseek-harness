@@ -163,13 +163,13 @@ export const TerminalBlock = Html.component({
   message: UiSchema.TaggedEnum({ Toggle: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
 }).make({
   init: () => ({ expanded: false, copied: false }),
-  update: $ => {
-    switch ($.message._tag) {
+  update: ($, message) => {
+    switch (message._tag) {
       case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
-      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput({ text: $.props.copyText ?? $.props.output ?? '' })
+      case 'Copy': return $.model.copied ? $.model : $.run(CopyOutput.make({ text: $.props.copyText ?? $.props.output ?? '' })
         .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
-      case 'Copied': return $.message.ok
-        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+      case 'Copied': return message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied.make().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
         : $.model
       case 'ResetCopied': return $.evolve({ copied: false })
     }
@@ -198,7 +198,7 @@ export const TerminalBlock = Html.component({
         h.div.class(css.header).attr('data-terminal-banner', '').children(
           h.div.class(css.prompt).children(
             showState ? h.span.class(css.runStateLabel).attr('data-terminal-state-label', '').children(state.label) : undefined,
-            ...commandLines.map((line, index) => h.div.key(index).class(css.promptLine).children(
+            ...commandLines.map((line, index) => h.div.key(String(index)).class(css.promptLine).children(
               index === 0 && showState ? StateDot(h, { props: { state: state.state, className: css.runState } }) : undefined,
               h.span.class(css.cwd).attr('data-terminal-prompt', '').children(index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)),
               CommandText(h, { props: { className: css.command, text: line, label: copy.commandLine(index + 1) } }),
@@ -211,7 +211,7 @@ export const TerminalBlock = Html.component({
         body ? empty ? h.div.class(css.empty).children(copy.noOutput)
           : h.div.class(css.output).attr('data-terminal-output', '').children(
             ...rows(capped ? lines.slice(0, headLines) : lines),
-            hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', String(expanded))
+            hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', expanded ? 'true' : 'false')
               .attr('aria-label', expanded ? copy.collapseAria : copy.expandAria(hidden)).on('click', { _tag: 'Toggle' })
               .children(expanded ? copy.collapse : copy.expand(hidden)) : undefined,
             ...rows(capped && tailLines > 0 ? lines.slice(lines.length - tailLines) : []),

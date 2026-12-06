@@ -2,6 +2,8 @@
  * Controlled risk acknowledgement dialog shared by product surfaces that
  * must gate a sensitive action behind an explicit checkbox.
  */
+import type { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
 import { Button } from './Button.tsx'
 import { Checkbox } from './Checkbox.tsx'
 import { Modal } from './Modal.tsx'
@@ -16,7 +18,7 @@ export interface RiskConfirmationProps {
   closeLabel: string
   confirmLabel: string
   acknowledged: boolean
-  disabled?: boolean
+  disabled?: boolean | undefined
   onAcknowledgedChange: (acknowledged: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -25,55 +27,65 @@ export interface RiskConfirmationProps {
 /**
  * Render one in-page confirmation whose primary action is unavailable until
  * the caller-controlled acknowledgement is checked.
+ * @param h - The owning component's native HTML helper.
+ * @param props - Copy, acknowledgement state, and the three caller actions.
+ * @returns The modal element with acknowledgement body and action footer.
  */
-export function RiskConfirmation({
-  open,
-  title,
-  description,
-  acknowledgeLabel,
-  cancelLabel,
-  closeLabel,
-  confirmLabel,
-  acknowledged,
-  disabled = false,
-  onAcknowledgedChange,
-  onCancel,
-  onConfirm,
-}: RiskConfirmationProps) {
-  return (
-    <Modal
-      open={open}
-      onClose={onCancel}
-      title={title}
-      tone="warning"
-      closeLabel={closeLabel}
-      className={css.confirmation ?? ''}
-      contentClassName={css.confirmationContent ?? ''}
-      footer={(
-        <>
-          <Button variant="outline" className={css.modalAction} onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button
-            variant="primary"
-            className={css.confirmAction}
-            disabled={disabled || !acknowledged}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </Button>
-        </>
-      )}
-    >
-      <p className={css.description}>{description}</p>
-      <Checkbox
-        className={css.acknowledgement}
-        checked={acknowledged}
-        disabled={disabled}
-        modalAutofocus
-        label={acknowledgeLabel}
-        onChange={onAcknowledgedChange}
-      />
-    </Modal>
-  )
+export function RiskConfirmation<Msg>(
+  h: Html.H<Msg>,
+  {
+    open,
+    title,
+    description,
+    acknowledgeLabel,
+    cancelLabel,
+    closeLabel,
+    confirmLabel,
+    acknowledged,
+    disabled = false,
+    onAcknowledgedChange,
+    onCancel,
+    onConfirm,
+  }: RiskConfirmationProps,
+): View.Content<Msg> {
+  return Modal(h, {
+    props: {
+      open,
+      title,
+      tone: 'warning',
+      closeLabel,
+      className: css.confirmation ?? '',
+      contentClassName: css.confirmationContent ?? '',
+    },
+    slots: {
+      body: [
+        h.p.class(css.description).children(description),
+        Checkbox(h, {
+          className: css.acknowledgement,
+          checked: acknowledged,
+          disabled,
+          modalAutofocus: true,
+          label: acknowledgeLabel,
+        }).on('change', ({ checked }) => {
+          onAcknowledgedChange(checked)
+          return undefined
+        }),
+      ],
+      footer: [
+        Button(h, { variant: 'outline', className: css.modalAction })
+          .on('click', () => {
+            onCancel()
+            return undefined
+          })
+          .children(cancelLabel),
+        Button(h, { variant: 'primary', className: css.confirmAction })
+          .prop('disabled', disabled || !acknowledged)
+          .on('click', () => {
+            onConfirm()
+            return undefined
+          })
+          .children(confirmLabel),
+      ],
+    },
+  })
 }

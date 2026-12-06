@@ -1,37 +1,42 @@
-/** Menu search input with a leading magnifier and an optional clear button. */
-import type { ComponentPropsWithoutRef, Ref } from 'react'
-import clsx from 'clsx'
-import { IconCloseFillRegular, IconSearchOutlineRegular } from './icons/index.tsx'
+import type { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
+import { IconCloseFillRegular, IconSearchOutlineRegular } from './icons/index.ts'
 import css from './SearchField.module.css'
 
+/** Props of {@link SearchField}. */
+export interface SearchFieldProps {
+  readonly className: string | undefined
+  readonly placeholder: string
+  readonly value: string
+  readonly onChange: (value: string) => void
+  readonly clearLabel: string | undefined
+  readonly onClear: () => void
+  readonly 'aria-label': string | undefined
+  readonly role: 'combobox' | 'searchbox' | undefined
+}
+
 /**
- * Render a controlled search input.
- * @param props - localized labels, input value and attributes, and optional clear button.
- * @returns the search control with refs to its wrapper and native input.
+ * Render a search input with a leading icon and a clear button.
+ * @param h - the Effect view vocabulary.
+ * @param props - the field's copy, current text, and edit/clear actions.
+ * @returns the field element.
  */
-export function SearchField({ inputRef, rootRef, className, placeholder, value, onChange, clearLabel, onClear, ...input }: {
-  inputRef?: Ref<HTMLInputElement>
-  rootRef?: Ref<HTMLDivElement>
-  className?: string | undefined
-  placeholder: string
-  value: string
-  onChange: (value: string) => void
-  clearLabel?: string | undefined
-  onClear: () => void
-} & Pick<ComponentPropsWithoutRef<'input'>, 'aria-label' | 'role'>) {
-  return (
-    <div ref={rootRef} data-search-field="" className={clsx(css.field, className)}>
-      <span className={css.leading} aria-hidden="true"><IconSearchOutlineRegular size={14} /></span>
-      <input {...input} ref={inputRef} className={css.input} type="text" placeholder={placeholder} value={value}
-        onChange={(event) => { onChange(event.currentTarget.value) }} />
-      {clearLabel !== undefined && (
-        <button type="button" className={css.clear} aria-label={clearLabel} onClick={(event) => {
-          event.stopPropagation()
-          onClear()
-        }}>
-          <IconCloseFillRegular />
-        </button>
-      )}
-    </div>
+export function SearchField<Msg>(h: Html.H<Msg>, props: SearchFieldProps): View.Content<Msg> {
+  return h.div.attr('data-search-field', '').class(css.field, props.className ?? false).children(
+    h.span.class(css.leading).children(IconSearchOutlineRegular(h, { props: { size: 14 } })),
+    h.input
+      .class(css.input)
+      .attr('type', 'text')
+      .attr('placeholder', props.placeholder)
+      .attr('aria-label', props['aria-label'])
+      .attr('role', props.role)
+      .value(props.value)
+      .on('input', ({ value }: { readonly value: string }) => { props.onChange(value) }),
+    h.button
+      .class(css.clear)
+      .attr('type', 'button')
+      .attr('aria-label', props.clearLabel)
+      .on('click', () => { props.onClear() })
+      .children(IconCloseFillRegular(h, { props: { size: 14 } })),
   )
 }

@@ -1,4 +1,4 @@
-import { Command, Mount, UiSchema } from '@effect/ui'
+import { Command, Component, Mount, UiSchema } from '@effect/ui'
 import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema, Stream } from 'effect'
@@ -34,16 +34,17 @@ const Message = UiSchema.TaggedEnum({
 type Message = typeof Message.Type
 
 const ActivateHighlight = Mount.make('CodeBlock.Viewport', { args: { supported: Schema.Boolean } },
-  (node: HTMLDivElement, _args, changes) => Stream.runHead(changes.pipe(Stream.filter(args => args.supported))).pipe(
-    Effect.flatMap(() => Effect.async<void>((resume) => {
-      const dispose = observeHighlightViewport(node, () => { resume(Effect.void) })
+  (node: HTMLDivElement, _args, changes) => Effect.gen(function*() {
+    yield* Stream.runHead(changes.pipe(Stream.filter(args => args.supported)))
+    return yield* Effect.callback<boolean>(resume => {
+      const dispose = observeHighlightViewport(node, () => { resume(Effect.succeed(true)) })
       return Effect.sync(dispose)
-    })),
-  ))
+    })
+  }))
 
-const ContentRef = Mount.make('CodeBlock.ContentRef', { args: componentProps<{ ref: CodeBlockProps['contentRef'] }>() },
+const ContentRef = Mount.make('CodeBlock.ContentRef', { args: { ref: Schema.Any } },
   (node: HTMLDivElement, _args, changes) => Effect.gen(function* () {
-    let current: CodeBlockProps['contentRef']
+    let current: CodeBlockProps['contentRef'] = undefined
     yield* Effect.addFinalizer(() => Effect.sync(() => { current?.(null) }))
     yield* Stream.runForEach(changes, ({ ref }) => Effect.sync(() => {
       if (current === ref) return
@@ -51,6 +52,7 @@ const ContentRef = Mount.make('CodeBlock.ContentRef', { args: componentProps<{ r
       current = ref
       current?.(node)
     }))
+    return Component.noop
   }))
 
 const DIFF_ROW_CLASS: Record<DiffRow['kind'], string | undefined> = {
@@ -58,11 +60,11 @@ const DIFF_ROW_CLASS: Record<DiffRow['kind'], string | undefined> = {
 }
 
 function tokens<Msg>(h: Html.H<Msg>, spans: readonly HighlightSpan[]) {
-  return spans.map((span, index) => h.span.key(index).style(span.style).children(span.text))
+  return spans.map((span, index) => h.span.key(String(index)).style(span.style).children(span.text))
 }
 
 function line<Msg>(h: Html.H<Msg>, spans: readonly HighlightSpan[], index: number) {
-  return h.span.key(index).class('line').children(tokens(h, spans))
+  return h.span.key(String(index)).class('line').children(tokens(h, spans))
 }
 
 class HighlightCache {
@@ -110,10 +112,10 @@ class HighlightCache {
   }
 }
 
-function highlightedPre<Msg>(h: Html.H<Msg>, children: View.Input<Msg>) {
+function highlightedPre<Msg>(h: Html.H<Msg>, children: ReadonlyArray<View.Input<Msg>>) {
   return h.pre.class('shiki', 'css-variables').style({
     backgroundColor: 'var(--shiki-background)', color: 'var(--shiki-foreground)',
-  }).attr('tabindex', '0').children(h.code.children(children))
+  }).attr('tabindex', '0').children(h.code.children(...children))
 }
 
 interface Model {
@@ -139,10 +141,10 @@ export const CodeBlock = Html.component({
         if ($.model.copied) return $.model
         const source = $.props.code
         const text = source.endsWith('\n') ? source.slice(0, -1) : source
-        return $.run(CopyOutput({ text }).pipe(Command.map(ok => Message.Copied({ ok }))))
+        return $.run(CopyOutput.make({ text }).pipe(Command.map(ok => Message.Copied({ ok }))))
       }
       case 'Copied': return message.ok
-        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => Message.ResetCopied())))
+        ? $.evolve({ copied: true }).run(ResetCopied.make().pipe(Command.map(() => Message.ResetCopied())))
         : $.model
       case 'ResetCopied': return $.evolve({ copied: false })
     }
@@ -163,13 +165,13 @@ export const CodeBlock = Html.component({
       for (const [index, row] of diffRows.rows.entries()) {
         if (index > 0) rows.push('\n')
         const spans = highlighted?.get(index)
-        rows.push(h.span.key(index).class('line', css.diffLine, DIFF_ROW_CLASS[row.kind] ?? false).children(
+        rows.push(h.span.key(String(index)).class('line', css.diffLine, DIFF_ROW_CLASS[row.kind] ?? false).children(
           isDiffContent(row)
             ? [h.span.class(css.diffMarker).children(row.marker), ...(spans === undefined ? [row.body] : tokens(h, spans))]
             : row.raw,
         ))
       }
-      body = h.pre.class(css.plain).children(h.code.children(rows))
+      body = h.pre.class(css.plain).children(h.code.children(...rows))
     } else {
       const streamed = highlighting ? model.cache.render(h, trimmed, lang, streaming) : undefined
       const highlighted = highlighting && !streaming && streamed === undefined ? highlightLines(trimmed, lang) : undefined
@@ -186,9 +188,9 @@ export const CodeBlock = Html.component({
         if (sourceLines === undefined) children.push(trimmed)
         else for (const [index, text] of sourceLines.entries()) {
           if (index > 0) children.push('\n')
-          children.push(h.span.key(index).class('line').children(text))
+          children.push(h.span.key(String(index)).class('line').children(text))
         }
-        body = h.pre.class(css.plain).children(h.code.children(children))
+        body = h.pre.class(css.plain).children(h.code.children(...children))
       }
     }
     return h.div.class(css.block, 'md-code-block', lineNumbers && css.numbered,

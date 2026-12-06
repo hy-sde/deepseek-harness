@@ -7,7 +7,7 @@ import { FoldToggle } from './FoldToggle.tsx'
 import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
 import cardCss from './CodeCard.module.css'
 import { highlightLines, supportsHighlighting } from './markdown/highlight.ts'
-import { grammarRevision } from './code-highlighting.ts'
+import { GrammarRevision } from './code-highlighting.ts'
 import { observeHighlightViewport } from './markdown/useViewportHighlighting.ts'
 import css from './ReadBlock.module.css'
 
@@ -66,18 +66,19 @@ export const ReadBlock = Html.component({
   props: componentProps<ReadBlockProps>(),
   model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean, wrapped: Schema.Boolean, activated: Schema.Boolean }),
   message: UiSchema.TaggedEnum({ Toggle: {}, Wrap: {}, Activate: {}, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+  reads: { grammar: GrammarRevision },
 }).make({
   init: () => ({ expanded: false, copied: false, wrapped: false, activated: false }),
-  update: $ => {
-    switch ($.message._tag) {
+  update: ($, message) => {
+    switch (message._tag) {
       case 'Toggle': return $.evolve({ expanded: !$.model.expanded })
       case 'Wrap': return $.evolve({ wrapped: !$.model.wrapped })
       case 'Activate': return $.evolve({ activated: true })
       case 'Copy': return $.model.copied || $.props.lines.length === 0 ? $.model
-        : $.run(CopyOutput({ text: $.props.lines.map(line => line.text).join('\n') })
+        : $.run(CopyOutput.make({ text: $.props.lines.map(line => line.text).join('\n') })
           .pipe(Command.map(ok => ({ _tag: 'Copied' as const, ok }))))
-      case 'Copied': return $.message.ok
-        ? $.evolve({ copied: true }).run(ResetCopied().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
+      case 'Copied': return message.ok
+        ? $.evolve({ copied: true }).run(ResetCopied.make().pipe(Command.map(() => ({ _tag: 'ResetCopied' as const }))))
         : $.model
       case 'ResetCopied': return $.evolve({ copied: false })
     }
@@ -85,7 +86,6 @@ export const ReadBlock = Html.component({
   view: (h, model) => {
     const { label, labels, lines, totalLines, lang, maxLines = DEFAULT_READ_MAX_LINES, className } = h.props
     const { expanded, copied, wrapped, activated } = model
-    h.read(grammarRevision)
     const raw = lines.map(line => line.text).join('\n')
     const highlighted = activated && supportsHighlighting(lang) ? highlightLines(raw, lang) : undefined
     const hidden = lines.length - maxLines
@@ -94,7 +94,7 @@ export const ReadBlock = Html.component({
     const tailLines = maxLines - headLines
     const gutterDigits = lines.reduce((digits, line) => Math.max(digits, String(line.number).length), 3)
     const paired = lines.map((line, index) => ({ line, spans: highlighted?.[index] }))
-    const rows = (slice: typeof paired) => slice.map(({ line, spans }) => h.div.key(line.number).class(css.line).children(
+    const rows = (slice: typeof paired) => slice.map(({ line, spans }) => h.div.key(String(line.number)).class(css.line).children(
       h.span.class(css.gutter).attr('aria-hidden', 'true').children(String(line.number)),
       h.span.class(css.content).children(spans === undefined ? line.text
         : spans.map(span => h.span.style(span.style).children(span.text))),
