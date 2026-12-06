@@ -24,7 +24,7 @@ import langTs from '@shikijs/langs/typescript'
 import langBash from '@shikijs/langs/shellscript'
 import langJson from '@shikijs/langs/json'
 import type { GrammarState, HighlighterCore, ThemedToken } from 'shiki/core'
-import type { CSSProperties } from 'react'
+import type { Html } from '@effect/ui/html'
 
 /** A shiki grammar module's default export (a `LanguageRegistration[]`), taken
  *  from a boot grammar so no direct `@shikijs/types` dependency is needed. */
@@ -483,7 +483,7 @@ export function highlightToHtml(code: string, lang: string | undefined): string 
  */
 export interface HighlightSpan {
   text: string
-  style: CSSProperties
+  style: Html.Style
 }
 
 /** vscode-textmate FontStyle bits shiki folds into `text-decoration` values. */
@@ -498,15 +498,16 @@ const DECORATION_BITS: readonly (readonly [number, string])[] = [[4, 'underline'
  * them). The theme has no per-scope backgrounds, so `background-color` never
  * occurs; the arm-parity tests fail loud if a shiki upgrade changes that.
  */
-function spanStyle(token: ThemedToken): CSSProperties {
-  const style: CSSProperties = { color: token.color }
+function spanStyle(token: ThemedToken): Html.Style {
   /* v8 ignore next -- fontStyle is optional in ThemedToken's type; tokenizeWithTheme always stamps it. */
   const bits = token.fontStyle ?? 0
-  if ((bits & 1) !== 0) style.fontStyle = 'italic'
-  if ((bits & 2) !== 0) style.fontWeight = 'bold'
   const decorations = DECORATION_BITS.filter(([bit]) => (bits & bit) !== 0)
-  if (decorations.length > 0) style.textDecoration = decorations.map(([, value]) => value).join(' ')
-  return style
+  return {
+    color: token.color,
+    ...((bits & 1) !== 0 ? { fontStyle: 'italic' as const } : {}),
+    ...((bits & 2) !== 0 ? { fontWeight: 'bold' as const } : {}),
+    ...(decorations.length > 0 ? { textDecoration: decorations.map(([, value]) => value).join(' ') } : {}),
+  }
 }
 
 /**
