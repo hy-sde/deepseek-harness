@@ -110,14 +110,14 @@ export const WebBlock = Html.component({
 }).make({
   init: () => ({}),
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const props = h.props
     const { labels, className } = props
     const link = (url: string, label: string, linkClass: string | undefined) => {
       const href = safeHref(url)
       return href === undefined ? h.span.class(linkClass ?? false).children(label)
         : h.a.class(linkClass ?? false).attr('href', href).attr('target', '_blank').attr('rel', 'noopener noreferrer').children(
-          LinkIconMedium(h, { kind: 'url', href, className: css.linkIcon }), label,
+          LinkIconMedium(h, { props: { kind: 'url', href, className: css.linkIcon } }), label,
         )
     }
     if (props.kind === 'fetch') return h.div.class(css.block, css.fetch, className ?? false).attr('data-web', 'fetch').children(
@@ -133,7 +133,7 @@ export const WebBlock = Html.component({
         MarkdownText(h, { props: { text: props.answer, labels: labels.markdown } }),
       ) : undefined,
       empty ? h.div.class(css.empty).children(labels.noResults) : h.ol.class(css.sources).children(
-        ...props.sources.map((source, index) => h.li.key(index).class(css.source).attr('value', String(index + 1)).children(
+        ...props.sources.map((source, index) => h.li.key(String(index)).class(css.source).attr('value', String(index + 1)).children(
           link(source.url, linkLabel(source.url, source.title), css.sourceLink),
           source.snippet !== undefined && source.snippet !== '' ? h.div.class(css.snippet).children(source.snippet) : undefined,
           source.publishedAt !== undefined && source.publishedAt !== '' ? h.div.class(css.published).children(source.publishedAt) : undefined,

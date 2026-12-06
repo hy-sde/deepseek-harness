@@ -27,7 +27,7 @@ export const JsonBlock = Html.component({
     if (open) {
       try {
         // JSON-adjacent payloads can stringify to undefined or throw on cycles.
-        body = JSON.stringify(h.props.payload, null, 2) ?? String(h.props.payload)
+        body = JSON.stringify(h.props.payload, null, 2)
       } catch {
         body = String(h.props.payload)
       }

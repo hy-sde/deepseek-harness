@@ -2,7 +2,7 @@
 import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import katex from 'katex'
-function domToHtml<Msg>(h: Html.H<Msg>, node: ChildNode, key: number): View.Input<Msg> | null {
+function domToHtml<Msg>(h: Html.H<Msg>, node: ChildNode, key: number): View.Children<Msg>[number] | null {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
   if (node.nodeType !== Node.ELEMENT_NODE) return null
   const element = node as Element
@@ -12,11 +12,11 @@ function domToHtml<Msg>(h: Html.H<Msg>, node: ChildNode, key: number): View.Inpu
 }
 
 /** Preserve the strict render, permissive retry, and literal error fallback. */
-export function renderTexToHtml<Msg>(h: Html.H<Msg>, value: string, displayMode: boolean): View.Input<Msg>[] {
+export function renderTexToHtml<Msg>(h: Html.H<Msg>, value: string, displayMode: boolean): View.Children<Msg> {
   let html: string
   try {
     html = katex.renderToString(value, { displayMode, throwOnError: true })
-  } catch (error) {
+  } catch {
     try {
       html = katex.renderToString(value, { displayMode, strict: 'ignore', throwOnError: false })
     } catch (retry) {
@@ -24,5 +24,10 @@ export function renderTexToHtml<Msg>(h: Html.H<Msg>, value: string, displayMode:
     }
   }
   const parsed = new DOMParser().parseFromString(html, 'text/html')
-  return [...parsed.body.childNodes].map((node, index) => domToHtml(h, node, index)).filter((item): item is View.Input<Msg> => item !== null)
+  const rendered: Array<View.Children<Msg>[number]> = []
+  for (const [index, node] of [...parsed.body.childNodes].entries()) {
+    const converted = domToHtml(h, node, index)
+    if (converted !== null) rendered.push(converted)
+  }
+  return rendered
 }

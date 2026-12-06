@@ -5,6 +5,8 @@ import { renderTexToHtml } from './katex.tsx'
 import type { MarkdownCodeLabels } from './render.tsx'
 
 export interface FenceCodeBlockProps {
+  /** The fence node's source identity, forwarded to the code component. */
+  key?: string | undefined
   lang?: string | undefined
   code: string
   streaming: boolean
@@ -12,8 +14,8 @@ export interface FenceCodeBlockProps {
   diff?: boolean | undefined
 }
 
-export function FenceCodeBlock<Msg>(h: Html.H<Msg>, { lang, code, streaming, labels, diff }: FenceCodeBlockProps) {
-  return CodeBlock(h, { props: {
+export function FenceCodeBlock<Msg>(h: Html.H<Msg>, { key, lang, code, streaming, labels, diff }: FenceCodeBlockProps) {
+  return CodeBlock(h, { key, props: {
     code: `${code}\n`, lang, streaming, diff, copyLabel: labels.copyLabel,
     copiedLabel: labels.copiedLabel, toolbarLabels: labels.toolbarLabels,
   } })

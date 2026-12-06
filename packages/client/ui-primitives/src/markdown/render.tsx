@@ -15,13 +15,12 @@
  * may add node types this renderer has no mapping for.
  */
 
-import { Component, Mount } from '@effect/ui'
+import { Component, Mount, UiSchema } from '@effect/ui'
 import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema, Stream } from 'effect'
-import clsx from 'clsx'
 import type * as Md from 'mdast'
-import type {} from 'mdast-util-math'
+import type { } from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
@@ -253,7 +252,7 @@ export interface MarkdownRenderContext {
  */
 export function renderBlocks<Msg>(
   h: Html.H<Msg>, blocks: readonly PositionedBlock[], context: MarkdownRenderContext,
-): View.Children<Msg, never> {
+) {
   return blocks.flatMap(block => renderNode(h, block.node, block.key, context))
 }
 
@@ -268,7 +267,9 @@ export function wrapBlockChildren<Child>(elements: readonly Child[], edges: bool
   return wrapped
 }
 
-type BlockEntry<Msg> = { paragraph: View.Children<Msg, never> } | { elements: View.Children<Msg, never> }
+type MdContent<Msg> = View.Children<Msg>[number]
+
+type BlockEntry<Msg> = { paragraph: View.Children<Msg> } | { elements: View.Children<Msg> }
 
 function renderBlockEntries<Msg>(
   h: Html.H<Msg>, blocks: readonly Md.RootContent[], context: MarkdownRenderContext,
@@ -286,13 +287,13 @@ function renderBlockEntries<Msg>(
 
 function renderChildren<Msg>(
   h: Html.H<Msg>, nodes: readonly Md.RootContent[], context: MarkdownRenderContext,
-): View.Children<Msg, never> {
+): View.Children<Msg> {
   return nodes.flatMap((node, index) => renderNode(h, node, index, context))
 }
 
 function renderNode<Msg>(
   h: Html.H<Msg>, node: Md.RootContent, key: string | number, context: MarkdownRenderContext,
-): View.Children<Msg, never> {
+): View.Children<Msg> {
   const identity = String(key)
   switch (node.type) {
     case 'text': return [node.value]
@@ -325,9 +326,9 @@ function renderNode<Msg>(
       return [h.code.key(identity).children(value)]
     }
     case 'html': return context.omitHtml ? [] : [node.value]
-    case 'code': return [renderCode(h, node, identity, context)]
-    case 'math': return [renderTexToHtml(h, node.value, true)]
-    case 'inlineMath': return [renderTexToHtml(h, node.value, false)]
+    case 'code': return renderCode(h, node, identity, context)
+    case 'math': return renderTexToHtml(h, node.value, true)
+    case 'inlineMath': return renderTexToHtml(h, node.value, false)
     case 'list': return [renderList(h, node, identity, context)]
     case 'listItem': return [renderListItem(h, node, listItemLoose(node), identity, context)]
     case 'table': return [renderTable(h, node, identity, context)]
@@ -335,9 +336,9 @@ function renderNode<Msg>(
       return renderAnchor(h, node.url, renderChildren(h, node.children, { ...context, inLink: true }),
         identity, context, !anchorWrapsOnlyImages(node.children))
     case 'linkReference': return renderLinkReference(h, node, identity, context)
-    case 'image': return [renderImage(h, node.url, node.alt ?? '', identity, context)]
-    case 'imageReference': return renderImageReference(h, node, identity, context)
-    case 'footnoteReference': return [renderFootnoteReference(h, node, identity, context)]
+    case 'image': return renderImage(h, node.url, node.alt ?? '', context)
+    case 'imageReference': return renderImageReference(h, node, context)
+    case 'footnoteReference': return renderFootnoteReference(h, node, identity, context)
     case 'definition':
     case 'footnoteDefinition': return []
     // The mdast union is merge-extensible; unmapped grammar contributions are inert.
@@ -345,21 +346,21 @@ function renderNode<Msg>(
   }
 }
 
-function renderCode<Msg>(h: Html.H<Msg>, node: Md.Code, key: string, context: MarkdownRenderContext): View.Content<Msg> {
+function renderCode<Msg>(h: Html.H<Msg>, node: Md.Code, key: string, context: MarkdownRenderContext) {
   const language = node.lang ?? undefined
-  if (node.value === '') return h.pre.key(key).children(h.code.class(language === undefined ? false : `language-${language}`))
+  if (node.value === '') return [h.pre.key(key).children(h.code.class(language === undefined ? false : `language-${language}`))]
   // Match the former hast language-class parser's truncation.
   const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
   const props = { code: node.value, streaming: context.streaming, labels: context.labels.code }
-  if (lang === undefined) return FenceCodeBlock(h, props).key(key)
+  if (lang === undefined) return [FenceCodeBlock(h, { ...props, key })]
   const delegate = context.delegate?.renderCode
   if (delegate !== undefined) {
-    return h.div.key(key).class(css.fenceSeat).children(
+    return [h.div.key(key).class(css.fenceSeat).children(
       delegate(h, { lang: lang.toLowerCase(), code: node.value, streaming: context.streaming, meta: node.meta ?? undefined }),
-    )
+    )]
   }
-  if (!context.streaming && lang === 'math') return FenceMathBlock(h, { code: node.value }).key(key)
-  return FenceCodeBlock(h, { ...props, lang }).key(key)
+  if (!context.streaming && lang === 'math') return FenceMathBlock(h, { code: node.value })
+  return [FenceCodeBlock(h, { ...props, lang, key })]
 }
 
 function listLoose(list: Md.List): boolean {
@@ -370,7 +371,7 @@ function listItemLoose(item: Md.ListItem): boolean {
   return item.spread ?? item.children.length > 1
 }
 
-function renderList<Msg>(h: Html.H<Msg>, node: Md.List, key: string, context: MarkdownRenderContext): View.Content<Msg> {
+function renderList<Msg>(h: Html.H<Msg>, node: Md.List, key: string, context: MarkdownRenderContext) {
   const loose = listLoose(node)
   let list = (node.ordered === true ? h.ol : h.ul).key(key)
   if (typeof node.start === 'number' && node.start !== 1) list = list.attr('start', String(node.start))
@@ -380,17 +381,17 @@ function renderList<Msg>(h: Html.H<Msg>, node: Md.List, key: string, context: Ma
 
 function renderListItem<Msg>(
   h: Html.H<Msg>, item: Md.ListItem, loose: boolean, key: string, context: MarkdownRenderContext,
-): View.Content<Msg> {
+) {
   const entries = renderBlockEntries(h, item.children, context)
   const task = typeof item.checked === 'boolean'
   if (task) {
     const checkbox = h.input.key('task-checkbox').attr('type', 'checkbox').checked(item.checked === true).attr('disabled', '')
     const head = entries[0]
     if (head !== undefined && 'paragraph' in head) {
-      head.paragraph = head.paragraph.length > 0 ? [checkbox, ' ', ...head.paragraph] : [checkbox]
+      head.paragraph = [...[checkbox, ' ', ...head.paragraph]]
     } else entries.unshift({ paragraph: [checkbox] })
   }
-  const parts: Array<View.Content<Msg> | string | false | null | undefined> = []
+  const parts: Array<MdContent<Msg>> = []
   for (const [index, entry] of entries.entries()) {
     const isParagraph = 'paragraph' in entry
     if (loose || index !== 0 || !isParagraph) parts.push('\n')
@@ -403,7 +404,7 @@ function renderListItem<Msg>(
   return h.li.key(key).class(task ? 'task-list-item' : false).children(...parts)
 }
 
-function renderTable<Msg>(h: Html.H<Msg>, node: Md.Table, key: string, context: MarkdownRenderContext): View.Content<Msg> {
+function renderTable<Msg>(h: Html.H<Msg>, node: Md.Table, key: string, context: MarkdownRenderContext) {
   const align = node.align ?? null
   const [headRow, ...bodyRows] = node.children
   const columns = align === null ? headRow?.children.length ?? 0 : align.length
@@ -422,9 +423,9 @@ function renderTable<Msg>(h: Html.H<Msg>, node: Md.Table, key: string, context: 
 function renderTableRow<Msg>(
   h: Html.H<Msg>, row: Md.TableRow, cellTag: 'th' | 'td',
   align: readonly Md.AlignType[] | null, key: string, context: MarkdownRenderContext,
-): View.Content<Msg> {
+) {
   const length = align === null ? row.children.length : align.length
-  const cells: View.Content<Msg>[] = []
+  const cells: Array<MdContent<Msg>> = []
   for (let index = 0; index < length; index++) {
     const cell = row.children[index]
     const alignValue = align?.[index]
@@ -447,7 +448,7 @@ interface MarkdownBindings {
 /** Raw events retain conditional default prevention and the owning currentTarget. */
 const BindMarkdownEvents = Mount.make('Markdown.Events', {
   args: { bindings: componentProps<MarkdownBindings>() },
-}, (element: HTMLElement, initial, changes) => Effect.gen(function* () {
+}, (element: HTMLElement, initial, changes) => Effect.gen(function*() {
   let bindings = initial.bindings
   const contextmenu = (event: MouseEvent) => { bindings.trigger?.onContextMenu?.(event) }
   const keydown = (event: KeyboardEvent) => { bindings.trigger?.onKeyDown?.(event) }
@@ -475,9 +476,9 @@ function bindTrigger<Msg, R, Events, Element extends HTMLElement, Tag extends st
 }
 
 function renderSafeLink<Msg>(
-  h: Html.H<Msg>, href: string, children: View.Children<Msg, never>, key: string,
+  h: Html.H<Msg>, href: string, children: View.Children<Msg>, key: string,
   context: MarkdownRenderContext, glyph = true,
-): View.Children<Msg, never> {
+) {
   const safeHref = sanitizeUrl(href)
   if (safeHref === '') return children
   const external = ['http:', 'https:'].includes(new URL(safeHref).protocol)
@@ -485,7 +486,7 @@ function renderSafeLink<Msg>(
   const anchor = bindTrigger(h.a.key(key).attr('href', safeHref)
     .attr('target', external ? '_blank' : undefined).attr('rel', external ? 'noopener noreferrer' : undefined),
   external ? context.delegate?.getTriggerProps?.({ kind: 'url', url: safeHref }) : undefined,
-  open === undefined ? undefined : event => {
+  open === undefined ? undefined : (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     open(safeHref)
@@ -496,9 +497,9 @@ function renderSafeLink<Msg>(
 }
 
 function renderAnchor<Msg>(
-  h: Html.H<Msg>, url: string, children: View.Children<Msg, never>, key: string,
+  h: Html.H<Msg>, url: string, children: View.Children<Msg>, key: string,
   context: MarkdownRenderContext, glyph = true,
-): View.Children<Msg, never> {
+) {
   const file = parseFileLink(url)
   if (file !== undefined) {
     if (context.streaming || context.delegate?.openFile === undefined) return children
@@ -516,11 +517,11 @@ const MarkdownFileLink = Html.component({
 }).make({
   init: nextImageLoad,
   update: $ => $.model,
-  view: h => {
+  view: (h, load) => {
     const { file, glyph, delegate } = h.props
     const preview = glyph && classifyLinkPath(file.path) === 'image' ? delegate.fileImages : undefined
     const resolved = preview?.resolve(file.path)
-    const src = resolved === undefined ? undefined : freshImageUrl(resolved, h.model)
+    const src = resolved === undefined ? undefined : freshImageUrl(resolved, load)
     const button = bindTrigger(h.button.attr('type', 'button').class(css.fileMention, css.fileLink)
       .attr('title', src === undefined ? file.path : undefined)
       .on('click', () => {
@@ -560,60 +561,116 @@ function inlineCodeHttpUrl(value: string): string | undefined {
   }
 }
 
-function renderImage(url: string, alt: string, key: Key, context: MarkdownRenderContext): ReactNode {
-  return <MarkdownImage key={`${key}:${url}`} destination={url} alt={alt}
-    pathImages={context.pathImages} streaming={context.streaming} inLink={context.inLink === true} />
-}
-
-function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
-  destination: string
-  alt: string
-  pathImages: MarkdownPathImages | undefined
-  streaming: boolean
-  inLink: boolean
-}): ReactNode {
-  const { fileImages } = useMarkdownDelegate()
-  const [load] = useState(nextImageLoad)
-  const file = streaming ? undefined : parseFileLink(destination)
-  const resolved = file === undefined ? undefined : fileImages?.resolve(file.path)
-  const src = resolved === undefined ? imageSource(destination, pathImages, load) : freshImageUrl(resolved, load)
-  if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
-  return <LoadedMarkdownImage key={src} src={src} alt={alt} destination={destination} preview={inLink ? undefined : fileImages} />
-}
-
-function LoadedMarkdownImage({ src, alt, destination, preview }: {
-  src: string
-  alt: string
-  destination: string
-  preview: ReturnType<typeof useMarkdownDelegate>['fileImages']
-}): ReactNode {
-  const { getTriggerProps } = useMarkdownDelegate()
-  const [failed, setFailed] = useState(false)
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => { setOpen(false) }, [])
-  if (failed) return <span className={css.imageAlt}>{preview === undefined ? '' : `${preview.labels.failed} · `}{alt || destination}</span>
-  const file = parseFileLink(destination)
-  const contextMenuProps = getTriggerProps?.({ kind: 'image', url: src, ...(file === undefined ? {} : { path: file.path }) })
-  const imageProps = { className: css.image, src, alt, onError: () => { setFailed(true) },
-    loading: 'lazy' as const, decoding: 'async' as const, referrerPolicy: 'no-referrer' as const }
-  if (preview === undefined) return <img {...imageProps} {...contextMenuProps} />
+/**
+ * Render one image node through the delegate's image session (originals,
+ * thumbnails) or a plain remote/static source, keeping the alt fallback when
+ * nothing is resolvable.
+ * @param h - The vocabulary-bound view helper for this render pass.
+ * @param url - The authored image URL (or file-link path).
+ * @param alt - The alt text from the node.
+ * @param key - The node identity for keyed views.
+ * @param context - The render-pass context (delegate, path images, streaming).
+ * @returns The image children for this node.
+ */
+function renderImage<Msg>(
+  h: Html.H<Msg>, url: string, alt: string, context: MarkdownRenderContext,
+) {
+  const delegate = context.delegate
+  const load = nextImageLoad()
+  const file = context.streaming ? undefined : parseFileLink(url)
+  const resolved = file === undefined ? undefined : delegate?.fileImages?.resolve(file.path)
+  const src = resolved === undefined ? imageSource(url, context.pathImages, load) : freshImageUrl(resolved, load)
+  if (src === undefined) return [h.span.class(css.imageAlt).children(alt)]
+  const preview = context.inLink === true ? undefined : delegate?.fileImages
+  const contextMenuProps = delegate?.getTriggerProps?.(
+    { kind: 'image', url: src, ...(file === undefined ? {} : { path: file.path }) },
+  )
   const localFileName = file?.path.split(/[\\/]/u).at(-1)
-  const urlFileName = destination.split('/').at(-1)?.split(/[?#]/u)[0]
+  const urlFileName = url.split('/').at(-1)?.split(/[?#]/u)[0]
   const exportName = localFileName || urlFileName || 'image'
-  const img = <DraggableImage
-    fileDrag={preview.fileDrag}
-    {...imageProps}
-    resourceAddress={file === undefined ? undefined : preview.resourceAddress?.(file.path)}
-    name={exportName}
-  />
-  return <>
-    <button type="button" className={css.imageButton} title={preview.labels.open}
-      {...contextMenuProps}
-      aria-label={alt ? `${preview.labels.open}: ${alt}` : preview.labels.open}
-      onClick={() => { setOpen(true) }}>{img}</button>
-    {open && <ImageLightbox src={src} alt={alt} labels={preview.labels} onClose={close} contextMenuProps={contextMenuProps} />}
-  </>
+  return [ImageFrame(h, {
+    key: src,
+    props: {
+      src, alt, destination: url, preview,
+      contextMenuProps: contextMenuProps === undefined ? undefined : {
+        ...(contextMenuProps.onContextMenu === undefined ? {} : { onContextMenu: contextMenuProps.onContextMenu }),
+        ...(contextMenuProps.onKeyDown === undefined ? {} : { onKeyDown: contextMenuProps.onKeyDown }),
+        ...(contextMenuProps.tabIndex === undefined ? {} : { tabIndex: contextMenuProps.tabIndex }),
+      },
+      resourceAddress: file === undefined || preview === undefined ? undefined : preview.resourceAddress?.(file.path),
+      exportName,
+    },
+  })]
 }
+
+const ImageMessage = UiSchema.TaggedEnum({ Failed: {}, Open: {}, Close: {} })
+type ImageMessage = typeof ImageMessage.Type
+
+/** Gesture bindings ImageLightbox accepts: MarkdownTriggerProps minus its extra identity fields. */
+type ImageFrameContextMenu = {
+  readonly onContextMenu?: (event: MouseEvent) => void
+  readonly onKeyDown?: (event: KeyboardEvent) => void
+  readonly tabIndex?: number
+}
+
+/**
+ * Render the resolved image. Without a preview session the image renders
+ * directly; with one, a button opens the full-viewport lightbox and failed
+ * loads fall back to alt text.
+ */
+const ImageFrame = Html.component({
+  name: 'MarkdownImageFrame',
+  props: componentProps<{
+    src: string
+    alt: string
+    destination: string
+    preview: NonNullable<MarkdownDelegate['fileImages']> | undefined
+    contextMenuProps: ImageFrameContextMenu | undefined
+    resourceAddress: string | undefined
+    exportName: string
+  }>(),
+  model: Schema.Struct({ failed: Schema.Boolean, open: Schema.Boolean }),
+  message: ImageMessage,
+}).make({
+  init: () => ({ failed: false, open: false }),
+  update: {
+    Failed: () => ({ failed: true, open: false }),
+    Open: () => ({ failed: false, open: true }),
+    Close: () => ({ failed: false, open: false }),
+  },
+  view: (h, state) => {
+    const { src, alt, destination, preview, contextMenuProps, resourceAddress, exportName } = h.props
+    if (state.failed) {
+      return h.span.class(css.imageAlt).children(
+        ...(preview === undefined ? [] : [`${preview.labels.failed} · `]), alt === '' ? destination : alt,
+      )
+    }
+    if (preview === undefined) {
+      return h.img.class(css.image).attr('src', src).attr('alt', alt)
+        .attr('loading', 'lazy').attr('decoding', 'async').attr('referrerpolicy', 'no-referrer')
+        .on('error', () => ImageMessage.Failed())
+        .onMount(BindMarkdownEvents({ bindings: { trigger: contextMenuProps } }))
+    }
+    return h.div.class(css.imageButton).onMount(BindMarkdownEvents({ bindings: { trigger: contextMenuProps } }))
+      .children(
+        h.button.attr('type', 'button').attr('title', preview.labels.open)
+          .attr('aria-label', alt === '' ? preview.labels.open : `${preview.labels.open}: ${alt}`)
+          .on('click', () => ImageMessage.Open())
+          .children(DraggableImage(h, {
+            fileDrag: preview.fileDrag,
+            src, alt, className: css.image, loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer',
+            resourceAddress, name: exportName,
+          })),
+        state.open ? ImageLightbox(h, {
+          props: {
+            src, alt, labels: preview.labels,
+            contextMenuProps,
+          },
+          onEmit: { RequestedClose: () => ImageMessage.Close() },
+        }) : undefined,
+      )
+  },
+})
 
 /** The bracketed source text a reference reverts to when its definition is missing. */
 function referenceSuffix(node: Md.LinkReference | Md.ImageReference): string {
@@ -622,92 +679,81 @@ function referenceSuffix(node: Md.LinkReference | Md.ImageReference): string {
   return ']'
 }
 
-function renderLinkReference(
-  node: Md.LinkReference,
-  key: Key,
-  context: MarkdownRenderContext,
-): ReactNode {
+function renderLinkReference<Msg>(
+  h: Html.H<Msg>, node: Md.LinkReference, key: string, context: MarkdownRenderContext,
+) {
   const definition = context.targets.definitions.get(node.identifier.toUpperCase())
   if (definition === undefined) {
     // The grammar only emits references whose definitions exist somewhere in
     // the same parse, but incremental segments and hand-built trees may still
     // present unresolved ones: revert to the bracketed source text — which is
     // not an anchor, so mentions inside it stay live.
-    return <Fragment key={key}>{'['}{renderChildren(node.children, context)}{referenceSuffix(node)}</Fragment>
+    return ['[', ...renderChildren(h, node.children, context), referenceSuffix(node)]
   }
-  const rendered = renderChildren(node.children, { ...context, inLink: true })
-  return renderAnchor(definition.url, rendered, key, !anchorWrapsOnlyImages(node.children), context.streaming)
+  const rendered = renderChildren(h, node.children, { ...context, inLink: true })
+  return renderAnchor(h, definition.url, rendered, key, context, !anchorWrapsOnlyImages(node.children))
 }
 
-function renderImageReference(
-  node: Md.ImageReference,
-  key: Key,
-  context: MarkdownRenderContext,
-): ReactNode {
+function renderImageReference<Msg>(
+  h: Html.H<Msg>, node: Md.ImageReference, context: MarkdownRenderContext,
+) {
   const definition = context.targets.definitions.get(node.identifier.toUpperCase())
-  if (definition === undefined) return `![${node.alt ?? ''}${referenceSuffix(node)}`
-  return renderImage(definition.url, node.alt ?? '', key, context)
+  if (definition === undefined) return [`![${node.alt ?? ''}${referenceSuffix(node)}`]
+  return renderImage(h, definition.url, node.alt ?? '', context)
 }
 
-function renderFootnoteReference(
-  node: Md.FootnoteReference,
-  key: Key,
-  context: MarkdownRenderContext,
-): ReactNode {
+function renderFootnoteReference<Msg>(
+  h: Html.H<Msg>, node: Md.FootnoteReference, key: string, context: MarkdownRenderContext,
+) {
   const id = node.identifier.toUpperCase()
   const seen = context.footnoteCounts.get(id)
   if (seen === undefined) context.footnoteOrder.push(id)
   context.footnoteCounts.set(id, (seen ?? 0) + 1)
   // The in-page anchor is not an absolute URL, so only the numbered
   // superscript renders (matching the replaced pipeline's unwrapped link).
-  return <sup key={key}>{String(context.footnoteOrder.indexOf(id) + 1)}</sup>
+  return [h.sup.key(key).children(String(context.footnoteOrder.indexOf(id) + 1))]
 }
 
 /**
  * Render the trailing footnote section for every footnote referenced during
  * the pass, in first-reference order, with one plain-text back-reference
  * marker per rendered reference.
+ * @param h - The vocabulary-bound view helper for this render pass.
  * @param context - The pass state after all blocks rendered.
  * @returns The section, or null when no referenced footnote has a definition.
  */
-export function renderFootnoteSection(context: MarkdownRenderContext): ReactNode | null {
-  const items: ReactNode[] = []
+export function renderFootnoteSection<Msg>(h: Html.H<Msg>, context: MarkdownRenderContext) {
+  const items: Array<MdContent<Msg>> = []
   for (const id of context.footnoteOrder) {
     const definition = context.targets.footnotes.get(id)
     if (definition === undefined) continue
     const count = context.footnoteCounts.get(id) ?? 0
-    const backrefs: ReactNode[] = []
+    const backrefs: Array<MdContent<Msg>> = []
     for (let reference = 1; reference <= count; reference++) {
       if (backrefs.length > 0) backrefs.push(' ')
       backrefs.push('↩')
-      if (reference > 1) backrefs.push(<sup key={`re-${reference}`}>{String(reference)}</sup>)
+      if (reference > 1) backrefs.push(h.sup.key(`re-${reference}`).children(String(reference)))
     }
-    const entries = renderBlockEntries(definition.children, context)
+    const entries = renderBlockEntries(h, definition.children, context)
     const tail = entries[entries.length - 1]
-    const body: ReactNode[] = entries.map((entry, index) => (
-      'paragraph' in entry
-        ? (
-          <p key={`p-${index}`}>
-            {entry.paragraph}
-            {entry === tail && <>{' '}{backrefs}</>}
-          </p>
-        )
-        : entry.element
-    ))
+    const body: Array<MdContent<Msg>> = []
+    for (const [index, entry] of entries.entries()) {
+      if ('paragraph' in entry) {
+        body.push(h.p.key(`p-${index}`).children(...entry.paragraph))
+        if (entry === tail) body.push(' ', ...backrefs)
+      } else body.push(...entry.elements)
+    }
     // Without a trailing paragraph the back-references join the block list
     // itself (and pick up the wrap newlines), as in the replaced pipeline.
     if (tail === undefined || !('paragraph' in tail)) body.push(...backrefs)
-    items.push(
-      <li key={id} id={`user-content-fn-${normalizeUri(id.toLowerCase())}`}>
-        {wrapBlockChildren(body, true)}
-      </li>,
-    )
+    items.push(h.li.key(id).attr('id', `user-content-fn-${normalizeUri(id.toLowerCase())}`)
+      .children(...wrapBlockChildren(body, true)))
   }
   if (items.length === 0) return null
-  return (
-    <section key="footnotes" data-footnotes className="footnotes">
-      <h2 id="footnote-label" className="sr-only">{context.labels.footnotes}</h2>
-      <ol>{items}</ol>
-    </section>
-  )
+  return [
+    h.section.key('footnotes').attr('data-footnotes', '').class('footnotes').children(
+      h.h2.key('footnote-label').attr('id', 'footnote-label').class('sr-only').children(context.labels.footnotes),
+      h.ol.children(...items),
+    ),
+  ]
 }

@@ -39,7 +39,7 @@ function renderSettled<Msg>(
   pathImages: MarkdownPathImages | undefined,
   omitHtml: boolean,
   delegate: MarkdownDelegate,
-): View.Input<Msg>[] {
+): Array<View.Children<Msg>[number]> {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
   collectReferenceTargets(root.children, targets)
@@ -63,7 +63,7 @@ function renderSettled<Msg>(
     false,
   )
   const section = renderFootnoteSection(h, context)
-  return section === null ? blocks : [...blocks, '\n', section]
+  return section === null ? blocks : [...blocks, '\n', ...section]
 }
 
 /**
@@ -76,12 +76,12 @@ class StreamingRenderer<Msg> {
   private readonly parser = new IncrementalMarkdownParser(parseGfm)
   private generation = -1
   private frozenCount = 0
-  private frozenElements: View.Input<Msg>[] = []
+  private frozenElements: Array<View.Children<Msg>[number]> = []
   private frozenTargets: ReferenceTargets = createReferenceTargets()
   private frozenFootnoteOrder: string[] = []
   private frozenFootnoteCounts = new Map<string, number>()
   private lastText: string | null = null
-  private lastRendered: View.Input<Msg>[] = []
+  private lastRendered: Array<View.Children<Msg>[number]> = []
 
   /**
    * @param labels - Localized Markdown chrome baked into cached elements; the owner replaces the renderer when it changes.
@@ -95,7 +95,7 @@ class StreamingRenderer<Msg> {
    * @param text - The full accumulated markdown source.
    * @returns Frozen elements, re-rendered tail, and the footnote section.
    */
-  render(h: Html.H<Msg>, text: string): View.Input<Msg>[] {
+  render(h: Html.H<Msg>, text: string): Array<View.Children<Msg>[number]> {
     if (text === this.lastText) return this.lastRendered
     const { frozen, tail, generation } = this.parser.update(text)
     if (generation !== this.generation) {
@@ -155,7 +155,7 @@ class StreamingRenderer<Msg> {
       children.push(element)
     }
     const section = renderFootnoteSection(h, tailContext)
-    if (section !== null) children.push('\n', section)
+    if (section !== null) children.push('\n', ...section)
     this.lastText = text
     this.lastRendered = children
     return this.lastRendered
@@ -233,7 +233,7 @@ export const MarkdownText = Html.component({
   view: (h, cache) => {
     const { text, labels, streaming = false, fileMentions, pathImages, variant = 'body',
       omitHtml = false, textInteractionSource = false, delegate = emptyDelegate } = h.props
-    let children: View.Input<never>[]
+    let children: Array<View.Children<never>[number]>
     if (!streaming) {
       cache.stream = null
       children = renderSettled(h, text, labels, fileMentions, pathImages, omitHtml, delegate)
@@ -248,6 +248,6 @@ export const MarkdownText = Html.component({
     return h.div.class(css.markdown, variant === 'compact' && css.compact)
       .attr('data-text-interaction-source', textInteractionSource ? '' : undefined)
       .attr('data-markdown-variant', variant === 'compact' ? variant : undefined)
-      .onMount(CopyMath()).children(children)
+      .onMount(CopyMath()).children(...children)
   },
 })

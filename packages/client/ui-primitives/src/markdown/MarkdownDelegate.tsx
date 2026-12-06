@@ -34,5 +34,5 @@ export interface MarkdownDelegate {
   } | undefined
   readonly openExternalLink?: MarkdownExternalLinkHandler | undefined
   readonly openFile?: ((path: string, options?: { line?: number }) => void) | undefined
-  readonly renderCode?: (<Msg>(h: Html.H<Msg>, fence: MarkdownDelegateFenceInfo) => View.Input<Msg>) | undefined
+  readonly renderCode?: (<Msg>(h: Html.H<Msg>, fence: MarkdownDelegateFenceInfo) => View.Input<Msg, unknown>) | undefined
 }

@@ -36,7 +36,7 @@ type Message = typeof Message.Type
 const ActivateHighlight = Mount.make('CodeBlock.Viewport', { args: { supported: Schema.Boolean } },
   (node: HTMLDivElement, _args, changes) => Effect.gen(function*() {
     yield* Stream.runHead(changes.pipe(Stream.filter(args => args.supported)))
-    return yield* Effect.callback<boolean>(resume => {
+    return yield* Effect.callback<boolean>((resume) => {
       const dispose = observeHighlightViewport(node, () => { resume(Effect.succeed(true)) })
       return Effect.sync(dispose)
     })
@@ -44,12 +44,12 @@ const ActivateHighlight = Mount.make('CodeBlock.Viewport', { args: { supported: 
 
 const ContentRef = Mount.make('CodeBlock.ContentRef', { args: { ref: Schema.Any } },
   (node: HTMLDivElement, _args, changes) => Effect.gen(function* () {
-    let current: CodeBlockProps['contentRef'] = undefined
+    let current: ((node: HTMLDivElement | null) => void) | undefined = undefined
     yield* Effect.addFinalizer(() => Effect.sync(() => { current?.(null) }))
-    yield* Stream.runForEach(changes, ({ ref }) => Effect.sync(() => {
+    yield* Stream.runForEach(changes, ({ ref }: { ref: unknown }) => Effect.sync(() => {
       if (current === ref) return
       current?.(null)
-      current = ref
+      current = ref as CodeBlockProps['contentRef']
       current?.(node)
     }))
     return Component.noop
