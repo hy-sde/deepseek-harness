@@ -2,7 +2,7 @@
 // runs, so they cannot reach the DOM as literal characters.
 
 import Anser from 'anser'
-import type { CSSProperties } from 'react'
+import type { Html } from '@effect/ui/html'
 
 /**
  * The subset of one anser JSON chunk this module reads. anser's own types
@@ -25,7 +25,7 @@ export interface AnsiSpan {
   /** The run's plain text, free of escape sequences and newlines. */
   text: string
   /** Resolved inline style, or undefined when the run needs no wrapper. */
-  style: CSSProperties | undefined
+  style: Html.Style | undefined
 }
 
 /** The spans of one output line, in order. */
@@ -65,9 +65,9 @@ const TOKEN_BY_BASIC_RGB: Record<string, string> = {
  * strikethrough share `textDecoration`, so in a run declaring both, the
  * later declaration wins.
  */
-const STYLE_BY_DECORATION: Record<string, CSSProperties | undefined> = {
-  bold: { fontWeight: 700 },
-  dim: { opacity: 0.7 },
+const STYLE_BY_DECORATION: Record<string, Html.Style | undefined> = {
+  bold: { fontWeight: 'bold' },
+  dim: { opacity: '0.7' },
   italic: { fontStyle: 'italic' },
   underline: { textDecoration: 'underline' },
   strikethrough: { textDecoration: 'line-through' },
@@ -408,20 +408,22 @@ function sanitize(text: string): string {
  * @param chunk - the anser chunk to style.
  * @returns the run's inline style, or undefined when it carries no SGR state.
  */
-function resolveStyle(chunk: AnsiChunk): CSSProperties | undefined {
-  const style: CSSProperties = {}
+function resolveStyle(chunk: AnsiChunk): Html.Style | undefined {
   const background = chunk.bg === null ? undefined : `rgb(${chunk.bg})`
-  if (background !== undefined) style.backgroundColor = background
-  if (chunk.fg !== null) {
+  const color = chunk.fg === null ? undefined : (() => {
     const literal = `rgb(${chunk.fg})`
     // A run that paints its own background keeps anser's literal pair so the
     // authored foreground/background contrast survives; a foreground-only run
     // maps onto a theme token, which adapts to light and dark surfaces.
-    style.color = background === undefined
+    return background === undefined
       ? TOKEN_BY_BASIC_RGB[chunk.fg.replace(/\s+/g, '')] ?? literal
       : literal
+  })()
+  const style: Html.Style = {
+    ...(background !== undefined ? { backgroundColor: background } : {}),
+    ...(color !== undefined ? { color } : {}),
+    ...Object.fromEntries(chunk.decorations.flatMap(d => Object.entries(STYLE_BY_DECORATION[d] ?? {}))),
   }
-  for (const decoration of chunk.decorations) Object.assign(style, STYLE_BY_DECORATION[decoration])
   return Object.keys(style).length === 0 ? undefined : style
 }
 
