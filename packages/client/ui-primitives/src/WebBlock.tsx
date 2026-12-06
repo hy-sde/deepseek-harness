@@ -2,7 +2,7 @@ import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from './props.ts'
 import { MarkdownText, type MarkdownLabels } from './markdown/MarkdownText.tsx'
-import { LinkIconMedium } from './LinkIcon.tsx'
+import { LinkIconMedium } from './LinkIcon.ts'
 import css from './WebBlock.module.css'
 
 /**

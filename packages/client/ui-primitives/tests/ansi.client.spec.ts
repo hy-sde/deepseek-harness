@@ -91,8 +91,8 @@ describe('parseAnsiLines: backgrounds', () => {
 
 describe('parseAnsiLines: decorations', () => {
   it.each<[string, string, Record<string, unknown>]>([
-    ['1', 'bold', { fontWeight: 700 }],
-    ['2', 'dim', { opacity: 0.7 }],
+    ['1', 'bold', { fontWeight: 'bold' }],
+    ['2', 'dim', { opacity: '0.7' }],
     ['3', 'italic', { fontStyle: 'italic' }],
     ['4', 'underline', { textDecoration: 'underline' }],
     ['9', 'strikethrough', { textDecoration: 'line-through' }],
@@ -109,7 +109,7 @@ describe('parseAnsiLines: decorations', () => {
   it('combines a color with several decorations in one style', () => {
     expect(onlySpan(sgr('1;3;31', 'x')).style).toEqual({
       color: 'var(--dsw-alias-state-error-primary)',
-      fontWeight: 700,
+      fontWeight: 'bold',
       fontStyle: 'italic',
     })
   })
@@ -371,7 +371,7 @@ describe('parseAnsiLines: bounded state and true widths', () => {
       { text: 'x', style: undefined },
     ]])
     expect(parseAnsiLines(`${ESC}[1mA${ESC}[22mB`)).toEqual([[
-      { text: 'A', style: { fontWeight: 700 } },
+      { text: 'A', style: { fontWeight: 'bold' } },
       { text: 'B', style: undefined },
     ]])
   })

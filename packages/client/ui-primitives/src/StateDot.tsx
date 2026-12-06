@@ -1,7 +1,7 @@
 import { Component, Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
-import { IconCheckOutlineRegular } from './icons/index.tsx'
+import { IconCheckOutlineRegular } from './icons/index.ts'
 import css from './StateDot.module.css'
 
 /** Lifecycle states: completed, needs attention, loading, failed or inactive. */

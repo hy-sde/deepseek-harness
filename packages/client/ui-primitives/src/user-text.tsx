@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
-import { ReferenceIconRegular, type ReferenceIconKind } from './ReferenceIcon.tsx'
+import { ReferenceIconRegular, type ReferenceIconKind } from './ReferenceIcon.ts'
 import css from './user-text.module.css'
 import markdownCss from './markdown/MarkdownText.module.css'
 

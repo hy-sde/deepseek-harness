@@ -2,7 +2,7 @@
 import { Html } from '@effect/ui/html'
 import type { MenuComposition, MenuParts } from './Menu.tsx'
 import { MenuRow, menuIconColumns, renderMenuDecoration } from './MenuRow.tsx'
-import { IconChevronLeftOutlineRegular } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular } from './icons/index.ts'
 import { menuSurface } from './MenuSurface.tsx'
 import css from './Menu.module.css'
 

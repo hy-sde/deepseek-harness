@@ -52,23 +52,23 @@ export { Modal } from './Modal.tsx'
 export { RiskConfirmation } from './RiskConfirmation.tsx'
 export type { RiskConfirmationProps } from './RiskConfirmation.tsx'
 export type { ConnectionIndicatorState } from './ConnectionIndicator.tsx'
-export { FishLogo, FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from './FishLogo.tsx'
-export type { BrandWordmarkProps } from './BrandWordmark.tsx'
+export { FishLogo, FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from './FishLogo.ts'
+export type { BrandWordmarkProps } from './BrandWordmark.ts'
 export {
   PermissionIconAutoReviewMedium, PermissionIconAutoReviewRegular,
   PermissionIconFullAccessMedium, PermissionIconFullAccessRegular,
   PermissionIconReadOnlyMedium, PermissionIconReadOnlyRegular,
   PermissionIconWorkspaceWriteMedium, PermissionIconWorkspaceWriteRegular,
-} from './PermissionIcon.tsx'
-export { ReferenceIconMedium, ReferenceIconRegular } from './ReferenceIcon.tsx'
-export type { ReferenceIconKind, ReferenceIconProps } from './ReferenceIcon.tsx'
-export { LinkIconMedium, LinkIconRegular, classifyLinkPath } from './LinkIcon.tsx'
-export type { LinkIconKind, LinkIconProps } from './LinkIcon.tsx'
-export { FileTypeIcon, classifyFileType, fileExtension } from './FileTypeIcon.tsx'
+} from './PermissionIcon.ts'
+export { ReferenceIconMedium, ReferenceIconRegular } from './ReferenceIcon.ts'
+export type { ReferenceIconKind, ReferenceIconProps } from './ReferenceIcon.ts'
+export { LinkIconMedium, LinkIconRegular, classifyLinkPath } from './LinkIcon.ts'
+export type { LinkIconKind, LinkIconProps } from './LinkIcon.ts'
+export { FileTypeIcon, classifyFileType, fileExtension } from './FileTypeIcon.ts'
 export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, codeHighlighter, grammarRevision, GrammarRevision } from './code-highlighting.ts'
 export type {
   CodeFileType, FileType, FileTypeIconProps, FileTypeKind, FileTypeProjectContext,
-} from './FileTypeIcon.tsx'
+} from './FileTypeIcon.ts'
 export { UserTextRun, ReferenceChip, type UserTextRunProps, type ReferenceChipProps } from './user-text.tsx'
 export { Tooltip } from './Tooltip.tsx'
 export type { TooltipSide } from './Tooltip.tsx'

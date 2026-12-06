@@ -1,7 +1,7 @@
 import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
-import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { IconCheckCircleOutlineRegular } from './icons/index.ts'
 import { componentProps } from './props.ts'
 import css from './Toast.module.css'
 

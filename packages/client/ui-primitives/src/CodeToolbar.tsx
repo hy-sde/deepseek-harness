@@ -5,7 +5,7 @@ import { Schema } from 'effect'
 import { componentProps } from './props.ts'
 import {
   IconCheckOutlineRegular, IconCopyOutlineRegular, IconNowrapFillRegular, IconWrapFillRegular,
-} from './icons/index.tsx'
+} from './icons/index.ts'
 import { Tooltip } from './Tooltip.tsx'
 import { supportsHighlighting } from './markdown/highlight.ts'
 import css from './CodeCard.module.css'

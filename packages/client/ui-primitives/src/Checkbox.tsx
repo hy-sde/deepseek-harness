@@ -1,5 +1,5 @@
 import type { Html } from '@effect/ui/html'
-import { IconCheckOutlineRegular } from './icons/index.tsx'
+import { IconCheckOutlineRegular } from './icons/index.ts'
 import css from './Checkbox.module.css'
 
 /** Controlled checkbox data and caller-localized label. */

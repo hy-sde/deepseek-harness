@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent as ReactMouseEvent } from 'react'
-import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { IconCloseOutlineRegular } from './icons/index.ts'
 import { HoverCard } from './HoverCard.tsx'
 import css from './QuotePreview.module.css'
 

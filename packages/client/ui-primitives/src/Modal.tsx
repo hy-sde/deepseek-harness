@@ -1,7 +1,7 @@
 import { Component, Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema, Stream } from 'effect'
-import { IconCloseOutlineRegular, IconWarningOutlineRegular } from './icons/index.tsx'
+import { IconCloseOutlineRegular, IconWarningOutlineRegular } from './icons/index.ts'
 import { ModalLayer } from './useModalLayer.ts'
 import { componentProps } from './props.ts'
 import css from './Modal.module.css'

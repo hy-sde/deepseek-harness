@@ -2,7 +2,7 @@
 import clsx from 'clsx'
 import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react'
 import { Button } from './Button.tsx'
-import { IconChevronDownOutlineRegular, IconPlusOutlineRegular } from './icons/index.tsx'
+import { IconChevronDownOutlineRegular, IconPlusOutlineRegular } from './icons/index.ts'
 import { Menu, type MenuEntry } from './Menu.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import { DOCUMENT_ZOOM, type DocumentZoomLabels } from './document-zoom.ts'
