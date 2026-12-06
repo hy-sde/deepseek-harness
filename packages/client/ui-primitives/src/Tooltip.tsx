@@ -8,7 +8,6 @@ import { pointerModality } from './input-modality.ts'
 import { placeTooltip, type TooltipSide } from './tooltip-placement.ts'
 import { listenForOutsidePointer } from './useDismissOnOutsidePointer.ts'
 import css from './Tooltip.module.css'
-import keysCss from './ShortcutKeys.module.css'
 
 export type { TooltipSide } from './tooltip-placement.ts'
 
@@ -33,21 +32,22 @@ const Message = UiSchema.TaggedEnum({
 })
 const Args = Schema.Struct({ props: componentProps<TooltipProps>(), id: Schema.String, open: Schema.Boolean, pinned: Schema.Boolean })
 
-const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor: HTMLElement, initial, changes) =>
-  Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
+const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor, initial, changes) =>
+  Stream.callback<typeof Message.Type>(queue => Effect.scoped(Effect.gen(function*() {
     let current = initial
     let timer: number | undefined
     let hover = false
     let focus = false
-    const document = anchor.ownerDocument
+    const el = anchor as HTMLElement
+    const document = el.ownerDocument
     const window = document.defaultView!
     const cancel = () => { window.clearTimeout(timer); timer = undefined }
     const announce = (open: boolean) => {
-      anchor.parentElement?.dispatchEvent(new CustomEvent('dsh-tooltip-suppression', { bubbles: true, detail: { owner: initial.id, open } }))
+      el.parentElement?.dispatchEvent(new CustomEvent('dsh-tooltip-suppression', { bubbles: true, detail: { owner: initial.id, open } }))
     }
     const send = (open: boolean, pinned = false) => {
-      if (open && (current.props.disabled || anchor.closest('[inert],[hidden]') !== null)) return
-      if (open && current.props.onlyWhenClipped && ![anchor, ...anchor.querySelectorAll<HTMLElement>('*')].some(el => el.scrollWidth > el.clientWidth)) return
+      if (open && (current.props.disabled || el.closest('[inert],[hidden]') !== null)) return
+      if (open && current.props.onlyWhenClipped && ![el, ...el.querySelectorAll<HTMLElement>('*')].some(el => el.scrollWidth > el.clientWidth)) return
       announce(open)
       Queue.offerUnsafe(queue, Message.Visibility({ open, pinned }))
     }
@@ -80,43 +80,44 @@ const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor
       else suppressed.delete(detail.owner)
       Queue.offerUnsafe(queue, Message.Suppression({ suppressed: suppressed.size > 0 }))
     }
-    anchor.addEventListener('pointerenter', enter)
-    anchor.addEventListener('pointerleave', leave)
-    anchor.addEventListener('focusin', focused)
-    anchor.addEventListener('focusout', blurred)
-    anchor.addEventListener('click', click)
-    anchor.addEventListener('pointerdown', down)
-    anchor.addEventListener('dsh-tooltip-suppression', suppression)
+    el.addEventListener('pointerenter', enter)
+    el.addEventListener('pointerleave', leave)
+    el.addEventListener('focusin', focused)
+    el.addEventListener('focusout', blurred)
+    el.addEventListener('click', click)
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('dsh-tooltip-suppression', suppression)
     document.addEventListener('keydown', key, true)
-    const outside = listenForOutsidePointer(anchor, () => { if (current.open && current.props.openOnClick) dismiss() }, () => document.getElementById(initial.id))
-    const originalDescription = anchor.getAttribute('aria-describedby')
+    const outside = listenForOutsidePointer(el, () => { if (current.open && current.props.openOnClick) dismiss() }, () => document.getElementById(initial.id))
+    const originalDescription = el.getAttribute('aria-describedby')
     yield* Effect.addFinalizer(() => Effect.sync(() => {
       cancel(); announce(false); outside()
-      anchor.removeEventListener('pointerenter', enter)
-      anchor.removeEventListener('pointerleave', leave)
-      anchor.removeEventListener('focusin', focused)
-      anchor.removeEventListener('focusout', blurred)
-      anchor.removeEventListener('click', click)
-      anchor.removeEventListener('pointerdown', down)
-      anchor.removeEventListener('dsh-tooltip-suppression', suppression)
+      el.removeEventListener('pointerenter', enter)
+      el.removeEventListener('pointerleave', leave)
+      el.removeEventListener('focusin', focused)
+      el.removeEventListener('focusout', blurred)
+      el.removeEventListener('click', click)
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('dsh-tooltip-suppression', suppression)
       document.removeEventListener('keydown', key, true)
-      if (originalDescription === null) anchor.removeAttribute('aria-describedby')
-      else anchor.setAttribute('aria-describedby', originalDescription)
+      if (originalDescription === null) el.removeAttribute('aria-describedby')
+      else el.setAttribute('aria-describedby', originalDescription)
     }))
     yield* Stream.runForEach(changes, next => Effect.sync(() => {
       const disabled = next.props.disabled && !current.props.disabled
       current = next
       if (disabled) dismiss()
-      if (next.open && next.props.openOnClick) anchor.setAttribute('aria-describedby', [originalDescription, next.id].filter(Boolean).join(' '))
-      else if (originalDescription === null) anchor.removeAttribute('aria-describedby')
-      else anchor.setAttribute('aria-describedby', originalDescription)
+      if (next.open && next.props.openOnClick) el.setAttribute('aria-describedby', [originalDescription, next.id].filter(Boolean).join(' '))
+      else if (originalDescription === null) el.removeAttribute('aria-describedby')
+      else el.setAttribute('aria-describedby', originalDescription)
       if (next.pinned && !next.props.openOnClick) dismiss()
     })).pipe(Effect.forkScoped)
-  })),
+  }))),
 )
 
-const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ props: componentProps<TooltipProps>(), anchorId: Schema.String }) }, (bubble: HTMLSpanElement, initial, changes) => {
-  const layout = Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
+const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ props: componentProps<TooltipProps>(), anchorId: Schema.String }) }, (anchor, initial, changes) => {
+    const bubble = anchor as HTMLSpanElement
+    const layout = Stream.callback<typeof Message.Type>(queue => Effect.scoped(Effect.gen(function*() {
     let current = initial
     const document = bubble.ownerDocument
     const window = document.defaultView!
@@ -149,7 +150,7 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
     }))
     yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next; fit() })).pipe(Effect.forkScoped)
     void queue
-  }))
+  })))
   return Stream.merge(layout, Dismissal.trackDismissal(bubble, { reasons: ['escape-key'] }).pipe(Stream.map(() => Message.Visibility({ open: false, pinned: false }))))
 })
 
@@ -178,9 +179,7 @@ export const Tooltip = Html.component({
         .attr('data-has-shortcut', keys.length > 0 ? '' : undefined)
         .attr('aria-label', keys.length > 0 ? [label, keys.join(' ')].filter(Boolean).join(' ') : undefined)
         .style({ visibility: 'hidden', ...(p.props.maxWidth === undefined ? {} : { maxWidth: `min(${p.props.maxWidth}px, calc(100vw - 24px))` }) })
-        .onMount(TrackBubble({ props: p.props, anchorId: id }))
-        .children(label ? Html.tags.span!.class(css.label).children(label) : null,
-          keys.length > 0 ? Html.tags.span!.class(keysCss.keys, keysCss.tooltip, keys.includes('+') && keysCss.joined).children(...keys.map(key => Html.tags.kbd!.class(key === '+' ? keysCss.separator : keysCss.key).children(key))) : null)),
+        .onMount(TrackBubble({ props: p.props, anchorId: id }))),
     }
   },
 })

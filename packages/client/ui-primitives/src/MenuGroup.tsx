@@ -20,10 +20,10 @@ export const MenuGroup = Html.component({
 
 /** Observe only while the native viewport is mounted. */
 export const StickyMenuGroups = Mount.make('StickyMenuGroups', {}, (viewport: HTMLElement) =>
-  Effect.acquireRelease(
+  Effect.scoped(Effect.acquireRelease(
     Effect.sync(() => observeStickyMenuGroups(viewport)),
     dispose => Effect.sync(dispose),
-  ).pipe(Effect.asVoid, Effect.as(Component.noop)))
+  )).pipe(Effect.asVoid, Effect.as(Component.noop)))
 
 /**
  * Update heading backgrounds asynchronously from native intersection and viewport-size observations.

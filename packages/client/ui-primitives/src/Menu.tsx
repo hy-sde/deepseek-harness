@@ -66,11 +66,11 @@ export interface MenuProps {
 }
 interface MenuModel { readonly dom: MenuDom; readonly expanded: MenuExpanded | null }
 const TriggerLifetime = Mount.make('MenuTrigger', { args: { dom: componentProps<MenuDom>() } }, (node, { dom }: { dom: MenuDom }) =>
-  Effect.gen(function* () {
+  Effect.scoped(Effect.gen(function* () {
     dom.trigger = node as HTMLElement
     yield* Effect.addFinalizer(() => Effect.sync(() => { if (dom.trigger === (node as HTMLElement)) dom.trigger = null }))
     return Component.noop
-  }))
+  })))
 
 export const Menu = Html.component({
   name: 'Menu', props: componentProps<MenuProps>(), model: componentProps<MenuModel>(),
@@ -98,7 +98,7 @@ export const Menu = Html.component({
       parentAnchor: `--dsh-submenu-parent-${menuId}`,
       page: submenuPage(expanded), hidden: submenuHidden(expanded),
       trigger: p.part(builder => builder
-        .attr('aria-haspopup', 'menu').attr('aria-expanded', String(p.props.open))
+        .attr('aria-haspopup', 'menu').attr('aria-expanded', p.props.open ? 'true' : 'false')
         .attr('aria-controls', p.props.open ? menuId : undefined)
         .onMount(TriggerLifetime({ dom: model.dom }))),
       popup: p.part('div', builder => builder.onMount(TrackMenu({ value }))),
@@ -178,5 +178,5 @@ export function MenuPopup<Msg, R = never>(h: Html.H<Msg>, menu: MenuParts, compo
     const point = props.anchorPoint
     card.style({ left: `${point.x}px`, top: `${point.y}px` })
   }
-  return [card, menu.entry && props.exiting === undefined ? SubmenuPanel(h, menu, composition) : null]
+  return [card, ...(menu.entry && props.exiting === undefined ? [SubmenuPanel(h, menu, composition)] : [])]
 }

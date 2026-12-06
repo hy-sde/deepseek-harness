@@ -37,7 +37,8 @@ function createGroup(): HoverCardGroupState {
   }
 }
 
-const TrackList = Mount.make('HoverCardGroup.List', { args: { group: componentProps<HoverCardGroupState>() } }, (root: HTMLElement, { group }) => Effect.gen(function*() {
+const TrackList = Mount.make('HoverCardGroup.List', { args: { group: componentProps<HoverCardGroupState>() } }, (node, { group }) => Effect.gen(function*() {
+  const root = node as HTMLElement
   const over = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') group.enter(false)
   }
@@ -52,7 +53,6 @@ const TrackList = Mount.make('HoverCardGroup.List', { args: { group: componentPr
   }))
   return Component.noop
 }))
-
 /** Apply `root` to the physical list; opted-in descendant HoverCards read this native owner. */
 export const HoverCardGroup = Html.component({
   name: 'HoverCardGroup',

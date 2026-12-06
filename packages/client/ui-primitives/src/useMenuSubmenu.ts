@@ -53,7 +53,7 @@ export function submenuHidden(expanded: MenuExpanded | null): boolean {
 /** One stream owns listeners, anchor leases, grace timers, and the shared Escape layer. */
 export const TrackMenu = Mount.makeStream('TrackMenu', {
   args: { value: componentProps<MenuLifetimeArgs>() },
-}, (node: HTMLElement, initial, changes) => Stream.callback<MenuMessage>(queue => Effect.gen(function* () {
+}, (node: HTMLElement, initial, changes) => Stream.callback<MenuMessage>(queue => Effect.scoped(Effect.gen(function* () {
   let current = initial.value
   const dom = current.dom
   dom.popup = node
@@ -298,11 +298,11 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   }))
   yield* Effect.forkScoped(Stream.runForEach(changes, ({ value }) => Effect.sync(() => { current = value; sync() })))
   yield* Effect.forkScoped(Stream.runForEach(Dismissal.trackDismissal(node, { reasons: ['escape-key'] }), () => Effect.sync(onEscape)))
-})))
+}))))
 
 export const TrackSubmenu = Mount.makeStream('TrackSubmenu', {
   args: { value: componentProps<MenuLifetimeArgs>() },
-}, (panel: HTMLElement, initial, changes) => Stream.callback<MenuMessage>(queue => Effect.gen(function* () {
+}, (panel: HTMLElement, initial, changes) => Stream.callback<MenuMessage>(queue => Effect.scoped(Effect.gen(function* () {
   let current = initial.value
   current.dom.child = panel
   const measure = (): void => {
@@ -328,4 +328,4 @@ export const TrackSubmenu = Mount.makeStream('TrackSubmenu', {
     current.dom.popup?.removeEventListener('scroll', measure, true); current.dom.child = null
   }))
   yield* Stream.runForEach(changes, ({ value }) => Effect.sync(() => { current = value; measure() }))
-})))
+}))))

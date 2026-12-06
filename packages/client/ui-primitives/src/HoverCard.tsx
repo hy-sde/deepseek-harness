@@ -31,14 +31,15 @@ const Args = Schema.Struct({
   phase: Schema.Literals(['closed', 'open', 'closing']),
   group: Schema.UndefinedOr(componentProps<HoverCardGroupState>()),
 })
-const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor: HTMLElement, initial, changes) => Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
+const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor, initial, changes) => Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
+  const el = anchor as HTMLElement
   let current = initial
   let timer: number | undefined
   let fade: number | undefined
-  const window = anchor.ownerDocument.defaultView!
+  const window = el.ownerDocument.defaultView!
   const cancelDwell = () => { window.clearTimeout(timer); timer = undefined }
   const phase = (value: 'closed' | 'open' | 'closing') => {
-    if (value === 'open' && (current.props.disabled || !anchor.isConnected || anchor.closest('[inert],[hidden]') !== null)) return
+    if (value === 'open' && (current.props.disabled || !el.isConnected || el.closest('[inert],[hidden]') !== null)) return
     Queue.offerUnsafe(queue, Message.Phase({ phase: value }))
   }
   const immediate = () => { cancelDwell(); grace.cancel(); window.clearTimeout(fade); phase('closed') }
@@ -69,7 +70,7 @@ const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor
   }
   const blur = (event: FocusEvent) => {
     const target = event.relatedTarget
-    if (current.props.inline && !(target instanceof Node && (anchor.contains(target) || anchor.ownerDocument.getElementById(current.id)?.contains(target)))) close()
+    if (current.props.inline && !(target instanceof Node && (el.contains(target) || el.ownerDocument.getElementById(current.id)?.contains(target)))) close()
   }
   const action = (event: Event) => {
     const kind = (event as CustomEvent<string>).detail
@@ -79,36 +80,36 @@ const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor
     else close()
   }
   const down = () => close()
-  anchor.addEventListener('pointerenter', enter)
-  anchor.addEventListener('pointerleave', leave)
-  anchor.addEventListener('focusin', focus)
-  anchor.addEventListener('focusout', blur)
-  anchor.addEventListener('pointerdown', down, true)
-  anchor.addEventListener('click', down, true)
-  anchor.addEventListener('dsh-hover-card', action)
+  el.addEventListener('pointerenter', enter)
+  el.addEventListener('pointerleave', leave)
+  el.addEventListener('focusin', focus)
+  el.addEventListener('focusout', blur)
+  el.addEventListener('pointerdown', down, true)
+  el.addEventListener('click', down, true)
+  el.addEventListener('dsh-hover-card', action)
   const visibility = new MutationObserver(() => {
-    if (!anchor.isConnected || anchor.closest('[inert],[hidden]') !== null) immediate()
+    if (!el.isConnected || el.closest('[inert],[hidden]') !== null) immediate()
   })
-  for (let node: HTMLElement | null = anchor; node !== null; node = node.parentElement) {
+  for (let node: HTMLElement | null = el; node !== null; node = node.parentElement) {
     visibility.observe(node, { attributes: true, attributeFilter: ['inert', 'hidden'], childList: true })
   }
   yield* Effect.addFinalizer(() => Effect.sync(() => {
     cancelDwell(); grace.cancel(); window.clearTimeout(fade); visibility.disconnect()
     current.group?.release(current.id)
-    anchor.style.removeProperty('anchor-name')
-    anchor.removeEventListener('pointerenter', enter)
-    anchor.removeEventListener('pointerleave', leave)
-    anchor.removeEventListener('focusin', focus)
-    anchor.removeEventListener('focusout', blur)
-    anchor.removeEventListener('pointerdown', down, true)
-    anchor.removeEventListener('click', down, true)
-    anchor.removeEventListener('dsh-hover-card', action)
+    el.style.removeProperty('anchor-name')
+    el.removeEventListener('pointerenter', enter)
+    el.removeEventListener('pointerleave', leave)
+    el.removeEventListener('focusin', focus)
+    el.removeEventListener('focusout', blur)
+    el.removeEventListener('pointerdown', down, true)
+    el.removeEventListener('click', down, true)
+    el.removeEventListener('dsh-hover-card', action)
   }))
   yield* Stream.runForEach(changes, next => Effect.sync(() => {
     const disabled = next.props.disabled && !current.props.disabled
     current = next
-    if (next.phase !== 'closed' && !next.props.inline && next.props.variant !== 'preview') anchor.style.setProperty('anchor-name', `--${next.id}`)
-    else anchor.style.removeProperty('anchor-name')
+    if (next.phase !== 'closed' && !next.props.inline && next.props.variant !== 'preview') el.style.setProperty('anchor-name', `--${next.id}`)
+    else el.style.removeProperty('anchor-name')
     if (disabled) close()
   })).pipe(Effect.forkScoped)
 })))
@@ -268,9 +269,7 @@ export const HoverCard = Html.component({
         .attr('tabindex', p.props.copyText === undefined ? undefined : '0')
         .attr('inert', model.phase === 'closing' ? '' : undefined)
         .style({ '--dsh-hover-preview-fade': '100ms' })
-        .onMount(TrackCard(args))
-        .children(model.copied ? Html.tags.span!.class(css.copied).attr('aria-hidden', 'true').children(p.props.copiedLabel) : null,
-          p.props.copyText === undefined ? null : Html.tags.span!.class(css.status).attr('role', 'status').children(model.copied ? p.props.copiedLabel : ''))),
+        .onMount(TrackCard(args))),
     }
   },
 })

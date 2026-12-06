@@ -18,7 +18,7 @@ export interface MenuSurfaceProps {
 /** The backing follows the actual surface, never a separately measured rectangle. */
 export const MenuMaterial = Mount.make('MenuMaterial', {
   args: { compact: Schema.Boolean, phase: Schema.optional(Schema.String) },
-}, (node: HTMLElement, initial, changes) => Effect.gen(function* () {
+}, (node: HTMLElement, initial, changes) => Effect.scoped(Effect.gen(function* () {
   const backing = node.ownerDocument.createElement('div')
   const name = `--dsh-menu-${node.id || crypto.randomUUID()}`
   const paint = (args: typeof initial): void => {
@@ -42,7 +42,7 @@ export const MenuMaterial = Mount.make('MenuMaterial', {
   yield* Effect.addFinalizer(() => Effect.sync(() => { observer.disconnect(); backing.remove() }))
   yield* Stream.runForEach(changes, args => Effect.sync(() => paint(args)))
   return Component.noop
-}))
+})))
 
 /** Normal fixed composition uses the content slot; builders may use menuSurface directly. */
 export const MenuSurface = Html.component({
