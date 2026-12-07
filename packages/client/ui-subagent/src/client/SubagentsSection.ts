@@ -120,7 +120,7 @@ export const SubagentsSection = Html.component({
     return h.div.class(css.sectionBody).attr('data-subagents-section', '').children(
       HoverCardGroup(h, {
         props: {},
-        view: group => group.root(
+        view: group => group.root(h.div.style({ display: 'contents' })).children(
           CatalogTree(h, {
             props: {
               rootSessionId: sessionId,
