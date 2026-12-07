@@ -3,7 +3,7 @@ import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
 import { UiAtom } from '@effect/ui'
 import { Atom } from 'effect/reactivity'
-import { atomRead, propsFamily } from '@deepseek-ai/dsh-client-store'
+import { propsFamily } from '@deepseek-ai/dsh-client-store'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -36,8 +36,7 @@ interface LineageFacts {
   readonly title: string
 }
 
-// oxlint-disable-next-line eslint/no-unused-vars -- kept for the derived reads below
-const LineageRead = UiAtom.family(propsFamily((props: {
+function lineageFacts(props: {
   lineageSessionId: SessionId
   displayTitle: string
   sources: {
@@ -45,37 +44,45 @@ const LineageRead = UiAtom.family(propsFamily((props: {
     sessions: Atom.Atom<SessionListState>
     sessionStatus: Atom.Atom<SessionStatusSnapshot>
   }
-}) => Atom.readable((get) => {
-  const session = get(props.sources.session)
-  const list = get(props.sources.sessions)
-  const statuses = get(props.sources.sessionStatus)
-  const address = session.subagent?.address
-  let parentId: SessionId | undefined
-  if (address?.childSessionId === props.lineageSessionId) parentId = address.parentSessionId
-  if (parentId === undefined) {
-    for (const [id, snapshot] of Object.entries(list.projectionsBySession)) {
-      if (snapshot.values.subagentCatalog?.some(entry => entry.id === props.lineageSessionId)) {
-        parentId = id as SessionId
-        break
+}): Atom.Atom<LineageFacts> {
+  return Atom.readable((get) => {
+    const session = get(props.sources.session)
+    const list = get(props.sources.sessions)
+    const statuses = get(props.sources.sessionStatus)
+    const address = session.subagent?.address
+    let parentId: SessionId | undefined
+    if (address?.childSessionId === props.lineageSessionId) parentId = address.parentSessionId
+    if (parentId === undefined) {
+      for (const [id, snapshot] of Object.entries(list.projectionsBySession)) {
+        if (snapshot.values.subagentCatalog?.some(entry => entry.id === props.lineageSessionId)) {
+          parentId = id as SessionId
+          break
+        }
       }
     }
-  }
-  const summary = list.byId[props.lineageSessionId]
-  if (parentId === undefined && summary?.origin === 'subagent') parentId = summary.parentId
-  const catalogs = deriveCatalogs(list.projectionsBySession, list.byId, statuses)
-  const catalog = parentId === undefined ? undefined : catalogs[parentId]
-  const current = catalog?.entries.find(entry => entry.id === props.lineageSessionId)
-  return {
-    parentId,
-    catalogs,
-    summaries: list.byId,
-    catalog,
-    title: current === undefined ? props.displayTitle : current.label || entryName(current),
-  } satisfies LineageFacts
-})), { name: 'ui-subagent/lineage' })
+    const summary = list.byId[props.lineageSessionId]
+    if (parentId === undefined && summary?.origin === 'subagent') parentId = summary.parentId
+    const catalogs = deriveCatalogs(list.projectionsBySession, list.byId, statuses)
+    const catalog = parentId === undefined ? undefined : catalogs[parentId]
+    const current = catalog?.entries.find(entry => entry.id === props.lineageSessionId)
+    return {
+      parentId,
+      catalogs,
+      summaries: list.byId,
+      catalog,
+      title: current === undefined ? props.displayTitle : current.label || entryName(current),
+    } satisfies LineageFacts
+  })
+}
 
-const LineageTitleRead = atomRead('ui-subagent/lineage-title', (facts: LineageFacts) => facts.title)
-const LineageParentRead = atomRead('ui-subagent/lineage-parent', (facts: LineageFacts) => facts.parentId !== undefined)
+const LineageTitleRead = UiAtom.family(
+  propsFamily((props: HeaderProps) => Atom.map(lineageFacts(props), facts => facts.title)),
+  { name: 'ui-subagent/lineage-title' },
+)
+const LineageParentRead = UiAtom.family(
+  propsFamily((props: HeaderProps) => Atom.map(lineageFacts(props), facts => facts.parentId !== undefined)),
+  { name: 'ui-subagent/lineage-parent' },
+)
 
 const SwitcherIcon = <Msg>(h: Html.H<Msg>) => h.svg
   .attr('width', '16')

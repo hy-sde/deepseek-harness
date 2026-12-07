@@ -5,11 +5,15 @@ import type { ObservableSnapshot } from './contract.ts'
 
 /**
  * Whether a source contribution already exposes an atom.
+ *
+ * A snapshot source may also carry a `read` method of its own (the Chat node
+ * sources do), so duck typing on `read` misclassifies it; the Atom type
+ * identity is the only reliable discriminator.
  * @param source - A snapshot source or an atom.
  * @returns True when the value is an atom.
  */
 function isAtomSource<Value>(source: ObservableSnapshot<Value> | Atom.Atom<Value>): source is Atom.Atom<Value> {
-  return 'read' in source && typeof source.read === 'function'
+  return Atom.isAtom(source)
 }
 
 /** Source-to-atom identities owned by one renderer instance. Subscriptions belong to its AtomRegistry. */

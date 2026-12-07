@@ -307,23 +307,24 @@ const GroupBody = Html.component({
           .attr('data-step-process-body', '')
           .attr('data-scroll-up', h.reads.edges.canScrollUp ? '' : undefined)
           .attr('data-scroll-down', h.reads.edges.canScrollDown ? '' : undefined)
-          .onMount(HiddenBox({ value: {
-            motion: props.motion, hidden: grouped && !open, grow: true, member: false,
-            onReveal: () => { model.open.set(true) },
-          } }))
           .onMount(ProcessBody({ value: { scroll: model.scroll, open, grouped } }))
           .children(
-            h.div.class(css.content).attr('data-step-process-content', '').attr('data-chat-flow', '').children(
-              state.members.map(member => ChatNodeSeat(h, {
-                key: JSON.stringify(['node', member.key, member.groupPart ?? null]),
-                props: {
-                  ...props,
-                  nodeKey: member.key,
-                  ...(member.groupPart === undefined ? {} : { groupPart: member.groupPart }),
-                  deferCollapse: false,
-                },
-              })),
-            ),
+            h.div.class(css.content).attr('data-step-process-content', '').attr('data-chat-flow', '')
+              .onMount(HiddenBox({ value: {
+                motion: props.motion, hidden: grouped && !open, grow: true, member: false,
+                onReveal: () => { model.open.set(true) },
+              } }))
+              .children(
+                state.members.map(member => ChatNodeSeat(h, {
+                  key: JSON.stringify(['node', member.key, member.groupPart ?? null]),
+                  props: {
+                    ...props,
+                    nodeKey: member.key,
+                    ...(member.groupPart === undefined ? {} : { groupPart: member.groupPart }),
+                    deferCollapse: false,
+                  },
+                })),
+              ),
           ),
       )
   },
