@@ -44,7 +44,7 @@ kind: "package-library"
 <a id="the-shared-module-table"></a>
 ### 共享模块表
 
-`PLATFORM_MODULES`（位于 `src/platform.ts`）定义外壳预置的 external 基座，包括 React（`react`、两种 JSX runtime、`react-dom` 和 `react-dom/client`）、TanStack Virtual、Cordis、Zod、Effect UI 与静态 UI 库。入口 bundle 与包内延迟加载的 chunk 请求相同的 React 实例，而不打包私有副本。`PRELOADED_CLIENT_EXTERNALS` 添加 parser 预载的运行时行；`dsh.client.external` 只添加基座之外的精确请求。参见[共享模块与模块图](../AGENTS.md#shared-modules-and-the-module-graph)。
+`PLATFORM_MODULES`（位于 `src/platform.ts`）定义外壳预置的 external 基座：Cordis、`zod`、Effect 运行时模块（`effect`、`effect/reactivity`、`@effect/ui`、`@effect/ui/html`）与静态 Client 库。入口 bundle 与包内延迟加载的 chunk 请求相同身份，而不打包私有副本。`PRELOADED_CLIENT_EXTERNALS` 添加 parser 预载的运行时行；`dsh.client.external` 只添加基座之外的精确请求。参见[共享模块与模块图](../AGENTS.md#shared-modules-and-the-module-graph)。
 
 同一页面中的内置浏览器插件和已安装的浏览器插件获得相同的模块实例。外壳提供本包 `package.json` 声明的依赖版本，模块表不会为每个插件协商版本。使用这些模块的外部插件必须以提供所需模块标识符和 API 的宿主为目标，并在构建客户端 bundle 时将相应导入保留为 external。内联依赖仍归各自 bundle 私有；Host 代码与 Worker 单独解析其依赖。
 

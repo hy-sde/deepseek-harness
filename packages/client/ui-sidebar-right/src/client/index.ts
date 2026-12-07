@@ -1,6 +1,6 @@
 import { IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { TabMenuContent } from './shell/TabMenuContent.tsx'
+import { TabMenuContent } from './shell/TabMenuContent.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
  * Browser half: fill the frame's right column with the panel, put the expand

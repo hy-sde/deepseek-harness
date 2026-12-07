@@ -62,9 +62,9 @@ export interface AppFrameEffectProps {
    * each receives the view's helper so entry mounting runs inside the frame's
    * keep-alive blocks; `renderMain` additionally takes the selected entry key.
    */
-  readonly renderSidebar: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderSidebar: (h: unknown, options?: { readonly entryKey?: string }, owner?: object) => unknown
   readonly renderMain: (h: unknown, options?: { readonly entryKey?: string }) => unknown
-  readonly renderRightbar: (h: unknown, options?: { readonly entryKey?: string }) => unknown
+  readonly renderRightbar: (h: unknown, options?: { readonly entryKey?: string }, owner?: object) => unknown
   readonly renderBottom: (h: unknown, options?: { readonly entryKey?: string }) => unknown
   readonly renderOverlay: (h: unknown, options?: { readonly entryKey?: string }) => unknown
   readonly renderLeading: (h: unknown, options?: { readonly entryKey?: string }) => unknown
@@ -294,7 +294,11 @@ export const AppFrameEffect = Html.component({
       .class(css.sidebarCol)
       .style(props.drawer ? { width: `${props.sidebarWidth}px` } : {})
       .attr('inert', props.drawer && props.sidebarCollapsed ? '' : undefined)
-      .children(props.renderSidebar(h) as never)
+      .children(props.renderSidebar(h, undefined, {
+        collapsed: props.sidebarCollapsed,
+        width: props.drawer ? props.sidebarWidth : cols.sidebar,
+        drawer: props.drawer,
+      }) as never)
     const mainPanel = h
       .div
       .class(css.mainPanel)
@@ -305,7 +309,11 @@ export const AppFrameEffect = Html.component({
       .class(css.rightbarCol)
       .attr('data-rightbar-col', '')
       .attr('inert', props.drawerOpen ? '' : undefined)
-      .children(props.renderRightbar(h) as never)
+      .children(props.renderRightbar(h, undefined, {
+        width: normal.rightbar,
+        viewportWidth: props.viewport,
+        canShow: cols.rightbar > 0,
+      }) as never)
     const frame = h
       .div
       .class(css.frame)

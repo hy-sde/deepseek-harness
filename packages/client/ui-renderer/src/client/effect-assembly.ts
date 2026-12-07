@@ -11,7 +11,7 @@ import type { SlotOutletFace } from './effect-outlet.ts'
 import { SlotOutlet, identityEqual, identityValue } from './scoped-slots.ts'
 
 /** Type-erased render callback shape AppFrameEffect consumes as props. */
-export type FrameRenderer = (h: unknown, options?: { readonly entryKey?: string }) => unknown
+export type FrameRenderer = (h: unknown, options?: { readonly entryKey?: string }, owner?: object) => unknown
 
 /** The six seat renderers the frame component receives as data props. */
 export interface FrameRenderProps {
@@ -32,13 +32,13 @@ export interface FrameRenderProps {
  */
 export function buildFrameRenderProps(face: SlotOutletFace): FrameRenderProps {
   const renderSlot = (slotKey: string): FrameRenderer =>
-    (h, options) =>
+    (h, options, owner) =>
       SlotOutlet(h as Html.H<never>, {
         key: `frame:${slotKey}`,
         props: identityEqual({
           runtime: face.runtime,
           key: slotKey,
-          owner: {},
+          owner: owner ?? {},
           ...(options === undefined ? {} : { options: identityValue(options) }),
         }),
       })

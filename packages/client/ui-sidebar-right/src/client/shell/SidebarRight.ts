@@ -428,7 +428,7 @@ export const RightbarSeat = Html.component({
                           labels: labelRows,
                           renderTab: bodyRenderer,
                           renderTabTitle: titleRenderer,
-                          tabTrigger: () => { throw new Error('not used') },
+                          tabTrigger: undefined,
                           tabMenuOpen,
                           active,
                           keepMounted: tab => retainsBody(tab, tabTypes.find(type => type.kind === tab.kind)),
