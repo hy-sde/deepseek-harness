@@ -56,7 +56,7 @@ Client export 通过 Cordis effect 注册语言字典、带标题控件的会话
 | 文件 | 职责 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | 语言字典、会话面板分栏和模型菜单注册 |
-| [`src/client/TeamBoard.tsx`](src/client/TeamBoard.tsx) | 从投影派生的任务区 |
+| [`./src/client/TeamBoard.ts`](./src/client/TeamBoard.ts) | 从投影派生的任务区 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 八种语言的面板与命令文案 |
 | [`src/index.ts`](src/index.ts) | 不执行行为的 Host entry |
 

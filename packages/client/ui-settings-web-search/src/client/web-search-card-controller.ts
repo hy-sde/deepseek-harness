@@ -107,8 +107,8 @@ export interface WebSearchCardState extends SettingsFormShell {
 
 /** The registration-side face the web-search page's slot entry injects. */
 export interface WebSearchCardFace extends SettingsFormActions {
-  hooks: {
-    /** Page snapshot bound by the renderer as useWebSearchCard. */
+  sources: {
+    /** Page snapshot bound by the renderer as the `webSearchCard` source atom. */
     webSearchCard: SnapshotStore<WebSearchCardState>
   }
   /** Stage the API switch: true selects the Search and Fetch APIs, false Messages search with local fetch. */
@@ -300,7 +300,7 @@ export class WebSearchCardController {
       return this.searchApi() ? this.api : this.messages
     }
     return {
-      hooks: { webSearchCard: this.store },
+      sources: { webSearchCard: this.store },
       edit: (field, text) => { formOf(field).actions().edit(field, text) },
       resetField: (field) => { formOf(field).actions().resetField(field) },
       setSearchApi: (enabled) => { this.select(enabled) },

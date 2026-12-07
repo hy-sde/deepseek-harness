@@ -1,6 +1,5 @@
 /** Shared trajectory record data and formatting contracts. */
 
-import type { HTMLAttributes } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ConversationPromptSnapshot } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TrajectoryTranslate } from './locales.ts'
@@ -37,7 +36,7 @@ export interface TrajectorySourceBlock {
 }
 
 /** Data and optional presentation attributes for one trajectory record. */
-export interface TrajectoryCellProps extends HTMLAttributes<HTMLDivElement> {
+export interface TrajectoryCellProps {
   /** 1-based record index shown as `#N`. */
   index: number
   /** Projection-stable identity when no single source event owns the record lifecycle. */

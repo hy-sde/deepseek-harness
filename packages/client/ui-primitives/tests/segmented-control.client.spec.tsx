@@ -30,7 +30,7 @@ describe('SegmentedControl', () => {
 
   it('requests clicked options without changing owner-held selection and ignores an already selected option', () => nativeDOM(container => Effect.gen(function*() {
     const selected: string[] = []
-    yield* BrowserHost.mountEffect(SegmentedControl, props, container, { onEmit: event => { selected.push(event.value) } })
+    yield* BrowserHost.mountEffect(SegmentedControl, props, container, { onEmit: (event) => { selected.push(event.value) } })
     container.querySelector<HTMLButtonElement>('#add-custom')!.click()
     yield* settle
     expect(selected).toEqual(['custom'])
@@ -44,7 +44,7 @@ describe('SegmentedControl', () => {
     const selected: string[] = []
     const root = yield* BrowserHost.mountEffect(SegmentedControl, {
       ...props, options: [options[0]!, { value: 'custom', label: 'Custom', disabled: true, title: 'No protocol is mounted' }],
-    }, container, { onEmit: event => { selected.push(event.value) } })
+    }, container, { onEmit: (event) => { selected.push(event.value) } })
     const locked = container.querySelector<HTMLButtonElement>('#add-custom')!
     expect(locked.disabled).toBe(true)
     expect(locked.title).toBe('No protocol is mounted')
@@ -65,7 +65,7 @@ describe('SegmentedControl', () => {
   ] as const)('walks or ignores %s from the selected tab', (key, expected) => nativeDOM(container => Effect.gen(function*() {
     const selected: string[] = []
     yield* BrowserHost.mountEffect(SegmentedControl, { ...props, value: 'import' }, container, {
-      onEmit: event => { selected.push(event.value) },
+      onEmit: (event) => { selected.push(event.value) },
     })
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
     container.querySelector('#add-import')!.dispatchEvent(event)
@@ -78,7 +78,7 @@ describe('SegmentedControl', () => {
     const selected: string[] = []
     const root = yield* BrowserHost.mountEffect(SegmentedControl, {
       ...props, options: [options[0]!, { value: 'custom', label: 'Custom', disabled: true }, options[2]!],
-    }, container, { onEmit: event => { selected.push(event.value) } })
+    }, container, { onEmit: (event) => { selected.push(event.value) } })
     for (const key of ['ArrowRight', 'End']) {
       container.querySelector('#add-catalog')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       yield* settle
@@ -124,7 +124,7 @@ describe('SegmentedControl', () => {
     const form = document.createElement('form')
     container.append(form)
     let submits = 0
-    form.addEventListener('submit', event => { event.preventDefault(); submits += 1 })
+    form.addEventListener('submit', (event) => { event.preventDefault(); submits += 1 })
     yield* BrowserHost.mountEffect(SegmentedControl, props, form)
     form.querySelector<HTMLButtonElement>('#add-custom')!.click()
     yield* settle

@@ -1,43 +1,68 @@
-/** DOM gesture bindings owned by one menu plugin instance. */
-import type { SyntheticEvent } from 'react'
-import type { ContextMenuTriggerProps, MenuPoint, ContextMenuTarget } from './types.ts'
+/** Native menu gesture bindings owned by one menu plugin instance. */
+import { Component, Mount } from '@effect/ui'
+import { Effect, Schema, Stream } from 'effect'
+import type { ContextMenuPartFactory, ContextMenuTarget, MenuPoint } from './types.ts'
+
+interface TriggerArgs {
+  readonly target: ContextMenuTarget | (() => ContextMenuTarget) | undefined
+  readonly open: (target: ContextMenuTarget, point: MenuPoint) => void
+  readonly active: () => boolean
+}
 
 /**
- * Create stable bindings for the plugin's injected hook.
- * @param open - Open against the supplied captured target and viewport position.
- * @param active - Whether the plugin still owns its service.
- * @returns Ordinary trigger-prop factory; no React subscription or context is created.
+ * Attach the shared menu gesture to the caller's own anchor element. A
+ * secondary press and the keyboard menu key capture the current target and
+ * report one settled intent; nothing is wrapped and no event leaves the
+ * anchor because the gesture consumes it.
  */
-export function createContextMenuBindings<Target extends object = ContextMenuTarget>(
-  open: (target: Target, point: MenuPoint) => void, active: () => boolean,
-): { getTriggerProps: (target: Target | (() => Target) | undefined, handlers?: ContextMenuTriggerProps) => ContextMenuTriggerProps } {
-  return {
-    getTriggerProps(target, handlers = {}) {
-      if (target === undefined) return handlers
-      const show = (event: SyntheticEvent<HTMLElement>, x: number, y: number): void => {
-        if (event.defaultPrevented || !active()) return
-        const captured = typeof target === 'function' ? target() : target
-        event.preventDefault()
-        event.stopPropagation()
-        event.currentTarget.focus({ preventScroll: true })
-        open(captured, { x, y })
-      }
-      return {
-        ...handlers,
-        tabIndex: handlers.tabIndex ?? 0,
-        onContextMenu(event) {
-          handlers.onContextMenu?.(event)
-          const rect = event.clientX === 0 && event.clientY === 0 ? event.currentTarget.getBoundingClientRect() : undefined
-          show(event, rect?.left ?? event.clientX, rect?.bottom ?? event.clientY)
-        },
-        onKeyDown(event) {
-          handlers.onKeyDown?.(event)
-          if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.altKey || event.metaKey
-            || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
-          const rect = event.currentTarget.getBoundingClientRect()
-          show(event, rect.left, rect.bottom)
-        },
-      }
-    },
+const ContextMenuTrigger = Mount.make('ContextMenuTrigger', {
+  args: {
+    target: Schema.Unknown,
+    open: Schema.Unknown,
+    active: Schema.Unknown,
+  },
+}, (node: HTMLElement, initial: unknown, changes: Stream.Stream<unknown>) => Effect.scoped(Effect.gen(function*() {
+  let current = initial as TriggerArgs
+  if (!node.hasAttribute('tabindex')) node.tabIndex = 0
+  const show = (event: Event, x: number, y: number): void => {
+    if (event.defaultPrevented || !current.active()) return
+    const target = typeof current.target === 'function' ? current.target() : current.target
+    if (target === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    node.focus({ preventScroll: true })
+    current.open(target, { x, y })
   }
+  const contextMenu = (event: MouseEvent): void => {
+    const rect = event.clientX === 0 && event.clientY === 0 ? node.getBoundingClientRect() : undefined
+    show(event, rect?.left ?? event.clientX, rect?.bottom ?? event.clientY)
+  }
+  const keyDown = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey
+      || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
+    const rect = node.getBoundingClientRect()
+    show(event, rect.left, rect.bottom)
+  }
+  node.addEventListener('contextmenu', contextMenu)
+  node.addEventListener('keydown', keyDown)
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    node.removeEventListener('contextmenu', contextMenu)
+    node.removeEventListener('keydown', keyDown)
+  }))
+  yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args as TriggerArgs }))
+  return Component.noop
+})))
+
+/**
+ * Create the shared menu gesture capability for one plugin lifetime.
+ * @param open - Open against a captured target at the gesture position.
+ * @param active - Whether the plugin still owns its service.
+ * @returns A target-bound decorator factory for owner anchors.
+ */
+export function createContextMenuPart(
+  open: (target: ContextMenuTarget, point: MenuPoint) => void, active: () => boolean,
+): ContextMenuPartFactory {
+  return target => builder => target === undefined
+    ? builder
+    : builder.onMount(ContextMenuTrigger({ target, open, active }) as never)
 }

@@ -10,12 +10,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { RemoteConnectionController } from './remote-connection-controller.ts'
 import { LoginLinkController } from './login-link-controller.ts'
-import { LoginLinkToast } from './LoginLinkToast.tsx'
-import { RemoteConnectionSection } from './RemoteConnectionSection.tsx'
-import { RemoteConnectionSettings } from './RemoteConnectionSettings.tsx'
+import { LoginLinkToast } from './LoginLinkToast.ts'
+import { RemoteConnectionSection } from './RemoteConnectionSection.ts'
+import { RemoteConnectionSettings } from './RemoteConnectionSettings.ts'
 import { PairingApproval } from './pairing-approval.ts'
 import { requestsResource } from './pairing-resource.ts'
-import { PairingToast, type PairingInjected } from './PairingRequests.tsx'
+import { PairingToast, type PairingInjected } from './PairingRequests.ts'
 import { en, zh, ja, es, fr, de, ru, pt, type RemoteConnectionLocaleKey } from './locales.ts'
 
 export type { RemoteConnectionContentProps, RemoteConnectionExtensionProps } from './slots.ts'
@@ -50,7 +50,7 @@ export async function apply(ctx: Context): Promise<void> {
     const pairing = requestsResource(scope.remote.remoteConnection)
     const approval = new PairingApproval(scope.remote.remoteConnection, id => pairing.confirmed(id))
     const pairingFace = (): PairingInjected => ({
-      hooks: { approval: approval.state },
+      sources: { approval: approval.state },
       decide: (id, decision) => approval.decide(id, decision),
       dismiss: () => { approval.dismiss() },
     })
@@ -59,7 +59,7 @@ export async function apply(ctx: Context): Promise<void> {
     const approvalFace = pairingFace()
     const face = {
       ...invitationFace, ...linkFace, ...approvalFace,
-      hooks: { ...invitationFace.hooks, ...linkFace.hooks, ...approvalFace.hooks },
+      sources: { ...invitationFace.sources, ...linkFace.sources, ...approvalFace.sources },
     }
     scope.effect(() => () => controller.dispose(), 'remote-connection: invitation lifetime')
     scope.effect(() => () => link.dispose(), 'remote-connection: login link')

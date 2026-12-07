@@ -27,7 +27,7 @@ function productIcon(glyph: IconGlyph, weight: IconWeight): IconComponent {
   }).make({
     init: () => undefined,
     update: $ => $.model,
-    view: h => {
+    view: (h) => {
       const { size = defaultSize, className } = h.props
       return h.svg.attrs({
         width: String((size * width) / height),

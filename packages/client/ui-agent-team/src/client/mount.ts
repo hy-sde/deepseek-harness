@@ -10,11 +10,11 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.tsx'
-import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamModeToggle.tsx'
-import { TeamBoard, TeamProgress } from './TeamBoard.tsx'
+import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.ts'
+import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamModeToggle.ts'
+import { TeamBoard, TeamProgress } from './TeamBoard.ts'
 import { createTeamBoardStore } from './team-board-store.ts'
-import { TeamCommandRow } from './TeamCommandRow.tsx'
+import { TeamCommandRow } from './TeamCommandRow.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -49,7 +49,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       yield scope.slots.register({
         name: 'shell.overlay', id: 'agent-team.disable', locale: NS,
         inject: (): TeamDisableConfirmationInjected => ({
-          hooks: { disableRequest },
+          sources: { disableRequest },
           cancelDisable: (sessionId) => {
             if (disableRequest.getSnapshot()?.sessionId === sessionId) disableRequest.set(null)
           },

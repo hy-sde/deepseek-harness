@@ -8,8 +8,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
-import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
+import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.ts'
+import { MessageImages, MessageImagesContent } from './MessageImages.ts'
 
 type MessageImagesInjected = SlotFactoryMap['conversation.images.content']['inject']
 

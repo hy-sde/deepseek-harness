@@ -114,8 +114,8 @@ describe('ui-settings-general apply', () => {
     expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developer = developerToolsRowOf(c)
-    expect(developer.hooks.developerTools).toBe(c.ctx.configForms.developerTools.enabled)
-    expect(developer.hooks.developerTools.getSnapshot()).toBe(false)
+    expect(developer.sources.developerTools).toBe(c.ctx.configForms.developerTools.enabled)
+    expect(developer.sources.developerTools.getSnapshot()).toBe(false)
     const setEnabled = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockResolvedValue(undefined)
     await developer.setEnabled(true)
     expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
@@ -228,7 +228,7 @@ describe('ui-settings-general apply', () => {
     expect(save).toHaveBeenCalledWith('stable')
     const toast = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'desktop-channel-toast')!
     const injected = toast.inject!()
-    const hooks = injected.hooks as DesktopChannelToastInjected['hooks']
+    const hooks = injected.sources as DesktopChannelToastInjected['sources']
     const dismiss = injected.dismiss as DesktopChannelToastInjected['dismiss']
     const openConfiguration = injected.openConfiguration as DesktopChannelToastInjected['openConfiguration']
     openConfiguration()
@@ -388,14 +388,14 @@ describe('ui-settings-general apply', () => {
       throw new TypeError('host-release-change inject face is incomplete')
     }
     const injected = { dismissRelease, reloadPage, hooks } as HostReleasePromptInjected
-    expect(injected.hooks.releaseChange).toBe(c.ctx.modules.entries.releaseChange)
+    expect(injected.sources.releaseChange).toBe(c.ctx.modules.entries.releaseChange)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const release = { version: '2.0.0' }
     await c.ctx.modules.entries.sync({ ...graphFromRoster(webApp.rows), release })
-    expect(injected.hooks.releaseChange.getSnapshot()).toEqual({ page: undefined, previous: undefined, host: release })
+    expect(injected.sources.releaseChange.getSnapshot()).toEqual({ page: undefined, previous: undefined, host: release })
     expect(warn).toHaveBeenCalledOnce()
     injected.dismissRelease()
-    expect(injected.hooks.releaseChange.getSnapshot()).toBeUndefined()
+    expect(injected.sources.releaseChange.getSnapshot()).toBeUndefined()
     const reload = vi.fn()
     vi.stubGlobal('location', { reload })
     onTestFinished(() => { vi.unstubAllGlobals() })

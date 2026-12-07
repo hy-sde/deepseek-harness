@@ -6,10 +6,12 @@ import type { MenuState } from '../core/contract.ts'
 
 /** Injected business face of the MenuView overlay entry (copy rides the standard locale seat, not this face). */
 export interface MenuViewInjected {
-  /** The service's menu state store (read-only here; MenuView subscribes). */
-  menu: SnapshotStore<MenuState>
-  /** Crumbs published per source for the open menu; sources without a header never appear. */
-  headers: SnapshotStore<ReadonlyMap<string, readonly InputTriggerCrumb[]>>
+  sources: {
+    /** The service's menu state store (read-only here). */
+    menu: SnapshotStore<MenuState>
+    /** Crumbs published per source for the open menu; sources without a header never appear. */
+    headers: SnapshotStore<ReadonlyMap<string, readonly InputTriggerCrumb[]>>
+  }
   /**
    * Pointer pick routed back through the service pipeline.
    * @param source - source (group) name.

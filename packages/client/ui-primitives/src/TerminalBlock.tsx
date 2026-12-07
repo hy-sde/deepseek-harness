@@ -199,9 +199,9 @@ export const TerminalBlock = Html.component({
           h.div.class(css.prompt).children(
             showState ? h.span.class(css.runStateLabel).attr('data-terminal-state-label', '').children(state.label) : undefined,
             ...commandLines.map((line, index) => h.div.key(String(index)).class(css.promptLine).children(
-              index === 0 && showState ? StateDot(h, { props: { state: state.state, className: css.runState } }) : undefined,
+              index === 0 && showState ? StateDot(h, { key: 'state', props: { state: state.state, className: css.runState } }) : undefined,
               h.span.class(css.cwd).attr('data-terminal-prompt', '').children(index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)),
-              CommandText(h, { props: { className: css.command, text: line, label: copy.commandLine(index + 1) } }),
+              CommandText(h, { key: `line:${String(index)}`, props: { className: css.command, text: line, label: copy.commandLine(index + 1) } }),
             )),
           ),
           status !== undefined ? Pill(h, { className: css.status }).children(status) : undefined,

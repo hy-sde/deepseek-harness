@@ -1,18 +1,15 @@
 /** Office preview registration backed by authorized Host rendering and the existing PDF body. */
 import type { Context } from '@deepseek-ai/cordis'
-import { retainDocumentTabs } from '../document/tab-lifetime.ts'
+import { retainDocumentTabs } from '../contract/tab-lifetime.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-office-kit/remote'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import { failureLine } from '../failure-line.ts'
-import { documentTabInfoFactory } from '../document/contract.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type OfficePreviewKey } from './locales.ts'
 import { OfficePreviewCache, type ReadOfficeBytes, type ReadOfficeDocument } from './cache.ts'
-import { pdfBodyRegistration } from '../pdf/index.ts'
-import { LazyPdfBody } from '../pdf/LazyPdfBody.tsx'
-import { OfficeBody, type OfficeBodyInjected } from './OfficeBody.tsx'
-import { OfficeFontAction } from './OfficeFontAction.tsx'
+import { OfficeBody, type OfficeBodyInjected } from './OfficeBody.ts'
+import { OfficeFontAction } from './OfficeFontAction.ts'
 import { officeFace } from './face.ts'
 import { createOfficeStore } from './store.ts'
 import type { OfficeLimits } from '../../types.ts'
@@ -23,13 +20,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
+/** Office implementation identity, shared by metadata, body, and its nested PDF presentation. */
+export const OFFICE_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/office'
+
 /**
  * Register Office previews with versioned PDF reuse and missing-font notices.
  * @param ctx - Client renderer registry, localized copy, and optional Host Remotes.
  * @param config - Resolved Office preview cache limits.
  */
 export function apply(ctx: Context, config: OfficeLimits): void {
-  const id = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/office'
+  const id = OFFICE_BODY_ID
   const extensions = ['doc', 'docx', 'ppt', 'pptx']
   ctx.effect(() => ctx.locale.register('sidebarOffice', { zh, en, ja, es, fr, de, ru, pt }))
   const t = ctx.locale.bind('sidebarOffice')
@@ -55,18 +55,12 @@ export function apply(ctx: Context, config: OfficeLimits): void {
   )
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
     name: 'sidebar.right.tab.document', key: id, locale: 'sidebarOffice', store,
-    children: { 'sidebar.right.tab.document.office.pdf': {
-      kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
-    } },
+    children: { 'sidebar.right.tab.document.office.pdf': { kind: 'keyed', scope: 'session' } },
     inject: (sessionId, actions): OfficeBodyInjected => ({
       ...face(sessionId, actions),
       retainTab: (tabId, signal) => { retainTab(tabId, signal, actions.forget) },
     }),
   }, OfficeBody)))
-  const pdfPresentation = pdfBodyRegistration(ctx)
-  ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.office.pdf', () => ctx.slots.register({
-    name: 'sidebar.right.tab.document.office.pdf', key: id, locale: 'sidebarPdf', ...pdfPresentation,
-  }, LazyPdfBody)))
   ctx.inject(['remote', 'remote.officeKit', 'remote.workspaceFiles'], (scope) => {
     const convert: ReadOfficeBytes = async (file, signal, priority) => {
       signal.throwIfAborted()

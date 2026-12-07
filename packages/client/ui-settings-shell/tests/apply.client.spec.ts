@@ -66,9 +66,9 @@ describe('ui-settings-shell apply', () => {
     expect(entry.options).toMatchObject({ id: 'shell', order: 40 })
     expect(resolveSlotLabel(entry.options.label)).toBe('终端')
     expect(entry.locale).toBe(NS)
-    const face = (entry.inject as () => Pick<ShellCardFace, 'hooks'>)()
-    expect(Object.keys(face.hooks)).toEqual(['shellCard'])
-    expect(face.hooks.shellCard.getSnapshot()).toMatchObject({ available: false, dirty: false })
+    const face = (entry.inject as () => Pick<ShellCardFace, 'sources'>)()
+    expect(Object.keys(face.sources)).toEqual(['shellCard'])
+    expect(face.sources.shellCard.getSnapshot()).toMatchObject({ available: false, dirty: false })
   })
 
   it('registers nothing while the namespace is not served, and follows the Host when that changes', async () => {
@@ -95,8 +95,8 @@ describe('ui-settings-shell apply', () => {
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const face = (slots.entries('plugins.item')[0]!.inject as () => Pick<ShellCardFace, 'hooks'>)()
-    expect(Object.keys(face.hooks)).toEqual(['shellCard'])
+    const face = (slots.entries('plugins.item')[0]!.inject as () => Pick<ShellCardFace, 'sources'>)()
+    expect(Object.keys(face.sources)).toEqual(['shellCard'])
   })
 
   it('registers into a declaration that arrives after apply', async () => {

@@ -1,11 +1,15 @@
-/** DOM and keymap bindings installed by the InputBar's existing effects. */
-import type { MouseEvent, MutableRefObject, RefObject } from 'react'
+/** DOM and keymap bindings installed by the InputBar's mounts. */
 import type { LexicalEditor } from 'lexical'
 import { $getRoot } from 'lexical'
 import { focusWithoutRing, isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DRAFT_SUBMITTED_TAG, type ComposerKeyboard, type DraftViewGate } from '../../contract/draft-editor.ts'
 import { resolveSubmitMode } from '../submission-policy.ts'
 import { registerComposerKeymap } from './keymap.ts'
+
+/** One live value read by an installed gesture handler. */
+export interface Live<Value> {
+  current: Value
+}
 
 /**
  * Transfer mobile editor focus after a submission empties the draft.
@@ -14,7 +18,7 @@ import { registerComposerKeymap } from './keymap.ts'
  * @param destination - stable, focusable non-text element that retains the composer's keyboard position.
  * @returns the update-listener cleanup.
  */
-export function installDraftKeyboardDismissal(editor: LexicalEditor, destination: RefObject<HTMLElement>): () => void {
+export function installDraftKeyboardDismissal(editor: LexicalEditor, destination: Live<HTMLElement | null>): () => void {
   return editor.registerUpdateListener(({ editorState, tags }) => {
     if (!tags.has(DRAFT_SUBMITTED_TAG) || !isMobileDevice()) return
     const input = editor.getRootElement()
@@ -27,10 +31,9 @@ export function installDraftKeyboardDismissal(editor: LexicalEditor, destination
 
 /**
  * Reveal the DOM selection within the draft's own scrollport.
- * @param scrollRef - the InputBar-owned scrollport reference.
+ * @param scrollEl - the InputBar-owned scrollport element.
  */
-export function revealDraftSelection(scrollRef: RefObject<HTMLDivElement>): void {
-  const scrollEl = scrollRef.current
+export function revealDraftSelection(scrollEl: HTMLElement | null): void {
   if (scrollEl === null || scrollEl.scrollHeight <= scrollEl.clientHeight) return
   const selection = window.getSelection()
   if (selection === null || selection.rangeCount === 0) return
@@ -63,11 +66,10 @@ export function focusDraftEditor(editor: LexicalEditor, revealSelection: () => v
 
 /**
  * Forward wheel movement at the draft's edge to its conversation scrollport.
- * @param scrollRef - the InputBar-owned scrollport reference.
+ * @param el - the InputBar-owned scrollport element.
  * @returns the listener cleanup, or undefined when the element is absent.
  */
-export function installDraftWheel(scrollRef: RefObject<HTMLDivElement>): (() => void) | undefined {
-  const el = scrollRef.current
+export function installDraftWheel(el: HTMLElement | null): (() => void) | undefined {
   if (el === null) return
   const onWheel = (e: WheelEvent): void => {
     const host = el.closest('[data-conversation-scroll]')
@@ -91,12 +93,12 @@ export function installDraftWheel(scrollRef: RefObject<HTMLDivElement>): (() => 
  */
 export function installDraftFilePicker(
   keyboard: ComposerKeyboard,
-  gate: MutableRefObject<Pick<DraftViewGate, 'canAcceptDrop'>>,
-  fileInputRef: RefObject<HTMLInputElement>,
+  gate: Live<Pick<DraftViewGate, 'canAcceptDrop'>>,
+  fileInput: Live<HTMLInputElement | null>,
 ): () => void {
   return keyboard.bindFilePicker({
-    available: () => gate.current.canAcceptDrop && fileInputRef.current !== null && !fileInputRef.current.disabled,
-    open: () => { fileInputRef.current?.click() },
+    available: () => gate.current.canAcceptDrop && fileInput.current !== null && !fileInput.current.disabled,
+    open: () => { fileInput.current?.click() },
   })
 }
 
@@ -110,7 +112,7 @@ export function installDraftFilePicker(
 export function installDraftKeymap(
   editor: LexicalEditor,
   keyboard: ComposerKeyboard,
-  gate: MutableRefObject<DraftViewGate>,
+  gate: Live<DraftViewGate>,
 ): () => void {
   return registerComposerKeymap(editor, {
     arbitrate: (key, composing) => keyboard.arbitrate(key, composing),
@@ -154,10 +156,10 @@ export function installDraftKeymap(
 
 /**
  * Keep a toolbar press from moving focus away from the draft.
- * @param event - the toolbar button's mouse event.
+ * @param event - the toolbar gesture accepted by either renderer.
  * @param editor - the borrowed editor, absent in the inert view.
  */
-export function keepDraftFocus(event: MouseEvent<HTMLButtonElement>, editor: LexicalEditor | null): void {
+export function keepDraftFocus(event: { preventDefault(): void }, editor: LexicalEditor | null): void {
   event.preventDefault()
   editor?.getRootElement()?.focus({ preventScroll: true })
 }

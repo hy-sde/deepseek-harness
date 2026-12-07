@@ -8,20 +8,22 @@
  * semantics for interrupted/failed calls, and generic fallbacks on malformed
  * results.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 // Export discipline: packages/client/AGENTS.md.
-import { AskQuestionRow, askQuestionToolview } from '../src/client/tool/toolviews/ask-question-row.tsx'
+import { AskQuestionRow, askQuestionToolview } from '../src/client/tool/toolviews/ask-question-row.ts'
 import type { UserQuestionPanels } from '../src/client/contract/slots.ts'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { button, click, findText, keydown } from './native.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const ARGS = JSON.stringify({ questions: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] })
 const READABLE_ARGS = JSON.stringify({ questions: [
@@ -66,21 +68,34 @@ function rowProps(block: ToolCallBlock, env: RowEnvironment = {}): Parameters<ty
     active: (env.answerable ?? []).map(callId => ({ callId })),
     settled: Object.entries(env.settled ?? {}).map(([callId, answers]) => ({ callId, answers })),
   }
-  const useProjection = (key: string, select: (value: unknown) => unknown) =>
-    select(key === 'inbox' ? env.inbox : view)
-  const props = {
-    useDisclosure, callId: 'c1', toolName: 'ask_user_question', t,
-    ...('kind' in block ? { phase: 'result', block } : { phase: block.phase, block }),
+  return {
+    callId: 'c1', toolName: 'ask_user_question', t,
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile: vi.fn(),
     loadImage: vi.fn(async () => ''),
-    sessionId: 's1' as SessionId,
-    useSession: vi.fn(),
-    useSessions: () => undefined,
-    useProjection,
+    keyedSources: {
+      projection: (key: string) => createSnapshotStore(
+        key === 'inbox' ? env.inbox : view,
+      ) as never,
+    },
     revealPanel: env.revealPanel ?? (() => true),
     reviewPanel: env.reviewPanel ?? (() => true),
-  } as Parameters<typeof AskQuestionRow>[0]
-  return props
+  } as unknown as Parameters<typeof AskQuestionRow>[0]
+}
+
+/** The disclosure toggle: ToolRow puts it on the row, QuestionToolRow on its leading glyph. */
+function toggle(container: Element, expanded?: boolean): HTMLElement | undefined {
+  const candidates = [
+    ...container.querySelectorAll<HTMLElement>('[data-disclosure-row][role="button"][aria-expanded]'),
+    ...container.querySelectorAll<HTMLElement>('button[aria-expanded]'),
+  ]
+  return candidates.find(element => expanded === undefined || element.getAttribute('aria-expanded') === String(expanded))
+}
+
+async function mountAsk(block: ToolCallBlock, env: RowEnvironment = {}): Promise<ComponentMount> {
+  const mount = await mountComponent(AskQuestionRow as never, rowProps(block, env) as never)
+  mounts.push(mount)
+  return mount
 }
 
 const answers = (entries: unknown[]): string => JSON.stringify({ answers: entries })
@@ -133,41 +148,39 @@ function injectedFace(get: (name: string) => PanelProvider | undefined): PanelFa
 }
 
 describe('AskQuestionRow', () => {
-  it('running call reads waiting (args-independent: the composer takeover shows the questions)', () => {
-    const view = render(<AskQuestionRow {...rowProps(runningCall(ARGS))} />)
-    expect(screen.getByText('提问')).toBeTruthy()
-    expect(screen.getByText('等待回答')).toBeTruthy()
+  it('running call reads waiting (args-independent: the composer takeover shows the questions)', async () => {
+    const view = await mountAsk(runningCall(ARGS))
+    expect(findText(view.container, '提问')).toBeTruthy()
+    expect(findText(view.container, '等待回答')).toBeTruthy()
     expect(view.container.querySelector('[data-state="running"]')).not.toBeNull()
   })
 
-  it('a running call the projection still lists offers its panel from the row body', () => {
+  it('a running call the projection still lists offers its panel from the row body', async () => {
     const revealPanel = vi.fn(() => true)
-    render(<AskQuestionRow {...rowProps(runningCall(ARGS), { answerable: ['c1'], revealPanel })} />)
-
-    fireEvent.click(screen.getByRole('button', { name: PILL.reopen }))
+    const view = await mountAsk(runningCall(ARGS), { answerable: ['c1'], revealPanel })
+    click(button(view.container, PILL.reopen))
     expect(revealPanel).toHaveBeenCalledWith('c1')
   })
 
-  it('a pending row keeps the disclosure on its leading glyph while the body reopens the panel', () => {
+  it('a pending row keeps the disclosure on its leading glyph while the body reopens the panel', async () => {
     const revealPanel = vi.fn(() => true)
-    const view = render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { answerable: ['c1'], revealPanel },
-    )} />)
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { answerable: ['c1'], revealPanel })
 
     expect(view.container.querySelector('[data-disclosure-row]')?.getAttribute('role')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByRole('button', { expanded: true })).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
+    expect(toggle(view.container, true)).toBeTruthy()
     expect(revealPanel).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: PILL.reopen }))
+    click(button(view.container, PILL.reopen))
+    await settle()
     expect(revealPanel).toHaveBeenCalledWith('c1')
     // Reopening is not a disclosure: the body the user already opened stays open.
-    expect(screen.getByRole('button', { expanded: true })).toBeTruthy()
+    expect(toggle(view.container, true)).toBeTruthy()
   })
 
-  it('shows a queued steer as a read-only submitted answer before it is admitted', () => {
+  it('shows a queued steer as a read-only submitted answer before it is admitted', async () => {
     const reviewPanel = vi.fn(() => true)
     const revealPanel = vi.fn(() => true)
     const batch = [
@@ -175,108 +188,104 @@ describe('AskQuestionRow', () => {
       { id: 'scope', selected: [], custom: 'the web app' },
       { id: 'notes', selected: [] },
     ]
-    render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      {
-        answerable: ['c1'],
-        inbox: { 'next-step': [queuedReply('other', batch), queuedReply('c1', batch)], 'next-turn': [] },
-        revealPanel, reviewPanel,
-      },
-    )} />)
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), {
+      answerable: ['c1'],
+      inbox: { 'next-step': [queuedReply('other', batch), queuedReply('c1', batch)], 'next-turn': [] },
+      revealPanel, reviewPanel,
+    })
 
-    expect(screen.getByText('2/3 已回答')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: PILL.review }))
-    expect(screen.getByRole('button', { expanded: true })).toBeTruthy()
-    expect(screen.getByText('the web app')).toBeTruthy()
+    expect(findText(view.container, '2/3 已回答')).toBeTruthy()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
+    click(button(view.container, PILL.review))
+    await settle()
+    expect(toggle(view.container, true)).toBeTruthy()
+    expect(findText(view.container, 'the web app')).toBeTruthy()
     expect(reviewPanel).not.toHaveBeenCalled()
     expect(revealPanel).not.toHaveBeenCalled()
   })
 
-  it('returns to the answer action if the pending steer is removed', () => {
+  it('returns to the answer action if the pending steer is removed', async () => {
     const block = resultNode(READABLE_ARGS, PENDING_RESULT)
     const batch = [
       { id: 'goal', selected: ['Develop a feature'] },
       { id: 'scope', selected: [] },
       { id: 'notes', selected: [] },
     ]
-    const view = render(<AskQuestionRow {...rowProps(block, {
+    const view = await mountAsk(block, {
       answerable: ['c1'], inbox: { 'next-step': [], 'next-turn': [queuedReply('c1', batch)] },
-    })} />)
-    expect(screen.getByRole('button', { name: PILL.review })).toBeTruthy()
+    })
+    expect(button(view.container, PILL.review)).toBeTruthy()
 
-    view.rerender(<AskQuestionRow {...rowProps(block, {
+    await view.setProps(rowProps(block, {
       answerable: ['c1'], inbox: { 'next-step': [], 'next-turn': [] },
-    })} />)
-    expect(screen.getByRole('button', { name: PILL.reopen })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
+    }) as never)
+    await settle()
+    expect(button(view.container, PILL.reopen)).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
   })
 
-  it('does not lock a question for an unrelated or malformed queued message', () => {
+  it('does not lock a question for an unrelated or malformed queued message', async () => {
     const bad = { source: { kind: 'user-question-reply', callId: 'c1' }, content: [
       { type: 'text', text: JSON.stringify({ kind: 'wrong', callId: 'c1', answers: [] }) },
     ] }
-    render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, PENDING_RESULT), {
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), {
       answerable: ['c1'], inbox: { 'next-step': [queuedReply('other', [])], 'next-turn': [bad] },
-    })} />)
-    expect(screen.getByRole('button', { name: PILL.reopen })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
+    })
+    expect(button(view.container, PILL.reopen)).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
   })
 
-  it('keyboard activation of the pill leaves the row disclosure closed', () => {
+  it('keyboard activation of the pill leaves the row disclosure closed', async () => {
     // The pill is a button inside the row's own button: without the keydown
     // guard, one Enter would both reopen the panel and expand the record.
     const revealPanel = vi.fn(() => true)
-    render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { answerable: ['c1'], revealPanel },
-    )} />)
-    fireEvent.keyDown(screen.getByRole('button', { name: PILL.reopen }), { key: 'Enter' })
-    expect(screen.getByRole('button', { expanded: false })).toBeTruthy()
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { answerable: ['c1'], revealPanel })
+    keydown(button(view.container, PILL.reopen), 'Enter')
+    await settle()
+    expect(toggle(view.container, false)).toBeTruthy()
   })
 
-  it('a reopen that finds no panel left expands the record instead of doing nothing', () => {
+  it('a reopen that finds no panel left expands the record instead of doing nothing', async () => {
     // The projection lists the call but no card answers for it — a resumed
     // Session before its repair pass, or a composition with no question UI.
     const revealPanel = vi.fn(() => false)
-    render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { answerable: ['c1'], revealPanel },
-    )} />)
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { answerable: ['c1'], revealPanel })
 
-    fireEvent.click(screen.getByRole('button', { name: PILL.reopen }))
+    click(button(view.container, PILL.reopen))
+    await settle()
     expect(revealPanel).toHaveBeenCalledWith('c1')
-    expect(screen.getByRole('button', { expanded: true })).toBeTruthy()
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
+    expect(toggle(view.container, true)).toBeTruthy()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
   })
 
-  it('a pending result the projection dropped reads as closed, with no action on its row', () => {
+  it('a pending result the projection dropped reads as closed, with no action on its row', async () => {
     // The recorded result stays `pending` after the reply, the skip, or the
     // timeout lands; the projection is what says the question is over.
-    render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, PENDING_RESULT))} />)
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT))
 
-    expect(screen.getByText('已结束')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('该问题已结束，结果见下方对话')).toBeTruthy()
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(screen.queryByText(/"pending"/)).toBeNull()
+    expect(findText(view.container, '已结束')).toBeTruthy()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
+    expect(button(view.container, PILL.review)).toBeUndefined()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, '该问题已结束，结果见下方对话')).toBeTruthy()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
+    expect(view.container.textContent).not.toContain('"pending"')
   })
 
-  it('reopens a crash-repaired question while the projection still lists it', () => {
+  it('reopens a crash-repaired question while the projection still lists it', async () => {
     const revealPanel = vi.fn(() => true)
     const repaired = resultNode(READABLE_ARGS, 'The tool call was interrupted after it was recorded.', {
       isError: true, error: { name: 'SessionFormatError', code: 'TOOL_OUTCOME_UNKNOWN' },
     })
-    render(<AskQuestionRow {...rowProps(repaired, { answerable: ['c1'], revealPanel })} />)
+    const view = await mountAsk(repaired, { answerable: ['c1'], revealPanel })
 
-    expect(screen.getByText('已继续工作，仍可回答')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: PILL.reopen }))
+    expect(findText(view.container, '已继续工作，仍可回答')).toBeTruthy()
+    click(button(view.container, PILL.reopen))
     expect(revealPanel).toHaveBeenCalledWith('c1')
   })
 
-  it('shows a late answer after crash repair through the read-only panel', () => {
+  it('shows a late answer after crash repair through the read-only panel', async () => {
     const reviewPanel = vi.fn(() => true)
     const batch = [
       { id: 'goal', selected: ['Develop a feature'] },
@@ -286,26 +295,26 @@ describe('AskQuestionRow', () => {
     const repaired = resultNode(READABLE_ARGS, 'The tool call was interrupted after it was recorded.', {
       isError: true, error: { name: 'SessionFormatError', code: 'TOOL_OUTCOME_UNKNOWN' },
     })
-    render(<AskQuestionRow {...rowProps(repaired, { settled: { c1: batch }, reviewPanel })} />)
+    const view = await mountAsk(repaired, { settled: { c1: batch }, reviewPanel })
 
-    expect(screen.getByText('2/3 已回答')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: PILL.review }))
+    expect(findText(view.container, '2/3 已回答')).toBeTruthy()
+    click(button(view.container, PILL.review))
     expect(reviewPanel).toHaveBeenCalledWith('c1', expect.objectContaining({ answers: batch }))
   })
 
-  it('shows an unreadable late reply after crash repair as closed', () => {
+  it('shows an unreadable late reply after crash repair as closed', async () => {
     const reviewPanel = vi.fn(() => true)
     const repaired = resultNode(READABLE_ARGS, 'The tool call was interrupted after it was recorded.', {
       isError: true, error: { name: 'SessionFormatError', code: 'TOOL_OUTCOME_UNKNOWN' },
     })
-    render(<AskQuestionRow {...rowProps(repaired, { settled: { c1: [] }, reviewPanel })} />)
+    const view = await mountAsk(repaired, { settled: { c1: [] }, reviewPanel })
 
-    expect(screen.getByText('已结束')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
+    expect(findText(view.container, '已结束')).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
     expect(reviewPanel).not.toHaveBeenCalled()
   })
 
-  it('a late reply makes its row read exactly like one answered in time', () => {
+  it('a late reply makes its row read exactly like one answered in time', async () => {
     // The timed call's own result is the timeout, so the answers come from the
     // projection; which one beat the clock is the agent's pacing, not the
     // reader's problem.
@@ -315,22 +324,20 @@ describe('AskQuestionRow', () => {
       { id: 'scope', selected: [], custom: 'the web app' },
       { id: 'notes', selected: [] },
     ]
-    render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { settled: { c1: answered }, reviewPanel },
-    )} />)
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { settled: { c1: answered }, reviewPanel })
 
-    expect(screen.getByText('2/3 已回答')).toBeTruthy()
-    expect(screen.queryByText('已结束')).toBeNull()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
+    expect(findText(view.container, '2/3 已回答')).toBeTruthy()
+    expect(findText(view.container, '已结束')).toBeUndefined()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
 
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(screen.getByText('the web app')).toBeTruthy()
-    expect(screen.getByText('未回答')).toBeTruthy()
-    expect(screen.queryByText(/"pending"/)).toBeNull()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
+    expect(findText(view.container, 'the web app')).toBeTruthy()
+    expect(findText(view.container, '未回答')).toBeTruthy()
+    expect(view.container.textContent).not.toContain('"pending"')
 
-    fireEvent.click(screen.getByRole('button', { name: PILL.review }))
+    click(button(view.container, PILL.review))
     expect(reviewPanel).toHaveBeenCalledWith('c1', {
       questions: [
         { id: 'goal', question: 'What do you want to accomplish?' },
@@ -341,71 +348,69 @@ describe('AskQuestionRow', () => {
     })
   })
 
-  it('a reply that settled the call without answers leaves the row closed', () => {
-    render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, PENDING_RESULT), { settled: { c1: [] } })} />)
-    expect(screen.getByText('已结束')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
+  it('a reply that settled the call without answers leaves the row closed', async () => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { settled: { c1: [] } })
+    expect(findText(view.container, '已结束')).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
   })
 
-  it('a still-answerable row keeps its reopen pill even after another call was settled', () => {
-    render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { answerable: ['c1'], settled: { other: [{ id: 'goal', selected: ['x'] }] } },
-    )} />)
-    expect(screen.getByRole('button', { name: PILL.reopen })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
+  it('a still-answerable row keeps its reopen pill even after another call was settled', async () => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), {
+      answerable: ['c1'], settled: { other: [{ id: 'goal', selected: ['x'] }] },
+    })
+    expect(button(view.container, PILL.reopen)).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
   })
 
-  it('another session question being answered leaves this row alone', () => {
-    render(<AskQuestionRow {...rowProps(runningCall(ARGS), { answerable: ['other'] })} />)
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
+  it('another session question being answered leaves this row alone', async () => {
+    const view = await mountAsk(runningCall(ARGS), { answerable: ['other'] })
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
   })
 
-  it('settled result counts answered entries (selected choices or custom text)', () => {
-    render(<AskQuestionRow {...rowProps(resultNode(ARGS, answers([
+  it('settled result counts answered entries (selected choices or custom text)', async () => {
+    const view = await mountAsk(resultNode(ARGS, answers([
       { id: 'a', selected: ['x'] },
       { id: 'b', selected: [], custom: 'freeform' },
       { id: 'c', selected: ['y', 'z'], custom: '' },
-    ])))} />)
-    expect(screen.getByText('3/3 已回答')).toBeTruthy()
+    ])))
+    expect(findText(view.container, '3/3 已回答')).toBeTruthy()
   })
 
-  it('shows a pending result as readable still-answerable questions', () => {
-    const view = render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, PENDING_RESULT),
-      { answerable: ['c1'] },
-    )} />)
+  it('shows a pending result as readable still-answerable questions', async () => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, PENDING_RESULT), { answerable: ['c1'] })
 
-    expect(screen.getByText('已继续工作，仍可回答')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('等待中的问题仍可在输入框中回答')).toBeTruthy()
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
+    expect(findText(view.container, '已继续工作，仍可回答')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, '等待中的问题仍可在输入框中回答')).toBeTruthy()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
     expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
-    expect(screen.queryByText(/"pending"/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"pending"')
   })
 
-  it('expands a successful result as paired questions and readable answer lines', () => {
-    render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, answers([
+  it('expands a successful result as paired questions and readable answer lines', async () => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, answers([
       { id: 'scope', selected: ['deepseek-harness'] },
       { id: 'goal', selected: ['Develop a feature'], custom: 'Keep the API small' },
       { id: 'notes', selected: [] },
-    ])))} />)
+    ])))
 
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    click(toggle(view.container, false))
+    await settle()
 
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(screen.getByText('Develop a feature')).toBeTruthy()
-    expect(screen.getByText('Keep the API small')).toBeTruthy()
-    expect(screen.getByText('Which project should this apply to?')).toBeTruthy()
-    expect(screen.getByText('deepseek-harness')).toBeTruthy()
-    expect(screen.getByText('Anything else?')).toBeTruthy()
-    expect(screen.getByText('未回答')).toBeTruthy()
-    expect(screen.queryByText(/"questions"/)).toBeNull()
-    expect(screen.queryByText(/"answers"/)).toBeNull()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
+    expect(findText(view.container, 'Develop a feature')).toBeTruthy()
+    expect(findText(view.container, 'Keep the API small')).toBeTruthy()
+    expect(findText(view.container, 'Which project should this apply to?')).toBeTruthy()
+    expect(findText(view.container, 'deepseek-harness')).toBeTruthy()
+    expect(findText(view.container, 'Anything else?')).toBeTruthy()
+    expect(findText(view.container, '未回答')).toBeTruthy()
+    expect(view.container.textContent).not.toContain('"questions"')
+    expect(view.container.textContent).not.toContain('"answers"')
   })
 
-  it('a timed call the projection settled in time offers its record as a read-only panel, options included', () => {
+  it('a timed call the projection settled in time offers its record as a read-only panel, options included', async () => {
     const args = JSON.stringify({ questions: [{
       id: 'goal',
       question: 'What do you want to accomplish?',
@@ -416,12 +421,9 @@ describe('AskQuestionRow', () => {
     }] })
     const reviewPanel = vi.fn(() => true)
     const batch = [{ id: 'goal', selected: ['Fix a bug'] }]
-    render(<AskQuestionRow {...rowProps(
-      resultNode(args, answers(batch)),
-      { settled: { c1: batch }, reviewPanel },
-    )} />)
+    const view = await mountAsk(resultNode(args, answers(batch)), { settled: { c1: batch }, reviewPanel })
 
-    fireEvent.click(screen.getByRole('button', { name: PILL.review }))
+    click(button(view.container, PILL.review))
     expect(reviewPanel).toHaveBeenCalledWith('c1', {
       questions: [{
         id: 'goal',
@@ -435,29 +437,30 @@ describe('AskQuestionRow', () => {
     })
   })
 
-  it('an answered legacy call reads exactly as before timed questions existed: transcript, no pill', () => {
+  it('an answered legacy call reads exactly as before timed questions existed: transcript, no pill', async () => {
     // The projection never lists a call the blocking legacy tool made, so the
     // row has nothing to reopen and no panel to read the answers back in.
-    const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, answers([
+    const view = await mountAsk(resultNode(READABLE_ARGS, answers([
       { id: 'goal', selected: ['Develop a feature'] },
       { id: 'scope', selected: [], custom: 'the web app' },
       { id: 'notes', selected: [] },
-    ])))} />)
+    ])))
 
-    expect(screen.getByText('2/3 已回答')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
+    expect(findText(view.container, '2/3 已回答')).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
     expect(view.container.querySelector('[class*="rowAction"]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('the web app')).toBeTruthy()
-    expect(screen.getByText('未回答')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, 'the web app')).toBeTruthy()
+    expect(findText(view.container, '未回答')).toBeTruthy()
   })
 
-  it('a settled call whose questions failed validation keeps only its transcript', () => {
+  it('a settled call whose questions failed validation keeps only its transcript', async () => {
     const batch = [{ id: 'a', selected: ['x'] }]
-    render(<AskQuestionRow {...rowProps(resultNode('oops', answers(batch)), { settled: { c1: batch } })} />)
-    expect(screen.getByText('1/1 已回答')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
+    const view = await mountAsk(resultNode('oops', answers(batch)), { settled: { c1: batch } })
+    expect(findText(view.container, '1/1 已回答')).toBeTruthy()
+    expect(button(view.container, PILL.review)).toBeUndefined()
   })
 
   it.each([
@@ -468,14 +471,12 @@ describe('AskQuestionRow', () => {
     { label: 'the same question answered twice', batch: [
       { id: 'goal', selected: ['x'] }, { id: 'goal', selected: ['y'] }, { id: 'notes', selected: [] },
     ] },
-  ])('a settled batch with $label offers no panel, like the transcript it cannot pair', ({ batch }) => {
+  ])('a settled batch with $label offers no panel, like the transcript it cannot pair', async ({ batch }) => {
     const reviewPanel = vi.fn(() => true)
-    const view = render(<AskQuestionRow {...rowProps(
-      resultNode(READABLE_ARGS, answers(batch)),
-      { settled: { c1: batch }, reviewPanel },
-    )} />)
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const view = await mountAsk(resultNode(READABLE_ARGS, answers(batch)), { settled: { c1: batch }, reviewPanel })
+    expect(button(view.container, PILL.review)).toBeUndefined()
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
     expect(reviewPanel).not.toHaveBeenCalled()
   })
@@ -483,40 +484,40 @@ describe('AskQuestionRow', () => {
   it.each([
     { label: 'a cancelled set', code: 'ASK_CANCELLED' },
     { label: 'an aborted turn', code: 'ASK_ABORTED' },
-  ])('$label has no answers to review', ({ code }) => {
-    render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, null,
-      { isError: true, error: { name: 'UserQuestionError', code } }))} />)
-    expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
-    expect(screen.queryByRole('button', { name: PILL.reopen })).toBeNull()
+  ])('$label has no answers to review', async ({ code }) => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, null, { isError: true, error: { name: 'UserQuestionError', code } }))
+    expect(button(view.container, PILL.review)).toBeUndefined()
+    expect(button(view.container, PILL.reopen)).toBeUndefined()
   })
 
-  it('keeps generic diagnostics when a valid answer result includes a non-text block', () => {
+  it('keeps generic diagnostics when a valid answer result includes a non-text block', async () => {
     const resultText = answers([
       { id: 'goal', selected: ['Develop a feature'] },
       { id: 'scope', selected: ['deepseek-harness'] },
       { id: 'notes', selected: [] },
     ])
-    const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, resultText, {
+    const view = await mountAsk(resultNode(READABLE_ARGS, resultText, {
       content: [
         { type: 'text', text: resultText },
         { type: 'reasoning', text: 'unexpected diagnostic' },
       ],
-    }))} />)
+    }))
 
-    expect(screen.getByText(READABLE_ARGS)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(findText(view.container, READABLE_ARGS)).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
     expect(view.container.textContent).toContain('"type": "reasoning"')
     expect(view.container.textContent).toContain('"text": "unexpected diagnostic"')
   })
 
-  it('skipped questions (no selection, no custom) stay out of the answered count', () => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(ARGS, answers([
+  it('skipped questions (no selection, no custom) stay out of the answered count', async () => {
+    const view = await mountAsk(resultNode(ARGS, answers([
       { id: 'a', selected: ['x'] },
       { id: 'b', selected: [], custom: '' },
       { id: 'c' },
-    ])))} />)
-    expect(screen.getByText('1/3 已回答')).toBeTruthy()
+    ])))
+    expect(findText(view.container, '1/3 已回答')).toBeTruthy()
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
@@ -527,9 +528,9 @@ describe('AskQuestionRow', () => {
     { label: 'missing answers array', text: '{"other":1}' },
     { label: 'null answer entries', text: '{"answers":[null]}' },
     { label: 'empty result content', text: null },
-  ])('settled result falls back to the generic summary on $label', ({ text }) => {
-    render(<AskQuestionRow {...rowProps(resultNode(ARGS, text))} />)
-    expect(screen.getByText(ARGS)).toBeTruthy()
+  ])('settled result falls back to the generic summary on $label', async ({ text }) => {
+    const view = await mountAsk(resultNode(ARGS, text))
+    expect(findText(view.container, ARGS)).toBeTruthy()
   })
 
   it.each([
@@ -537,9 +538,10 @@ describe('AskQuestionRow', () => {
     { label: 'non-array selection', value: { id: 'a', selected: 'x' } },
     { label: 'non-string selection', value: { id: 'a', selected: [1] } },
     { label: 'non-string custom text', value: { id: 'a', selected: [], custom: 1 } },
-  ])('falls back to generic JSON for a result with $label', ({ value }) => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, answers([value])))} />)
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+  ])('falls back to generic JSON for a result with $label', async ({ value }) => {
+    const view = await mountAsk(resultNode(READABLE_ARGS, answers([value])))
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
   })
 
@@ -552,52 +554,52 @@ describe('AskQuestionRow', () => {
     { label: 'non-string question text', args: '{"questions":[{"id":"a","question":1}]}' },
     { label: 'duplicate question ids', args: '{"questions":[{"id":"a","question":"Q1"},{"id":"a","question":"Q2"}]}' },
     { label: 'different question count', args: '{"questions":[]}' },
-  ])('keeps raw details when answer pairing sees $label', ({ args }) => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(args, answers([
-      { id: 'a', selected: ['x'] },
-    ])))} />)
-    expect(screen.getByText('1/1 已回答')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+  ])('keeps raw details when answer pairing sees $label', async ({ args }) => {
+    const view = await mountAsk(resultNode(args, answers([{ id: 'a', selected: ['x'] }])))
+    expect(findText(view.container, '1/1 已回答')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
   })
 
   it.each([
     { label: 'duplicate answer ids', values: [{ id: 'a', selected: ['x'] }, { id: 'a', selected: ['y'] }] },
     { label: 'unknown answer id', values: [{ id: 'other', selected: ['x'] }] },
-  ])('keeps raw details for $label', ({ values }) => {
+  ])('keeps raw details for $label', async ({ values }) => {
     const args = JSON.stringify({ questions: values.map((_, index) => ({
       id: String.fromCharCode(97 + index), question: `Question ${String(index + 1)}`,
     })) })
-    const view = render(<AskQuestionRow {...rowProps(resultNode(args, answers(values)))} />)
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const view = await mountAsk(resultNode(args, answers(values)))
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
   })
 
-  it('user cancellation shows the original questions without raw JSON or an error body', () => {
+  it('user cancellation shows the original questions without raw JSON or an error body', async () => {
     // ASK_CANCELLED: the ask_user_question handler's cancel error.
-    const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, null,
-      { isError: true, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }))} />)
-    expect(screen.getByText('已取消')).toBeTruthy()
+    const view = await mountAsk(resultNode(READABLE_ARGS, null, { isError: true, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }))
+    expect(findText(view.container, '已取消')).toBeTruthy()
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('本轮已取消，未提交回答')).toBeTruthy()
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(screen.getByText('Which project should this apply to?')).toBeTruthy()
-    expect(screen.getByText('Anything else?')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, '本轮已取消，未提交回答')).toBeTruthy()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
+    expect(findText(view.container, 'Which project should this apply to?')).toBeTruthy()
+    expect(findText(view.container, 'Anything else?')).toBeTruthy()
     expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
-    expect(screen.queryByText(/"questions"/)).toBeNull()
-    expect(screen.queryByText(/the user cancelled ask_user_question/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"questions"')
+    expect(view.container.textContent).not.toMatch(/the user cancelled ask_user_question/)
   })
 
-  it('a turn abort shows the original questions with stopped semantics', () => {
+  it('a turn abort shows the original questions with stopped semantics', async () => {
     // ASK_ABORTED: the ask handler's turn-abort settlement.
-    const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, null,
-      { isError: true, error: { name: 'UserQuestionError', code: 'ASK_ABORTED' } }))} />)
-    expect(screen.getByText('已中断')).toBeTruthy()
+    const view = await mountAsk(resultNode(READABLE_ARGS, null, { isError: true, error: { name: 'UserQuestionError', code: 'ASK_ABORTED' } }))
+    expect(findText(view.container, '已中断')).toBeTruthy()
     expect(view.container.querySelector('[data-state="stopped"]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByText('本轮已中断，未提交回答')).toBeTruthy()
-    expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
+    expect(findText(view.container, '本轮已中断，未提交回答')).toBeTruthy()
+    expect(findText(view.container, 'What do you want to accomplish?')).toBeTruthy()
     expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
   })
 
@@ -605,39 +607,39 @@ describe('AskQuestionRow', () => {
     { label: 'non-JSON args', args: 'oops' },
     { label: 'an empty question set', args: '{"questions":[]}' },
     { label: 'a question without visible text', args: '{"questions":[{"id":"a"}]}' },
-  ])('cancelled result keeps raw diagnostics for $label', ({ args }) => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(args, null,
-      { isError: true, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }))} />)
-    expect(screen.getByText('已取消')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
+  ])('cancelled result keeps raw diagnostics for $label', async ({ args }) => {
+    const view = await mountAsk(resultNode(args, null, { isError: true, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }))
+    expect(findText(view.container, '已取消')).toBeTruthy()
+    click(toggle(view.container, false))
+    await settle()
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
   })
 
-  it('an interrupted turn reads as stopped, not cancelled', () => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(ARGS, null,
-      { isError: true, error: { name: 'Interrupted', code: 'interrupted' } }))} />)
+  it('an interrupted turn reads as stopped, not cancelled', async () => {
+    const view = await mountAsk(resultNode(ARGS, null, { isError: true, error: { name: 'Interrupted', code: 'interrupted' } }))
     expect(view.container.querySelector('[data-state="stopped"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="stopped"] svg')).not.toBeNull()
-    expect(screen.queryByText('已取消')).toBeNull()
-    expect(screen.getByText(ARGS)).toBeTruthy()
+    expect(findText(view.container, '已取消')).toBeUndefined()
+    expect(findText(view.container, ARGS)).toBeTruthy()
   })
 
-  it('other tool errors keep the generic summary with the error state', () => {
-    const view = render(<AskQuestionRow {...rowProps(resultNode(ARGS, null, { isError: true }))} />)
+  it('other tool errors keep the generic summary with the error state', async () => {
+    const view = await mountAsk(resultNode(ARGS, null, { isError: true }))
     expect(view.container.querySelector('[data-state="error"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="error"] svg')).not.toBeNull()
-    expect(screen.getByText(ARGS)).toBeTruthy()
+    expect(findText(view.container, ARGS)).toBeTruthy()
   })
 
-  it('window-truncated result (call head lost) falls back to the callId summary', () => {
-    render(<AskQuestionRow {...rowProps(resultNode('', null, { call: null }))} />)
-    expect(screen.getByText('c1')).toBeTruthy()
+  it('window-truncated result (call head lost) falls back to the callId summary', async () => {
+    const view = await mountAsk(resultNode('', null, { call: null }))
+    expect(findText(view.container, 'c1')).toBeTruthy()
   })
 
-  it('leading toggle expands the raw args body', () => {
-    render(<AskQuestionRow {...rowProps(resultNode(ARGS, answers([])))} />)
-    fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getByRole('button', { expanded: true })).toBeTruthy()
+  it('leading toggle expands the raw args body', async () => {
+    const view = await mountAsk(resultNode(ARGS, answers([])))
+    click(toggle(view.container, false))
+    await settle()
+    expect(toggle(view.container, true)).toBeTruthy()
   })
 
   it('askQuestionToolview injects the toolview declaration directly', () => {

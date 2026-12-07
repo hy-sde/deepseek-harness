@@ -1,11 +1,10 @@
 /** Composer menu grouping, localized labels, descriptions, and icons. */
-import type { ComponentType } from 'react'
 import type { InputTriggerCandidate } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import {
   IconCompactOutlineRegular, IconDownloadOutlineRegular, IconGoalOutlineRegular, IconPlanOutlineRegular,
   PermissionIconFullAccessRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { IconComponent } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { CommandDescriptor } from '@deepseek-ai/dsh-commands/types'
 import type { CommandKey } from './locales.ts'
@@ -24,11 +23,11 @@ const SECTION_ROWS: Readonly<Record<MenuSection, readonly string[]>> = {
 interface HostFace {
   readonly label: CommandKey
   readonly description: CommandKey
-  readonly icon: ComponentType<IconProps>
+  readonly icon: IconComponent
 }
 
 /** One built-in Host command's face, keyed by its dictionary entries. */
-function hostFace(name: BuiltinCommandName, icon: ComponentType<IconProps>): readonly [BuiltinCommandName, HostFace] {
+function hostFace(name: BuiltinCommandName, icon: IconComponent): readonly [BuiltinCommandName, HostFace] {
   return [name, {
     label: `label.${name}`,
     description: `description.${name}`,

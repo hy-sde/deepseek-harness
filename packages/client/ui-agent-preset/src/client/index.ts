@@ -33,13 +33,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { AgentPresetLabel } from './AgentPresetLabel.tsx'
-import { CreatePluginMenuItem } from './CreatePluginMenuItem.tsx'
-import type { AgentPresetLabelInjected } from './AgentPresetLabel.tsx'
-import { AgentPresetSeat } from './AgentPresetSeat.tsx'
-import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
-import { AgentPresetSection } from './AgentPresetSection.tsx'
-import type { AgentPresetSectionInjected } from './AgentPresetSection.tsx'
+import { AgentPresetLabel } from './AgentPresetLabel.ts'
+import { CreatePluginMenuItem } from './CreatePluginMenuItem.ts'
+import type { AgentPresetLabelInjected } from './AgentPresetLabel.ts'
+import { AgentPresetSeat } from './AgentPresetSeat.ts'
+import type { AgentPresetSeatInjected } from './AgentPresetSeat.ts'
+import { AgentPresetSection } from './AgentPresetSection.ts'
+import type { AgentPresetSectionInjected } from './AgentPresetSection.ts'
 import { AgentPresetSeatController, type AgentPresetStage } from './seat-store.ts'
 import { AgentPresetSectionController } from './section-store.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AgentPresetSettingsKey } from './locales.ts'
@@ -53,9 +53,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-export type { AgentPresetLabelInjected, AgentPresetLabelProps } from './AgentPresetLabel.tsx'
-export type { AgentPresetSeatInjected, AgentPresetSeatProps } from './AgentPresetSeat.tsx'
-export type { AgentPresetSectionInjected, AgentPresetSectionProps } from './AgentPresetSection.tsx'
+export type { AgentPresetLabelInjected, AgentPresetLabelProps } from './AgentPresetLabel.ts'
+export type { AgentPresetSeatInjected, AgentPresetSeatProps } from './AgentPresetSeat.ts'
+export type { AgentPresetSectionInjected, AgentPresetSectionProps } from './AgentPresetSection.ts'
 export type { AgentPresetSeatState } from './seat-store.ts'
 export type { AgentPresetSectionState, PresetView } from './section-store.ts'
 export type { AgentPresetOption, AgentPresetSettingsState } from './settings-store.ts'
@@ -186,7 +186,7 @@ export function apply(ctx: ClientContext): void {
       const binding = sessionId === undefined ? undefined : ctx.sessions.binding(sessionId)
       const seat = binding === undefined ? unboundSeat : seatFor(binding)
       return {
-        hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
+        sources: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
         load: () => seat.load(),
         select: async (id: string) => {
           const state = seat.store.getSnapshot()
@@ -209,7 +209,7 @@ export function apply(ctx: ClientContext): void {
     }
 
     const labelInjected = (): AgentPresetLabelInjected => ({
-      hooks: { agentPresets: controller.store },
+      sources: { agentPresets: controller.store },
       load: () => controller.load(),
     })
 
@@ -248,7 +248,7 @@ export function apply(ctx: ClientContext): void {
       id: 'create-plugin',
       locale: 'settings.agentPreset',
       inject: () => ({
-        hooks: { agentPresets: controller.store },
+        sources: { agentPresets: controller.store },
         load: () => controller.load(),
         startCreatorDraft,
       }),
@@ -270,7 +270,7 @@ export function apply(ctx: ClientContext): void {
   }
 
   const sectionInjected = (): AgentPresetSectionInjected => ({
-    hooks: { agentPresetSection: section.store, developerTools: ctx.configForms.developerTools.enabled },
+    sources: { agentPresetSection: section.store, developerTools: ctx.configForms.developerTools.enabled },
     load: () => section.load(),
     view: (id: string) => section.view(id),
     closeView: () => { section.closeView() },

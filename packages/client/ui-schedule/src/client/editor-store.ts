@@ -2,12 +2,13 @@
 import { defineEffectStore, type EffectStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ScheduleCatalogEntry } from '@deepseek-ai/dsh-schedule/client'
-import type { TaskEditorDraft } from './TaskEditorFields.tsx'
-import type { HostEditFailure, TaskCreateOutcome } from './TaskDetail.tsx'
+import type { TaskEditorDraft } from './TaskEditorFields.ts'
+import type { HostEditFailure, TaskCreateOutcome } from './TaskDetail.ts'
 
 type EditorFailure = HostEditFailure | Extract<TaskCreateOutcome, { failed: string }>['failed']
 
-interface EditorDraft {
+/** One entry's unsaved draft record. */
+export interface EditorDraft {
   readonly draft: TaskEditorDraft
   readonly base: ScheduleCatalogEntry | undefined
   readonly initial?: TaskEditorDraft
@@ -15,7 +16,8 @@ interface EditorDraft {
   readonly failure?: EditorFailure
 }
 
-interface EditorState {
+/** The entry store's complete state. */
+export interface EditorState {
   drafts: Record<string, EditorDraft | undefined>
 }
 
@@ -28,8 +30,7 @@ const editorActions = {
 
 /**
  * Declare drafts retained by the framework for one entry's scope. The state
- * machine runs on the Effect engine (M2 store port, MIGRATION-MAP); the
- * ObservableSnapshot adapter keeps React consumers unchanged.
+ * machine runs on the Effect engine; components read its snapshot as an atom.
  * @returns the entry's store handle.
  */
 export function createEditorStore(): EffectStoreHandle<EditorState, typeof editorActions> {

@@ -1,7 +1,7 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
-import type { Atom } from 'effect/reactivity'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -186,7 +186,7 @@ export interface UserTextNodeOwnerProps {
 
 /** Complete props for the selected business node, including its Session scope. */
 export type UserTextNodeProps<Id extends UserTextId = UserTextId> =
-  PropsRuntime<'conversation.user.text.node', Id>
+  PropsRuntime<'conversation.user.text.node', Id> & PropsRenderFactories
 
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -393,10 +393,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 
   interface SessionStandardSources {
-    /** Native read over target-neutral Conversation assembly. */
-    conversation: Atom.Atom<ConversationSnapshot>
-    /** Native read over the resident Session input machine. */
-    input: Atom.Atom<InputState>
+    /** Target-neutral Conversation assembly snapshot. */
+    conversation: ConversationSnapshot
+    /** Resident Session input machine snapshot. */
+    input: InputState
   }
 
   interface SessionStandardProps {
@@ -406,9 +406,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
   interface SessionMaybeStandardSources {
     /** Conversation values are absent without a current Session. */
-    conversation: Atom.Atom<ConversationSnapshot | undefined>
+    conversation: ConversationSnapshot | undefined
     /** Input values are absent without a current Session. */
-    input: Atom.Atom<InputState | undefined>
+    input: InputState | undefined
   }
 
   interface SessionMaybeStandardProps {
@@ -499,7 +499,13 @@ export interface ConversationInjected {
    */
   moveDraft: WorkspaceSessionAdopter
   /** Session-addressed composer block source, or the stable absent source. */
-  sources: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  sources: {
+    readonly composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    /** Registry-global Workspace list and arrival phase. */
+    readonly workspaces: ObservableSnapshot<WorkspaceSnapshot>
+    /** Effective pending interaction for this occurrence's current Session. */
+    readonly pendingInteraction: ObservableSnapshot<SessionPendingInteraction | undefined>
+  }
 }
 
 /** Business callbacks injected into the strict Session body. */
@@ -685,6 +691,7 @@ export const inputBarChildren = {
 export type ComposerBarProps<K extends keyof ChildrenDecl = keyof typeof baseComposerChildren> =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<K>
+  & PropsRenderFactories
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>
 
@@ -760,6 +767,7 @@ export type ConversationWidthControlsProps =
 export type ConversationSessionSlotProps =
   PropsRuntime<'conversation.session'>
   & PropsRenderSlots<'conversation.view'>
+  & PropsRenderFactories
   & PropsStore<ConversationStore>
   & InjectFace<ConversationSessionInjected>
 
@@ -767,6 +775,7 @@ export type ConversationSessionSlotProps =
 export type ConversationHeaderProps =
   PropsRuntime<'conversation.header'>
   & PropsRenderSlots<'conversation.header.leading' | 'conversation.session.header'>
+  & PropsRenderFactories
 
 /** Full props of the strict Session header. */
 export type ConversationSessionHeaderSlotProps =

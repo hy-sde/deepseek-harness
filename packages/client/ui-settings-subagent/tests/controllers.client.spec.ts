@@ -104,10 +104,10 @@ describe('SubagentModelSelectionCardController', () => {
     })
     const face = controller.inject()
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
+    expect(face.sources.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
     face.toggleEnabled()
     await vi.waitFor(() => {
-      expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+      expect(face.sources.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
     })
     face.toggleModel('alpha\0fast')
     face.save()
@@ -118,7 +118,7 @@ describe('SubagentModelSelectionCardController', () => {
       ], 3)
     })
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       enabled: true,
       dirty: false,
       saving: false,
@@ -134,7 +134,7 @@ describe('SubagentModelSelectionCardController', () => {
 
     face.toggleEnabled()
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       enabled: true, dirty: true, invalid: true,
     })
   })
@@ -150,15 +150,15 @@ describe('SubagentModelSelectionCardController', () => {
 
     face.toggleEnabled()
     await vi.waitFor(() => {
-      expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+      expect(face.sources.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
     })
     face.toggleModel('alpha\0fast')
     face.save()
     await vi.waitFor(() => {
-      expect(face.hooks.subagentModelSelectionCard.getSnapshot().failed).toBe(true)
+      expect(face.sources.subagentModelSelectionCard.getSnapshot().failed).toBe(true)
     })
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       enabled: true,
       dirty: true,
       saving: false,
@@ -177,7 +177,7 @@ describe('SubagentModelSelectionCardController', () => {
       value: { enabled: true, allowedModels: [{ provider: 'alpha', model: 'fast' }] }, user: {},
     })
     const face = controller.inject()
-    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
+    const state = () => face.sources.subagentModelSelectionCard.getSnapshot()
     await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
     expect(state().catalogPartial).toBe(true)
 
@@ -216,7 +216,7 @@ describe('SubagentModelSelectionCardController', () => {
         { op: 'set', path: ['allowedModels'], value: [{ provider: 'alpha', model: 'fast' }] },
       ], 5)
     })
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       enabled: false, dirty: false,
     })
   })
@@ -227,7 +227,7 @@ describe('SubagentModelSelectionCardController', () => {
     const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
     host.publish({ status: 'ready', writable: true, value: { enabled: false, allowedModels: [] }, user: {} })
     const face = controller.inject()
-    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
+    const state = () => face.sources.subagentModelSelectionCard.getSnapshot()
 
     face.toggleEnabled()
     await vi.waitFor(() => { expect(state().catalogStatus).toBe('error') })
@@ -248,7 +248,7 @@ describe('SubagentModelSelectionCardController', () => {
     const face = controller.inject()
     face.toggleEnabled()
     await vi.waitFor(() => {
-      expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
+      expect(face.sources.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1)
     })
     face.toggleModel('alpha\0fast')
 
@@ -256,7 +256,7 @@ describe('SubagentModelSelectionCardController', () => {
       revision: 5,
       value: { enabled: true, allowedModels: [{ provider: 'other', model: 'new' }] },
     })
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       conflicted: true, failed: false, dirty: true,
     })
     face.save()
@@ -264,7 +264,7 @@ describe('SubagentModelSelectionCardController', () => {
 
     expect(host.mutate).not.toHaveBeenCalled()
     face.discard()
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       conflicted: false, failed: false, dirty: false, enabled: true,
     })
   })
@@ -281,7 +281,7 @@ describe('SubagentModelSelectionCardController', () => {
     })
     const face = controller.inject()
     face.toggleEnabled()
-    await vi.waitFor(() => { expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1) })
+    await vi.waitFor(() => { expect(face.sources.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1) })
     face.toggleModel('alpha\0fast')
 
     host.publish({
@@ -289,7 +289,7 @@ describe('SubagentModelSelectionCardController', () => {
       value: { enabled: true, allowedModels: [{ provider: 'alpha', model: 'fast' }] },
     })
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       conflicted: false, dirty: false, enabled: true,
     })
   })
@@ -314,7 +314,7 @@ describe('SubagentModelSelectionCardController', () => {
       host.scope, ctxWith({ session: { modelCatalog: models } }),
     )
     const face = controller.inject()
-    const state = () => face.hooks.subagentModelSelectionCard.getSnapshot()
+    const state = () => face.sources.subagentModelSelectionCard.getSnapshot()
     face.toggleEnabled()
     await vi.waitFor(() => { expect(state().candidates).toHaveLength(1) })
     face.toggleModel('alpha\0fast')
@@ -353,7 +353,7 @@ describe('SubagentModelSelectionCardController', () => {
     const controller = new SubagentModelSelectionCardController(host.scope, models.ctx)
     const face = controller.inject()
     face.toggleEnabled()
-    await vi.waitFor(() => { expect(face.hooks.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1) })
+    await vi.waitFor(() => { expect(face.sources.subagentModelSelectionCard.getSnapshot().candidates).toHaveLength(1) })
     face.toggleModel('alpha\0fast')
 
     controller.resetConnection()
@@ -362,7 +362,7 @@ describe('SubagentModelSelectionCardController', () => {
       value: { enabled: true, allowedModels: [{ provider: 'other', model: 'new' }] },
     })
 
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({
       conflicted: false, dirty: false, enabled: true,
     })
     face.save()
@@ -392,7 +392,7 @@ describe('SubagentModelSelectionCardController', () => {
     const controller = new SubagentModelSelectionCardController(
       host.scope, ctxWith({ session: { modelCatalog: models } }),
     )
-    const state = () => controller.inject().hooks.subagentModelSelectionCard.getSnapshot()
+    const state = () => controller.inject().sources.subagentModelSelectionCard.getSnapshot()
     await vi.waitFor(() => { expect(state().candidates[0]?.provider).toBe('alpha') })
 
     controller.refreshCatalog()
@@ -425,17 +425,17 @@ describe('SubagentModelSelectionCardController', () => {
     host.publish({ status: 'ready', writable: true, value: { enabled: false, allowedModels: [] }, user: {} })
     face.save()
     face.toggleEnabled()
-    await vi.waitFor(() => { expect(face.hooks.subagentModelSelectionCard.getSnapshot().catalogStatus).toBe('ready') })
+    await vi.waitFor(() => { expect(face.sources.subagentModelSelectionCard.getSnapshot().catalogStatus).toBe('ready') })
     face.save()
     face.toggleModel('alpha\0fast')
     face.save()
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot().saving).toBe(true)
+    expect(face.sources.subagentModelSelectionCard.getSnapshot().saving).toBe(true)
     face.toggleEnabled()
     face.toggleModel('alpha\0fast')
     face.save()
     face.discard()
     controller.dispose()
-    write.resolve(undefined)
+    write.resolve()
     await write.promise
     expect(mutate).toHaveBeenCalledOnce()
   })
@@ -488,7 +488,7 @@ describe('SubagentModelSelectionCardController', () => {
     face.save()
     host.publish({ value: { enabled: true, allowedModels: [{ provider: 'alpha', model: 'fast' }] } })
     expect(host.mutate).not.toHaveBeenCalled()
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
+    expect(face.sources.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
   })
 })
 
@@ -496,7 +496,7 @@ describe('SubagentLimitsCardController', () => {
   it('validates staged limits, saves them, and restores composed defaults', async () => {
     const host = stubConfigForm<SubagentLimitsSettings>()
     const face = new SubagentLimitsCardController(host.scope).inject()
-    const state = () => face.hooks.subagentLimitsCard.getSnapshot()
+    const state = () => face.sources.subagentLimitsCard.getSnapshot()
     host.publish({ status: 'ready', writable: true, value: { maxDepth: 3, maxActiveSubagents: 8 }, base: { maxDepth: 3, maxActiveSubagents: 8 }, user: {} })
     acceptWrites(host)
     expect(state().maxActiveSubagents.text).toBe('8')
@@ -540,8 +540,8 @@ describe('shared Subagent card actions', () => {
     acceptWrites(models)
     const face = subagentCardFace(limitFace, modelFace)
     const state = () => subagentCardShell(
-      face.hooks.subagentLimitsCard.getSnapshot(),
-      face.hooks.subagentModelSelectionCard.getSnapshot(),
+      face.sources.subagentLimitsCard.getSnapshot(),
+      face.sources.subagentModelSelectionCard.getSnapshot(),
     )
     return { limits, models, face, state }
   }
@@ -582,14 +582,14 @@ describe('shared Subagent card actions', () => {
     face.save()
     try {
       await vi.waitFor(() => {
-        expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({ saving: false, dirty: false })
+        expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({ saving: false, dirty: false })
       })
       expect(state().saving).toBe(true)
       expect(set).toHaveBeenCalledWith([{ op: 'set', path: ['maxDepth'], value: 2 }], 2)
       face.discard()
-      expect(face.hooks.subagentLimitsCard.getSnapshot()).toMatchObject({ dirty: true, maxDepth: { text: '2' } })
+      expect(face.sources.subagentLimitsCard.getSnapshot()).toMatchObject({ dirty: true, maxDepth: { text: '2' } })
     } finally {
-      pending.resolve(undefined)
+      pending.resolve()
       await vi.waitFor(() => { expect(state().saving).toBe(false) })
     }
     expect(state()).toMatchObject({ dirty: false, failed: false })
@@ -605,8 +605,8 @@ describe('shared Subagent card actions', () => {
     expect(models.mutate).not.toHaveBeenCalled()
     face.discard()
     expect(state()).toMatchObject({ dirty: false, invalid: false })
-    expect(face.hooks.subagentLimitsCard.getSnapshot().maxDepth.text).toBe('3')
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
+    expect(face.sources.subagentLimitsCard.getSnapshot().maxDepth.text).toBe('3')
+    expect(face.sources.subagentModelSelectionCard.getSnapshot().enabled).toBe(false)
   })
 
   it('retains a rejected model draft after limits save, and retries only that draft', async () => {
@@ -616,8 +616,8 @@ describe('shared Subagent card actions', () => {
     face.toggleEnabled()
     face.save()
     await vi.waitFor(() => { expect(state()).toMatchObject({ saving: false, dirty: true, failed: true }) })
-    expect(face.hooks.subagentLimitsCard.getSnapshot().dirty).toBe(false)
-    expect(face.hooks.subagentModelSelectionCard.getSnapshot()).toMatchObject({ enabled: true, dirty: true })
+    expect(face.sources.subagentLimitsCard.getSnapshot().dirty).toBe(false)
+    expect(face.sources.subagentModelSelectionCard.getSnapshot()).toMatchObject({ enabled: true, dirty: true })
     face.save()
     await vi.waitFor(() => { expect(state()).toMatchObject({ saving: false, dirty: false, failed: false }) })
     expect(limits.mutate).toHaveBeenCalledOnce()

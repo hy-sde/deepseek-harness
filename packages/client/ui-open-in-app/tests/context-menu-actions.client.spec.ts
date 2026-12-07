@@ -12,15 +12,15 @@ import type { SessionWorkspacePathApplication } from '@deepseek-ai/dsh-api-sessi
 import type { FileActionSource, FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/client'
 import { OpenInAppPathController } from '../src/client/open-path.ts'
 import { OpenInAppController } from '../src/client/controller.ts'
-import { registerFileMenus } from '@deepseek-ai/dsh-client-ui-file-actions/src/client/context-menus.tsx'
-import { registerContextMenus } from '../src/client/context-menus.tsx'
-import type { OpenInAppToastSource } from '../src/client/open-toast.tsx'
+import { registerFileMenus } from '@deepseek-ai/dsh-client-ui-file-actions/src/client/context-menus.ts'
+import { registerContextMenus } from '../src/client/context-menus.ts'
+import type { OpenInAppToastSource } from '../src/client/open-toast.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const sessionId = brandString<SessionId>('menu-actions')
 type Applications = readonly SessionWorkspacePathApplication[]
 /** Let settled Remote answers finish their queued continuations. */
-const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+const settle = () => new Promise<void>((resolve) => { setTimeout(() => { resolve(undefined) }, 0) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 async function boot() {

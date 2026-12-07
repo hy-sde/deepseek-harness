@@ -51,12 +51,12 @@ class HeldAdapter extends LlmAdapter {
   release(sessionId?: SessionId): void {
     if (sessionId !== undefined) {
       this.releasedSessions.add(sessionId)
-      this.gates.get(sessionId)?.resolve(undefined)
+      this.gates.get(sessionId)?.resolve()
       this.gates.delete(sessionId)
       return
     }
     this.released = true
-    for (const gate of this.gates.values()) gate.resolve(undefined)
+    for (const gate of this.gates.values()) gate.resolve()
     this.gates.clear()
   }
 }
@@ -328,7 +328,7 @@ describe('dsh-tool-subagent-report', () => {
     // the durable user/message splice lands once the held turn releases.
     adapter.release()
     // The delegated task itself is durably attributed to its sender as an
-    // agent-message (b48cfeedd9), so the routing check scopes to the
+    // agent-message, so the routing check scopes to the
     // grandchild's report arriving at the intermediate child — one edge up.
     await vi.waitFor(() => {
       expect(reports(child).filter(report => report.sender === grandchildStart.childId)).toHaveLength(1)
@@ -640,7 +640,7 @@ describe('dsh-tool-subagent-report result independence', () => {
     // Nothing turns the child's final answer into a report it did not send.
     expect(reports(parent)).toEqual([])
     // The delegated task itself is durably attributed to its sender as an
-    // agent-message (b48cfeedd9); nothing beyond that task was logged.
+    // agent-message; nothing beyond that task was logged.
     expect(userTexts((await loadStoredSession(ctx.sessionPersistence, started.childId)).events))
       .toEqual(['Agent lead sent a message: ', 'child task'])
     expect(ctx.get('jobs')).toBeUndefined()

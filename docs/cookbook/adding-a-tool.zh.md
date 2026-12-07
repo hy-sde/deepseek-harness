@@ -95,9 +95,9 @@ spec 提供同步的 `cancel`、在资源清理后 settle 且不 reject 的 `don
 
 ## Web Client 展示
 
-内置 Web Client 不消费 `presentCall` 或 `presentResult`。Session `page` 与 `follow` 运输原始 `tool/call` 和 `tool/result` 事件，包括持久化的 `result.meta`。Client 插件在 keyed slot `tool.call.toolview` 中注册自己的 wire 工具名称，并从 `ToolCallBlock` 的参数、内容、错误、metadata、现有 PTC dispatch `parentCallId` 与 Session 路径事实派生组件 props。插件在本地校验这些 wire 值，并让格式错误或不受支持的输入回退到 generic 行。
+内置 Web Client 不消费 `presentCall` 或 `presentResult`。Session `page` 与 `follow` 运输原始 `tool/call` 和 `tool/result` 事件，包括持久化的 `result.meta`。Client 插件为它的 wire 工具名在 keyed slot `tool.call.toolview` 中注册一个原生 `Html.component` 定义。owner 传入调用身份、wire 名称、阶段 block（`preparing`、`start` 或 `result`）、工作区根目录、文件打开器、图片 loader 与 inspect callback；组件从该 block 推导自己的 model，为它展示的任何 Session 事实声明 `reads`，并在某阶段无可绘制内容时返回隐藏的空节点。插件在本地校验这些 wire 值，并让格式错误或不受支持的输入自行渲染 generic 行；插件在 `ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name, key, locale }, Row))` 中注册该定义，因此该行的生命周期与 ui-tool 的声明完全一致。未注册的 wire 名称使用该 slot 的 generic fallback。
 
-现有 Web 卡片需要模型可见内容无法无损保存的有界结构化结果事实时，使用 `output.presentationMeta(args, value)`。不要在 metadata 中保存 React props 或预选卡片，不要把 Host 工具实现导入浏览器 bundle，也不要建立另一套 Client presenter registry。只定义 Host 展示方法不会增加专用 Web 卡片。[Client 派生展示 Agent Note](../../.agents/notes/implemented/architecture/2026-08-23-client-derived-tool-presentation.zh.md)规定 owner、fallback 与对等要求。
+现有 Web 卡片需要模型可见内容无法无损保存的有界结构化结果事实时，使用 `output.presentationMeta(args, value)`。不要在 metadata 中保存标记内容或预选卡片，不要把 Host 工具实现导入浏览器 bundle，也不要建立另一套 Client presenter registry。只定义 Host 展示方法不会增加专用 Web 卡片。[Client 派生展示 Agent Note](../../.agents/notes/implemented/architecture/2026-08-23-client-derived-tool-presentation.zh.md)规定 owner、fallback 与对等要求。
 
 ## 验证
 

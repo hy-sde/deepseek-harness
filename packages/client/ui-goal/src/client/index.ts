@@ -29,15 +29,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { GoalProjection, GoalRef } from '@deepseek-ai/dsh-goal/client'
 import type { GoalActionResult, GoalBarInjected } from './slots.ts'
 import { createGoalActivationSource } from './activation-source.ts'
-import { GoalDock } from './GoalBar.tsx'
-import { GoalCommandInputView } from './GoalCommandInputView.tsx'
-import { GoalCommandReference } from './GoalCommandReference.tsx'
+import { GoalDock } from './GoalBar.ts'
+import { GoalCommandInputView } from './GoalCommandInputView.ts'
+import { GoalCommandReference } from './GoalCommandReference.ts'
 import { goalCommandInputDefinition } from './goal-command-input.ts'
 import { goalCommandReferenceRule } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type GoalKey } from './locales.ts'
 
-export { GoalBar, GoalDock } from './GoalBar.tsx'
+export { GoalBar, GoalDock } from './GoalBar.ts'
 export type {
   GoalActionResult, GoalBarActions,
 } from './slots.ts'
@@ -128,7 +128,7 @@ export function apply(ctx: ClientContext): void {
         subscribeReset: listener => ctx.on('connection/reset', listener),
       })
       return {
-        hooks: { goalActivation },
+        sources: { goalActivation },
         onEdit: async (objective) => {
           const ref = refOf(sessionId)
           if (ref === undefined) return noCurrentGoal

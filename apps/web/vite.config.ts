@@ -2,8 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { effectSingleInstance } from './effect-single-instance.ts'
 import type { Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { katexWoff2Fonts } from './katex-fonts.ts'
@@ -171,7 +171,7 @@ export default defineConfig({
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), react(), emitPreviewPage(),
+    effectSingleInstance(), rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), emitPreviewPage(),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -230,14 +230,9 @@ export default defineConfig({
     rollupOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
   },
   resolve: {
-    // One instance per shared npm identity: a bare specifier otherwise resolves
-    // from the importer's directory, so a diverging range ships a second React
-    // and splits hook and element identity. Entries are package ids — they cover
-    // react/jsx-runtime and react-dom/client — and resolve from this package's
-    // node_modules, so react must stay a devDependency here and any watcher must
-    // run vite from this directory (scripts/dev-web.ts). Workspace packages need
-    // no entry: pnpm links each of them to a single directory.
-    dedupe: ['react', 'react-dom'],
+    // Workspace packages need no dedupe entry: pnpm links each of them to a
+    // single directory, and `effectSingleInstance` pins the one npm identity
+    // whose atom instances must not split.
     // Workspace packages are consumed as built lib products: each resolves
     // through its own package.json exports from the importer's directory. A
     // static library's own CSS arrives as module metadata for the renderer;

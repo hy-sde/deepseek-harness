@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { trackSessionDrags } from '../src/client/sidebar-chat/index.tsx'
-import { SessionDropZone, type SessionDrag, type SessionDropZoneProps } from '../src/client/sidebar-chat/SessionDropZone.tsx'
+import { trackSessionDrags } from '../src/client/sidebar-chat/index.ts'
+import { SessionDropZone, type SessionDrag, type SessionDropZoneProps } from '../src/client/sidebar-chat/SessionDropZone.ts'
 
 const MAIN = 'main' as SessionId
 const OTHER = 'other' as SessionId
@@ -150,7 +150,7 @@ describe('Session drop zone', () => {
       useSessionDrag: <T,>(select: (value: SessionDrag | undefined) => T) => select(source.getSnapshot()),
       openAside,
       t: (key: string) => key === 'open.sidebar' ? 'Open in sidebar' : key,
-    } as Partial<SessionDropZoneProps> as SessionDropZoneProps
+    } as Partial<SessionDropZoneProps>
     const view = render(<SessionDropZone {...props} />)
     return {
       ...view,

@@ -1,5 +1,11 @@
-import { IconFolderOpenOutlineRegular, IconCopyOutlineRegular, IconPanelLeftOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ContextMenuApplicationIcon, registerContextMenus } from './context-menus.tsx'
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import {
+  componentProps, IconFolderOpenOutlineRegular, IconCopyOutlineRegular, IconPanelLeftOutlineRegular, IconRightUpOutlineRegular,
+  type IconComponent,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
+import { ContextMenuApplicationIcon, registerContextMenus } from './context-menus.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
  * Shared native opening controls for workspace directories, document previews,
@@ -23,14 +29,29 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 import { OPEN_IN_APP_ICON_PREFIX_ROUTE } from '@deepseek-ai/dsh-host-open-in-app/shared'
 import { OpenInAppController } from './controller.ts'
 import { registerSessionOpenWith } from './session-open-with.ts'
-import { OpenInAppAction, type OpenInAppActionInjected } from './OpenInAppAction.tsx'
+import { OpenInAppAction, type OpenInAppActionInjected } from './OpenInAppAction.ts'
 import { OpenInAppPathController } from './open-path.ts'
-import { OpenPathAction, type OpenPathInjected } from './OpenPathAction.tsx'
-import { FileRouteAction } from './FileRouteAction.tsx'
-import { OpenPathEmptyAction } from './OpenPathEmptyAction.tsx'
-import type { OpenTargetReporter } from './OpenTargetButton.tsx'
+import { OpenPathAction, type OpenPathInjected } from './OpenPathAction.ts'
+import { FileRouteAction } from './FileRouteAction.ts'
+import { OpenPathEmptyAction } from './OpenPathAction.ts'
+import type { OpenTargetReporter } from './OpenTargetButton.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type OpenInAppKey } from './locales.ts'
-import { createOpenInAppToastSource, OpenInAppToast } from './open-toast.tsx'
+import { createOpenInAppToastSource, OpenInAppToast } from './open-toast.ts'
+import { FileApplications, queryRoute } from './file-applications.ts'
+
+/** Keyed menu glyph for one open-in-app row. */
+function menuIcon(name: string, glyph: IconComponent) {
+  return Html.component({
+    name,
+    props: componentProps<ComposedProps<'contextMenu.icon', string, never, undefined, object>>(),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: $ => $.model,
+    view: h => glyph(h, { props: {} }),
+  })
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -39,11 +60,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-export type { OpenInAppActionInjected, OpenInAppActionProps } from './OpenInAppAction.tsx'
+export type { OpenInAppActionInjected, OpenInAppActionProps } from './OpenInAppAction.ts'
 export type { OpenInAppPathAction, OpenInAppPathRemote } from './open-path.ts'
 export type { OpenInAppOutcome, OpenInAppPathFailure } from './outcome.ts'
-export type { OpenPathActionProps, OpenPathInjected } from './OpenPathAction.tsx'
-export type { OpenPathEmptyActionProps } from './OpenPathEmptyAction.tsx'
+export type { OpenPathActionProps, OpenPathInjected } from './OpenPathAction.ts'
+export type { OpenPathEmptyActionProps } from './OpenPathAction.ts'
 
 /** Required services: sessions, layout selection, the slot registry, copy, Remote calls, and shortcuts. */
 export const inject = ['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'slots', 'locale', 'remote', 'remote.session', 'remote.workspaceFiles', 'shortcuts', 'layout']
@@ -57,6 +78,16 @@ export function apply(ctx: ClientContext): void {
   const controller = new OpenInAppController()
   void controller.load()
   const paths = new OpenInAppPathController(ctx.remote)
+  const fileApplications = new FileApplications({
+    path: (target, signal) => paths.applications(target, signal),
+    route: queryRoute,
+  })
+  const fileApplicationSources = {
+    keyedSources: {
+      fileApplications: (target: string, kind = 'path') => fileApplications.source(kind === 'route' ? 'route' : 'path', target),
+    },
+    refreshFileApplications: (target: string, kind: 'path' | 'route') => { fileApplications.refresh(kind, target) },
+  } satisfies Pick<OpenPathInjected, 'keyedSources' | 'refreshFileApplications'>
   ctx.effect(() => () => { paths.dispose() }, 'open-in-app: association refreshes')
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'open-in-app: dictionaries')
   const t = ctx.locale.bind(NS)
@@ -66,14 +97,14 @@ export function apply(ctx: ClientContext): void {
     for (const [key, Icon] of Object.entries({
       'open-in-app.reveal': IconFolderOpenOutlineRegular, 'open-in-app.copy': IconCopyOutlineRegular,
       'open-in-app.sidebar': IconPanelLeftOutlineRegular, 'open-in-app.float': IconRightUpOutlineRegular,
-    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)
+    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, menuIcon(`OpenInAppIcon:${key}`, Icon))
     yield ctx.slots.register({ name: 'contextMenu.icon', key: 'open-in-app.application' }, ContextMenuApplicationIcon)
   })
   registerContextMenus(ctx, paths, t, controller, announcement.report)
   registerSessionOpenWith(ctx, controller, t, announcement.report)
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'open-in-app.toast', locale: NS,
-    inject: () => ({ hooks: announcement.hooks, dismiss: announcement.dismiss }),
+    inject: () => ({ sources: announcement.sources, dismiss: announcement.dismiss }),
   }, OpenInAppToast))
   const target = () => {
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return undefined
@@ -103,7 +134,7 @@ export function apply(ctx: ClientContext): void {
     },
   }), 'open-in-app: workspace command')
   const directoryInjected = (): OpenInAppActionInjected => ({
-    hooks: {
+    sources: {
       openInAppApps: controller.apps,
       openInAppChoice: controller.choice,
       openInAppLaunch: controller.operation,
@@ -118,12 +149,11 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.right.tab.files.actions',
     id: 'open-in-app', locale: NS, inject: directoryInjected,
   }, OpenInAppAction))
-  const applications: OpenPathInjected['applications'] = (path, signal) => paths.applications(path, signal)
   const pathInjected = (): OpenPathInjected => ({
-    hooks: { openInAppDesktop: paths.desktop },
+    ...fileApplicationSources,
+    sources: { openInAppDesktop: paths.desktop },
     loadDesktop: () => paths.load(),
     openPath: (path, action, application) => paths.openPath(path, action, application),
-    applications,
     report: announcement.report,
   })
   ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
@@ -138,7 +168,10 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: pathInjected,
   }, OpenPathEmptyAction))
-  const routeInjected = (): OpenTargetReporter => ({ report: announcement.report })
+  const routeInjected = (): OpenTargetReporter & typeof fileApplicationSources => ({
+    ...fileApplicationSources,
+    report: announcement.report,
+  })
   ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
     name: 'deliverables.file.actions', id: 'open-in-app', locale: NS, inject: routeInjected,
   }, FileRouteAction))

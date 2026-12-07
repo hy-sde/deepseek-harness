@@ -1,5 +1,5 @@
-import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /** Register the Chat Conversation target, renderers, stats, and details surface. */
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
@@ -26,61 +26,36 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type {
-  ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected,
+  ChatFlowDataInjected, ChatScrollPosition, ChatViewInjected,
   QuotaNoticeInjected, QuotaNoticeState,
 } from './contract/slots.ts'
 import type { ChatSnapshot } from './contract/snapshot.ts'
 import { EMPTY_CHAT_SNAPSHOT } from './contract/snapshot.ts'
-import { ApprovalCommand } from './chat/ApprovalCommand.tsx'
+import { ApprovalCommand } from './chat/ApprovalCommand.ts'
 import { sessionFilePath } from './file-path.ts'
-import { ChatView } from './chat/ChatView.tsx'
-import { ChatFlow } from './chat/ChatFlow.tsx'
+import { ChatView } from './chat/ChatView.ts'
+import { ChatFlow } from './chat/ChatFlow.ts'
 import { registerChatNodeRenderers } from './chat/register-node-renderers.ts'
-import { UserContent } from './chat/UserContent.tsx'
-import { ActivityPill, UsagePill } from './chat/StatsPills.tsx'
+import { UserContent } from './chat/UserContent.ts'
+import { ActivityPill, UsagePill } from './chat/StatsPills.ts'
 import { registerConversationNodes } from './conversation-nodes/register.ts'
 import { registerFenceLayers } from './fence/register.ts'
-import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
+import { QuotaNoticeHost } from './chat/QuotaNoticeHost.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
-import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
+import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.ts'
 import { createChatStore } from './stores.ts'
 import { TranscriptViewPolicy } from './transcript-view.ts'
 import { derivePresentationPolicy } from './presentation-policy.ts'
 import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TRANSCRIPT_VIEW_MODE, type ChatSettings } from '../chat-settings.ts'
-import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
-import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
+import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.ts'
+import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.ts'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
-import { useTurnDataValue } from './chat/use-turn-data.ts'
-import { bindDisclosure } from './chat/use-disclosure.ts'
-import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
-
-/** Bind group and header visibility to the viewport of one flow render. */
-export const CHAT_FLOW_INJECT: ChatFlowInjected = {
-  hooks: {
-    groupAction: (_standard, { motion }) => function useGroupAction(hidden, reveal) {
-      return useFlowHidden(hidden, reveal, motion)
-    },
-    groupHeaderAction: (_standard, { motion }) => function useGroupHeaderAction(ref, hidden) {
-      useMotionHidden(ref, hidden, motion)
-    },
-  },
-}
-
-/** Bind node-local sources and forward the flow's existing visibility hook. */
-export const CHAT_NODE_INJECT: ChatNodeInjected = {
-  hooks: {
-    turnData: (_standard, { turnData }) => function useTurnData(key) {
-      return useTurnDataValue(turnData, key)
-    },
-    disclosure: (_standard, { disclosureReset }) => bindDisclosure(disclosureReset),
-    groupAction: (_standard, { useGroupAction }) => useGroupAction,
-  },
-}
+import { seat } from './native-seat.ts'
 
 /** Services required by the Chat target and its presentation registrations. */
 export const inject = [
   'slots', 'sessions', 'uiWorkspace', 'uiSession', 'uiConversation', 'locale',
-  'configForms', 'connection', 'remote', 'remote.session', 'sidebarRight', 'fileDrag',
+  'configForms', 'connection', 'remote', 'remote.session', 'sidebarRight', 'fileDrag', 'contextMenus',
 ]
 
 /**
@@ -151,8 +126,8 @@ export function apply(ctx: Context): void {
   }
   registerConversationNodes(ctx)
   ctx.uiSession.provide({
-    hooks: ['chat'],
-    resolve: binding => ({ hooks: { chat: chatSource(binding) } }),
+    sources: ['chat'],
+    resolve: binding => ({ sources: { chat: chatSource(binding) } }),
   })
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-chat: dictionaries')
@@ -177,7 +152,7 @@ export function apply(ctx: Context): void {
       order: 17,
       locale: NS,
       inject: (): LinkOpeningRowInjected => ({
-        hooks: { linkOpening, browserAvailable },
+        sources: { linkOpening, browserAvailable },
         setLinkOpening: (destination) => {
           linkOpening.set(destination)
           void chatSettings.set('linkOpening', destination).catch((_error: unknown) => {
@@ -185,7 +160,7 @@ export function apply(ctx: Context): void {
           })
         },
       }),
-    }, LinkOpeningRow))
+    }, seat(LinkOpeningRow)))
   })
   const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
   const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies)
@@ -204,10 +179,10 @@ export function apply(ctx: Context): void {
     order: 30,
     locale: NS,
     inject: (): PerformanceUsageRowInjected => ({
-      hooks: { performanceUsage },
+      sources: { performanceUsage },
       setPerformanceUsage: (mode) => { performancePolicy.setMode(mode) },
     }),
-  }, PerformanceUsageRow))
+  }, seat(PerformanceUsageRow)))
 
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',
@@ -215,7 +190,7 @@ export function apply(ctx: Context): void {
     order: 12,
     locale: NS,
     inject: (): TranscriptViewRowInjected => ({
-      hooks: {
+      sources: {
         transcriptView: transcriptView.mode,
         collapseTiming: transcriptView.collapseTiming,
         foldedReplies: transcriptView.foldedReplies,
@@ -224,14 +199,14 @@ export function apply(ctx: Context): void {
       setCollapseTiming: (timing) => { transcriptView.setCollapseTiming(timing) },
       setFoldedReplies: (replies) => { transcriptView.setFoldedReplies(replies) },
     }),
-  }, TranscriptViewRow))
+  }, seat(TranscriptViewRow)))
 
   const connectionState = (ctx.get('connection') as ConnectionHandle).state
-  const nodeSources = (binding: SessionBinding): Pick<ChatViewInjected, 'keyedHooks'> => {
+  const nodeSources = (binding: SessionBinding): Pick<ChatViewInjected, 'keyedSources'> => {
     const chat = chatSource(binding)
     const conversation = ctx.uiConversation.binding(binding)
     return {
-      keyedHooks: {
+      keyedSources: {
         chatNode: key => chat.getSnapshot().nodes.source(key),
         chatNodeBottom: key => chat.getSnapshot().nodes.bottomSource(key),
         chatNodeProcess: key => chat.getSnapshot().nodes.processSource(key),
@@ -243,14 +218,14 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.chat.flow', () => ctx.slots.register({
     name: 'conversation.chat.flow', locale: NS, store: chatStore,
     children: {
-      'conversation.chat.node': { kind: 'keyed', scope: 'session', inject: CHAT_NODE_INJECT },
+      'conversation.chat.node': { kind: 'keyed', scope: 'session' },
     },
     inject: (sessionId: SessionId): ChatFlowDataInjected => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
-      return { ...nodeSources(binding), hooks: { presentation, connectionState } }
+      return { ...nodeSources(binding), sources: { presentation, connectionState } }
     },
-  }, ChatFlow))
+  }, seat(ChatFlow)))
 
   ctx.slots.inject('conversation.view', () => {
     const disposeView = ctx.slots.register({
@@ -260,7 +235,7 @@ export function apply(ctx: Context): void {
       label: () => t('view.chat'),
       locale: NS,
       children: {
-        'conversation.chat.flow': { kind: 'single', scope: 'session', inject: CHAT_FLOW_INJECT },
+        'conversation.chat.flow': { kind: 'single', scope: 'session' },
         'conversation.chat.text-interaction': { kind: 'keyed', scope: 'session' },
         'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' },
         'conversation.chat.aside': { kind: 'single', scope: 'session' },
@@ -274,8 +249,11 @@ export function apply(ctx: Context): void {
         return {
           ...nodeSources(binding),
           fileDrag: ctx.fileDrag.actions,
-          hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
+          sources: { presentation, interactionIds: ctx.uiConversation.interactions },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
+          openContextMenu: (target, point) => {
+            ctx.contextMenus.open(target, point)
+          },
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced
           // it. An absolute path names its file wherever the Session works. A
@@ -332,7 +310,7 @@ export function apply(ctx: Context): void {
           },
         }
       },
-    }, ChatView)
+    }, seat(ChatView))
     return disposeView
   })
   registerFenceLayers(ctx)
@@ -344,7 +322,7 @@ export function apply(ctx: Context): void {
     name: 'shell.overlay', id: 'chat.quota-notice', locale: NS,
     children: { 'shell.quota-notice': { kind: 'chain', scope: 'root' } },
     inject: (): QuotaNoticeInjected => ({
-      hooks: { notice: quotaNotice },
+      sources: { notice: quotaNotice },
       dismissNotice: () => { quotaNoticeHolds.clear(); quotaNotice.set(null) },
       keepNoticeOpen: () => {
         // Nothing live to retain: later failures must still publish.
@@ -354,20 +332,19 @@ export function apply(ctx: Context): void {
         return () => { quotaNoticeHolds.delete(token) }
       },
     }),
-  }, QuotaNoticeHost))
+  }, seat(QuotaNoticeHost)))
 
   // One dock entry per pill, so a plugin replaces or adds a single pill by id.
-  const statPillInject = () => ({ hooks: { performanceUsage } })
+  const statPillInject = () => ({ sources: { performanceUsage } })
   ctx.slots.inject('conversation.composer.dock', function* () {
     yield ctx.slots.register({
       name: 'conversation.composer.dock', id: 'activity', order: 0, locale: NS, inject: statPillInject,
-    }, ActivityPill)
+    }, seat(ActivityPill))
     yield ctx.slots.register({
       name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
-    }, UsagePill)
+    }, seat(UsagePill))
   })
 
   ctx.slots.inject('conversation.approval.detail', () =>
-    ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))
-
+    ctx.slots.register({ name: 'conversation.approval.detail' }, seat(ApprovalCommand)))
 }

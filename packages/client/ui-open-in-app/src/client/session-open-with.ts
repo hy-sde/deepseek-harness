@@ -6,7 +6,7 @@ import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/
 import { OPEN_IN_APP_ICON_PREFIX_ROUTE } from '@deepseek-ai/dsh-host-open-in-app/shared'
 import { APP_LABEL_KEY } from './applications.ts'
 import type { OpenInAppController } from './controller.ts'
-import type { OpenInAppToastSource } from './open-toast.tsx'
+import type { OpenInAppToastSource } from './open-toast.ts'
 
 /**
  * Share directory availability, successful choices, and launch feedback with the file-tree control.

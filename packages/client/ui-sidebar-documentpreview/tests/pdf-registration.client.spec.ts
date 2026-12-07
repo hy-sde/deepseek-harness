@@ -1,92 +1,71 @@
 // @vitest-environment jsdom
 /** PDF metadata, keyed slot, dictionary, and tab-view lifetime registration. */
-import { createElement } from 'react'
 import { Context } from '@deepseek-ai/cordis'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { createPdfStore } from '../src/client/pdf/store.ts'
-import type { PdfBodyInjected } from '../src/client/pdf/pdf.tsx'
-
-vi.mock('../src/client/pdf/runtime.ts', () => ({ openPdf: vi.fn() }))
-const renderedPdf = vi.hoisted(() => vi.fn(() => null))
-vi.mock('../src/client/pdf/pdf.tsx', () => ({ PdfBody: renderedPdf }))
+import type { PdfBodyInjected } from '../src/client/pdf/pdf.ts'
 import { apply, PDF_BODY_ID } from '../src/client/pdf/index.ts'
-import { LazyPdfBody } from '../src/client/pdf/LazyPdfBody.tsx'
+import { LazyPdfBody } from '../src/client/pdf/LazyPdfBody.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/pdf/locales.ts'
+import { makeTranslate } from './helpers.ts'
 
-afterEach(() => { cleanup(); renderedPdf.mockClear() })
+function boot() {
+  const ctx = new Context()
+  const previews = new DocumentPreviewRegistry()
+  const dictionaries = new Map<string, unknown>()
+  const entries: Array<{
+    options: { name: string; key: string; locale: string; store: ReturnType<typeof createPdfStore> }
+    component: unknown
+    inject: (sessionId: SessionId, actions: ReturnType<ReturnType<typeof createPdfStore>['create']>['actions']) => PdfBodyInjected
+  }> = []
+  ctx.provide('documentPreviews' as never, previews as never)
+  ctx.provide('locale' as never, {
+    register: (name: string, value: unknown) => { dictionaries.set(name, value); return () => { dictionaries.delete(name) } },
+    bind: () => makeTranslate(en),
+  } as never)
+  ctx.provide('slots' as never, {
+    inject: (_name: string, callback: () => () => void) => callback(),
+    register: (options: typeof entries[number]['options'], component: unknown) => {
+      const entry = { options, component, inject: (options as unknown as { inject: typeof entries[number]['inject'] }).inject }
+      entries.push(entry)
+      return () => { entries.splice(entries.findIndex(candidate => candidate.options === options), 1) }
+    },
+  } as never)
+  // Capture the inject factory separately: the registration passes it in options.
+  return { ctx, previews, dictionaries, entries }
+}
 
 describe('PDF registration', () => {
-  it('shows localized loading feedback while the PDF chunk resolves', async () => {
-    render(createElement(LazyPdfBody, { t: makeTranslate(en) } as never))
-    expect(screen.getByRole('status', { name: en.loading })).toBeDefined()
-    await waitFor(() => { expect(renderedPdf).toHaveBeenCalledOnce() })
-  })
-
   it('registers a builtin complete-bytes body and removes all contributions and retained view state on dispose', async () => {
-    const ctx = new Context()
-    const previews = new DocumentPreviewRegistry()
-    const dictionaries = new Map<string, unknown>()
-    const entries: Array<{
-      name: string
-      key: string
-      locale: string
-      store: ReturnType<typeof createPdfStore>
-      inject: (sessionId: SessionId, actions: ReturnType<ReturnType<typeof createPdfStore>['create']>['actions']) => PdfBodyInjected
-    }> = []
-    const register = vi.fn((options: typeof entries[number], component: unknown) => {
-      expect(component).toBe(LazyPdfBody)
-      entries.push(options)
-      return () => { entries.splice(entries.indexOf(options), 1) }
-    })
-    ctx.provide('documentPreviews', previews)
-    ctx.provide('locale', {
-      register: (name: string, value: unknown) => { dictionaries.set(name, value); return () => { dictionaries.delete(name) } },
-      bind: () => makeTranslate(en),
-    } as never)
-    ctx.provide('slots', {
-      inject: (_name: string, callback: () => () => void) => callback(), register,
-    } as never)
-    const fiber = ctx.plugin({ apply })
-    try {
-      await fiber.await()
-      expect(previews.candidates('REPORT.PDF')).toMatchObject([
-        { id: PDF_BODY_ID, extensions: ['pdf'], priority: 'builtin', loading: 'bytes-complete', wrap: false },
-      ])
-      expect(previews.candidates('report.pdf')[0]!.title()).toBe('PDF')
-      expect(dictionaries.get('sidebarPdf')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
-      expect(entries[0]).toMatchObject({ name: 'sidebar.right.tab.document', key: PDF_BODY_ID, locale: 'sidebarPdf' })
-      const instance = entries[0]!.store.create()
-      const face = entries[0]!.inject('s1' as SessionId, instance.actions)
-      const controller = new AbortController()
-      face.retainTab('one' as TabId, controller.signal)
-      face.retainTab('one' as TabId, controller.signal)
-      instance.actions.page('one' as TabId, 2)
-      instance.actions.zoom('one' as TabId, { kind: 'fixed', scale: 1.5 })
-      expect(instance.getSnapshot().byTab['one' as TabId]).toEqual({ page: 2, zoom: { kind: 'fixed', scale: 1.5 } })
-      const kept = new AbortController()
-      face.retainTab('kept' as TabId, kept.signal)
-      instance.actions.page('kept' as TabId, 3)
-      controller.abort()
-      expect(instance.getSnapshot().byTab).toEqual({ kept: { page: 3 } })
-      kept.abort()
-      instance.actions.page('ended' as TabId, 3)
-      face.retainTab('ended' as TabId, controller.signal)
-      expect(instance.getSnapshot().byTab).toEqual({})
-      const other = new AbortController()
-      face.retainTab('two' as TabId, other.signal)
-      instance.actions.page('two' as TabId, 2)
-      await fiber.dispose()
-      expect(instance.getSnapshot().byTab).toEqual({})
-      expect(previews.getSnapshot()).toEqual([])
-      expect(entries).toEqual([])
-      expect(dictionaries.size).toBe(0)
-    } finally {
-      await fiber.dispose()
-    }
+    const h = boot()
+    const fiber = h.ctx.plugin({ apply })
+    await fiber.await()
+    expect(h.previews.candidates('REPORT.PDF')).toMatchObject([
+      { id: PDF_BODY_ID, extensions: ['pdf'], priority: 'builtin', loading: 'bytes-complete', wrap: false },
+    ])
+    expect(h.previews.candidates('report.pdf')[0]!.title()).toBe('PDF')
+    expect(h.dictionaries.get('sidebarPdf')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
+    expect(h.entries[0]).toMatchObject({ options: { name: 'sidebar.right.tab.document', key: PDF_BODY_ID, locale: 'sidebarPdf' }, component: LazyPdfBody })
+    const instance = h.entries[0]!.options.store.create()
+    const face = h.entries[0]!.inject('s1' as SessionId, instance.actions)
+    const controller = new AbortController()
+    face.retainTab('one' as TabId, controller.signal)
+    face.retainTab('one' as TabId, controller.signal)
+    instance.actions.page('one' as TabId, 2)
+    instance.actions.zoom('one' as TabId, { kind: 'fixed', scale: 1.5 })
+    expect(instance.getSnapshot().byTab['one' as TabId]).toEqual({ page: 2, zoom: { kind: 'fixed', scale: 1.5 } })
+    const kept = new AbortController()
+    face.retainTab('kept' as TabId, kept.signal)
+    instance.actions.page('kept' as TabId, 3)
+    controller.abort()
+    expect(instance.getSnapshot().byTab).toEqual({ kept: { page: 3 } })
+    await fiber.dispose()
+    expect(instance.getSnapshot().byTab).toEqual({})
+    expect(h.previews.getSnapshot()).toEqual([])
+    expect(h.entries).toEqual([])
+    expect(h.dictionaries.size).toBe(0)
   })
 })

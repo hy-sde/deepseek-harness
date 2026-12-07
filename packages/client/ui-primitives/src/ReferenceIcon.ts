@@ -3,11 +3,11 @@ import { Html } from '@effect/ui/html'
 import type { View } from '@effect/ui'
 import { IconPropsSchema } from './icons/props.ts'
 
-import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from "./icons/index.ts"
+import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from './icons/index.ts'
 import type { IconProps } from './icons/props.ts'
 import {
   BrowseOutlineArtwork, ChatLinesOutlineArtwork, FolderCloseArtwork,
-} from "./icons/shared-artwork.ts"
+} from './icons/shared-artwork.ts'
 
 /** Reference domains with distinct composer and transcript glyphs. */
 export type ReferenceIconKind = 'session' | 'file' | 'folder'
@@ -26,7 +26,9 @@ interface WeightedReferenceIconProps extends ReferenceIconProps {
 /**
  * Render the icon that identifies one inline reference domain.
  */
-function ReferenceIconArtwork<Msg>(h: Html.H<Msg>, { kind, size = 16, className, strokeWidth }: WeightedReferenceIconProps): View.Content<Msg> {
+function ReferenceIconArtwork<Msg>(
+  h: Html.H<Msg>, { kind, size = 16, className, strokeWidth }: WeightedReferenceIconProps,
+): View.Content<Msg> {
   switch (kind) {
     case 'session': return ChatLinesOutlineArtwork(h, { size: size, className: className, strokeWidth: strokeWidth })
     case 'file': return BrowseOutlineArtwork(h, { size: size, className: className, strokeWidth: strokeWidth })
@@ -45,7 +47,7 @@ export const ReferenceIconRegular = Html.component({
 }).make({
   init: () => undefined,
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const props = h.props
     return ReferenceIconArtwork(h, { ...props, strokeWidth: ICON_REGULAR_STROKE })
   },
@@ -62,7 +64,7 @@ export const ReferenceIconMedium = Html.component({
 }).make({
   init: () => undefined,
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const props = h.props
     return ReferenceIconArtwork(h, { ...props, strokeWidth: ICON_MEDIUM_STROKE })
   },

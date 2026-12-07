@@ -10,7 +10,7 @@ import { $nodesOfType } from 'lexical'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { DraftSnapshot } from '../src/client/contract/draft-editor.ts'
 import type { InputTriggerController } from '../src/client/contract/input.ts'
-import { ReferenceChipNode } from '../src/client/input/editor/chip-node.tsx'
+import { ReferenceChipNode } from '../src/client/input/editor/chip-node.ts'
 import { TextRefNode } from '../src/client/input/editor/text-ref.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import { InputHub } from '../src/client/input/hub.ts'
@@ -96,8 +96,8 @@ function controller(lexicon: () => InputTriggerController['lexicon']): InputTrig
     arbitrate: () => 'pass',
     onSpace: () => false,
     serializeReference: (_source, ref) => Promise.resolve(ref),
-    adjudicate: () => Promise.resolve(undefined),
-    resolveClaim: () => Promise.resolve(undefined),
+    adjudicate: () => Promise.resolve(),
+    resolveClaim: () => Promise.resolve(),
     openReference: () => false,
     toggleSource: () => {},
   }

@@ -61,7 +61,7 @@ function provider() {
           } else {
             const abort = () => { resolve({ done: true, value: undefined }) }
             context.signal.addEventListener('abort', abort, { once: true })
-            push = value => {
+            push = (value) => {
               context.signal.removeEventListener('abort', abort)
               resolve({ done: false, value: { ok: true, value } })
             }

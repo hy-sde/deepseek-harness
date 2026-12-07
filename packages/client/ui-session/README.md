@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use this package to read the Session catalog and retain information through native Slot `sources` atoms and `keyedSources` atom families. Contributions declare those two compartments and plain `props`. The h-first `SessionArea(h, { owner, children, empty?, session? })` seat passes owner data and native scoped props to `children(h, props)`. Omitting `session` inherits the surrounding binding; an explicit `SessionReference` or `undefined` overrides that subtree without acquiring or releasing a reference. It owns process-local pending-interaction policy without owning Controller transport, history, or references.
+Use this package to read the Session catalog and retention through native Slot `sources` atoms and `keyedSources` atom families. Contributions declare those compartments and plain `props`. `SessionArea(h, { owner, children, empty?, session? })` passes owner data and native scoped props to `children(h, props)`. Omitting `session` inherits the surrounding binding; an explicit `SessionReference` or `undefined` overrides that subtree without acquiring or releasing a reference. It owns process-local pending-interaction policy, not transport, history, or references.
 
 Domain plugins publish requests awaiting the user through `ctx.uiSession.registerPendingInteraction(precedence)`, and `ctx.uiSession.pendingInteractions` exposes each Session's highest-precedence request read-only. The Session status table and `sources.sessionStatus` belong to [`dsh-client-ui-session-status`](../ui-session-status/README.md).
 

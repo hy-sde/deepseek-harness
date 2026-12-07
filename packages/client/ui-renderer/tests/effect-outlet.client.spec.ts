@@ -1,284 +1,413 @@
 // @vitest-environment jsdom
 /**
- * Effect slot-outlet: the M3 Effect-native rendering path for the slot manifest.
- * Proves entry resolution and child mounting through `EffectSlotOutlet` against a
- * stub face and against a real `SlotRegistry` (`slotOutletFace()`), including the
- * revalidation subscription (registry mutation → re-render), the derived shares the
- * entries receive (root standard props, `t` seat, store snapshot), unknown-spec and
- * empty states, and keep-alive child identity across re-renders.
+ * Native slot outlet: entry resolution, per-kind dispatch, derived shares,
+ * locale and store seats, error supervision, authorization, and live registry
+ * mutations.
  */
-import { describe, expect, it } from 'vitest'
-import { createElement } from 'react'
-import { act } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { defineStore } from '@deepseek-ai/dsh-client-store'
-import type { StandardSourceBinding, StoredEntry, Translate } from '@deepseek-ai/dsh-client-ui-slots'
-import { Html } from '@effect/ui/html'
-import { SlotRegistry } from '../src/client/registry.ts'
-import { EffectSlotOutlet, type EffectOutletFace } from '../src/client/effect-outlet.ts'
-import { BrowserHost } from '@effect/ui/html'
-import { Effect, Exit, Scope, Schema } from 'effect'
+import { atomRead, defineStore } from '@deepseek-ai/dsh-client-store'
+import {
+  SlotOwnershipError, StaleAuthorizationError,
+  type StandardSourceBinding, type Translate,
+} from '@deepseek-ai/dsh-client-ui-slots'
+import { BrowserHost, Html } from '@effect/ui/html'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { Atom, AtomRegistry } from 'effect/reactivity'
 import { UiSchema } from '@effect/ui'
+import { SlotRegistry } from '../src/client/registry.ts'
+import { SlotOutlet, type NativeSlots } from '../src/client/scoped-slots.ts'
+import { componentProps } from '../src/client/props.ts'
 
 // Test-only slot keys (merged so the typed face accepts them).
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     't.outlet': { kind: 'single'; scope: 'root' }
     't.outlet.store': { kind: 'single'; scope: 'root' }
+    't.outlet.list': { kind: 'list'; scope: 'root' }
+    't.outlet.keyed': { kind: 'keyed'; scope: 'root' }
   }
 }
 
-const OutletProbeMessage = UiSchema.TaggedEnum({
-  Revalidated: {},
-})
+const Empty = Schema.Struct({})
+const Never = UiSchema.TaggedEnum({})
+const StoreValue = atomRead('OutletStoreValue', (value: number) => value)
+const zero = Atom.make(0)
 
-const ProbeProps = Schema.Struct({
-  greeting: Schema.optional(Schema.String),
-  store: Schema.Unknown,
-})
+interface ProbeProps {
+  readonly greeting?: string
+  readonly store?: Atom.Atom<number>
+  readonly t?: Translate
+}
 
-/** Mountable Effect probe rendering the derived shares it receives. */
+/** Mountable probe rendering the derived shares it receives. */
 const Probe = Html.component({
   name: 'OutletProbe',
-  model: Schema.Struct({}),
-  message: OutletProbeMessage,
-  props: ProbeProps,
+  props: componentProps<ProbeProps>(),
+  model: Empty,
+  message: Never,
+  reads: { value: { owner: StoreValue, select: (_model, props) => props.store ?? zero } },
 }).make({
   init: () => ({}),
-  update: {
-    Revalidated: $ => $.model,
-  },
-  view: h =>
-    h.p.class('shares').children(
-      `greeting ${String(h.props.greeting)} snapshot ${JSON.stringify(h.props.store)}`,
-    ),
+  update: () => $.model,
+  view: h => h.p.class('shares').children(
+    `greeting ${String(h.props.greeting)} snapshot ${String(h.reads.value)} localized ${String(h.props.t?.('k'))}`,
+  ),
 })
 
-interface FaceOptions {
-  props?: Record<string, unknown>
-  locale?: Translate
-  storeSnapshot?: unknown
-  entries?: StoredEntry[]
-  spec?: { kind: 'single'; scope: 'root' } | undefined
-}
+const PlainProbe = Html.component({
+  name: 'OutletPlainProbe',
+  props: componentProps<{ label?: string }>(),
+  model: Empty,
+  message: Never,
+}).make({
+  init: () => ({}),
+  update: () => $.model,
+  view: h => h.b.class('label').children(String(h.props.label ?? '')),
+})
 
-function outletFace(options: FaceOptions = {}): EffectOutletFace {
-  const binding: StandardSourceBinding = {
-    key: undefined,
-    hooks: {},
-    keyedHooks: {},
-    props: options.props ?? {},
-  }
-  const entries: StoredEntry[] = options.entries ?? [{ component: Probe, options: {} }]
-  let listeners: Array<() => void> = []
-  let version = 0
-  const spec = 'spec' in options ? options.spec : ({ kind: 'single', scope: 'root' } as const)
-  const face: EffectOutletFace = {
-    specOf: () => spec,
-    entriesOfSlot: () => entries,
-    rootBinding: () => binding,
-    localeSeat: () => options.locale,
-    storeSnapshotOf: () =>
-      options.storeSnapshot === undefined ? undefined : { getSnapshot: () => options.storeSnapshot },
-    subscribe: (_key, listener) => {
-      listeners.push(listener)
-      return () => {
-        listeners = listeners.filter(l => l !== listener)
-      }
-    },
-    getVersion: () => version,
-  }
-  ; (face as unknown as { bump: () => void }).bump = () => {
-    version += 1
-  }
-  ; (face as unknown as { listeners: Array<() => void> }).listeners = listeners
-  return face
-}
+const CRASH = Html.component({
+  name: 'OutletCrashProbe',
+  props: componentProps<{ label?: string }>(),
+  model: Empty,
+  message: Never,
+}).make({
+  init: () => ({}),
+  update: () => $.model,
+  view: () => { throw new Error('entry boom') },
+})
 
-/** Emit one revalidation to all subscribers of the stub face. */
-function notify(face: EffectOutletFace): void {
-  ; (face as unknown as { bump?: () => void }).bump?.()
-  for (const fn of (face as unknown as { listeners: Array<() => void> }).listeners) fn()
-}
-
-/** Mount the outlet component into a container under a dedicated scope. */
-async function mountOutlet(face: EffectOutletFace, key = 't.outlet'): Promise<{ container: HTMLDivElement; scope: Scope.Closeable }> {
-  const container = document.createElement('div')
-  document.body.append(container)
-  const scope = Scope.makeUnsafe()
-  Effect.runFork(
-    Effect.provideService(
-      Effect.gen(function*() {
-        yield* BrowserHost.mountEffect(EffectSlotOutlet, { key, face }, container, {
-          head: false,
-          key: 'test-outlet',
-        })
-        yield* Effect.never
-      }) as Effect.Effect<void, never, Scope.Scope>,
-      Scope.Scope,
-      scope,
-    ),
-  )
-  await new Promise(resolve => setTimeout(resolve, 60))
-  expect(container.querySelector('[data-slot]')).not.toBeNull()
-  return { container, scope }
-}
+const C = Html.component({ name: 'SlotC', props: componentProps<object>(), model: Empty, message: Never })
+  .make({ init: () => ({}), update: () => $.model, view: () => null }) as unknown
 
 type ErasedRegisterOptions = {
   name: string
   store?: unknown
   children?: Record<string, unknown>
+  locale?: string
   priority?: number
-  inject?: () => Record<string, unknown>
+  order?: number
+  id?: string
+  key?: string
 }
 type ErasedRegister = {
   register: (options: ErasedRegisterOptions, component: unknown) => () => void
 }
 
-describe('EffectSlotOutlet', () => {
-  it('mounts React entries through the Effect lifecycle with injected hooks and live children', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SlotRegistry)
-    const binding = { key: undefined, hooks: {}, keyedHooks: {}, props: {} }
-    const bindingSource = { getSnapshot: () => binding, subscribe: () => () => {} }
-    ctx.slots.installScope('session', {
-      current: bindingSource,
-      bindingSource: () => bindingSource,
+async function boot(): Promise<{ ctx: Context; slots: SlotRegistry; runtime: NativeSlots; register: ErasedRegister['register'] }> {
+  const ctx = new Context()
+  await ctx.plugin(SlotRegistry)
+  return { ctx, slots: ctx.slots, runtime: ctx.slots.nativeSlots(), register: ctx.slots.register.bind(ctx.slots) }
+}
+
+/** Mount one native outlet into a container under a dedicated scope. */
+async function mountSlot(
+  runtime: NativeSlots,
+  key: string,
+  options?: {
+    owner?: object
+    renderOptions?: Record<string, unknown>
+    inherited?: StandardSourceBinding
+    container?: HTMLDivElement
+  },
+): Promise<{ container: HTMLDivElement; scope: Scope.Closeable }> {
+  const container = options?.container ?? document.createElement('div')
+  if (options?.container === undefined) document.body.append(container)
+  const scope = Scope.makeUnsafe()
+  const props: Record<string, unknown> = { runtime, key, owner: options?.owner ?? {} }
+  if (options?.renderOptions !== undefined) props.options = options.renderOptions
+  if (options?.inherited !== undefined) {
+    const binding = options.inherited
+    props.inherited = { getSnapshot: () => binding, subscribe: () => () => {} }
+  }
+  Effect.runFork(
+    Effect.provideService(
+      Effect.gen(function*() {
+        const readers = yield* Effect.acquireRelease(
+          Effect.sync(() => AtomRegistry.make()),
+          registry => Effect.sync(() =>{  registry.dispose() }),
+        )
+        yield* BrowserHost.mountEffect(SlotOutlet, props as never, container, { head: false, key: 'test-outlet' })
+          .pipe(Effect.provideService(AtomRegistry.AtomRegistry, readers))
+        yield* Effect.never
+      }),
+      Scope.Scope,
+      scope,
+    ),
+  )
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
+  return { container, scope }
+}
+
+async function close(scope: Scope.Closeable): Promise<void> {
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+}
+
+describe('SlotOutlet', () => {
+  it('renders registered entries with derived plain, locale, and store shares', async () => {
+    const { slots, runtime, register } = await boot()
+    const handle = defineStore<number, { bump: (draft: number, by: number) => void }>({
+      init: () => 7,
+      actions: { bump: (draft, by) => draft + by },
     })
-    const register = ctx.slots.register.bind(ctx.slots) as ErasedRegister['register']
-    register({ name: 'root', children: {
-      't.outlet': { kind: 'single', scope: 'root' },
-    } }, Probe)
-    const source = { getSnapshot: () => 'injected', subscribe: () => () => {} }
-    register({
-      name: 't.outlet',
-      children: { 't.outlet.store': { kind: 'single', scope: 'root' } },
-      inject: () => ({ hooks: { value: source } }),
-    }, (props: {
-      useValue: (select: (value: string) => string) => string
-      renderSlot: (key: string, owner: object) => React.ReactNode
-    }) => createElement('section', null,
-      props.useValue(value => value),
-      props.renderSlot('t.outlet.store', {}),
-    ))
-    let mounted: { container: HTMLDivElement; scope: Scope.Closeable } | undefined
+    const locale = {
+      getSnapshot: () => ({ revision: 0 }),
+      subscribe: () => () => {},
+      bind: (_ns: string): Translate => key => `localized:${key}`,
+    }
+    slots.installLocale(locale)
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, C)
+    register({ name: 't.outlet', store: handle, locale: 'test' }, Probe)
+    const { container, scope } = await mountSlot(runtime, 't.outlet', { owner: { greeting: 'hi' } })
     try {
-      mounted = await mountOutlet(ctx.slots.slotOutletFace())
-      const container = mounted.container
-      expect(container.textContent).toBe('injected')
-      let remove = () => {}
-      await act(async () => {
-        remove = register({ name: 't.outlet.store' }, () => createElement('b', null, 'child'))
-      })
-      expect(container.textContent).toBe('injectedchild')
-      await act(async () => { remove() })
-      expect(container.textContent).toBe('injected')
+      const text = container.querySelector('p.shares')?.textContent ?? ''
+      expect(text).toContain('greeting hi')
+      expect(text).toContain('snapshot 7')
+      expect(text).toContain('localized:k')
     } finally {
-      if (mounted !== undefined) {
-        const { scope, container } = mounted
-        await act(async () => { await Effect.runPromise(Scope.close(scope, Exit.void)) })
-        expect(container.querySelector('section')).toBeNull()
-        container.remove()
-      }
-      await ctx.fiber.dispose()
+      await close(scope)
+      container.remove()
     }
   })
 
-  it('renders registered entries as Effect children with derived shares', async () => {
-    const face = outletFace({
-      props: { greeting: 'hi' },
-      storeSnapshot: { selection: 'a' },
+  it('renders an empty anchor for an unknown spec', async () => {
+    const { runtime } = await boot()
+    const { container, scope } = await mountSlot(runtime, 't.outlet')
+    try {
+      expect(container.querySelector('[data-slot="t.outlet"]')?.textContent).toBe('')
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('renders an empty anchor for a declared slot with no entries', async () => {
+    const { register, runtime } = await boot()
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, C)
+    const { container, scope } = await mountSlot(runtime, 't.outlet')
+    try {
+      expect(container.querySelector('[data-slot]')).not.toBeNull()
+      expect(container.querySelector('[data-slot-entry]')).toBeNull()
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('appears when an entry registers after mount and disappears on disposal', async () => {
+    const { register, runtime } = await boot()
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, C)
+    const { container, scope } = await mountSlot(runtime, 't.outlet')
+    try {
+      expect(container.querySelector('b.label')).toBeNull()
+      const dispose = register({ name: 't.outlet' }, PlainProbe)
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
+      expect(container.querySelector('b.label')).not.toBeNull()
+      dispose()
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
+      expect(container.querySelector('b.label')).toBeNull()
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('orders list entries, honors only-filter, and dispatches keyed entries by entryKey', async () => {
+    const { register, runtime } = await boot()
+    register({ name: 'root', children: {
+      't.outlet.list': { kind: 'list', scope: 'root' },
+      't.outlet.keyed': { kind: 'keyed', scope: 'root' },
+    } }, C)
+    register({ name: 't.outlet.list', id: 'b', order: 2 }, PlainProbe)
+    register({ name: 't.outlet.list', id: 'a', order: 1 }, Probe)
+    register({ name: 't.outlet.keyed', key: 'goal' }, PlainProbe)
+    const listContainer = document.createElement('div')
+    document.body.append(listContainer)
+    const listScope = (await mountSlot(runtime, 't.outlet.list', { container: listContainer })).scope
+    const onlyContainer = document.createElement('div')
+    document.body.append(onlyContainer)
+    const onlyScope = (await mountSlot(runtime, 't.outlet.list', { container: onlyContainer, renderOptions: { only: 'b' } })).scope
+    const keyedContainer = document.createElement('div')
+    document.body.append(keyedContainer)
+    const keyedScope = (await mountSlot(runtime, 't.outlet.keyed', { container: keyedContainer, renderOptions: { entryKey: 'goal' } })).scope
+    try {
+      expect(listContainer.querySelectorAll('p.shares, b.label')).toHaveLength(2)
+      expect(onlyContainer.querySelectorAll('p.shares, b.label')).toHaveLength(1)
+      expect(keyedContainer.querySelectorAll('p.shares, b.label')).toHaveLength(1)
+    } finally {
+      await close(listScope)
+      await close(onlyScope)
+      await close(keyedScope)
+      listContainer.remove()
+      onlyContainer.remove()
+      keyedContainer.remove()
+    }
+  })
+
+  it('keeps the child element identity across registry mutations', async () => {
+    const { register, runtime } = await boot()
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, C)
+    register({ name: 't.outlet' }, PlainProbe)
+    const { container, scope } = await mountSlot(runtime, 't.outlet')
+    try {
+      const first = container.querySelector('b.label')
+      expect(first).not.toBeNull()
+      const dispose = register({ name: 't.outlet', priority: 1 }, PlainProbe)
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
+      expect(container.querySelector('b.label')).toBe(first)
+      dispose()
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('isolates a crashing entry without collapsing its siblings', async () => {
+    const { register, runtime } = await boot()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    register({ name: 'root', children: { 't.outlet.list': { kind: 'list', scope: 'root' } } }, C)
+    register({ name: 't.outlet.list', id: 'bad', order: 1 }, CRASH)
+    register({ name: 't.outlet.list', id: 'ok', order: 2 }, PlainProbe)
+    const { container, scope } = await mountSlot(runtime, 't.outlet.list')
+    try {
+      consoleError.mockRestore()
+      expect(container.querySelector('b.label')).not.toBeNull()
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('resolves the store snapshot from a registry entry declaring a store and follows actions', async () => {
+    const { register, runtime } = await boot()
+    const handle = defineStore<{ n: number }, { bump: (draft: { n: number }, by: number) => void }>({
+      init: () => ({ n: 1 }),
+      actions: { bump: (draft, by) => { draft.n += by } },
     })
-    const { container } = await mountOutlet(face)
-    expect(container.querySelector('[data-slot-entry]')).not.toBeNull()
-    expect(container.querySelector('p.shares')?.textContent).toContain('greeting hi')
-    expect(container.querySelector('p.shares')?.textContent).toContain('snapshot {"selection":"a"}')
-  })
-
-  it('binds the t seat from the face locale seat', async () => {
-    const t: Translate = (key: string) => `localized:${key}`
-    const face = outletFace({ locale: t })
-    const { container } = await mountOutlet(face)
-    expect(container.querySelector('p.shares')).not.toBeNull()
-  })
-
-  it('marks an unknown spec with the unknown state', async () => {
-    const face = outletFace({ spec: undefined })
-    const { container } = await mountOutlet(face)
-    expect(container.querySelector('[data-slot-state="unknown"]')).not.toBeNull()
-  })
-
-  it('marks an empty entry set with the empty state', async () => {
-    const face = outletFace({ entries: [] })
-    const { container } = await mountOutlet(face)
-    expect(container.querySelector('[data-slot-state="empty"]')).not.toBeNull()
-  })
-
-  it('re-renders entries when the face subscription fires', async () => {
-    const entries: StoredEntry[] = [{ component: Probe, options: {} }]
-    const face = outletFace({ entries })
-    const { container } = await mountOutlet(face)
-    const before = container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version')
-    // Simulate a registry mutation: swap the entry and notify.
-    entries.length = 0
-    entries.push({ component: Probe, options: { key: 'swapped' } })
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    const after = container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version')
-    expect(after).not.toBe(before)
-    expect(container.querySelector('[data-slot-entry="swapped"]')).not.toBeNull()
-  })
-
-  it('keeps child identity across re-renders through keep-alive keys', async () => {
-    const face = outletFace({ entries: [{ component: Probe, options: { key: 'stable' } }] })
-    const { container } = await mountOutlet(face)
-    const entryEl = container.querySelector('[data-slot-entry="stable"]')
-    expect(entryEl).not.toBeNull()
-    // Re-render without changing the entry set: the same element identity stays.
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-slot-entry="stable"]')).toBe(entryEl)
-  })
-
-  it('resolves the store snapshot from a real registry entry declaring a store', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SlotRegistry)
-    const slots = ctx.slots
-    const handle = defineStore<number, { bump: (draft: number, by: number) => void }>({
-      init: () => 7,
-      actions: {
-        bump: (draft, by) => {
-          // The engine runs this against a draft copy; assignment is the write.
-          return draft + by
-        },
+    const CountValue = atomRead('OutletCountValue', (value: { n: number }) => value.n)
+    let bump: (by: number) => void = () => {}
+    const ActionProbe = Html.component({
+      name: 'OutletActionProbe',
+      props: componentProps<{ store?: Atom.Atom<{ n: number }>; actions?: { bump: (by: number) => void } }>(),
+      model: Empty,
+      message: Never,
+      reads: { value: { owner: CountValue, select: (_model, props) => props.store } },
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: (h) => {
+        bump = (value) =>{  h.props.actions!.bump(value) }
+        return h.p.class('value').children(String(h.reads.value))
       },
     })
-    // Method-call form keeps the cordis proxy's `this` intact: extracting the
-    // function first detaches it from the service and loses the context.
-    ;(slots as unknown as ErasedRegister).register({ name: 'root', children: { 't.outlet.store': { kind: 'single', scope: 'root' } } }, Probe)
-    ;(slots as unknown as ErasedRegister).register({ name: 't.outlet.store', store: handle }, Probe)
-    const face = slots.slotOutletFace()
-    const { container } = await mountOutlet(face, 't.outlet.store')
-    // The registry resolved the handle's instance: the outlet derived the store
-    // data prop from storeSnapshotOf → resolveStore → getSnapshot().
-    expect(container.querySelector('p.shares')?.textContent).toContain('snapshot 7')
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, C)
+    register({ name: 't.outlet', store: handle }, ActionProbe)
+    const { container, scope } = await mountSlot(runtime, 't.outlet')
+    try {
+      expect(container.querySelector('p.value')?.textContent).toBe('1')
+      bump(4)
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
+      expect(container.querySelector('p.value')?.textContent).toBe('5')
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+})
+
+describe('slot authorization', () => {
+  async function captureDispatch(): Promise<{
+    dispatch: (key: string) => unknown
+    container: HTMLDivElement
+    closeAll: () => Promise<void>
+    register: ErasedRegister['register']
+  }> {
+    const { register, runtime } = await boot()
+    let captured: ((h: unknown, key: string, owner: object, options?: object) => unknown) | undefined
+    const Captured = Html.component({
+      name: 'OutletCaptureProbe',
+      props: componentProps<{ renderSlot: (h: unknown, key: string, owner: object, options?: object) => unknown }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: (h) => {
+        captured = h.props.renderSlot
+        return h.div.children(captured(h, 't.outlet', {}) as never)
+      },
+    })
+    register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, Captured)
+    register({ name: 't.outlet' }, PlainProbe)
+    const { container, scope } = await mountSlot(runtime, 'root')
+    if (captured === undefined) throw new Error('renderSlot capability was not delivered')
+    return {
+      dispatch: key => captured!({}, key, {}),
+      container,
+      register,
+      closeAll: async () => {
+        await close(scope)
+        container.remove()
+      },
+    }
+  }
+
+  it('throws SlotOwnershipError for an undeclared child key', async () => {
+    const { dispatch, closeAll } = await captureDispatch()
+    try {
+      expect(() => dispatch('t.undeclared')).toThrow(SlotOwnershipError)
+    } finally {
+      await closeAll()
+    }
   })
 
-  it('re-renders when the real registry mutates the slot', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SlotRegistry)
-    const slots = ctx.slots
-    ;(slots as unknown as ErasedRegister).register({ name: 'root', children: { 't.outlet.store': { kind: 'single', scope: 'root' } } }, Probe)
-    ;(slots as unknown as ErasedRegister).register({ name: 't.outlet.store' }, Probe)
-    const face = slots.slotOutletFace()
-    const { container } = await mountOutlet(face, 't.outlet.store')
-    const before = container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version')
-    // Register a second entry at a different priority: the mutation fires the
-    // subscription and the outlet re-renders (single-kind election keeps one
-    // winning cell; the version bump is the re-render signal).
-    ;(slots as unknown as ErasedRegister).register({ name: 't.outlet.store', priority: -1 }, Probe)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version')).not.toBe(before)
-    expect(container.querySelectorAll('[data-slot-entry]').length).toBeGreaterThanOrEqual(1)
+  it('throws StaleAuthorizationError after the dispatching registration is disposed', async () => {
+    const { register, runtime } = await boot()
+    let captured: ((h: unknown, key: string, owner: object, options?: object) => unknown) | undefined
+    const Captured = Html.component({
+      name: 'OutletStaleProbe',
+      props: componentProps<{ renderSlot: (h: unknown, key: string, owner: object, options?: object) => unknown }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: (h) => {
+        captured = h.props.renderSlot
+        return h.div
+      },
+    })
+    const disposeRoot = register({ name: 'root', children: { 't.outlet': { kind: 'single', scope: 'root' } } }, Captured)
+    register({ name: 't.outlet' }, PlainProbe)
+    const { container, scope } = await mountSlot(runtime, 'root')
+    try {
+      disposeRoot()
+      expect(() => captured!({}, 't.outlet', {})).toThrow(StaleAuthorizationError)
+    } finally {
+      await close(scope)
+      container.remove()
+    }
+  })
+
+  it('passes root owner props into the root component', async () => {
+    const { register, runtime } = await boot()
+    const OwnerProbe = Html.component({
+      name: 'OutletOwnerProbe',
+      props: componentProps<{ tag?: string }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: h => h.b.class('owner').children(String(h.props.tag ?? '')),
+    })
+    register({ name: 'root' }, OwnerProbe)
+    const { container, scope } = await mountSlot(runtime, 'root', { owner: { tag: 'OWNER' } })
+    try {
+      expect(container.querySelector('b.owner')?.textContent).toBe('OWNER')
+    } finally {
+      await close(scope)
+      container.remove()
+    }
   })
 })

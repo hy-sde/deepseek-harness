@@ -97,12 +97,12 @@ The panel projects the section list's live registrations (`entriesOfSlot`, so a 
 | [`src/client/slots.ts`](src/client/slots.ts) | Slot declarations and component props |
 | [`src/client/visibility.ts`](src/client/visibility.ts) | Presentation, the shared visibility state, the dock probes, and each Session's room to dock |
 | [`src/client/sections.ts`](src/client/sections.ts) | Section roster projection, the reader's stored order with Environment held first, and the move that changes it |
-| [`src/client/SessionPanel.tsx`](src/client/SessionPanel.tsx) | The panel, its dock probe, its section titles with their drag reordering, and Escape handling |
-| [`src/client/SessionPanelToggle.tsx`](src/client/SessionPanelToggle.tsx) | The header toggle and its indicators |
+| [`./src/client/SessionPanel.ts`](./src/client/SessionPanel.ts) | The panel, its dock probe, its section titles with their drag reordering, and Escape handling |
+| [`./src/client/SessionPanelToggle.ts`](./src/client/SessionPanelToggle.ts) | The header toggle and its indicators |
 | [`src/client/SessionPanel.module.css`](src/client/SessionPanel.module.css) | The panel's geometry, the dock probe, the request for the transcript's room, and the rules for marked rows |
-| [`src/client/ProjectRow.tsx`](src/client/ProjectRow.tsx) | The working folder row |
-| [`src/client/PanelFold.tsx`](src/client/PanelFold.tsx) | The fold control of a folded list, offered as a Component Factory |
-| [`src/client/PanelDetails.tsx`](src/client/PanelDetails.tsx) | The details in a row's hover card, offered as a Component Factory |
+| [`./src/client/ProjectRow.ts`](./src/client/ProjectRow.ts) | The working folder row |
+| [`./src/client/PanelFold.ts`](./src/client/PanelFold.ts) | The fold control of a folded list, offered as a Component Factory |
+| [`./src/client/PanelDetails.ts`](./src/client/PanelDetails.ts) | The details in a row's hover card, offered as a Component Factory |
 
 </details>
 

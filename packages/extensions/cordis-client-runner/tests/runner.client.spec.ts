@@ -115,7 +115,7 @@ async function boot(): Promise<Bench> {
   const invoke = vi.fn<() => Promise<unknown>>(() => Promise.resolve(null))
   const reported: Bench['reported'] = []
   // The crash seam is stood in so a test can report an entry failure without a
-  // React render, exactly as the renderer's boundary would; registrations still
+  // renderer pass, exactly as the renderer's boundary would; registrations still
   // go through the real service, so the entries are real.
   type EntryErrorListener = (slot: string, entry: unknown, error: unknown, info: { abdicated: boolean }) => void
   let listener: EntryErrorListener | undefined
@@ -149,7 +149,7 @@ async function boot(): Promise<Bench> {
       listener(slot, entry, error, { abdicated })
     },
     watching: () => listener !== undefined,
-    settle: async () => { await new Promise((resolve) => { setTimeout(resolve, 0) }) },
+    settle: async () => { await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 0) }) },
   }
 }
 
@@ -399,7 +399,7 @@ describe('render failures', () => {
       pluginRunId: RUN,
       failure: {
         slot: 'root',
-        message: 'your entry in slot "root" crashed while React rendered it: Cannot read properties of undefined',
+        message: 'your entry in slot "root" crashed while the Client rendered it: Cannot read properties of undefined',
         stack: expect.any(String),
         abdicated: true,
       },
@@ -428,7 +428,7 @@ describe('render failures', () => {
     expect(bench.reported[0]).toMatchObject({
       failure: {
         slot: 'factory:dynamic.factory',
-        message: 'your component in Factory "dynamic.factory" crashed while React rendered it: factory boom',
+        message: 'your component in Factory "dynamic.factory" crashed while the Client rendered it: factory boom',
         abdicated: false,
       },
     })

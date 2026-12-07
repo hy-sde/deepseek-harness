@@ -58,7 +58,7 @@ describe('Switch', () => {
   it('never submits a surrounding form', () => nativeDOM(container => Effect.gen(function*() {
     yield* BrowserHost.mountEffect(Toggle, { checked: false }, container)
     let submits = 0
-    container.querySelector('form')!.addEventListener('submit', event => { event.preventDefault(); submits += 1 })
+    container.querySelector('form')!.addEventListener('submit', (event) => { event.preventDefault(); submits += 1 })
     container.querySelector('button')!.click()
     yield* settle
     expect(submits).toBe(0)

@@ -11,13 +11,13 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
-import { SubagentHeaderLineage } from '../src/client/SubagentHeaderLineage.tsx'
-import type { SubagentCatalogInjected } from '../src/client/SubagentCatalog.tsx'
+import { SubagentHeaderLineage } from '../src/client/SubagentHeaderLineage.ts'
+import type { SubagentCatalogInjected } from '../src/client/SubagentCatalog.ts'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { en } from '../src/client/locales.ts'
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
-} from '../src/client/SubagentReadOnlyComposer.tsx'
+} from '../src/client/SubagentReadOnlyComposer.ts'
 import { apply, inject } from '../src/client/index.ts'
 
 function summary(partial: Partial<SessionSummary> & { id: SessionId }): SessionSummary {

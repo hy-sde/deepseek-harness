@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** Focus ownership remains separate from layout selection and validates captured lifetimes. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { mountComponent } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context } from '@deepseek-ai/cordis'
 import { activeDockPaneId, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
@@ -22,7 +23,28 @@ import { observeSidebarFocus, sidebarTargetFromElement } from '../src/client/foc
 
 const SESSION = 'focus-session' as SessionId
 const releases: Array<() => void> = []
-afterEach(() => { cleanup(); for (const release of releases.splice(0).reverse()) release(); document.body.replaceChildren() })
+const mounts: Array<{ dispose(): Promise<void> }> = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0)) await mount.dispose()
+  for (const release of releases.splice(0).reverse()) release()
+  document.body.replaceChildren()
+})
+
+/** A native modal foreground layer that reports its close requests. */
+async function mountModal(close: () => void) {
+  const Host = Html.component({
+    name: 'FocusModalHost', props: Schema.Struct({}), model: Schema.Null, message: Schema.Never,
+  }).make({
+    init: () => null, update: $ => $.model,
+    view: h => Modal(h as never, {
+      props: { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close' },
+      onEmit: { RequestedClose: () => { close(); return undefined } },
+    }) as never,
+  })
+  const mount = await mountComponent(Host as never, {})
+  mounts.push(mount)
+  return mount
+}
 
 function harness() {
   const ctx = new Context()
@@ -590,12 +612,12 @@ describe('page close and refresh', () => {
     expect(closeWindow).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['macos', 'windows', 'linux'] as const)('routes the close binding and native menu to the foreground modal on %s', (platform) => {
+  it.each(['macos', 'windows', 'linux'] as const)('routes the close binding and native menu to the foreground modal on %s', async (platform) => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn(), closeModal = vi.fn()
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
-    render(createElement(Modal, { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close', onClose: closeModal }))
+    await mountModal(closeModal)
     const context = { target: document.activeElement, region: 'page' as const, modal: 'settings' }
     const gesture = { code: 'KeyW', meta: platform === 'macos', control: platform !== 'macos', alt: false,
       shift: false, repeat: false, composing: false, defaultPrevented: false }
@@ -603,20 +625,26 @@ describe('page close and refresh', () => {
     registry.dispatch({ ...gesture, repeat: true }, context, vi.fn())
     expect(closeModal).not.toHaveBeenCalled()
     registry.dispatch(gesture, context, vi.fn())
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 10))
     expect(closeModal).toHaveBeenCalledTimes(1)
     registry.invoke('page.close' as ShortcutCommandId, context)
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 10))
     expect(closeModal).toHaveBeenCalledTimes(2)
     expect(closeWindow).not.toHaveBeenCalled()
     expect(h.layout().expanded).toBe(true)
   })
 
-  it.each(['macos', 'windows', 'linux'] as const)('closes the window from the Platform page above Settings on %s', (platform) => {
+  it.each(['macos', 'windows', 'linux'] as const)('closes the window from the Platform page above Settings on %s', async (platform) => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn(), closeModal = vi.fn()
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
-    render(createElement(Modal, { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close', onClose: closeModal }))
-    render(createElement('div', { role: 'dialog', 'aria-modal': 'true', 'data-shortcut-modal': 'platform' }))
+    await mountModal(closeModal)
+    const platformLayer = document.createElement('div')
+    platformLayer.setAttribute('role', 'dialog')
+    platformLayer.setAttribute('aria-modal', 'true')
+    platformLayer.setAttribute('data-shortcut-modal', 'platform')
+    document.body.append(platformLayer)
     let deliver: (input: DesktopShortcutInput) => void = () => {}
     releases.push(installNativeKeyboard(window, { subscribe: (listener) => { deliver = listener; return () => {} }, closeWindow: vi.fn() },
       registry, () => registry.config.getSnapshot()))

@@ -12,7 +12,8 @@ export function bindImageDrag(
     : { kind: 'blob', blob: original, name, mediaType: original.type, resourceAddress }
   let state: Preparation | undefined
   let dragged = false
-  const window = image.ownerDocument.defaultView!
+  const window = image.ownerDocument.defaultView
+  if (window === null) throw new Error('image drag requires a window')
   const release = (): void => {
     const previous = state
     state = undefined
@@ -23,9 +24,9 @@ export function bindImageDrag(
     if (src === '' || state !== undefined) return
     const current: Preparation = { abort: new AbortController(), failed: false }
     state = current
-    window.addEventListener('pointerup', event => { if (event.target !== image) release() }, { signal: current.abort.signal })
+    window.addEventListener('pointerup', (event) => { if (event.target !== image) release() }, { signal: current.abort.signal })
     window.addEventListener('blur', release, { once: true, signal: current.abort.signal })
-    void actions.prepare(source, current.abort.signal).then(prepared => {
+    void actions.prepare(source, current.abort.signal).then((prepared) => {
       if (current.abort.signal.aborted) prepared.release()
       else current.prepared = prepared
     }, (_error: unknown) => { current.failed = true })

@@ -3,14 +3,14 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { SubagentHeaderLineage } from './SubagentHeaderLineage.tsx'
-import type { SubagentCatalogInjected } from './SubagentCatalog.tsx'
-import { SubagentsProgress, SubagentsRunningIndicator, SubagentsSection } from './SubagentsSection.tsx'
+import { SubagentHeaderLineage } from './SubagentHeaderLineage.ts'
+import type { SubagentCatalogInjected } from './SubagentCatalog.ts'
+import { SubagentsProgress, SubagentsRunningIndicator, SubagentsSection } from './SubagentsSection.ts'
 import { createSubagentsSectionStore } from './subagents-store.ts'
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
-} from './SubagentReadOnlyComposer.tsx'
-import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
+} from './SubagentReadOnlyComposer.ts'
+import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.ts'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -28,12 +28,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-export type { SubagentCatalogInjected } from './SubagentCatalog.tsx'
-export type { SubagentHeaderLineageProps } from './SubagentHeaderLineage.tsx'
-export type { SubagentsProgressProps, SubagentsRunningIndicatorProps, SubagentsSectionProps } from './SubagentsSection.tsx'
+export type { SubagentCatalogInjected } from './SubagentCatalog.ts'
+export type { SubagentHeaderLineageProps } from './SubagentHeaderLineage.ts'
+export type { SubagentsProgressProps, SubagentsRunningIndicatorProps, SubagentsSectionProps } from './SubagentsSection.ts'
 export type {
   SubagentReadOnlyComposerProps, SubagentReadOnlyMatch,
-} from './SubagentReadOnlyComposer.tsx'
+} from './SubagentReadOnlyComposer.ts'
 
 /**
  * Required services for subagent presentation and navigation. `uiSession.sessionStatus` provides the

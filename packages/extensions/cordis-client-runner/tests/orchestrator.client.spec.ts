@@ -234,7 +234,7 @@ describe('approve', () => {
     await bench.orchestrator.approve(REQ, false)
     expect(bench.host.runHostHalf).toHaveBeenCalledWith(AGENT, PLUGIN, PACKAGE, 'run', REQ, false)
     expect(bench.host.getClientCode).toHaveBeenCalledWith(AGENT, PLUGIN, RUN)
-    // The load carries the session too: a crash while React renders it is
+    // The load carries the session too: a crash while the Client renders it is
     // reported back to whoever the run was carried out for.
     expect(bench.load).toHaveBeenCalledWith({
       pluginId: PLUGIN, packageId: PACKAGE, pluginRunId: RUN, agentId: AGENT, name: 'demo', code: 'return {}',

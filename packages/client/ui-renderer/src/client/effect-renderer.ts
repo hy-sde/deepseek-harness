@@ -1,17 +1,13 @@
 /**
- * Effect UI mount path: the second renderer, beside the React hydrate path in
- * `renderer.ts`. React keeps 'root'; an Effect subtree mounts at a declared
- * slot through `ctx.effectRenderer.mount(key, element)`.
- *
- * Five-shares mapping (contract frozen in ui-slots): the React owner site
- * stays the composition authority — the mounted component receives
- * owner-derived plain data, root standard props, the `t` seat, and the
- * entry's store snapshot as data props. `renderSlot` and factory seats stay
- * React-only in M1; a React consumer of the same slot keeps the ordinary
- * contract because this path never touches the React renderer.
+ * Effect UI mount face: the web boot kernel mounts the application root
+ * through `ctx.effectRenderer.mount(key, element)`. A mounted component
+ * receives its derived data props — root standard props, the `t` seat, and
+ * the entry's store snapshot — and reads runtime sources as atoms against the
+ * mount's own `AtomRegistry`.
  * @module @deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts
  */
 import { BrowserHost } from '@effect/ui/html'
+import { AtomRegistry } from 'effect/reactivity'
 import { Effect, Exit, Scope } from 'effect'
 import type { Effect as EffectType } from 'effect/Effect'
 import type { Fiber } from 'effect/Fiber'
@@ -29,7 +25,7 @@ export interface EffectMount {
   dispose: () => void
 }
 
-/** The Effect-UI mount seam beside the React renderer. */
+/** The Effect-UI mount seam. */
 export interface EffectRendererService {
   /**
    * Mount the registered entry of one declared slot into a container element.
@@ -38,8 +34,7 @@ export interface EffectRendererService {
    * ({@link EffectHostFace.onEntryChange}); faces without that subscription
    * fail loud on an empty slot.
    * @param key - declared SlotMap key; mounts the first registered entry.
-   * @param container - element the Effect tree owns; the React tree must keep
-   * this element out of its own render output.
+   * @param container - element the mounted Effect tree owns.
    * @returns mount handle, valid across the pending and mounted phases.
    */
   mount(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount
@@ -55,7 +50,7 @@ export interface EffectRendererService {
 export interface EffectHostFace {
   /** Registered entries for one key. */
   entries(key: string): readonly StoredEntry[]
-  /** Current root standard binding (props + hooks/keyedHooks source registry). */
+  /** Current root standard binding (plain props plus the sources/keyedSources registry). */
   rootBinding(): StandardSourceBinding
   /** The installed locale face's namespace binder, or undefined when absent. */
   localeSeat(ns: string): Translate | undefined
@@ -94,7 +89,7 @@ interface PreparedMount {
 }
 
 /**
- * The second renderer. Mounts run inside their own `Scope` (fork discipline:
+ * The mount path. Mounts run inside their own `Scope` (fork discipline:
  * `Effect.runFork` fibers are unparented, so teardown closes the scope, which
  * interrupts the mount fiber through its scope finalizers), keep their
  * `Root` for `setProps`/`send`, and are keyed per slot so a stale dispose
@@ -283,10 +278,14 @@ export class EffectRenderer implements EffectRendererService {
       Effect.provideService(
         (Effect.gen(function*() {
           record.root = undefined
+          const readers = yield* Effect.acquireRelease(
+            Effect.sync(() => AtomRegistry.make()),
+            registry => Effect.sync(() =>{  registry.dispose() }),
+          )
           const root = yield* BrowserHost.mountEffect(prepared.component, prepared.props, record.container, {
             head: false,
             key: `slot:${key}`,
-          })
+          }).pipe(Effect.provideService(AtomRegistry.AtomRegistry, readers))
           record.root = root
           // Hold the mount open for the record's lifetime; teardown closes the
           // record scope, which interrupts this fiber through its scope finalizer.

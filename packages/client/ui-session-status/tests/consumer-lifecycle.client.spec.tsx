@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 /** Plugins that render `useSessionStatus` follow the status table's plugin lifecycle in the real Loader and renderer. */
-import { act } from '@testing-library/react'
 import { expect, onTestFinished, vi } from 'vitest'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 
@@ -20,19 +19,20 @@ it('unloads hook consumers with the status table and renders them again after it
   const slotText = (name: string) => client.container!.querySelector(`[data-slot="${name}"]`)?.textContent ?? ''
   const status = entry(STATUS)
   if (status === undefined) throw new Error(`${STATUS} is not in the roster`)
+  await client.flush()
 
   expect(consumers()).toEqual([true, true])
   expect(slotText('sidebar.workspaces')).toContain('Workspaces')
   expect(slotText('main.conversation')).toContain('Choose a workspace to start')
 
-  await act(async () => { await status.update({ disabled: true }) })
+  await status.update({ disabled: true })
   await client.flush()
 
   expect(consumers()).toEqual([false, false])
   expect(slotText('sidebar.workspaces')).not.toContain('Workspaces')
   expect(slotText('main.conversation')).not.toContain('Choose a workspace to start')
 
-  await act(async () => { await status.update({ disabled: false }) })
+  await status.update({ disabled: false })
   await client.flush()
 
   expect(consumers()).toEqual([true, true])

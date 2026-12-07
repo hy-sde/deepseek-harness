@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { CODE_HIGHLIGHT_EXTENSIONS } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '../index.ts'
-import { CodeBody } from './CodeBody.tsx'
+import { CodeBody } from './CodeBody.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 const ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/code'

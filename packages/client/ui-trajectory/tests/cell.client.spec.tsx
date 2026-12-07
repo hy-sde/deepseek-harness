@@ -10,7 +10,7 @@ import {
   formatElapsedSeconds as formatElapsedSecondsWithLocale,
   TrajectoryCell as LocalizedTrajectoryCell,
   type TrajectoryCellKind,
-} from '../src/client/TrajectoryCell.tsx'
+} from '../src/client/TrajectoryCell.ts'
 import { formatDurationMillis as formatDurationMillisWithLocale } from '../src/client/trajectory-record.ts'
 import { t } from './locale.client.ts'
 

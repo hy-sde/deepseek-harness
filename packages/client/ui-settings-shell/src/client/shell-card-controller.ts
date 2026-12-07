@@ -29,8 +29,8 @@ export interface ShellCardState extends SettingsFormShell {
 
 /** The registration-side face the shell page's slot entry injects. */
 export interface ShellCardFace extends SettingsFormActions {
-  hooks: {
-    /** Page snapshot bound by the renderer as useShellCard. */
+  sources: {
+    /** Page snapshot bound by the renderer as the `shellCard` source atom. */
     shellCard: SnapshotStore<ShellCardState>
   }
 }
@@ -59,7 +59,7 @@ export class ShellCardController {
    * @returns the page's snapshot and its form actions.
    */
   inject(): ShellCardFace {
-    return { hooks: { shellCard: this.store }, ...this.form.actions() }
+    return { sources: { shellCard: this.store }, ...this.form.actions() }
   }
 
   /** Release the form subscription. */

@@ -53,7 +53,7 @@ One `conversation.session.panel.section` registration renders the section body; 
 
 | File | Role |
 |---|---|
-| [`src/client/JobsSection.tsx`](src/client/JobsSection.tsx) | The section: live and settled rows, durations, the stop control, output panels |
+| [`./src/client/JobsSection.ts`](./src/client/JobsSection.ts) | The section: live and settled rows, durations, the stop control, output panels |
 | [`src/client/jobs-store.ts`](src/client/jobs-store.ts) | Per-Session store of cleared rows |
 | [`src/client/index.ts`](src/client/index.ts) | Session panel section registration and the dictionaries |
 | [`src/client/locales.ts`](src/client/locales.ts) | The `job` namespace copy (zh source of truth) |

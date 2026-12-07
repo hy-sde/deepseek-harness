@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { FileRouteAction } from '../src/client/FileRouteAction.tsx'
+import { FileRouteAction } from '../src/client/FileRouteAction.ts'
 import { en } from '../src/client/locales.ts'
 import type { OpenInAppOutcome } from '../src/client/outcome.ts'
 

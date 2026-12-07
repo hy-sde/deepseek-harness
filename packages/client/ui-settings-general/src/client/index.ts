@@ -32,30 +32,30 @@ import type {
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
-import { SettingsRoot } from './SettingsRoot.tsx'
-import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
+import { SettingsRoot } from './SettingsRoot.ts'
+import { DesktopUpdateBadge } from './DesktopUpdateIndicator.ts'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource } from './desktop-channel-source.ts'
-import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
+import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
-import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
-import { GeneralSection } from './GeneralSection.tsx'
-import { SettingsSectionView } from './SettingsSectionView.tsx'
-import { CurrentVersionRow } from './CurrentVersionRow.tsx'
-import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
-import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
-import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
+import { CloseLabel, HeaderContent, TriggerContent } from './chrome.ts'
+import { GeneralSection } from './GeneralSection.ts'
+import { SettingsSectionView } from './SettingsSectionView.ts'
+import { CurrentVersionRow } from './CurrentVersionRow.ts'
+import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.ts'
+import { SettingsDocumentAction } from './SettingsDocumentAction.ts'
+import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.ts'
 import { SettingsDocumentStore } from './settings-document-store.ts'
-import { HostReleasePrompt, type HostReleasePromptInjected } from './HostReleasePrompt.tsx'
+import { HostReleasePrompt, type HostReleasePromptInjected } from './HostReleasePrompt.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type SettingsKey } from './locales.ts'
 
 export type {
   CloseLabelProps, HeaderContentProps, TriggerContentProps,
-} from './chrome.tsx'
+} from './chrome.ts'
 export type {
   GeneralSectionComponentProps,
-} from './GeneralSection.tsx'
-export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.tsx'
+} from './GeneralSection.ts'
+export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.ts'
 export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
 export type { SettingsKey } from './locales.ts'
@@ -86,7 +86,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({
-      hooks: { developerTools: ctx.configForms.developerTools.enabled },
+      sources: { developerTools: ctx.configForms.developerTools.enabled },
       setEnabled: async (enabled) => {
         const settings = ctx.configForms.get<{ enabled: boolean }>('ui-settings')
         const previous = settings.getSnapshot().value?.enabled
@@ -113,18 +113,18 @@ export function apply(ctx: ClientContext): void {
     ctx.effect(() => () => { channel.dispose() }, 'ui-settings-general: desktop channel')
     ctx.slots.inject('settings.general.item', () => ctx.slots.register({
       name: 'settings.general.item', id: 'desktop-update-channel', order: 95, locale: NS,
-      inject: () => ({ hooks: { channel: channel.store }, select: (value: 'nightly' | 'stable') => channel.select(value) }),
+      inject: () => ({ sources: { channel: channel.store }, select: (value: 'nightly' | 'stable') => channel.select(value) }),
     }, DesktopChannelRow))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'desktop-channel-toast', locale: NS,
-      inject: () => ({ hooks: { channel: channel.store },
+      inject: () => ({ sources: { channel: channel.store },
         dismiss: (sequence: number) => { channel.dismissNotice(sequence) }, openConfiguration: () => { desktopUpdate.open() } }),
     }, DesktopChannelToast))
   }
 
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
     name: 'sidebar.toggle.badge', locale: NS,
-    inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
+    inject: () => ({ sources: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
   }, DesktopUpdateBadge))
 
   // Copy freshness is framework-owned: components read the standard `t`
@@ -139,7 +139,7 @@ export function apply(ctx: ClientContext): void {
     ? undefined
     : (): SettingsDocumentActionInjected => ({
       controller: documentController,
-      hooks: { snapshot: documentController.store },
+      sources: { snapshot: documentController.store },
     })
   ctx.effect(() => () => { documentController?.dispose() }, 'ui-settings-general: document action directory')
   // The settings shell: this package occupies the sidebar-owned hole and
@@ -155,7 +155,7 @@ export function apply(ctx: ClientContext): void {
   const shellInjected = (): SettingsRootInjected => ({
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },
-    hooks: {
+    sources: {
       shortcuts: ctx.shortcuts.catalog,
       desktopUpdate: desktopUpdate.store,
       connectionState: connection.state,
@@ -275,13 +275,14 @@ export function apply(ctx: ClientContext): void {
     order: 0,
     label: () => t('general.nav'),
     locale: NS,
+    inject: () => ({}),
     children: { 'settings.general.item': { kind: 'list', scope: 'root' } },
   }, GeneralSection))
   // The page's module system applies no plugin update from another Host release; this dialog offers the reload.
   const releasePromptInjected = (): HostReleasePromptInjected => ({
     dismissRelease: () => { ctx.modules.entries.dismissRelease() },
     reloadPage: () => { globalThis.location.reload() },
-    hooks: { releaseChange: ctx.modules.entries.releaseChange },
+    sources: { releaseChange: ctx.modules.entries.releaseChange },
   })
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'host-release-change', locale: NS, inject: releasePromptInjected,

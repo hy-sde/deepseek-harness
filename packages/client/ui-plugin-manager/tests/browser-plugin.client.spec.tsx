@@ -12,13 +12,13 @@ import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { allowAllAccess, StaticRemoteAccess, TestRemote, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import * as settings from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject, NS, PANEL_ID } from '../src/client/index.ts'
-import { PluginManagerPage } from '../src/client/PluginManagerPage.tsx'
-import { PluginRefreshToast, type PluginRefreshToastFace } from '../src/client/PluginRefreshToast.tsx'
-import { PluginsPanelIcon } from '../src/client/PluginsPanelIcon.tsx'
+import { PluginManagerPage } from '../src/client/PluginManagerPage.ts'
+import { PluginRefreshToast, type PluginRefreshToastFace } from '../src/client/PluginRefreshToast.ts'
+import { PluginsPanelIcon } from '../src/client/PluginsPanelIcon.ts'
 import type { PluginManagerFace } from '../src/client/manager-store.ts'
 import type { createNavigationStore } from '../src/client/navigation-store.ts'
-import type { PluginsSettingsLinkInjected } from '../src/client/PluginsSettingsLink.tsx'
-import type { ClientSyncFace } from '../src/client/PluginManagerPage.tsx'
+import type { PluginsSettingsLinkInjected } from '../src/client/PluginsSettingsLink.ts'
+import type { ClientSyncFace } from '../src/client/PluginManagerPage.ts'
 
 usePinnedBrowserLanguages('zh-CN')
 beforeEach(() => { localStorage.clear() })

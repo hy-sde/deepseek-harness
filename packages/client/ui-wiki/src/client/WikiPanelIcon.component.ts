@@ -11,6 +11,8 @@
  */
 import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './WikiPanelIcon.module.css'
 
 /** Props the Effect mount binds for the wiki icon. */
@@ -29,17 +31,14 @@ export const WikiPanelIconEffect = Html.component({
       _tag: Schema.Literal('Noop'),
     }),
   ]),
-  props: Schema.Struct({
-    size: Schema.Number,
-    active: Schema.Boolean,
-  }),
+  props: componentProps<ComposedProps<'sidebar.panellist', string, never, undefined, object, never, 'wiki'>>(),
 }).make({
   init: () => ({}),
   update: $ => $.model,
   view: h =>
     h.span
       .class(css.glyph)
-      .style({ fontSize: `${h.props.size as number}px` })
+      .style({ fontSize: `${h.props.size}px` })
       .attr('aria-hidden', 'true')
       .children('❖'),
 })

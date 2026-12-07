@@ -1,21 +1,23 @@
+/** Registrations of the Chat-owned keyed node renderers and factories. */
 import type { Context } from '@deepseek-ai/cordis'
-import { compactionRows } from './compaction-preview.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { NS } from '../locale.ts'
-import { AssistantNodeView, type AssistantNodeInjected } from './AssistantNodeView.tsx'
+import { AssistantNodeView, type AssistantNodeInjected } from './AssistantNodeView.ts'
 import { sessionFilePath } from '../file-path.ts'
-import { CommandNodeView, ManualCompactionNodeView } from './CommandNodeView.tsx'
+import { CommandNodeView, ManualCompactionNodeView } from './CommandNodeView.ts'
 import {
   CompactionNodeView, ContextMessageNodeView, InheritedHistoryNodeView, RetryNodeView, TurnErrorNodeView,
   TurnMaxTokensNodeView, UnknownNodeView, UserMessageNodeView,
-} from './MessageItem.tsx'
-import { DefaultReasoningBody, ReasoningContent } from './ReasoningContent.tsx'
-import { SystemPromptNodeView } from './SystemPromptRow.tsx'
-import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
-import { TurnTailNodeView } from './TurnTailNodeView.tsx'
-import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
+} from './MessageItem.ts'
+import { compactionRows } from './compaction-preview.ts'
+import { DefaultReasoningBody, ReasoningContent } from './ReasoningContent.ts'
+import { SystemPromptNodeView } from './SystemPromptRow.ts'
+import { TurnProcessNodeView } from './TurnProcessNodeView.ts'
+import { TurnTailNodeView } from './TurnTailNodeView.ts'
+import { TurnTriggerNodeView } from './TurnTriggerNodeView.ts'
+import { seat } from '../native-seat.ts'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
@@ -35,26 +37,27 @@ export function registerChatNodeRenderers(
     name: 'conversation.chat.reasoning.content',
     scope: 'root',
     locale: NS,
-  }, ReasoningContent))
+  }, seat(ReasoningContent)))
   ctx.slots.inject('conversation.chat.reasoning.body', () => ctx.slots.register({
     name: 'conversation.chat.reasoning.body',
     priority: 100,
-  }, DefaultReasoningBody))
+  }, seat(DefaultReasoningBody)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'user', locale: NS,
+    inject: () => ({ sources: { presentation } }),
     children: { 'conversation.chat.user.before': { kind: 'chain', scope: 'session' } },
-  }, UserMessageNodeView))
+  }, seat(UserMessageNodeView)))
   // Steering rows share the renderer without owning the message-source seat.
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'steering', locale: NS,
-    inject: () => ({ renderSlotChain: () => null }),
-  }, UserMessageNodeView))
+    inject: () => ({ sources: { presentation } }),
+  }, seat(UserMessageNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView))
+    { name: 'conversation.chat.node', key: 'context', locale: NS }, seat(ContextMessageNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-trigger', locale: NS }, TurnTriggerNodeView))
+    { name: 'conversation.chat.node', key: 'turn-trigger', locale: NS }, seat(TurnTriggerNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'system-prompt', locale: NS }, SystemPromptNodeView))
+    { name: 'conversation.chat.node', key: 'system-prompt', locale: NS }, seat(SystemPromptNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
     key: 'assistant-step',
@@ -64,41 +67,41 @@ export function registerChatNodeRenderers(
       'conversation.chat.message.images': { kind: 'single', scope: 'session' },
     },
     inject: (sessionId): AssistantNodeInjected => ({
-      hooks: { presentation },
+      sources: { presentation },
       resolveFilePath: sessionFilePath(ctx, sessionId),
       fileMentions: (owner, getFileTriggerProps) => ctx.get('chatFileMentions')?.forClosing(owner, sessionId, getFileTriggerProps),
     }),
-  }, AssistantNodeView))
+  }, seat(AssistantNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
     key: 'command',
     locale: NS,
     children: { 'conversation.chat.commandview': { kind: 'keyed', scope: 'session' } },
-  }, CommandNodeView))
+  }, seat(CommandNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'manual-compaction', locale: NS, inject: injectCompaction }, ManualCompactionNodeView))
+    { name: 'conversation.chat.node', key: 'manual-compaction', locale: NS, inject: injectCompaction }, seat(ManualCompactionNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'compaction', locale: NS, inject: injectCompaction }, CompactionNodeView))
+    { name: 'conversation.chat.node', key: 'compaction', locale: NS, inject: injectCompaction }, seat(CompactionNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'inherited-history', locale: NS }, InheritedHistoryNodeView))
+    { name: 'conversation.chat.node', key: 'inherited-history', locale: NS }, seat(InheritedHistoryNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'model-retry', locale: NS }, RetryNodeView))
+    { name: 'conversation.chat.node', key: 'model-retry', locale: NS }, seat(RetryNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-error', locale: NS }, TurnErrorNodeView))
+    { name: 'conversation.chat.node', key: 'turn-error', locale: NS }, seat(TurnErrorNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, TurnMaxTokensNodeView))
+    { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, seat(TurnMaxTokensNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-process', locale: NS }, TurnProcessNodeView))
+    { name: 'conversation.chat.node', key: 'turn-process', locale: NS }, seat(TurnProcessNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
     key: 'turn-tail',
     locale: NS,
-    inject: () => ({ hooks: { performanceUsage } }),
+    inject: () => ({ sources: { performanceUsage, presentation } }),
     children: {
       'conversation.chat.turnTail': { kind: 'list', scope: 'session' },
       'conversation.chat.assistant-actions': { kind: 'list', scope: 'session' },
     },
-  }, TurnTailNodeView))
+  }, seat(TurnTailNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'unknown', locale: NS }, UnknownNodeView))
+    { name: 'conversation.chat.node', key: 'unknown', locale: NS }, seat(UnknownNodeView)))
 }

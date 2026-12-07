@@ -2,7 +2,7 @@
 
 English | [中文](slots.zh.md)
 
-Slots are the Web Client's typed React composition system. [`dsh-client-ui-slots`](../../packages/client/ui-slots/README.md) defines the React-free registry and type algebra; [`dsh-client-ui-renderer`](../../packages/client/ui-renderer/README.md) binds observable sources to hooks, renders the tree, and owns React contexts internally. A feature plugin contributes UI through `ctx.slots.register()` and never imports another feature plugin's component.
+Slots are the Web Client's typed composition system. [`dsh-client-ui-slots`](../../packages/client/ui-slots/README.md) defines the registry and type algebra; [`dsh-client-ui-renderer`](../../packages/client/ui-renderer/README.md) mounts the tree as native `@effect/ui` components, binds observable sources to Atoms, and renders every declared slot through its own outlet. A feature plugin contributes UI through `ctx.slots.register()` and never imports another feature plugin's component.
 
 This page documents slot ownership, component inputs, extension APIs, and the shipped hierarchy. The surrounding boot, Remote, Client model, and Conversation paths are in [Web Client architecture](web-client.md).
 
@@ -24,32 +24,58 @@ The root-scoped lists `sidebar.panellist.actions`, `conversation.session.header.
 
 Declaring a child has three effects: it makes the child key live, authorizes that parent entry's `renderSlot` or `renderSlotChain` call, and records the runtime dispatch specification. One live entry owns each declaration. Registering into an undeclared slot or declaring a child already owned elsewhere fails during plugin activation.
 
-`root` is the only built-in declaration and the only key rendered through the Cordis service itself. `ui-renderer` calls `ctx.slots.renderSlot('root', {})`; every descendant is rendered through the `renderSlot` or `renderSlotChain` prop of the entry that declared it.
+`root` is the only built-in declaration and the only key mounted through the Cordis service itself. `ui-renderer` calls `ctx.effectRenderer.mount('root', container, extraProps)`; every descendant is rendered through the `renderSlot`, `renderSlotChain`, or `renderFactorySlot` prop of the entry that declared it.
 
 Registrations and declarations follow Cordis effect lifetimes. Disposing an entry removes its contribution and recursively collapses the child slots it declared. A feature that contributes into another package's slot therefore uses `ctx.slots.inject(key, callback)`: the callback runs for each declaration lifetime, its effects are removed when the owner collapses, and it runs again if the owner is mounted again.
 
-```tsx ignore-check
+```ts ignore-check
 import type { Context } from '@deepseek-ai/cordis'
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { Button, componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps, HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 
-type HeaderActionProps = PropsRuntime<'conversation.session.header.actions'>
-
-function HeaderAction({ useSession }: HeaderActionProps) {
-  const running = useSession(snapshot => snapshot.running)
-  return <button disabled={running}>Review</button>
+/** What the apply closure supplies: plain data plus one private live source. */
+interface Injected {
+  label: string
+  openReview: () => void
+  sources: { sessions: HostObservable<SessionListState> }
 }
+
+type Props = ComposedProps<
+  'conversation.session.header.actions', string, never, undefined, Injected, never, undefined
+>
+
+const ActiveCount = atomRead('ReviewHeader.activeCount', (sessions: SessionListState) => sessions.ids.length)
+
+const ReviewHeader = Html.component({
+  name: 'ReviewHeader',
+  props: componentProps<Props>(),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { count: { owner: ActiveCount, select: (_model, props) => props.sources.sessions } },
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => Button(h, { variant: 'ghost', size: 'sm' })
+    .attr('aria-label', h.props.label)
+    .on('click', () => { h.props.openReview() })
+    .children(String(h.reads.count)),
+})
 
 export const inject = ['slots']
 
 export function apply(ctx: Context): void {
-  ctx.slots.inject('conversation.session.header.actions', () =>
-    ctx.slots.register({
-      name: 'conversation.session.header.actions',
-      id: 'review',
-      order: 100,
-    }, HeaderAction))
+  const t = ctx.locale.bind('conversation')
+  ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+    name: 'conversation.session.header.actions',
+    id: 'review',
+    order: 100,
+    inject: (): Injected => ({ label: t('ask.review'), openReview, sources: { sessions } }),
+  }, ReviewHeader))
 }
 ```
 
@@ -65,8 +91,8 @@ The slot declaration fixes two independent axes.
 | cardinality | `chain` | Each entry supplies a pure `select(owner)` function. The first non-null result in priority order renders and receives that result as `matched`; otherwise the owner fallback renders. |
 | cardinality | `hoc` | Entries nest around the owner's `renderSlot(key, owner, { children })` content, lowest outermost; an optional `key` selects layers by the owner's `entryKey`. See [Hoc layers](#hoc-layers). |
 | scope | `root` | One root-scoped component and store instance. |
-| scope | `session-maybe` | Inherits the surrounding Provider binding but stays renderable without one; Session values are optional. |
-| scope | `session` | Requires a resolved surrounding Provider binding and receives definite Session values. |
+| scope | `session-maybe` | Inherits the surrounding Session binding but stays renderable without one; Session values are optional. |
+| scope | `session` | Requires a resolved surrounding Session binding and receives definite Session values. |
 
 `priority` is a shadowing rank for `single`, `list`, `keyed`, and `hoc` cells and an election order for `chain`. Lower values run or render first. Ordinary additive contributions should choose a fresh list or hoc `id`, or keyed `key`; intentionally reusing a shipped cell replaces its presentation.
 
@@ -82,7 +108,7 @@ Layers nest by ascending `order`, then `priority`, then registration order, lowe
 - Errors: a crashed layer reports its error and renders its `children` at the occurrence that failed, for the rest of that occurrence's mount even when its owner props change. The layer stays registered, so other occurrences, including those dispatching the same key, keep it, and a remounted occurrence renders it again. An error thrown by the wrapped content passes every layer and is reported against none; a layer that wraps its `children` in its own error boundary catches it as an internal wrapper error rather than the original.
 - Layout: the outlet inserts a `display: contents` `[data-slot]` element between the owner and its content, so owner selectors cannot rely on the content being a direct child. A layer that wraps its `children` must not create a box of its own unless its slot documents otherwise — for example, use `display: contents` — or the content leaves its parent's layout.
 
-The [context-menu plugin](../../packages/client/ui-context-menu/README.md) contributes `useContextMenu` through `provideRoot`; every scope receives the same plugin-owned trigger factory. Its prop and retained handlers retire when the provider unloads. Its root-scoped keyed `contextMenu.icon` Slot renders business-owned icons from action metadata.
+The [context-menu plugin](../../packages/client/ui-context-menu/README.md) contributes the `contextMenuPart` capability through `provideRoot`; every scope receives the same plugin-owned trigger factory, and it retires when the provider unloads. Its root-scoped keyed `contextMenu.icon` Slot renders business-owned icons from action metadata.
 
 ## Component inputs
 
@@ -90,55 +116,57 @@ A registered component receives inputs assembled at its binding site. Components
 
 | Input | Declared by | Component type |
 |---|---|---|
-| owner values and standard scope values | the `SlotMap` row and installed scope adapters | `PropsRuntime<K>` |
+| owner values, standard plain props, and `sources`/`keyedSources` atoms | the `SlotMap` row and installed scope adapters | `PropsRuntime<K>` |
 | authorized child renderers | the registration's `children` keys | `PropsRenderSlots<S>` |
-| selector hook and mutation callbacks for shared view state | the registration's `store` | `PropsStore<H>` |
-| private data, callbacks, and observable hooks | the registration's `inject` factory | `InjectFace<I>` |
+| store state Atom and mutation callbacks | the registration's `store` | `PropsStore<H>` |
+| private data, callbacks, and source atoms | the registration's `inject` factory | `InjectFace<I>` |
 | localized `t` function | the registration's `locale` namespace | `PropsLocale<N>` |
 | selected chain value | the registration's `select` result | `matched` through `ComposedProps` |
 | wrapped owner content | the `SlotMap` row's `hoc` kind | `children` through `ComposedProps` |
 
-`SessionProvider` is also present in `PropsRenderSlots` when an entry declares a `session` or `session-maybe` child. With no `session` prop it inherits the surrounding binding; an explicit `SessionReference` or `undefined` overrides only that subtree. The Provider does not key its whole body. A strict `session` entry remounts when its binding generation changes. A blank `session-maybe` entry adopts its first binding without remounting, then remounts for a later generation or a return to absence.
+A live input is read through the definition's `reads`, not by subscribing in `view`: each entry names an `atomRead` owner and a `select` that returns the Atom from `props.sources`, `props.keyedSources`, or `props.store`, and the mounted tree's `AtomRegistry` owns the subscription. `h.reads.<name>` is the selected value in `view`; `$.reads.<name>` is the same value in `update`.
 
-Components never receive `ctx`. Parent-owned point-in-time values enter through the owner argument to `renderSlot`; shared view state uses a declared store; services and model objects stay in the `apply` closure and are projected into callbacks or observable sources.
+`SessionArea` is also present in `PropsRenderSlots` when an entry declares a `session` or `session-maybe` child. With no `session` prop it inherits the surrounding binding; an explicit `SessionReference` overrides only that subtree, and the owner's `empty` branch renders when no binding resolves. A strict `session` entry remounts when its binding generation changes. A blank `session-maybe` entry adopts its first binding without remounting, then remounts for a later generation or a return to absence.
 
-## Framework-provided hooks
+Components never receive `ctx`. Parent-owned point-in-time values enter through the owner argument to `renderSlot`; shared view state uses a declared store; services and model objects stay in the `apply` closure and are projected into callbacks or source atoms.
 
-The shipped adapters add these standard props. They are available according to the target slot's scope, independent of which package registered the component.
+## Framework-provided data
+
+The shipped adapters add these standard props. They are available according to the target slot's scope, independent of which package registered the component. Plain props are values; `sources` and `keyedSources` are Atoms that a component reads through its `reads` entries.
 
 | Availability | Props | Owner |
 |---|---|---|
-| every scope | `useSessions`, `useSessionRetainInfo`, `useSessionAccess` | `ui-session` |
-| every scope | `useSessionStatus` | `ui-session-status` |
-| every scope | `useWorkspaces`, `useWorkspaceAccess` | `ui-workspace` |
-| every scope | `useRemoteAccess` (the `global` resource) | `api-remote-access` |
-| every scope | `usePanelInfo` | `ui-layout` |
-| `session` | `sessionId`, `useSession`, `useProjection`, `useAccess` (the bound Session's answer) | `ui-session` |
-| `session-maybe` | optional `sessionId`, `useSession`, `useProjection`, `useAccess` results | `ui-session` |
-| `session` | `useConversation`, `useInput`, `inputActions` | `ui-conversation` |
-| `session-maybe` | optional `useConversation`, `useInput`, `inputActions` results | `ui-conversation` |
-| `session` | `useChat` | `ui-chat` |
-| `session` | `useTrajectory` | `ui-trajectory` |
+| every scope | `sources.sessions`; `keyedSources.sessionRetainInfo(sessionId)`, `keyedSources.sessionAccess(sessionId, action)` | `ui-session` |
+| every scope | `sources.sessionStatus` | `ui-session-status` |
+| every scope | `sources.workspaces`; `keyedSources.workspaceAccess(workspaceId, action)` | `ui-workspace` |
+| every scope | `keyedSources.resource(address)` | `client-resources` |
+| every scope | `sources.panelInfo` | `ui-layout` |
+| `session` | `sessionId`; `sources.session`; `keyedSources.projection(key)`; `keyedSources.access(action)` | `ui-session` |
+| `session-maybe` | optional `sessionId` and the same sources, whose selected values may be `undefined` | `ui-session` |
+| `session` | `sources.conversation`, `sources.input`; `inputActions` | `ui-conversation` |
+| `session-maybe` | optional `sources.conversation`, `sources.input`, `inputActions` | `ui-conversation` |
+| `session` | `sources.chat` | `ui-chat` |
+| `session` | `sources.trajectory` | `ui-trajectory` |
 
-The renderer also creates `useStore` from a declared store and `t` from a declared locale namespace. These are registration-derived props rather than global standard props.
+The renderer also supplies the `store` Atom and `actions` from a declared store and `t` from a declared locale namespace. These are registration-derived props rather than global standard props.
 
-Framework and domain-adapter owners may extend the standard set through `ctx.slots.provideRoot()` or `ctx.uiSession.provide()` together with the corresponding `GlobalStandardProps`, `SessionStandardProps`, or `SessionMaybeStandardProps` declaration merge. A feature component should not create a React hook prop itself or add a global standard prop for entry-private data.
+Framework and domain-adapter owners may extend the standard set through `ctx.slots.provideRoot()` or `ctx.uiSession.provide()` together with the corresponding `GlobalStandardSources`, `SessionStandardSources`, `SessionMaybeStandardSources`, and keyed-source declaration merges. A feature component should not add a global standard prop for entry-private data.
 
 ## Developer-provided injection
 
 The `inject` option on a registration is the ordinary feature-owned injection point. Its factory runs in the plugin's `apply` world, may close over injected Cordis services, and returns only the data and callbacks that the component needs. For a `session` slot it receives `sessionId`; for `session-maybe` it receives `sessionId | undefined`; when a store is declared it also receives the store's bound actions.
 
-A reserved `hooks` object in that return value accepts bare `getSnapshot`/`subscribe` sources. The renderer converts `hooks: { status }` into a `useStatus(selector)` component prop and caches the binding by source identity. Components do not receive the source itself and do not call `useSyncExternalStore` directly.
+A reserved `sources` object in that return value accepts bare `getSnapshot`/`subscribe` sources or Atoms, and a `sources` snapshot reaches the component as an Atom prop; `keyedSources` holds `(key, member?) => source` resolvers and reaches the component as an Atom-returning function. The renderer caches the binding by source identity, and the component subscribes only through the `reads` entries it declares.
 
-The owner of a slot may put an `inject` face in the child declaration when every occupant needs the same capability. Plain members reach all occupants unchanged. Function-valued members inside its `hooks` object are hook factories; they receive the slot's standard props and optional per-render `hookContext`, then return the constrained hook exposed to the occupant. `conversation.chat.node` uses this mechanism to provide `useTurnData(key)` for the node currently being rendered.
+The owner of a slot may put an `inject` face in the child declaration when every occupant needs the same capability. Plain members reach all occupants unchanged. A function-valued member inside its `sources` object is a `SlotSourceFactory`: it receives the slot's standard props and the occurrence `hookContext`, then returns the source exposed to the occupant. `sidebar.right.pane.tab` uses this mechanism to project `sources.tabInfo` for the tab currently being rendered.
 
-Use owner props for values already known at one render occurrence, registration `inject` for one entry's callbacks and private observables, slot-level `inject` for a capability controlled by the slot owner, and a declared store for mutable view state shared across entries or preserved across remounts. React nodes compose through child slots, not through injected values.
+Use owner props for values already known at one render occurrence, registration `inject` for one entry's callbacks and private sources, slot-level `inject` for a capability controlled by the slot owner, and a declared store for mutable view state shared across entries or preserved across remounts. Markup composes through child slots or a headless component's `view` closure, not through injected values.
 
 <a id="current-hierarchy"></a>
 
 ## Conversation hierarchy
 
-The following Conversation paths distinguish declaration owners from reusable Factory roots; unrelated shell positions are omitted. An entry owns its declared children, while a Factory owns its child declarations for the lifetime of its registered definition. Bracketed names identify the default React components; a plain React descendant can render its owner's Slot. Factory calls are references to independent reusable definitions, not new Slot declarations.
+The following Conversation paths distinguish declaration owners from reusable Factory roots; unrelated shell positions are omitted. An entry owns its declared children, while a Factory owns its child declarations for the lifetime of its registered definition. Bracketed names identify the default component definitions; any descendant component can render its owner's Slot. Factory calls are references to independent reusable definitions, not new Slot declarations.
 
 ```text
 root [AppFrame]
@@ -237,7 +265,7 @@ The generated [Client inspect catalog](../../packages/extensions/cordis-client-r
 - Declare a new child slot only in the component that owns and renders that location. Other packages wait with `ctx.slots.inject()` and contribute through `ctx.slots.register()`.
 - Keep business and transport state in their owning Cordis services or Client models. Slot stores hold shared viewing and interaction state only.
 - Keep observable source and snapshot identities stable between changes. Republish through the same source whenever its value changes.
-- Pass JSON-compatible data and callbacks between UI domains. The `hooks` compartment is the sole exception for bare observables; React content travels through slots.
+- Pass JSON-compatible data and callbacks between UI domains. The `sources`/`keyedSources` compartment is the sole exception for bare observables; markup travels through slots or a headless `view` closure.
 - Treat `single` and an occupied keyed cell as replacement points. Use fresh list or hoc ids, or an unoccupied key, for additive extensions.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->

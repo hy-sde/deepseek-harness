@@ -74,7 +74,9 @@
     "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
     "@deepseek-ai/dsh-client-ui-tool": "workspace:*",
     "@deepseek-ai/dsh-tool-executor-ptc": "workspace:*",
-    "@deepseek-ai/dsh-session-projection": "workspace:*"
+    "@deepseek-ai/dsh-session-projection": "workspace:*",
+    "effect": "4.1.6",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [
     "locale/*.json",

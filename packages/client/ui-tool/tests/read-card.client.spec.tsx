@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { contextMenuHook, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { CHAT_READ_MAX_LINES, readCallLine, readCardModel } from '../src/client/tool/models/read-card-model.ts'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { ReadRow, readToolview } from '../src/client/tool/toolviews/read-row.tsx'
+import { ReadRow, readToolview } from '../src/client/tool/toolviews/read-row.ts'
+import { allText, button, click, findText, mountView } from './native.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const SID = 's1' as SessionId
 
@@ -73,6 +73,24 @@ const settled = (over?: Partial<ToolResultNode>): ToolResultNode => {
     content: [{ type: 'text', text: readContent() }], isError: false,
     meta: readMeta(), subCalls: [], ...over,
   }
+}
+
+type ViewBlock = StartedToolCall | ToolResultNode
+
+function ownerProps(block: ViewBlock): GenericToolCardProps {
+  return {
+    getFileTriggerProps: () => (builder: unknown) => builder,
+    loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
+    callId: 'c1', toolName: 'read',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), t,
+  }
+}
+
+async function mountGeneric(props: GenericToolCardProps) {
+  const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
+  mounts.push(mount as never)
+  return mount
 }
 
 describe('readCardModel', () => {
@@ -172,115 +190,113 @@ describe('readCallLine', () => {
 })
 
 describe('GenericToolCard read body', () => {
-  const ownerProps = (block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-    getFileTriggerProps: () => ({}),
-    loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useDisclosure, callId: 'c1', toolName: 'read', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), t,
-  })
-
   /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  const toggleRow = async (view: ComponentMount) => {
+    click(view.container.querySelector('[data-expandable]'))
+    await settle()
   }
 
-  it('expands to the read card, capped tighter than the panel', () => {
+  it('expands to the read card, capped tighter than the panel', async () => {
     expect(CHAT_READ_MAX_LINES).toBeLessThan(16)
-    const view = render(<GenericToolCard {...ownerProps(settled())} />)
+    const view = await mountGeneric(ownerProps(settled()))
     // Collapsed: no read card in the DOM yet.
     expect(view.container.querySelector('[data-read]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     expect(view.container.querySelector('[data-read]')).not.toBeNull()
     expect(contentTexts(view.container)).toContain('export const a = 1')
     // The gutter keeps the file's own line numbers.
-    expect(view.getByText('41')).toBeTruthy()
+    expect(findText(view.container, '41')).toBeTruthy()
   })
 
-  it('a non-read tool renders the bare row with no read card', () => {
-    const view = render(<GenericToolCard {...({
-      useDisclosure, callId: 'c1', toolName: 'echo', phase: 'result' as const, block: settled({
+  it('a non-read tool renders the bare row with no read card', async () => {
+    const view = await mountGeneric({
+      callId: 'c1', toolName: 'echo', phase: 'result' as const, block: settled({
         call: { name: 'echo', argsRaw: '{"text":"x"}' }, meta: undefined,
       }), openFile: vi.fn(), loadImage: vi.fn(() => Promise.reject(new Error('not used'))), t,
-    })}
-    getFileTriggerProps={() => ({})} />)
-    toggleRow(view)
+      getFileTriggerProps: () => (builder: unknown) => builder,
+    })
+    await toggleRow(view)
     expect(view.container.querySelector('[data-read]')).toBeNull()
   })
 
-  it('a running read renders the summary row alone (no result metadata yet)', () => {
-    const view = render(<GenericToolCard {...ownerProps(running())} />)
+  it('a running read renders the summary row alone (no result metadata yet)', async () => {
+    const view = await mountGeneric(ownerProps(running()))
     expect(view.container.querySelector('[data-read]')).toBeNull()
   })
 })
 
 describe('ReadRow keyed toolview', () => {
-  const list = () => createSnapshotStore<SessionListState>({
-    ids: [SID],
-    byId: { [SID]: { id: SID, displayTitle: 'r', running: false, retainedBy: {}, blank: false, updatedAt: 0, cwd: '/w/app' } },
-    phase: 'ready',
-    projectionsBySession: {},
-  })
-
-  const rowProps = (block: StartedToolCall | ToolResultNode): Parameters<typeof ReadRow>[0] => ({
-    useDisclosure, callId: 'c1', toolName: 'read', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    useContextMenu: contextMenuHook(), resolveFilePath: path => path,
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
+  const rowProps = (block: ViewBlock, openFile = vi.fn()): Parameters<typeof ReadRow>[0] => ({
+    callId: 'c1', toolName: 'read',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile,
+    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    sessionId: SID,
     t,
-  } as Parameters<typeof ReadRow>[0])
+  } as unknown as Parameters<typeof ReadRow>[0])
 
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  async function mountRow(block: ViewBlock, openFile?: Mock) {
+    const props = rowProps(block, openFile)
+    const mount = await mountComponent(ReadRow as never, props as never)
+    mounts.push(mount)
+    return mount
   }
 
-  it('collapses to the path summary; the whole row toggles the read card', () => {
-    const view = render(<ReadRow {...rowProps(settled())} />)
-    expect(view.getByText('读取')).toBeTruthy()
+  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
+  const toggleRow = async (view: ComponentMount) => {
+    click(view.container.querySelector('[data-expandable]'))
+    await settle()
+  }
+
+  it('collapses to the path summary; the whole row toggles the read card', async () => {
+    const view = await mountRow(settled())
+    expect(findText(view.container, '读取')).toBeTruthy()
     // Collapsed: the path is the summary link alone, and the card is absent.
-    expect(view.getAllByText('src/a.ts').length).toBe(1)
+    expect(allText(view.container, 'src/a.ts').length).toBe(1)
     expect(view.container.querySelector('[data-read]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     // Expanded: the summary link stays inline and the card's banner label adds a
     // second occurrence of the path.
-    expect(view.getAllByText('src/a.ts').length).toBe(2)
+    expect(allText(view.container, 'src/a.ts').length).toBe(2)
     expect(view.container.querySelector('[data-read]')).not.toBeNull()
     expect(contentTexts(view.container)).toContain('export const a = 1')
-    expect(view.getByText('显示 3 / 180 行')).toBeTruthy()
+    expect(findText(view.container, '显示 3 / 180 行')).toBeTruthy()
     // Collapse back in place: the card unmounts, the summary link returns.
-    toggleRow(view)
+    await toggleRow(view)
     expect(view.container.querySelector('[data-read]')).toBeNull()
-    expect(view.getAllByText('src/a.ts').length).toBe(1)
+    expect(allText(view.container, 'src/a.ts').length).toBe(1)
   })
 
-  it('the path summary opens the file at the line the call started from', () => {
+  it('the path summary opens the file at the line the call started from', async () => {
     const openFile = vi.fn()
-    const view = render(<ReadRow {...{ ...rowProps(settled()), openFile }} />)
-    fireEvent.click(view.getByRole('button', { name: 'src/a.ts' }))
+    const view = await mountRow(settled(), openFile)
+    click(button(view.container, 'src/a.ts'))
     // The row derives the file path and the `offset` line from args; the chat
     // view resolves the path against the cwd before this callback opens it, so
     // the arg path is what arrives.
     expect(openFile).toHaveBeenCalledWith('src/a.ts', { line: 41 })
   })
 
-  it('a running read renders the summary row alone, and its state', () => {
-    const view = render(<ReadRow {...rowProps(running())} />)
+  it('a running read renders the summary row alone, and its state', async () => {
+    const view = await mountRow(running())
     expect(view.container.querySelector('[data-variant="read"]')?.getAttribute('data-state')).toBe('running')
     expect(view.container.querySelector('[data-read]')).toBeNull()
   })
 
-  it('an error read result shows the error state and no read card', () => {
-    const view = render(<ReadRow {...rowProps(settled({
+  it('an error read result shows the error state and no read card', async () => {
+    const view = await mountRow(settled({
       isError: true,
       content: [{ type: 'text', text: 'ENOENT' }],
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-variant="read"]')?.getAttribute('data-state')).toBe('error')
     expect(view.container.querySelector('[data-state="error"] svg')).not.toBeNull()
     expect(view.container.querySelector('[data-read]')).toBeNull()
   })
 
-  it('an interrupted read shows the stopped state', () => {
-    const view = render(<ReadRow {...rowProps(settled({
+  it('an interrupted read shows the stopped state', async () => {
+    const view = await mountRow(settled({
       isError: true, error: { name: 'ToolError', code: 'interrupted' },
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-variant="read"]')?.getAttribute('data-state')).toBe('stopped')
     expect(view.container.querySelector('[data-state="stopped"] svg')).not.toBeNull()
   })

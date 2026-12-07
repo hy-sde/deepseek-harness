@@ -9,7 +9,6 @@
  * missing task.
  * @module
  */
-import { useEffect, useMemo } from 'react'
 import type { SidebarRightNavigationParams } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { scheduleTaskParams } from './definition.ts'
@@ -40,21 +39,15 @@ export interface TaskTabTargetResolution {
  * @param taskBindings - provider-owned binding store for restored task tabs.
  * @returns the navigation, the recovered binding, and the task to show.
  */
-export function useTaskTabTarget(
+export function resolveTaskTabTarget(
   sessionId: SessionId,
   tab: TaskTabSource,
   taskBindings: TaskTabBindings,
 ): TaskTabTargetResolution {
   const navigation = scheduleTaskParams(tab.navigation.params)
   const navigated = tab.navigation.params !== undefined
-  const recovered = useMemo(
-    () => navigated ? undefined : taskBindings.read(sessionId, { id: tab.id, kind: tab.kind, contentId: tab.contentId }),
-    [taskBindings, sessionId, tab.id, tab.kind, tab.contentId, navigated, tab.navigation.revision],
-  )
-  // A read is pure, so the drop of an entry that records another kind or
-  // contentId happens here, after the render that read it committed.
-  useEffect(() => {
-    if (!navigated) taskBindings.dropMismatched(sessionId, { id: tab.id, kind: tab.kind, contentId: tab.contentId })
-  }, [taskBindings, sessionId, tab.id, tab.kind, tab.contentId, navigated, tab.navigation.revision])
+  const recovered = navigated
+    ? undefined
+    : taskBindings.read(sessionId, { id: tab.id, kind: tab.kind, contentId: tab.contentId })
   return { navigated, navigation, recovered, params: navigation ?? recovered }
 }

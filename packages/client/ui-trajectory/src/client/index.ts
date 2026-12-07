@@ -27,7 +27,7 @@ import {
 } from './trajectory-snapshot-builder.ts'
 import type { TrajectorySnapshot } from './trajectory-contract.ts'
 import { registerTrajectoryToolDefinition } from './trajectory-tool-definition.ts'
-import { TrajectoryView, type TrajectoryViewInjected } from './TrajectoryView.tsx'
+import { TrajectoryView, type TrajectoryViewInjected } from './TrajectoryView.ts'
 
 export type { TrajectoryKey } from './locales.ts'
 export type {
@@ -35,7 +35,6 @@ export type {
   TrajectoryConversationViewNode,
   TrajectoryRequestHeaderState,
   TrajectorySnapshot,
-  UseTrajectory,
 } from './trajectory-contract.ts'
 
 /** Required services: the conversation slot, registries, ordinary Session paging, and the locale service. */
@@ -74,8 +73,8 @@ export function apply(ctx: Context): void {
   registerTrajectoryCompactionDefinitions(ctx)
   registerTrajectoryConversationView(ctx)
   ctx.uiSession.provide({
-    hooks: ['trajectory'],
-    resolve: binding => ({ hooks: { trajectory: trajectorySource(binding) } }),
+    sources: ['trajectory'],
+    resolve: binding => ({ sources: { trajectory: trajectorySource(binding) } }),
   })
   ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
@@ -91,7 +90,7 @@ export function apply(ctx: Context): void {
       }
       const trajectory = ctx.uiConversation.binding(sessionId).target('trajectory')
       return {
-        hooks: { duration },
+        sources: { duration },
         watchToolResult: createToolResultWatcher(ctx.remote, sessionId, (error) => {
           ctx.logger.warn('live tool result unavailable: %s', error)
         }),

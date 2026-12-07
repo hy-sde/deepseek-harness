@@ -256,7 +256,7 @@ function visibleExpanders(model: TreeModel, props: JsonTreeProps): string[] {
 function freshModel(props: JsonTreeProps): TreeModel {
   return {
     data: props.data, expandTopLevel: props.expandTopLevel !== false, entries: new WeakMap(),
-    expanded: {}, strings: {}, tabStopId: null, copy: undefined, sequence: 0
+    expanded: {}, strings: {}, tabStopId: null, copy: undefined, sequence: 0,
   }
 }
 
@@ -371,7 +371,7 @@ export const JsonTree = Html.component({
     const changed = $.model.data !== $.props.data || $.model.expandTopLevel !== ($.props.expandTopLevel !== false)
     const model = changed ? {
       ...$.model, data: $.props.data, expandTopLevel: $.props.expandTopLevel !== false,
-      tabStopId: null, copy: undefined, sequence: $.model.sequence + 1
+      tabStopId: null, copy: undefined, sequence: $.model.sequence + 1,
     } : $.model
     switch (message._tag) {
       case 'Hover': {
@@ -385,8 +385,8 @@ export const JsonTree = Html.component({
       case 'OpenMenu': return {
         ...model, copy: {
           id: pathId(message.target.path), target: message.target,
-          state: model.copy?.state ?? 'idle', menuOpen: true
-        }
+          state: model.copy?.state ?? 'idle', menuOpen: true,
+        },
       }
       case 'Copy': {
         const sequence = model.sequence + 1
@@ -398,12 +398,12 @@ export const JsonTree = Html.component({
       case 'ResetCopy': return message.sequence !== model.sequence || model.copy === undefined ? model
         : { ...model, copy: { ...model.copy, state: 'idle' as const } }
       case 'Expand': {
-        const expanded = { ...model.expanded, [message.id]: message.expanded }
-        const strings = { ...model.strings }
-        if (!message.expanded) {
-          for (const id of Object.keys(expanded)) if (id.startsWith(`${message.id}/`) || message.id === '' && id !== '') delete expanded[id]
-          for (const id of Object.keys(strings)) if (id.startsWith(`${message.id}/`) || message.id === '') delete strings[id]
-        }
+        const dropped = (id: string): boolean => id.startsWith(`${message.id}/`) || message.id === '' && id !== ''
+        const expanded = Object.fromEntries(Object.entries({
+          ...model.expanded, [message.id]: message.expanded,
+        }).filter(([id]) => message.expanded || !dropped(id)))
+        const strings = Object.fromEntries(Object.entries(model.strings)
+          .filter(([id]) => message.expanded || !dropped(id)))
         return $.set({ ...model, expanded, strings, tabStopId: message.id })
           .run(HtmlCommand.focus(Html.ref(`expander:${message.id}`, 'span'), () => Component.noop))
       }
@@ -421,9 +421,9 @@ export const JsonTree = Html.component({
           ...model, strings: {
             ...model.strings, [message.id]: {
               ...state, expanded: message.expanded,
-              wrapped: message.expanded ? $.props.stringWrapping?.getDefault() ?? false : state.wrapped
-            }
-          }
+              wrapped: message.expanded ? $.props.stringWrapping?.getDefault() ?? false : state.wrapped,
+            },
+          },
         }
       }
       case 'WrapString': {

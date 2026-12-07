@@ -507,6 +507,6 @@ function renderFailureMessage(slot: string, message: string): string {
   const subject = slot.startsWith('factory:')
     ? `your component in Factory "${slot.slice('factory:'.length)}"`
     : `your entry in slot "${slot}"`
-  return `${subject} crashed while React rendered it: ${message}`
+  return `${subject} crashed while the Client rendered it: ${message}`
     + (redirect === undefined ? '' : `\n${redirect}`)
 }

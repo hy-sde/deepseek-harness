@@ -6,9 +6,9 @@ import { Context } from '@deepseek-ai/cordis'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { apply, HTML_BODY_ID, htmlBodyDefinition } from '../src/client/html/index.ts'
-import { HtmlBody } from '../src/client/html/HtmlBody.tsx'
+import { HtmlBody } from '../src/client/html/HtmlBody.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/html/locales.ts'
-import type { HtmlBodyProps } from '../src/client/html/HtmlBody.tsx'
+import type { HtmlBodyProps } from '../src/client/html/HtmlBody.ts'
 
 type Registration = {
   name: string

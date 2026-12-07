@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { PendingUserQuestion, UserQuestionProjectionView } from '@deepseek-ai/dsh-user-questions/types'
-import { QuestionComposer } from '../src/client/QuestionComposer.tsx'
+import { QuestionComposer } from '../src/client/QuestionComposer.ts'
 import { PendingQuestion } from '../src/client/contract/slots.ts'
 import { createQuestionDraftStore } from '../src/client/draft-store.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -372,9 +372,9 @@ describe('apply', () => {
     const store = entry.store as ReturnType<typeof createQuestionDraftStore>
     expect(store.create(SESSION_ID).getSnapshot()).toEqual({ progressByRequest: {} })
     const pending = b.pending.getSnapshot()[0]!
-    const face = (entry.inject as () => { keyedHooks: { questionCard: (key: string) => PendingQuestion | undefined } })()
-    expect(face.keyedHooks.questionCard(pending.key)).toBe(pending)
-    expect(face.keyedHooks.questionCard('question:missing')).toBeUndefined()
+    const face = (entry.inject as () => { keyedSources: { questionCard: (key: string) => PendingQuestion | undefined } })()
+    expect(face.keyedSources.questionCard(pending.key)).toBe(pending)
+    expect(face.keyedSources.questionCard('question:missing')).toBeUndefined()
     const select = entry.select as (
       owner: { pendingInteraction: PendingQuestion | undefined },
     ) => PendingQuestion | null

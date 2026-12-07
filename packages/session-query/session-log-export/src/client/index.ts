@@ -7,11 +7,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IconCopyOutlineRegular, IconDownloadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Schema } from 'effect'
+import { Html } from '@effect/ui/html'
+import { componentProps, IconCopyOutlineRegular, IconDownloadOutlineRegular, type IconComponent } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionLogDownloadController } from './controller.ts'
 import { SessionMarkdownCopyController } from './copy-controller.ts'
-import { SessionMarkdownCopyToast, type SessionMarkdownCopyToastInjected } from './CopyToast.tsx'
-import { SessionLogDownloadDialog, type SessionLogDownloadDialogInjected } from './Dialog.tsx'
+import { SessionMarkdownCopyToast, type SessionMarkdownCopyToastInjected } from './CopyToast.ts'
+import { SessionLogDownloadDialog, type SessionLogDownloadDialogInjected } from './Dialog.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type SessionLogDownloadKey } from './locales.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -27,6 +30,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 export type { SessionLogDownloadEntry, SessionLogDownloadState } from './controller.ts'
+
+/** One keyed menu glyph, ignoring the captured icon descriptor the owner passes. */
+function contextMenuGlyph(name: string, glyph: IconComponent) {
+  return Html.component({
+    name,
+    props: componentProps<ComposedProps<'contextMenu.icon', string, never, undefined, object>>(),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: $ => $.model,
+    view: h => glyph(h, { props: {} }),
+  })
+}
 
 export const inject = ['slots', 'locale', 'contextMenus']
 
@@ -47,7 +64,7 @@ export function apply(ctx: ClientContext): void {
     for (const [key, Icon] of Object.entries({
       'session-log-download.copy': IconCopyOutlineRegular,
       'session-log-download.download': IconDownloadOutlineRegular,
-    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)
+    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, contextMenuGlyph(key, Icon))
   })
   ctx.effect(() => ctx.contextMenus.register({
     id: 'session-log-download.export', target: 'sessionHeader', order: 100,
@@ -68,7 +85,7 @@ export function apply(ctx: ClientContext): void {
     id: 'session-log-download.copy-toast',
     locale: NS,
     inject: (): SessionMarkdownCopyToastInjected => ({
-      hooks: { sessionMarkdownCopy: copyController.store },
+      sources: { sessionMarkdownCopy: copyController.store },
       dismiss: () => { copyController.dismiss() },
     }),
   }, SessionMarkdownCopyToast))
@@ -77,10 +94,12 @@ export function apply(ctx: ClientContext): void {
     id: 'session-log-download',
     locale: NS,
     inject: (): SessionLogDownloadDialogInjected => ({
-      hooks: { sessionLogDownload: controller.store },
+      sources: { sessionLogDownload: controller.store },
       dismiss: (sessionId: SessionId) => { controller.dismiss(sessionId) },
     }),
   }, SessionLogDownloadDialog))
 }
 
-export type { SessionLogDownloadDialogInjected, SessionLogDownloadDialogProps } from './Dialog.tsx'
+export type { SessionLogDownloadDialogInjected, SessionLogDownloadDialogProps } from './Dialog.ts'
+
+export type { SessionMarkdownCopyToastInjected, SessionMarkdownCopyToastProps } from './CopyToast.ts'

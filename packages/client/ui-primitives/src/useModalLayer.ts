@@ -88,7 +88,7 @@ export const ModalLayer = Mount.makeStream('DshModalLayer', {
       acceptsEscape = !event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
     }
   }
-  const ownership = Stream.callback<void>(queue => Effect.gen(function*() {
+  const ownership = Stream.callback<void>(queue => Effect.scoped(Effect.gen(function*() {
     let dispose = (): void => {}
     element.ownerDocument.addEventListener('keydown', capture, true)
     yield* Effect.addFinalizer(() => Effect.sync(() => {
@@ -99,7 +99,7 @@ export const ModalLayer = Mount.makeStream('DshModalLayer', {
       dispose()
       dispose = current.open ? registerModalLayer(element, () => { Queue.offerUnsafe(queue, undefined) }) : () => {}
     }))
-  }))
+  })))
   const reasons = (open: boolean): Dismissal.TrackDismissalArgs => ({
     reasons: open ? ['escape-key', 'close-watcher'] : [],
   })

@@ -15,12 +15,15 @@ export interface MenuSurfaceProps {
   readonly style?: Readonly<Record<string, string | number | undefined>> | undefined
 }
 
+let materialSeq = 0
+
 /** The backing follows the actual surface, never a separately measured rectangle. */
 export const MenuMaterial = Mount.make('MenuMaterial', {
   args: { compact: Schema.Boolean, phase: Schema.optional(Schema.String) },
 }, (node: HTMLElement, initial, changes) => Effect.scoped(Effect.gen(function* () {
   const backing = node.ownerDocument.createElement('div')
-  const name = `--dsh-menu-${node.id || crypto.randomUUID()}`
+  materialSeq += 1
+  const name = `--dsh-menu-${node.id || `material-${materialSeq}`}`
   const paint = (args: typeof initial): void => {
     backing.className = [css.backing, args.compact ? css.compact : ''].join(' ')
     if (args.phase === undefined) backing.removeAttribute('data-menu-phase')
@@ -40,7 +43,7 @@ export const MenuMaterial = Mount.make('MenuMaterial', {
   const observer = new MutationObserver(() => { backing.style.visibility = node.style.visibility })
   observer.observe(node, { attributes: true, attributeFilter: ['style'] })
   yield* Effect.addFinalizer(() => Effect.sync(() => { observer.disconnect(); backing.remove() }))
-  yield* Stream.runForEach(changes, args => Effect.sync(() => paint(args)))
+  yield* Stream.runForEach(changes, args => Effect.sync(() =>{  paint(args) }))
   return Component.noop
 })))
 
@@ -50,7 +53,7 @@ export const MenuSurface = Html.component({
   message: Schema.Never, slots: ['content'],
 }).make({
   init: () => ({}), update: $ => $.model,
-  view: h => menuSurface(h, h.props).children(h.slot('content')),
+  view: h => menuSurface(h, h.props).children(h.slots.content),
 })
 
 export function menuSurface<Msg>(h: Html.H<Msg>, props: MenuSurfaceProps) {

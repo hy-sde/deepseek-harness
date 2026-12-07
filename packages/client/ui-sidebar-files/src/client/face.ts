@@ -268,11 +268,11 @@ export interface FilesInjected {
    * @param toggle - the control, or `null` once it is removed.
    */
   readonly toggleDrawn: (paneId: PaneId, toggle: HTMLElement | null) => void
-  readonly hooks: {
+  readonly sources: {
     /** Whether some registered tab type can open an address; a new predicate whenever the tab types change. */
     readonly canOpen: HostObservable<(address: string) => boolean>
   }
-  readonly keyedHooks: {
+  readonly keyedSources: {
     /** The measured width of the row a pane's navigator is laid out in, in CSS pixels, keyed by pane id; `undefined` until measured. */
     readonly rowWidth: (paneId: string) => HostObservable<number | undefined>
     /** A workspace's search preferences, keyed by the Session's working directory; shared by every Session rooted there. */
@@ -952,8 +952,8 @@ export function filesFace(
         if (pane !== undefined) pane.toggle = undefined
         drop(paneId)
       },
-      hooks: { canOpen },
-      keyedHooks: { rowWidth: paneId => record(paneId as PaneId).width, searchPreferences: cwd => preferences.source(cwd) },
+      sources: { canOpen },
+      keyedSources: { rowWidth: paneId => record(paneId as PaneId).width, searchPreferences: cwd => preferences.source(cwd) },
     }
     return face
   }

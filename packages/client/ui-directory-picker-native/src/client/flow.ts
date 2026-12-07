@@ -1,12 +1,12 @@
 /**
  * The native picking occupant (package-internal; the `./client` surface
- * exposes only the Loader exports). Same-package tests exercise it directly
- * through this module.
+ * exposes only the Loader exports).
  */
-import { useEffect, useRef } from 'react'
-import type { ReactElement } from 'react'
-// Type-only: the owner contract of the directory-flow holes.
-import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import { Subscription, UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
+import { Effect, Schema, Stream } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Injected face: the native chooser call the flow drives (bound in apply's closure). */
 export interface NativeFlowInjected {
@@ -14,52 +14,42 @@ export interface NativeFlowInjected {
   pick: () => Promise<string | null>
 }
 
+/** Props of the renderless flow occupant. */
+export type NativeDirectoryFlowProps = ComposedProps<
+  'conversation.hero.workspace.directoryFlow', string, never, undefined, NativeFlowInjected
+>
+
+const Message = UiSchema.TaggedEnum({
+  Picked: { path: Schema.String },
+  Cancelled: {},
+  Failed: { message: Schema.String },
+})
+
 /**
  * Renderless flow occupant: each rising `open` edge runs exactly one pick and
- * reports exactly one outcome; the ref arms once per open so re-renders (and
- * an adoption keeping `open` true while `busy`) never launch a second
- * chooser. The owner withdrawing `open` re-arms the next request.
- * @param props - owner conversation plus the injected pick call.
- * @returns nothing — the native chooser renders on the host display.
+ * reports exactly one outcome. The keyed Subscription lives only while the
+ * owner asks for a pick, so re-renders and an adoption keeping `open` true
+ * while `busy` never launch a second chooser; withdrawing `open` re-arms the
+ * next request.
  */
-export function NativeDirectoryFlow(props: DirectoryFlowOwnerProps & NativeFlowInjected): ReactElement | null {
-  const { open, pick } = props
-  const armed = useRef(false)
-  // Callbacks ride a ref so the settled pick reports through the owner's
-  // latest handlers, not the ones captured when the chooser opened.
-  const outcome = useRef(props)
-  outcome.current = props
-  // Unmount (HMR replacing the occupant) discards settlements wholesale: the
-  // dead instance must neither adopt a path nor drive the owner's error
-  // surface. The wire carries no per-request abort, so the native chooser
-  // survives until answered — its answer just lands nowhere; the replacement
-  // instance re-arms under the owner's still-open request. An injected-face
-  // identity change alone (re-registration) keeps the pending settlement:
-  // the native chooser is still the same dialog.
-  const alive = useRef(true)
-  useEffect(() => {
-    // StrictMode's development replay runs the cleanup once before the real
-    // lifetime: re-arm on setup or every outcome would be discarded.
-    alive.current = true
-    return () => { alive.current = false }
-  }, [])
-  useEffect(() => {
-    if (!open) {
-      armed.current = false
-      return
-    }
-    if (armed.current) return
-    armed.current = true
-    pick().then(
-      (path) => {
-        if (!alive.current) return
-        if (path === null) outcome.current.onCancel(); else outcome.current.onPicked(path)
-      },
-      (reason: unknown) => {
-        if (!alive.current) return
-        outcome.current.onError(reason instanceof Error ? reason.message : String(reason))
-      },
-    )
-  }, [open, pick])
-  return null
-}
+export const NativeDirectoryFlow = Html.component({
+  name: 'NativeDirectoryFlow',
+  props: componentProps<NativeDirectoryFlowProps>(),
+  model: Schema.Null,
+  message: Message,
+}).make({
+  init: () => null,
+  update: ($, message) => {
+    if (message._tag === 'Picked') $.props.onPicked(message.path)
+    else if (message._tag === 'Cancelled') $.props.onCancel()
+    else $.props.onError(message.message)
+    return $.model
+  },
+  subscriptions: ({ props }) => props.open
+    ? [Subscription.make('pick', Stream.fromEffect(Effect.match(Effect.tryPromise(() => props.pick()), {
+      onFailure: (error): typeof Message.Type => Message.Failed({ message: error instanceof Error ? error.message : String(error) }),
+      onSuccess: (path): typeof Message.Type => path === null ? Message.Cancelled() : Message.Picked({ path }),
+    })))]
+    : [],
+  view: h => h.span.attr('hidden', ''),
+})

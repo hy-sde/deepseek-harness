@@ -20,7 +20,7 @@ export interface ConnectorAccountsState {
 
 /** The face every surface entry injects. */
 export interface ConnectorAccountFace {
-  hooks: { connectorAccounts: HostObservable<ConnectorAccountsState> }
+  sources: { connectorAccounts: HostObservable<ConnectorAccountsState> }
   /**
    * Start an operation of an account on the Host. The Remote result carries the operation the Host started, or the
    * failure when the Host refuses or the call does not answer.

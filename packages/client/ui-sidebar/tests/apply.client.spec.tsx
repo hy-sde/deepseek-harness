@@ -4,12 +4,16 @@ import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { StaticRemoteAccess } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { SidebarRootInjected } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
-import { HeaderLeadingControls } from '../src/client/HeaderLeadingControls.tsx'
+import { HeaderLeadingControls } from '../src/client/HeaderLeadingControls.ts'
 import { apply as hostApply } from '../src/index.ts'
 
 const owners = new Set<Fiber>()
@@ -21,9 +25,16 @@ afterEach(async () => {
   }
 })
 
-function SidebarFrame({ renderSlot }: PropsRenderSlots<'sidebar'>) {
-  return renderSlot('sidebar', { collapsed: false, width: 300, drawer: false })
-}
+const SidebarFrame = Html.component({
+  name: 'SidebarApplyFrame',
+  props: componentProps<unknown>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => (h.props as PropsRenderSlots<'sidebar'>).renderSlot(h as never, 'sidebar', { collapsed: false, width: 300, drawer: false }),
+})
 
 async function bench(declare = true) {
   const root = new Context()
@@ -36,6 +47,7 @@ async function bench(declare = true) {
   const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn() }
   const uiWorkspace = { startSession: vi.fn() }
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
+  void new StaticRemoteAccess(ctx)
   ctx.provide('layout', layout)
   ctx.provide('uiWorkspace', uiWorkspace as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -59,7 +71,7 @@ describe('ui-sidebar apply', () => {
   })
 
   it('declares only the services it uses', () => {
-    expect(inject).toEqual(['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts'])
+    expect(inject).toEqual(['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts', 'remoteAccess'])
   })
 
   it('registers the shell and declares its child seats', async () => {
@@ -81,10 +93,10 @@ describe('ui-sidebar apply', () => {
     expect(leading[0]!.locale).toBe('sidebar')
     expect(leading[0]!.inject).toBe(b.slots.entries('sidebar')[0]!.inject)
     const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
-    expect(Object.keys(injected)).toEqual(['startSession', 'toggleSidebar', 'selectPanel', 'setPinned', 'trackEntryClick', 'hooks'])
-    expect(injected.hooks.panels.getSnapshot()).toEqual([])
-    expect(injected.hooks.entryPins.getSnapshot()).toEqual([])
-    expect(injected.hooks.entryActions.getSnapshot()).toBe(false)
+    expect(Object.keys(injected)).toEqual(['startSession', 'toggleSidebar', 'selectPanel', 'setPinned', 'trackEntryClick', 'sources'])
+    expect(injected.sources.panels.getSnapshot()).toEqual([])
+    expect(injected.sources.entryPins.getSnapshot()).toEqual([])
+    expect(injected.sources.entryActions.getSnapshot()).toBe(false)
     expect(b.slots.entries('main')).toEqual([])
     // Both arms delegate to the Workspace UI's shared New Session action.
     injected.startSession('workspace' as never)
@@ -152,22 +164,26 @@ describe('ui-sidebar apply', () => {
     const panel = b.ctx.plugin({
       inject: ['slots'],
       apply(ctx: Context) {
-        ctx.slots.register({ name: 'main', key: 'custom-panel' }, () => 'Custom panel')
+        ctx.slots.register({ name: 'main', key: 'custom-panel' }, Html.component({
+          name: 'ApplyPanelBody', props: componentProps<unknown>(), model: Schema.Null, message: Schema.Never,
+        }).make({ init: () => null, update: $ => $.model, view: h => h.p.children('Custom panel') }) as never)
         ctx.slots.register({
           name: 'sidebar.panellist', id: 'custom-panel', order: 20, label: 'Custom panel',
-        }, () => null)
+        }, Html.component({
+          name: 'ApplyPanelIcon', props: componentProps<unknown>(), model: Schema.Null, message: Schema.Never,
+        }).make({ init: () => null, update: $ => $.model, view: () => null }) as never)
       },
     })
     try {
       await panel.await()
       await vi.waitFor(() => {
-        expect(injected.hooks.panels.getSnapshot()).toEqual([
+        expect(injected.sources.panels.getSnapshot()).toEqual([
           { id: 'custom-panel', order: 20, label: 'Custom panel' },
         ])
       })
       expect(b.slots.entries('main').map(entry => entry.options.key)).toEqual(['custom-panel'])
       await panel.dispose()
-      await vi.waitFor(() => { expect(injected.hooks.panels.getSnapshot()).toEqual([]) })
+      await vi.waitFor(() => { expect(injected.sources.panels.getSnapshot()).toEqual([]) })
       expect(b.slots.entries('main')).toEqual([])
     } finally {
       await panel.dispose()

@@ -5,7 +5,6 @@
  * teaching traps shadowing ambient globals, the parse/return diagnostics, and
  * the style bookkeeping whose disposal the runner owns.
  */
-import * as React from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it, vi } from 'vitest'
 import type { CordisDynamicPluginId } from '@deepseek-ai/dsh-api-remotes/client'
@@ -38,16 +37,26 @@ async function run(source: string, closure: DynamicCordisClosureEnv = env()): Pr
 }
 
 describe('evaluateClientHalf', () => {
-  it('returns the object-form plugin and hands the page React instance to the closure', async () => {
+  it('returns the object-form plugin and hands the native UI authoring surface to the closure', async () => {
     const { plugin } = await run(`
-      if (React.createElement === undefined) throw new Error('React symbol missing')
-      return { name: 'ignored', inject: ['slots'], apply(ctx) { return React } }
+      if (ui.Html.component === undefined) throw new Error('Html.component missing')
+      if (ui.Schema.Never === undefined) throw new Error('Schema missing')
+      if (ui.componentProps === undefined) throw new Error('componentProps missing')
+      const Card = ui.Html.component({
+        name: 'Card',
+        model: ui.Schema.Struct({}),
+        message: ui.Schema.Never,
+      }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.div.children('hello') })
+      if (typeof Card !== 'object') throw new Error('component definition missing')
+      return { name: 'ignored', inject: ['slots'], apply(ctx) { return ui } }
     `)
     expect(typeof plugin).toBe('object')
     const object = plugin as DynamicCordisEvaluatedPlugin
     expect(object.inject).toEqual(['slots'])
-    // Same instance as the page's React: a second copy would break hooks.
-    expect(object.apply({})).toBe(React)
+    const surface = object.apply({}) as { Html?: unknown; Effect?: unknown; primitives?: unknown }
+    expect(typeof surface.Html).toBe('object')
+    expect(typeof surface.Effect).toBe('object')
+    expect(typeof surface.primitives).toBe('object')
   })
 
   it('accepts the function form', async () => {
@@ -68,7 +77,7 @@ describe('evaluateClientHalf', () => {
     const { plugin: fetcher } = await run('return () => fetch("/x")')
     expect(() => (fetcher as (ctx: unknown) => unknown)({})).toThrow(/network belongs to the HOST half/)
     const { plugin: importer } = await run('return () => require("react")')
-    expect(() => (importer as (ctx: unknown) => unknown)({})).toThrow(/React arrives as the `React` closure symbol/)
+    expect(() => (importer as (ctx: unknown) => unknown)({})).toThrow(/native UI authoring surface arrives as the `ui` closure symbol/)
   })
 
   it('teaches the half split on any harness access', async () => {

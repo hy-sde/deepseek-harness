@@ -12,9 +12,9 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
-import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PanelInfo } from './service.ts'
-import { AppFrameEffect, type AppFrameEffectInjected } from './AppFrame.component.ts'
+import { AppFrameEffect } from './AppFrame.component.ts'
 
 /**
  * Erased register face: AppFrameEffect's two-parameter view signature cannot
@@ -48,9 +48,6 @@ import { ThemePresenter } from './theme-presenter.ts'
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
 
-/** Selector hook over root-scoped panel selection. */
-export type UsePanelInfo = SnapshotSelectorHook<PanelInfo>
-
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The outward face only; the concrete service stays inside this plugin. */
@@ -64,9 +61,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'shortcuts.layout': keyof typeof zh
   }
 
-  interface GlobalStandardProps {
-    /** Subscribe to the selected main panel independently of parent renders. */
-    usePanelInfo: UsePanelInfo
+  interface GlobalStandardSources {
+    /** Selected main panel, read independently of parent renders. */
+    panelInfo: PanelInfo
   }
 
   interface SlotMap {
@@ -227,7 +224,7 @@ export function apply(ctx: ClientContext): void {
     })
     const layout = new LayoutController(instance.actions, id =>
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, frame)
-    const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
+    const disposePanelInfo = ctx.slots.provideRoot({ sources: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = (ctx.slots as unknown as ErasedRegister).register({
       name: 'root',
@@ -241,7 +238,6 @@ export function apply(ctx: ClientContext): void {
         'shell.leading': { kind: 'single', scope: 'root' },
       },
       store,
-      inject: (): AppFrameEffectInjected => ({ hooks: { foldedLandscape } }),
     }, AppFrameEffect)
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],

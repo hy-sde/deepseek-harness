@@ -1,7 +1,7 @@
 import type {
   ConversationNode, ConversationTimelineSnapshot, PartialAssistant, RunningToolCall,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ChatConversationViewNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
+import type { ChatNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { TurnProcessSpec } from './turn-process.ts'
 
@@ -16,7 +16,7 @@ export type {
 /** Per-key observable used by one mounted Chat Node Seat. */
 export interface ChatNodeSource {
   /** @returns the current Node for this source's stable key. */
-  readonly getSnapshot: () => ChatConversationViewNode | undefined
+  readonly getSnapshot: () => ChatNode | undefined
   /** @param listener - callback for changes to this key. @returns the unsubscribe function. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -32,7 +32,7 @@ export interface ChatNodeProcessSource {
 /** Stable live per-key reader for Chat nodes. */
 export interface ChatNodeStore {
   /** @param key - stable Conversation Context key. @returns current Node, when visible or hidden. */
-  get(key: string): ChatConversationViewNode | undefined
+  get(key: string): ChatNode | undefined
   /** @param key - stable Conversation Context key. @returns its identity-stable observable source. */
   source(key: string): ChatNodeSource
   /**
@@ -51,7 +51,7 @@ export interface ChatNodeStore {
   /** @param key - stable Conversation Context key. @returns its Turn-process presentation source. */
   processSource(key: string): ChatNodeProcessSource
   /** @returns all currently materialized Nodes without imposing render order. */
-  values(): readonly ChatConversationViewNode[]
+  values(): readonly ChatNode[]
 }
 
 /** One loaded Turn projected into the compact Chat navigation rail. */

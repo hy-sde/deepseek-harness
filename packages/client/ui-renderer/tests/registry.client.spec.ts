@@ -7,7 +7,6 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import type { FC } from 'react'
 import { StaleAuthorizationError } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ScopedStandardSourceBinding, SlotRendererHost } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '../src/client/registry.ts'
@@ -22,7 +21,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-const C: FC<object> = () => null
+const C = () => null
 
 /**
  * Register/install/renderSlot through a type-erased view: the typed register
@@ -33,8 +32,6 @@ interface ErasedService {
   register(options: object, component: unknown): () => void
   registerFactory(options: object, component: unknown): () => void
   inject(name: string, callback: () => (() => void) | Iterable<() => void>): () => void
-  install(renderer: object): void
-  renderSlot(key: string, owner: object): unknown
 }
 
 interface Bench {
@@ -83,19 +80,13 @@ function fakeHandle(persist?: string) {
 }
 
 /**
- * Install a capturing renderer, occupy 'root' (declaring `children` in the
- * same call — 'root' is single, so the one occupant is also the declarer),
- * and pull the host face out through renderSlot('root').
+ * Occupy 'root' (declaring `children` in the same call — 'root' is single, so
+ * the one occupant is also the declarer) and return the native runtime's host
+ * face over the ledger.
  */
 function captureHost(bench: Bench, children?: object): SlotRendererHost {
-  let host: SlotRendererHost | undefined
-  bench.erased.install({
-    renderRoot: (h: SlotRendererHost) => { host = h; return 'rendered' },
-  })
-  bench.erased.register({ name: 'root', ...(children !== undefined ? { children } : {}) }, C)
-  bench.erased.renderSlot('root', {})
-  if (host === undefined) throw new Error('renderer never received the host')
-  return host
+  if (children !== undefined) bench.erased.register({ name: 'root', children }, C)
+  return bench.svc.nativeSlots().host
 }
 
 function scopedBinding(_ctx: Context, key: string) {
@@ -103,8 +94,8 @@ function scopedBinding(_ctx: Context, key: string) {
   const binding: ScopedStandardSourceBinding = {
     key,
     ctx,
-    hooks: {},
-    keyedHooks: {},
+    sources: {},
+    keyedSources: {},
     props: {},
   }
   return { binding, fiber: ctx.fiber }
@@ -451,7 +442,7 @@ describe('declaration injection', () => {
       const disposeFrame = bench.erased.register({
         name: 'root', children: { 't.host': { kind: 'single', scope: 'root' } },
       }, C)
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
       expect(failures).toHaveLength(1)
       expect(failures[0]).toBeInstanceOf(Error)
       expect(String(failures[0])).toContain('null')
@@ -558,13 +549,10 @@ describe('declaration injection', () => {
 
   it('releases service-layer store state when the declaration collapses', async () => {
     const bench = await boot()
-    let host: SlotRendererHost | undefined
-    bench.erased.install({ renderRoot: (value: SlotRendererHost) => { host = value; return null } })
+    const host = bench.svc.nativeSlots().host
     const disposeFrame = bench.erased.register({
       name: 'root', children: { 't.host': { kind: 'single', scope: 'root' } },
     }, C)
-    bench.erased.renderSlot('root', {})
-    if (host === undefined) throw new Error('renderer never received the host')
     const { handle } = fakeHandle()
     bench.erased.inject('t.host', () => bench.erased.register({ name: 't.host', store: handle }, C))
     const oldEntry = host.entriesOf('t.host')[0]
@@ -580,40 +568,6 @@ describe('declaration injection', () => {
     expect(host.storeOf(panelEntry as never, scope.binding)).toBeDefined()
     expect(handle.create).toHaveBeenLastCalledWith('s1')
     await scope.fiber.dispose()
-  })
-})
-
-describe('renderer install seam', () => {
-  it('throws on renderSlot before install (boot-order guidance)', async () => {
-    const bench = await boot()
-    expect(() => bench.erased.renderSlot('root', {})).toThrow(/renderer not installed/)
-  })
-
-  it('throws on double install', async () => {
-    const bench = await boot()
-    bench.erased.install({ renderRoot: () => null })
-    expect(() => { bench.erased.install({ renderRoot: () => null }) }).toThrow(/already installed/)
-  })
-
-  it('throws on any non-root key (single ctx-level entry)', async () => {
-    const bench = await boot()
-    bench.erased.install({ renderRoot: () => null })
-    expect(() => bench.erased.renderSlot('t.host', {})).toThrow(/only renders 'root'/)
-  })
-
-  it("throws on renderSlot('root') before any root registration", async () => {
-    const bench = await boot()
-    bench.erased.install({ renderRoot: () => null })
-    expect(() => bench.erased.renderSlot('root', {})).toThrow(/no registration/)
-  })
-
-  it('renders through the installed renderer and returns its product', async () => {
-    const bench = await boot()
-    const renderRoot = vi.fn(() => 'tree')
-    bench.erased.install({ renderRoot })
-    bench.erased.register({ name: 'root' }, C)
-    expect(bench.erased.renderSlot('root', {})).toBe('tree')
-    expect(renderRoot).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -640,16 +594,16 @@ describe('host face', () => {
     const source = { getSnapshot: () => 1, subscribe: () => () => undefined }
     const changed = vi.fn()
     host.root.subscribe(changed)
-    const dispose = bench.svc.provideRoot({ hooks: { sessions: source }, props: { ready: true } })
+    const dispose = bench.svc.provideRoot({ sources: { sessions: source }, props: { ready: true } })
     expect(host.root.getSnapshot()).toEqual({
       key: undefined,
-      hooks: { sessions: source },
-      keyedHooks: {},
+      sources: { sessions: source },
+      keyedSources: {},
       props: { ready: true },
     })
     expect(changed).toHaveBeenCalledOnce()
     dispose()
-    expect(host.root.getSnapshot()).toEqual({ key: undefined, hooks: {}, keyedHooks: {}, props: {} })
+    expect(host.root.getSnapshot()).toEqual({ key: undefined, sources: {}, keyedSources: {}, props: {} })
     expect(changed).toHaveBeenCalledTimes(2)
   })
 
@@ -657,21 +611,23 @@ describe('host face', () => {
     const bench = await boot()
     const host = captureHost(bench)
     const source = { getSnapshot: () => 1, subscribe: () => () => undefined }
-    bench.svc.provideRoot({ hooks: { feature: source } })
+    bench.svc.provideRoot({ sources: { feature: source } })
+    bench.svc.provideRoot({ keyedSources: { feature: () => source } })
+    bench.svc.provideRoot({ props: { feature: true } })
     const before = host.root.getSnapshot()
-    expect(() => bench.svc.provideRoot({ hooks: { feature: source } }))
-      .toThrow("duplicate root standard hook 'feature' at prop 'useFeature'")
-    expect(() => bench.svc.provideRoot({ keyedHooks: { feature: () => source } }))
-      .toThrow("duplicate root standard keyed hook 'feature' at prop 'useFeature'")
-    expect(() => bench.svc.provideRoot({ props: { useFeature: true } }))
-      .toThrow("duplicate root standard prop 'useFeature' at prop 'useFeature'")
+    expect(() => bench.svc.provideRoot({ sources: { feature: source } }))
+      .toThrow("duplicate root standard source 'feature'")
+    expect(() => bench.svc.provideRoot({ keyedSources: { feature: () => source } }))
+      .toThrow("duplicate root standard keyed source 'feature'")
+    expect(() => bench.svc.provideRoot({ props: { feature: false } }))
+      .toThrow("duplicate root standard prop 'feature'")
     expect(host.root.getSnapshot()).toBe(before)
   })
 
   it('publishes scope-adapter install and disposal revisions', async () => {
     const bench = await boot()
     const host = captureHost(bench)
-    const absent = { key: undefined, hooks: {}, keyedHooks: {}, props: {} }
+    const absent = { key: undefined, sources: {}, keyedSources: {}, props: {} }
     const source = { getSnapshot: () => absent, subscribe: () => () => undefined }
     const adapter = {
       current: source,
@@ -867,7 +823,7 @@ describe('store instance axis', () => {
 
   it('drops session-maybe state without clearing persistence and creates a fresh instance on reuse', async () => {
     const { bench, host } = await storeBench()
-    const absent = { key: undefined, hooks: {}, keyedHooks: {}, props: {} }
+    const absent = { key: undefined, sources: {}, keyedSources: {}, props: {} }
     const source = { getSnapshot: () => absent, subscribe: () => () => undefined }
     bench.svc.installScope('session', { current: source, bindingSource: () => source })
     const { handle, created } = fakeHandle()
@@ -892,15 +848,10 @@ describe('store instance axis', () => {
 describe('entry-unload cascade', () => {
   it('kills declared children, their contributions, and the ledger rows with the entry', async () => {
     const bench = await boot()
-    let host: SlotRendererHost | undefined
-    bench.erased.install({
-      renderRoot: (h: SlotRendererHost) => { host = h; return 'rendered' },
-    })
+    const host = bench.svc.nativeSlots().host
     // The declarer here is NOT the root occupant: root stays occupied by a
     // separate entry so disposing the declarer only kills its children.
     const disposeRoot = bench.erased.register({ name: 'root' }, C)
-    bench.erased.renderSlot('root', {})
-    if (host === undefined) throw new Error('renderer never received the host')
     disposeRoot()
     const disposeDeclarer = bench.erased.register({
       name: 'root', children: { 't.host': { kind: 'single', scope: 'root' } },

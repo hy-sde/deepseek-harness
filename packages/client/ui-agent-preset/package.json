@@ -70,7 +70,9 @@
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "react": "^18.2.0"
+    "react": "^18.2.0",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "files": [
     "locale/*.json",

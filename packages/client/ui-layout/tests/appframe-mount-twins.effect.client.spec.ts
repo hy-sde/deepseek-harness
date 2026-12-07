@@ -6,14 +6,11 @@
  * AppFrame.tsx — grid template, state attributes, seat holes, and drag
  * handles forwarding dx to the owner callback.
  */
-import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import cssFrame from '../src/client/AppFrame.module.css'
 import { AppFrameEffect, AppFrameDragHandle } from '../src/client/AppFrame.component.ts'
 import { DocumentTitleEffect } from '../src/client/DocumentTitle.component.ts'
-
-afterEach(cleanup)
 
 function stubHost(component: unknown, props: Record<string, unknown>): EffectHostFace {
   const entry: { component: unknown; options: Record<string, never> } = { component, options: {} }
@@ -28,12 +25,12 @@ function stubHost(component: unknown, props: Record<string, unknown>): EffectHos
 async function mountEffect(container: HTMLElement, component: unknown, props: Record<string, unknown>) {
   const renderer = new EffectRenderer(stubHost(component, props))
   const mount = renderer.mount('ui-layout.effect.twins', container)
-  await new Promise(resolve => setTimeout(resolve, 50))
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
   return mount
 }
 
 afterEach(async () => {
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
   document.body.replaceChildren()
 })
 
@@ -84,10 +81,10 @@ describe('DocumentTitleEffect', () => {
     })
     expect(document.title).toBe('DeepSeek Harness')
     mount.send({ _tag: 'SetTitle', title: 'Fix drag handles', productTitle: 'DeepSeek Harness' })
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('Fix drag handles — DeepSeek Harness')
     mount.send({ _tag: 'RestoreProductTitle', productTitle: 'DeepSeek Harness' })
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('DeepSeek Harness')
   })
 
@@ -97,10 +94,10 @@ describe('DocumentTitleEffect', () => {
       productTitle: 'DeepSeek Harness',
     })
     mount.send({ _tag: 'SetTitle', title: 'Session lives longer', productTitle: 'DeepSeek Harness' })
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('Session lives longer — DeepSeek Harness')
     mount.dispose()
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('DeepSeek Harness')
   })
   it('restores the latest product title after the props changed', async () => {
@@ -110,10 +107,10 @@ describe('DocumentTitleEffect', () => {
     })
     mount.setProps({ productTitle: 'DeepSeek Harness NL' })
     mount.send({ _tag: 'SetTitle', title: 'Session lives longer', productTitle: 'DeepSeek Harness NL' })
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('Session lives longer — DeepSeek Harness NL')
     mount.dispose()
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(document.title).toBe('DeepSeek Harness NL')
   })
 })
@@ -189,7 +186,7 @@ describe('AppFrameEffect', () => {
     document.body.append(container)
     await mountEffect(container, AppFrameEffect, frameProps({ drawer: true, onToggleSidebar }))
     container.querySelector(`.${cssFrame.drawerMask}`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onToggleSidebar).toHaveBeenCalledTimes(1)
   })
 
@@ -205,11 +202,11 @@ describe('AppFrameEffect', () => {
     const sidebarHandle = container.querySelector(`.${cssFrame.handle}[data-side="sidebar"]`) as Element
     pointer(sidebarHandle, 'pointerdown', 260)
     pointer(sidebarHandle, 'pointermove', 320)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(sidebarHandle, 'pointermove', 380)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(sidebarHandle, 'pointerup', 380)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onSidebarStart).toHaveBeenCalledTimes(1)
     expect(onSidebarDrag).toHaveBeenNthCalledWith(1, 60)
     expect(onSidebarDrag).toHaveBeenNthCalledWith(2, 120)
@@ -218,9 +215,9 @@ describe('AppFrameEffect', () => {
     const rightbarHandle = container.querySelector(`.${cssFrame.handle}[data-side="rightbar"]`) as Element
     pointer(rightbarHandle, 'pointerdown', 1140)
     pointer(rightbarHandle, 'pointermove', 1100)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(rightbarHandle, 'pointerup', 1100)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onRightbarStart).toHaveBeenCalledTimes(1)
     expect(onRightbarDrag).toHaveBeenCalledWith(-40)
     expect(onDragEnd).toHaveBeenCalledTimes(2)
@@ -239,13 +236,13 @@ describe('AppFrameDragHandle', () => {
     expect(handle?.getAttribute('data-side')).toBe('sidebar')
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
     pointer(handle as Element, 'pointerdown', 100)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(handle?.hasAttribute('data-dragging')).toBe(true)
     pointer(handle as Element, 'pointermove', 140)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onDrag).toHaveBeenCalledWith(40)
     pointer(handle as Element, 'pointerup', 140)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onDrag).toHaveBeenCalledTimes(2)
     expect(onStart).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenCalledTimes(1)
@@ -263,7 +260,7 @@ describe('AppFrameDragHandle', () => {
     pointer(handle as Element, 'pointerdown', 100)
     pointer(handle as Element, 'pointermove', 140)
     pointer(handle as Element, 'pointercancel', 140)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onDrag).not.toHaveBeenCalled()
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
@@ -278,15 +275,15 @@ describe('AppFrameDragHandle', () => {
     const mount = await mountEffect(container, AppFrameDragHandle, { side: 'sidebar', left: 0, onDrag, onStart })
     const handle = container.querySelector(`.${cssFrame.handle}`)
     pointer(handle as Element, 'pointerdown', 100, 1)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(handle as Element, 'pointermove', 120, 1)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(handle as Element, 'pointerdown', 200, 2)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(handle as Element, 'pointermove', 260, 2)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     pointer(handle as Element, 'pointermove', 160, 1)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(onStart).toHaveBeenCalledTimes(1)
     expect(onDrag).toHaveBeenCalledTimes(2)
     expect(onDrag).toHaveBeenNthCalledWith(1, 20)
@@ -302,7 +299,7 @@ describe('AppFrameDragHandle', () => {
     const handle = container.querySelector(`.${cssFrame.handle}`)
     pointer(handle as Element, 'pointerdown', 100)
     pointer(handle as Element, 'pointerup', 140)
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
     expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
   })

@@ -12,6 +12,10 @@ import { Schema, Stream } from 'effect'
 import type { View } from '@effect/ui'
 import { Component, Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposedProps, HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { WikiState } from './store.ts'
 import cssPage from './WikiPanel.module.css'
 import cssBlock from './BlockTree.module.css'
 
@@ -199,6 +203,14 @@ const EnsurePagesOnMount = Mount.makeStream(
     ),
 )
 
+/** Injected store face: the panel's shared state source and its actions. */
+export interface WikiPanelInjected {
+  readonly sources: { readonly wiki: HostObservable<WikiState> }
+  readonly actions: WikiPanelEffectActions
+}
+
+const WikiRead = atomRead('WikiPanel.state', (state: WikiState) => state)
+
 export const WikiPanelEffect = Html.component({
   name: 'WikiPanel',
   model: Schema.Struct({
@@ -207,15 +219,12 @@ export const WikiPanelEffect = Html.component({
     adding: Schema.Record(Schema.String, Schema.String),
   }),
   message: WikiPanelEffectMessageSchema,
-  props: Schema.Struct({
-    state: Callback,
-    actions: Callback,
-    t: Callback,
-  }),
+  props: componentProps<ComposedProps<'main', string, never, undefined, WikiPanelInjected, never, 'wiki'>>(),
+  reads: { wiki: { owner: WikiRead, select: (_model, props) => props.sources.wiki } },
 }).make({
   init: () => INITIAL_MODEL,
   update: ($, message: WikiPanelEffectMessage) => {
-    const actions = $.props.actions as WikiPanelEffectActions
+    const actions = $.props.actions
     switch (message._tag) {
       case 'OpenPage':
         actions.openPage(message.name)
@@ -270,7 +279,7 @@ export const WikiPanelEffect = Html.component({
     }
   },
   view: (h, model) => {
-    const state = h.props.state as WikiPanelEffectState
+    const state = h.reads.wiki as WikiPanelEffectState
     const t = h.props.t as WikiPanelEffectRead
     const name = state.currentName ?? state.current?.root.title ?? ''
     return h.div

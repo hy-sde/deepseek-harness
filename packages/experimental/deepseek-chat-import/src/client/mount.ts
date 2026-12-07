@@ -3,16 +3,24 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-deepseek-chat-import/remote'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
-import { ImportSessionsAction } from './ImportSessions.tsx'
-import type { DeepseekChatImportInjected, DeepseekChatImportOutcome } from './ImportSessions.tsx'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
+import { ImportSessionsAction } from './ImportSessions.ts'
+import { seat } from './native-seat.ts'
+import type { DeepseekChatImportInjected, DeepseekChatImportOutcome } from './ImportSessions.ts'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { uploadArchive } from './upload.ts'
 
+/** Global resource action gating the sidebar trigger. */
+const IMPORT_ACCESS: RemoteEndpoint = 'deepseekChatImport/limits'
+
 /** Services the browser half reads. */
-export const inject = ['remote', 'slots', 'locale', 'sessions']
+export const inject = ['remote', 'slots', 'locale', 'sessions', 'workspaces', 'remoteAccess']
 
 /**
  * Register the dictionaries and the `sidebar.session.action` layer.
@@ -20,7 +28,17 @@ export const inject = ['remote', 'slots', 'locale', 'sessions']
  */
 function registerUi(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'deepseek-chat-import: dictionaries')
+  const allowed = createSnapshotStore(false)
+  ctx.effect(() => ctx.remoteAccess.whenAccess(IMPORT_ACCESS, () => {
+    allowed.set(true)
+    return () => { allowed.set(false) }
+  }), 'deepseek-chat-import: import access')
   const injected: DeepseekChatImportInjected = {
+    sources: {
+      allowed,
+      sessions: ctx.sessions.list,
+      workspaces: ctx.workspaces.list,
+    },
     importArchive: async (file, workspaceId, onProgress, signal): Promise<DeepseekChatImportOutcome> => {
       try {
         const limits = await ctx.remote.deepseekChatImport.limits(signal)
@@ -45,7 +63,7 @@ function registerUi(ctx: Context): void {
     id: 'deepseek-chat-import',
     locale: NS,
     inject: () => injected,
-  }, ImportSessionsAction))
+  }, seat(ImportSessionsAction)))
 }
 
 /**

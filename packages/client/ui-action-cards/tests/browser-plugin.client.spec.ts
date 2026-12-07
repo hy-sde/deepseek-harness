@@ -9,8 +9,8 @@ import type { ActionCardId } from '@deepseek-ai/dsh-action-cards/types'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
-import { HiddenCardBlock, type TailInjected } from '../src/client/Card.tsx'
-import type { SettingsRowInjected } from '../src/client/SettingsRow.tsx'
+import { HiddenCardBlock, type TailInjected } from '../src/client/Card.ts'
+import type { SettingsRowInjected } from '../src/client/SettingsRow.ts'
 
 const Body = () => null
 
@@ -108,7 +108,7 @@ it('adds the card switch to General settings while the Host serves action-cards,
   const entry = slots.entries('settings.general.item')[0]!
   expect(entry.options).toMatchObject({ id: 'action-cards', order: 40 })
   const resolve = entry.inject as (() => SettingsRowInjected) & NonNullable<typeof entry.inject>
-  const injected = resolve()
+  const injected = resolve(undefined)
   expect(injected.hooks.cardSettings).toBe(form)
   expect(await injected.setEnabled(false)).toBe(true)
   expect(form.set).toHaveBeenCalledWith('enabled', false)

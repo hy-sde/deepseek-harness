@@ -20,11 +20,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the ctx.remote Context merge and the forwarded-event key face.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { WebSearchCard } from './WebSearchCard.tsx'
+import { WebSearchCard } from './WebSearchCard.ts'
 import { WEB_API_NS, WEB_NS, WEB_SEARCH_NS, WebSearchCardController } from './web-search-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type WebSearchSettingsLocaleKey } from './locales.ts'
 
-export type { WebSearchCardProps } from './WebSearchCard.tsx'
+export type { WebSearchCardInjected, WebSearchCardProps } from './WebSearchCard.ts'
 export type {
   WebApiSettings, WebProviderSelection, WebSearchCardFace, WebSearchCardScopes, WebSearchCardState, WebSearchSettings,
 } from './web-search-card-controller.ts'

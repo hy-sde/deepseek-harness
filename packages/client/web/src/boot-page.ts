@@ -1,6 +1,6 @@
 /**
- * Framework-free boot page and failure report. It remains available when a
- * client plugin fails because React arrives only with the UI renderer.
+ * Framework-free boot page and failure report. It stays available when a
+ * client plugin fails because a platform module it requires is absent.
  * @module @deepseek-ai/dsh-client-web/src/boot-page
  */
 import type { LoaderEntryState } from './loader-status.ts'

@@ -46,8 +46,8 @@ Web 组合（[`dsh-web-app`](../../bundle/web-app/README.zh.md)）会在本包�
 | 源码 | 内容 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | 注册表、词典与插槽条目 |
-| [`src/client/SettingsRow.tsx`](src/client/SettingsRow.tsx) | 通用设置开关 |
-| [`src/client/Card.tsx`](src/client/Card.tsx) | 轮次尾部、框架、折叠、后备正文与代码块显示层 |
+| [`./src/client/SettingsRow.ts`](./src/client/SettingsRow.ts) | 通用设置开关 |
+| [`../ui-plugin-recommendations/src/client/Card.ts`](../ui-plugin-recommendations/src/client/Card.ts) | 轮次尾部、框架、折叠、后备正文与代码块显示层 |
 | [`src/client/registry.ts`](src/client/registry.ts) | 正文注册表与正文属性 |
 | [`tests/`](tests/) | 位置、框架、后备正文、代码块与注册测试 |
 

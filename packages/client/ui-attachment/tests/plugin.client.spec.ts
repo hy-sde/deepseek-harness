@@ -5,8 +5,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyHost } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
-import { MessageImages, MessageImagesContent } from '../src/client/MessageImages.tsx'
+import { ComposerAttachments } from '../src/client/ComposerAttachments.ts'
+import { MessageImages, MessageImagesContent } from '../src/client/MessageImages.ts'
 
 const IMAGE_SLOTS = [
   'conversation.chat.message.images', 'conversation.chat.user.images',

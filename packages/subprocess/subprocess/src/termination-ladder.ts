@@ -136,7 +136,7 @@ export class TerminationLadder {
         failures.push(error)
       }
       // Settle outside the tier's catch: its own throw is a result, not a tier failure.
-      if (exited) return settle(failures)
+      if (exited) {  settle(failures); return }
     }
     if (this.platform !== 'win32') {
       target.signalTerm()
@@ -146,7 +146,7 @@ export class TerminationLadder {
         } catch (error: unknown) {
           failures.push(error)
         }
-        if (exited) return settle(failures)
+        if (exited) {  settle(failures); return }
       }
     }
     try {

@@ -25,9 +25,9 @@
  * on every use, so a language change needs no re-registration.
  */
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 // The POSIX build: the browser bundle must not reach for node's `path`, and
 // addresses are `/`-separated regardless of the host platform.
@@ -58,6 +58,12 @@ const RANKS: Readonly<Record<SidebarRightTabPriority, number>> = {
 /** The band a definition that names none is in. */
 const DEFAULT_BAND: SidebarRightTabPriority = 'extension'
 
+/** Native artwork a guide entry may show; components with `size`/`className` props satisfy it. */
+export type SidebarRightGuideIcon = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly props: { readonly size?: number; readonly className?: string } },
+) => View.Content<Msg>
+
 /** One entry capsule the guide page offers, contributed by the type it opens (picking it opens that type as a page). */
 export interface SidebarRightGuideEntry {
   /** Effective shortcut shown on this entry, when the provider registers one. */
@@ -79,7 +85,7 @@ export interface SidebarRightGuideEntry {
    */
   readonly description?: () => string
   /** Optional glyph, drawn before the title; without one the guide draws its cube placeholder. */
-  readonly icon?: ComponentType<IconProps>
+  readonly icon?: SidebarRightGuideIcon
 }
 
 /** A guide entry as the registry lists it: with the kind of the type that contributed it, which is what picking it opens. */

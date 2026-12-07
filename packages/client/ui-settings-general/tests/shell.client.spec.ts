@@ -62,12 +62,12 @@ describe('ui-settings-general shell', () => {
     onTestFinished(() => { vi.unstubAllGlobals(); initial.resolve({ phase: 'idle' }) })
     const c = await start()
     const row = injectedOf(c)
-    const badge = (c.ctx.slots.entries('sidebar.toggle.badge')[0]!.inject as () => Pick<SettingsRootInjected, 'hooks'>)()
-    expect(badge.hooks.desktopUpdate).toBe(row.hooks.desktopUpdate)
+    const badge = (c.ctx.slots.entries('sidebar.toggle.badge')[0]!.inject as () => Pick<SettingsRootInjected, 'sources'>)()
+    expect(badge.sources.desktopUpdate).toBe(row.sources.desktopUpdate)
     expect(subscribe).toHaveBeenCalledOnce()
     const status = { phase: 'available' as const, version: '1.0.1' }
     publish!(status)
-    expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
+    expect(row.sources.desktopUpdate.getSnapshot().presentation).toEqual(status)
     row.openDesktopUpdate()
     await c.flush()
     expect(open).toHaveBeenCalledOnce()
@@ -76,7 +76,7 @@ describe('ui-settings-general shell', () => {
     expect(off).toHaveBeenCalledOnce()
     expect(c.ctx.slots.entries('sidebar.toggle.badge')).toHaveLength(0)
     publish!({ phase: 'error', version: status.version, failure: 'install' })
-    expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
+    expect(row.sources.desktopUpdate.getSnapshot().presentation).toEqual(status)
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('declares its services', () => {
@@ -96,7 +96,7 @@ describe('ui-settings-general shell', () => {
 
   it('projects the section ledger: product sections in order, defaults for bare rows, stable snapshots', async ({ start }) => {
     const c = await start()
-    const { sections } = injectedOf(c).hooks
+    const { sections } = injectedOf(c).sources
     const product = sections.getSnapshot()
     expect(product.map(row => row.id)).toEqual(PRODUCT_SECTIONS)
     c.ctx.slots.register({ name: 'settings.section', id: 'z', order: 1_000, label: 'Z' } as never, () => null)
@@ -120,8 +120,8 @@ describe('ui-settings-general shell', () => {
   it('projects the roster Connection control without copying its state; reconnect opens a new $events generation', async ({ start }) => {
     const c = await start()
     const injected = injectedOf(c)
-    expect(injected.hooks.connectionState).toBe(c.connection.state)
-    expect(injected.hooks.connectionState.getSnapshot()).toBe('connected')
+    expect(injected.sources.connectionState).toBe(c.connection.state)
+    expect(injected.sources.connectionState.getSnapshot()).toBe('connected')
     injected.reconnect()
     await c.mock.streams.opened('$events', 2)
     await vi.waitFor(() => { expect(c.connection.state.getSnapshot()).toBe('connected') })
@@ -129,7 +129,7 @@ describe('ui-settings-general shell', () => {
 
   it('projects onboarding entries into stable coordinator order', async ({ start }) => {
     const c = await start()
-    const { onboardingSteps } = injectedOf(c).hooks
+    const { onboardingSteps } = injectedOf(c).sources
     expect(onboardingSteps.getSnapshot()).toEqual(PRODUCT_ONBOARDING)
     c.ctx.slots.register({ name: 'settings.onboarding', id: 'credential', order: 0 } as never, () => null)
     c.ctx.slots.register({ name: 'settings.onboarding', id: 'welcome', order: -100 } as never, () => null)

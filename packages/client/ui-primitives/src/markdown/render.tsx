@@ -530,7 +530,7 @@ const MarkdownFileLink = Html.component({
       }), delegate.getTriggerProps?.({ kind: 'file', ...file }))
     const content = [
       glyph ? LinkIconMedium(h, { props: { kind: classifyLinkPath(file.path), className: css.linkIcon } }) : undefined,
-      h.slot('content'),
+      h.slots.content,
     ]
     if (src === undefined || preview === undefined) return button.children(...content)
     return HoverCard(h, {

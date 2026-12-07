@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
-import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
+import { singleEffectPlugin, standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { sourceRemotePlugin } from './scripts/vitest-source-remote.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
@@ -227,6 +227,7 @@ const generatedRemoteAliases = {
 }
 const testingAliases = { ...claudeCodeTestingAliases, ...generatedRemoteAliases }
 const testPlugins = () => [
+  singleEffectPlugin(),
   pathsPlugin(),
   standardDecoratorPlugin(),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-client-remote-connection'),

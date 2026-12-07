@@ -15,7 +15,7 @@ describe('SegmentedTabs', () => {
   it('requests a selection while the caller owns value, panels and tab identity', () => nativeDOM(container => Effect.gen(function*() {
     const selected: string[] = []
     const root = yield* BrowserHost.mountEffect(SegmentedTabs, { items, value: 'details', label: 'Help' }, container, {
-      onEmit: event => { selected.push(event.value) },
+      onEmit: (event) => { selected.push(event.value) },
     })
     const examples = container.querySelector<HTMLButtonElement>('#examples-tab')!
     examples.click()
@@ -36,10 +36,10 @@ describe('SegmentedTabs', () => {
   it.each(['sm', 'md'] as const)('%s moves focus and selection with arrows, Home and End while leaving Tab alone', size => nativeDOM(container => Effect.gen(function*() {
     const selected: string[] = []
     const root = yield* BrowserHost.mountEffect(SegmentedTabs, { items, value: 'details', label: 'Help', size }, container, {
-      onEmit: event => { selected.push(event.value) },
+      onEmit: (event) => { selected.push(event.value) },
     })
     const bubbled: string[] = []
-    container.addEventListener('keydown', event => { bubbled.push(event.key) })
+    container.addEventListener('keydown', (event) => { bubbled.push(event.key) })
     container.querySelector<HTMLButtonElement>('#details-tab')!.focus()
     for (const [from, key, to] of [
       ['details', 'ArrowLeft', 'limits'], ['limits', 'ArrowRight', 'details'],

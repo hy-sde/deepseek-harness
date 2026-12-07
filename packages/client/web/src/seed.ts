@@ -6,15 +6,10 @@
  * of truth with the tsdown client externals); values stay shell-static
  * imports so every bundle sees the same instance.
  */
-import * as React from 'react'
-import * as ReactJSXRuntime from 'react/jsx-runtime'
-import * as ReactJSXDevRuntime from 'react/jsx-dev-runtime'
-import * as ReactDOM from 'react-dom'
-import * as ReactDOMClient from 'react-dom/client'
-import * as ReactVirtual from '@tanstack/react-virtual'
 import * as Cordis from '@deepseek-ai/cordis'
 import * as Zod from '@deepseek-ai/zod'
 import * as EffectLib from 'effect'
+import * as EffectReactivity from 'effect/reactivity'
 import * as EffectUi from '@effect/ui'
 import * as EffectUiHtml from '@effect/ui/html'
 import * as ClientStore from '@deepseek-ai/dsh-client-store'
@@ -53,15 +48,10 @@ export function getStaticModules(): ClientModuleCreateOptions['staticModules'] {
   // PLATFORM_MODULES without a static import here (or vice versa) fails to
   // compile instead of drifting into a runtime require miss.
   return Object.values({
-    'react': platform('react', React),
-    'react/jsx-runtime': platform('react/jsx-runtime', ReactJSXRuntime),
-    'react/jsx-dev-runtime': platform('react/jsx-dev-runtime', ReactJSXDevRuntime),
-    'react-dom': platform('react-dom', ReactDOM),
-    'react-dom/client': platform('react-dom/client', ReactDOMClient),
-    '@tanstack/react-virtual': platform('@tanstack/react-virtual', ReactVirtual),
     '@deepseek-ai/cordis': platform('@deepseek-ai/cordis', Cordis),
     '@deepseek-ai/zod': platform('@deepseek-ai/zod', Zod),
     'effect': platform('effect', EffectLib),
+    'effect/reactivity': platform('effect/reactivity', EffectReactivity),
     '@effect/ui': platform('@effect/ui', EffectUi),
     '@effect/ui/html': platform('@effect/ui/html', EffectUiHtml),
     '@deepseek-ai/dsh-client-store': compiledModule('@deepseek-ai/dsh-client-store', ClientStore),

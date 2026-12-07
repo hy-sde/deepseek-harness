@@ -9,9 +9,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { ApplicationApproval, selectApplicationApproval } from './ApplicationApproval.tsx'
+import { ApplicationApproval, selectApplicationApproval } from './ApplicationApproval.ts'
 import { PermissionController } from './controller.ts'
-import { PermissionPanel, PermissionSetup, PermissionToast } from './PermissionPanel.tsx'
+import { seat } from './native-seat.ts'
+import { PermissionPanel, PermissionSetup, PermissionToast } from './PermissionPanel.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type CuaPermissionLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -44,7 +45,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
       name: 'conversation.composer', priority: -1, locale: NS,
       select: ({ pendingInteraction }: ComposerChainProps) => selectApplicationApproval(pendingInteraction),
       inject: () => ({ resolveText: (text: { en: string; [locale: string]: string }) => ctx.locale.resolveText(text) }),
-    }, ApplicationApproval))
+    }, seat(ApplicationApproval)))
     ctx.inject(['pluginChanges'], (scope) => {
       const changes = scope.pluginChanges.bundle('@deepseek-ai/dsh-cua-bundle')
       const synchronize = () => { controller.setChanging(changes.getSnapshot()) }
@@ -57,7 +58,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
     const preset = ctx.configForms.get<{ default: string; selectedDefault?: string }>('agent-preset-registry')
     const settings = {
       ...face,
-      hooks: { ...face.hooks, cuaDefaultPreset: preset },
+      sources: { ...face.sources, cuaDefaultPreset: preset },
       setPtcDefault: () => preset.set('selectedDefault', 'ptc'),
       setPersistentPtc: async () => {
         const result = await ctx.remote.cuaAccess.enablePersistentPtc(); if (!result.ok) throw result.error
@@ -69,13 +70,13 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
     ctx.on('connection/reset', face.refresh)
     ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
       name: 'plugins.bundle.config', key: '@deepseek-ai/dsh-cua-bundle', locale: NS, inject: () => settings,
-    }, PermissionPanel))
+    }, seat(PermissionPanel)))
     ctx.slots.inject('plugins.bundle.activation', () => ctx.slots.register({
       name: 'plugins.bundle.activation', key: '@deepseek-ai/dsh-cua-bundle', locale: NS, inject: () => face,
-    }, PermissionSetup))
+    }, seat(PermissionSetup)))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'cua-permission-outcome', locale: NS, inject: () => face,
-    }, PermissionToast))
+    }, seat(PermissionToast)))
   })
   const dispose = ctx.effect(function* () {
     yield transport.dispose

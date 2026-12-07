@@ -49,6 +49,6 @@ The malformed-baseline path above was later root-caused to a one-off Host-side b
 ## Verification
 
 - `session.client.spec.ts`: malformed opening baseline → `openState = 'error'` with `gateway/internal` (was: hang in `loading`); never-yielding first frame with `openTimeoutMs: 25` → error "did not settle within 25ms"; `reopen()` after a failed open lands the new window.
-- `chat-view.client.spec.tsx`: error state renders the Retry button and clicking it calls `retryOpen`.
+- `chat-leaves-native.client.spec.ts`: error state renders the Retry button and clicking it calls `retryOpen`.
 - `apply-inject.client.spec.tsx`: `injected.retryOpen()` calls `session.reopen()`.
 - Existing suites (`reference-ownership`, `assistant-stream`, `conversation-registry`, plus the full session spec) pass; full client typecheck (`tsc -b tsconfig.client.json`) and oxlint clean.

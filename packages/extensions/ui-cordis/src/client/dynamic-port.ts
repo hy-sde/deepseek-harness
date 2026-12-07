@@ -10,7 +10,7 @@ export type CordisActionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly message: string }
 
-/** RPC seam kept outside the React surface. */
+/** RPC seam kept outside the presentation surface. */
 export interface CordisDynamicPort {
   /** Stop one Plugin while retaining its immutable Packages. */
   stop(sessionId: SessionId, pluginId: CordisDynamicPluginId): Promise<CordisActionResult>

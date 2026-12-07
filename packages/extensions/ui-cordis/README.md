@@ -60,10 +60,10 @@ The surfaces are built on one rule: neither keeps run state in component state, 
 | File | Role |
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | Plugin entry: slot registrations and inventory wiring |
-| [`src/client/CordisPanel.tsx`](src/client/CordisPanel.tsx) | The frame-wide panel and its run controls |
-| [`src/client/CordisDefineRow.tsx`](src/client/CordisDefineRow.tsx) | The read-only `cordis_define` card |
-| [`src/client/CordisRunRow.tsx`](src/client/CordisRunRow.tsx) | The `cordis_run` card and its business-view seat |
-| [`src/client/CordisActionRow.tsx`](src/client/CordisActionRow.tsx) | The `cordis_stop` / `cordis_undefine` rows |
+| [`./src/client/CordisPanel.ts`](./src/client/CordisPanel.ts) | The frame-wide panel and its run controls |
+| [`./src/client/CordisDefineRow.ts`](./src/client/CordisDefineRow.ts) | The read-only `cordis_define` card |
+| [`./src/client/CordisRunRow.ts`](./src/client/CordisRunRow.ts) | The `cordis_run` card and its business-view seat |
+| [`./src/client/CordisActionRow.ts`](./src/client/CordisActionRow.ts) | The `cordis_stop` / `cordis_undefine` rows |
 | [`src/client/card-model.ts`](src/client/card-model.ts) | Replay-stable view models derived from frozen call/result slices |
 | [`src/client/inventory.ts`](src/client/inventory.ts) | The single-flight inventory read and its reconnect handling |
 | [`src/client/status.ts`](src/client/status.ts) | The visible status readings over inventory and the page's live set |

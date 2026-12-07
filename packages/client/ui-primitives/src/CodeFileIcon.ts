@@ -12,8 +12,7 @@ function artworkElement<Msg>(
 ): View.Content<Msg> {
   if (typeof node === 'string') return h.text(node)
   let element = h.el(node.tag).attrs(node.attrs)
-  for (const name in node.attrs) {
-    const value = node.attrs[name]!
+  for (const [name, value] of Object.entries(node.attrs)) {
     if (value.includes(CODE_FILE_ICON_ID_TOKEN)) {
       element = element.attr(name, value.replaceAll(CODE_FILE_ICON_ID_TOKEN, instanceId))
     }
@@ -30,7 +29,7 @@ export const CodeFileIcon = Html.component({
 }).make({
   init: () => undefined,
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const { type, size = 20, className } = h.props
     const instanceId = h.id('dsh-code-icon')
     return h.svg.attrs({

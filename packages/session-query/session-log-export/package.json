@@ -71,7 +71,8 @@
     "@deepseek-ai/dsh-session-persistence": "workspace:*",
     "@deepseek-ai/dsh-session-query": "workspace:*",
     "@deepseek-ai/dsh-session-title": "workspace:*",
-    "react": "^18.2.0"
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "dsh": {
     "client": {

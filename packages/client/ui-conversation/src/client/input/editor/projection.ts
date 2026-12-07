@@ -13,9 +13,9 @@ import {
 } from 'lexical'
 import type { DraftQuote, Occurrence } from '../../contract/draft-editor.ts'
 import type { CommandClaim } from '../../contract/input.ts'
-import { $isQuoteNode } from './QuoteNode.tsx'
-import { $isReferenceChipNode } from './chip-node.tsx'
-import { $isCommandChipNode } from './command-chip-node.tsx'
+import { $isQuoteNode } from './QuoteNode.ts'
+import { $isReferenceChipNode } from './chip-node.ts'
+import { $isCommandChipNode } from './command-chip-node.ts'
 
 /** The detect-projection stand-in for one chip (object replacement character). */
 export const ATOMIC_CHAR = '￼'

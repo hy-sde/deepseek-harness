@@ -6,7 +6,7 @@ import type { FileDragActions } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import { FileDragFeedback, type FileDragFailure, type FileDragFeedbackInjected } from './feedback.tsx'
+import { FileDragFeedback, type FileDragFailure, type FileDragFeedbackInjected } from './feedback.ts'
 import { FileTransfers } from './transfers.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -45,6 +45,6 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => { transfers.dispose(); dismiss() })
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'file-drag.feedback',
-    inject: (): FileDragFeedbackInjected => ({ hooks: { failure }, dismiss }),
+    inject: (): FileDragFeedbackInjected => ({ sources: { failure }, dismiss }),
   }, FileDragFeedback))
 }

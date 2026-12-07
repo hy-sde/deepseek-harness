@@ -55,7 +55,7 @@ export interface ReadBlockLabels extends CodeToolbarLabels {
 }
 
 const ActivateHighlighting = Mount.make('ReadBlock.ActivateHighlighting', {}, (element: HTMLDivElement) =>
-  Effect.callback<boolean>(resume => {
+  Effect.callback<boolean>((resume) => {
     const release = observeHighlightViewport(element, () => { resume(Effect.succeed(true)) })
     return Effect.sync(release)
   }))

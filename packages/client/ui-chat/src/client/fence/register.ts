@@ -1,7 +1,8 @@
 /** Registration of Chat's Markdown fence layers. */
 import type { Context } from '@deepseek-ai/cordis'
 import { NS } from '../locale.ts'
-import { DiffFenceLayer, MathFenceLayer } from './FenceLayers.tsx'
+import { DiffFenceLayer, MathFenceLayer } from './FenceLayers.ts'
+import { seat } from '../native-seat.ts'
 
 /**
  * Register Chat's fence layers into the flow's language-keyed fence Slot;
@@ -12,11 +13,11 @@ import { DiffFenceLayer, MathFenceLayer } from './FenceLayers.tsx'
 export function registerFenceLayers(ctx: Context): void {
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
     name: 'conversation.chat.markdown.fence', key: 'math', id: '@deepseek-ai/dsh-client-ui-chat/fence/math',
-  }, MathFenceLayer))
+  }, seat(MathFenceLayer)))
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
     name: 'conversation.chat.markdown.fence', key: 'diff', id: '@deepseek-ai/dsh-client-ui-chat/fence/diff', locale: NS,
-  }, DiffFenceLayer))
+  }, seat(DiffFenceLayer)))
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
     name: 'conversation.chat.markdown.fence', key: 'patch', id: '@deepseek-ai/dsh-client-ui-chat/fence/diff', locale: NS,
-  }, DiffFenceLayer))
+  }, seat(DiffFenceLayer)))
 }

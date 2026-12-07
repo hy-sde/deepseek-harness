@@ -5,8 +5,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { MenuOverlayInjected } from '../src/client/View.tsx'
-import type { ContextMenuButtonInjected } from '../src/client/Button.tsx'
+import type { MenuOverlayInjected } from '../src/client/View.ts'
+import type { ContextMenuButtonInjected } from '../src/client/Button.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 import type { createMenuStore } from '../src/client/store.ts'
@@ -204,5 +204,5 @@ it('leaves unbound keyboard gestures native', async () => {
     expect(event.defaultPrevented).toBe(false)
   } finally { await fiber.dispose() }
   button.toggle('retired-button', { kind: 'pluginDocument', value: { id: 'retired' } }, { x: 1, y: 2 })
-  expect(button.hooks.opener.getSnapshot()).toBeNull()
+  expect(button.sources.opener.getSnapshot()).toBeNull()
 })

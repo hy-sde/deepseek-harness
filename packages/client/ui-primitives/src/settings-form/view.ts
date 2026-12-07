@@ -1,21 +1,24 @@
 /**
  * Effect UI view builders for the settings form: the frame, the value field,
- * and the secret field, matching the React {@link ./SettingsForm.tsx | SettingsForm}
- * and {@link ./fields.tsx | fields} DOM shape class-for-class so both engines
- * render identically.
+ * and the secret field. The native {@link ./SettingsForm.ts | SettingsForm}
+ * and {@link ./fields.tsx | fields} components render through these builders,
+ * so every settings surface shares one DOM shape.
  *
  * These are plain functions over the Effect view vocabulary, not components:
  * a settings card composes one frame and its fields inline, owns the field
  * state, and translates each control's report into its own messages — no
- * child-component plumbing for what is one tree. The React frame's
- * discard-on-unmount has no Effect contract here: the owner card sends
- * `Discard` as a message when its mount leaves the page (M6 wiring).
+ * child-component plumbing for what is one tree. A frame that owns staged
+ * edits passes `discard`: the mount finalizer calls the latest discard when
+ * the frame leaves the page.
  *
  * @module
  */
+import { Component, Mount } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
+import { Effect, Stream } from 'effect'
 
 import { Tag } from '../Tag.tsx'
+import { componentProps } from '../props.ts'
 import css from './fields.module.css'
 import cssForm from './SettingsForm.module.css'
 
@@ -107,6 +110,17 @@ export interface SettingsSecretFieldEffectProps extends SettingsFieldBaseEffect 
   readonly hint: string
 }
 
+const DiscardOnUnmount = Mount.make('SettingsForm.Discard', {
+  args: { onDiscard: componentProps<() => void>() },
+}, (element: HTMLElement, initial, changes) =>
+  Effect.scoped(Effect.gen(function*() {
+    let discard = initial.onDiscard
+    yield* Effect.addFinalizer(() => Effect.sync(() => { discard() }))
+    yield* Stream.runForEach(changes, next => Effect.sync(() => { discard = next.onDiscard }))
+    void element
+    return Component.noop
+  })))
+
 type Element<M = never> =
   | ReturnType<Html.H<M>['div']>
   | ReturnType<Html.H<M>['p']>
@@ -130,13 +144,17 @@ export function settingsFormFrame<M>(
     readonly state: SettingsFormShellEffect
     readonly onSave: () => void
     readonly children: unknown
+    /** Drop staged edits when the frame leaves the page. */
+    readonly discard?: (() => void) | undefined
   },
 ): Element<M> {
+  const mount = props.discard === undefined ? undefined : DiscardOnUnmount({ onDiscard: props.discard })
   if (!props.state.available) {
-    return h.p.class(cssForm.unavailable).attr('role', 'status').children(props.labels.unavailable)
+    const unavailable = h.p.class(cssForm.unavailable).attr('role', 'status').children(props.labels.unavailable)
+    return mount === undefined ? unavailable : unavailable.onMount(mount)
   }
   const blocked = !props.state.dirty || props.state.invalid || props.state.saving
-  return h.div.class(cssForm.form).children(
+  const frame = h.div.class(cssForm.form).children(
     !props.state.writable
       ? h.p.class(cssForm.readOnly).attr('role', 'status').children(props.labels.readOnly)
       : false,
@@ -153,6 +171,7 @@ export function settingsFormFrame<M>(
         .children(props.state.saving ? props.labels.saving : props.labels.save),
     ),
   )
+  return mount === undefined ? frame : frame.onMount(mount)
 }
 /**
  * Render one staged text field with its override badge, reset affordance, message line, and optional rules region.

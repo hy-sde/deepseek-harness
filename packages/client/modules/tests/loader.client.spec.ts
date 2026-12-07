@@ -79,6 +79,8 @@ function bench(
     pending?: ClientBundleRegistration[]
     defaultTransport?: boolean
     chunks?: Record<string, Factory | null>
+    /** Static package-local chunk files each entry factory requires synchronously. */
+    staticChunks?: Record<string, readonly string[]>
     /** Remaining transport rejections per URL (the `<script>` error event). */
     transportFailures?: Record<string, number>
     /** URLs whose script loads but registers only the listed ids (a runtime throw after those registrations). */
@@ -124,7 +126,10 @@ function bench(
       if (only !== undefined && !only.includes(id)) continue
       const factory = bundles[id]
       const meta = opts.metadata?.[id]
-      if (factory != null) win.__ModuleLoader__?.load({ id, factory, ...(meta === undefined ? {} : { meta }) })
+      const chunks = opts.staticChunks?.[id]
+      if (factory != null) win.__ModuleLoader__?.load({
+        id, factory, ...(meta === undefined ? {} : { meta }), ...(chunks === undefined ? {} : { chunks }),
+      })
     }
   }
   const bootstrapEntries = entries.filter(entry => entry.initialUrl === BOOTSTRAP_URL).map(entry => entry.id)
@@ -1055,4 +1060,22 @@ it('prefetch skips platform requests, cached dependencies and absent optional in
 it('rejects a wire request with no dynamic row or platform supplier at materialization', async () => {
   const b = bench([row('a', { external: ['missing'] })], { a: require => ({ value: require('missing') }) })
   await expect(b.loader.import('a', '', {})).rejects.toThrow('missed the module table')
+})
+
+describe('static package chunks', () => {
+  it('loads every chunk a factory requires synchronously before running it', async () => {
+    const b = bench([row('a')], {
+      a: require => ({ value: (require('./client.extra.js') as { value: number }).value }),
+    }, {
+      chunks: { 'a/client.extra.js': () => ({ value: 7 }) },
+      staticChunks: { a: ['client.extra.js'] },
+    })
+    await expect(b.loader.import('a', '', {})).resolves.toEqual({ value: 7 })
+    expect(b.fetched.some(url => url.includes('client.extra.js'))).toBe(true)
+  })
+
+  it('rejects a malformed static chunk name when the bundle registers', async () => {
+    const b = bench([row('a')], { a: () => ({}) }, { staticChunks: { a: ['../escape.js'] } })
+    await expect(b.loader.import('a', '', {})).rejects.toThrow('invalid package-local chunk')
+  })
 })

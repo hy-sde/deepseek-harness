@@ -135,7 +135,7 @@ class InspectorClientSession {
       }))
       disposers.push(this.ctx.provide('inspector', createInspectorService(source)))
       const panel = this.ctx.inject(['slots', 'shortcuts', 'locale'], async (ctx) => {
-        const { registerInspectorPage } = await import('./bottom/page.tsx')
+        const { registerInspectorPage } = await import('./bottom/page.ts')
         registerInspectorPage(ctx, source.sourceId)
       })
       disposers.push(() => panel.dispose())

@@ -14,11 +14,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { AgentLoopCard } from './AgentLoopCard.tsx'
+import { AgentLoopCard } from './AgentLoopCard.ts'
 import { AGENT_LOOP_NS, AgentLoopCardController } from './agent-loop-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AgentLoopSettingsLocaleKey } from './locales.ts'
 
-export type { AgentLoopCardProps } from './AgentLoopCard.tsx'
+export type { AgentLoopCardInjected, AgentLoopCardProps } from './AgentLoopCard.ts'
 export type { AgentLoopCardFace, AgentLoopCardState, AgentLoopSettings } from './agent-loop-card-controller.ts'
 export type { AgentLoopSettingsLocaleKey } from './locales.ts'
 

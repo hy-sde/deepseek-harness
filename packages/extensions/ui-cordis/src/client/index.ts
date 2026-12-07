@@ -9,10 +9,10 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from './events.ts'
-import { CordisActionRow } from './CordisActionRow.tsx'
-import { CordisDefineRow } from './CordisDefineRow.tsx'
-import { CordisRunRow } from './CordisRunRow.tsx'
-import { CordisPanel } from './CordisPanel.tsx'
+import { CordisActionRow } from './CordisActionRow.ts'
+import { CordisDefineRow } from './CordisDefineRow.ts'
+import { CordisRunRow } from './CordisRunRow.ts'
+import { CordisPanel } from './CordisPanel.ts'
 import { createCordisInventory } from './inventory.ts'
 import { CordisRunCardRegistry } from './run-card-index.ts'
 import type { CordisDynamicPort } from './dynamic-port.ts'
@@ -21,9 +21,9 @@ import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
 
 export type { CordisCardFace, CordisPanelFace, CordisRunCardFace, CordisToolViewOwnerProps } from './slots.ts'
 export type { CordisActionResult, CordisDynamicPort, CordisInventoryRow } from './dynamic-port.ts'
-export type { CordisDefineRowProps } from './CordisDefineRow.tsx'
-export type { CordisActionRowProps } from './CordisActionRow.tsx'
-export type { CordisRunRowProps } from './CordisRunRow.tsx'
+export type { CordisDefineRowProps } from './CordisDefineRow.ts'
+export type { CordisActionRowProps } from './CordisActionRow.ts'
+export type { CordisRunRowProps } from './CordisRunRow.ts'
 export type {
   CordisRunCardPointer, CordisRunCardStore, CordisToolViewKey,
 } from './run-card-index.ts'
@@ -88,7 +88,7 @@ export function apply(ctx: ClientContext): void {
     id: 'cordis-panel',
     locale: NS,
     inject: (): CordisPanelFace => ({
-      hooks: {
+      sources: {
         inventory,
         activeRuns: runner.activeRuns,
         runErrors: runner.lastRunError,
@@ -113,7 +113,7 @@ export function apply(ctx: ClientContext): void {
     }),
   }, CordisPanel))
 
-  const cardFace = (): CordisCardFace => ({ hooks: { inventory, loaded } })
+  const cardFace = (): CordisCardFace => ({ sources: { inventory, loaded } })
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
     name: 'tool.call.toolview',
     key: 'cordis_define',
@@ -129,7 +129,7 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId): CordisRunCardFace => {
       const store = runCards.forSession(sessionId)
       return {
-        hooks: { inventory, loaded, runCards: store, activeRuns: runner.activeRuns },
+        sources: { inventory, loaded, runCards: store, activeRuns: runner.activeRuns },
         onObserveRunCard: (pointer) => { store.observe(pointer) },
       }
     },

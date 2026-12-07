@@ -3,10 +3,10 @@
  *
  * Capture is hardening, not the mechanism: the window listeners carry the
  * gesture either way. Capture is what stops a scroll container the pointer
- * crosses from claiming it, which Chromium reports as a cancelled pointer and
- * an abandoned drag. Environments without the API (jsdom) simply go unhardened.
+ * crosses from claiming it, which Chromium reports as a cancelled pointer
+ * and an abandoned drag. Environments without the API (jsdom) simply go
+ * unhardened.
  */
-import { useEffect, useRef } from 'react'
 
 /** The three window listeners one gesture installs. */
 export interface PointerFollowers {
@@ -38,6 +38,7 @@ export function capturePointer(element: HTMLElement, pointerId: number): void {
  */
 export function followPointer(element: HTMLElement, pointerId: number, followers: PointerFollowers): () => void {
   capturePointer(element, pointerId)
+  const view = element.ownerDocument.defaultView ?? window
   const controller = new AbortController()
   const { signal } = controller
   element.dataset.dockkitPointer = String(pointerId)
@@ -45,13 +46,13 @@ export function followPointer(element: HTMLElement, pointerId: number, followers
     if (element.dataset.dockkitPointer === String(pointerId)) delete element.dataset.dockkitPointer
   }, { once: true })
   const own = (event: PointerEvent): boolean => event.pointerId === pointerId
-  window.addEventListener('pointermove', (event) => { if (own(event)) followers.move(event) }, { signal })
-  window.addEventListener('pointerup', (event) => {
+  view.addEventListener('pointermove', (event) => { if (own(event)) followers.move(event) }, { signal })
+  view.addEventListener('pointerup', (event) => {
     if (!own(event)) return
     controller.abort()
     followers.up(event)
   }, { signal })
-  window.addEventListener('pointercancel', (event) => {
+  view.addEventListener('pointercancel', (event) => {
     if (!own(event)) return
     controller.abort()
     followers.cancel()
@@ -67,28 +68,25 @@ export interface GestureFollowers {
 }
 
 /**
- * Start a gesture from the element a press landed on.
- * @param element - the pressed element; the pointer is captured on it.
- * @param pointerId - the pressing pointer.
- * @param followers - what the gesture does.
- */
-export type BeginGesture = (element: HTMLElement, pointerId: number, followers: GestureFollowers) => void
-
-/**
- * One pointer gesture at a time for a component. A gesture ends on release, on
- * cancel, or when a new press supersedes it; `reset` runs at each of those ends
- * so the component clears its preview. Unmounting mid-gesture removes the
+ * One pointer gesture at a time for one owning component. A gesture ends on
+ * release, on cancel, or when a new press supersedes it; `reset` runs at each of
+ * those ends so the owner clears its preview. Disposing mid-gesture removes the
  * listeners without resetting anything.
- * @param reset - clears the component's gesture preview.
- * @returns the gesture starter, called from a pointer-down handler.
  */
-export function useGesture(reset: () => void): BeginGesture {
-  const inFlight = useRef<{ readonly stop: () => void; readonly end: () => void } | undefined>(undefined)
-  useEffect(() => () => { inFlight.current?.stop() }, [])
-  return (element, pointerId, followers) => {
-    inFlight.current?.end()
+export class GestureOwner {
+  private inFlight: { readonly stop: () => void; readonly end: () => void } | undefined
+
+  /**
+   * Start a gesture from the element a press landed on.
+   * @param element - the pressed element; the pointer is captured on it.
+   * @param pointerId - the pressing pointer.
+   * @param followers - what the gesture does.
+   * @param reset - clears the owner's gesture preview at each end.
+   */
+  begin(element: HTMLElement, pointerId: number, followers: GestureFollowers, reset: () => void): void {
+    this.inFlight?.end()
     const settle = (): void => {
-      inFlight.current = undefined
+      this.inFlight = undefined
       reset()
     }
     const stop = followPointer(element, pointerId, {
@@ -99,12 +97,18 @@ export function useGesture(reset: () => void): BeginGesture {
       },
       cancel: settle,
     })
-    inFlight.current = {
+    this.inFlight = {
       stop,
       end: () => {
         stop()
         settle()
       },
     }
+  }
+
+  /** End a live gesture early, for an unmount. */
+  dispose(): void {
+    this.inFlight?.end()
+    this.inFlight = undefined
   }
 }

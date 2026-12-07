@@ -19,12 +19,12 @@ export const FishLogo = Html.component({
 }).make({
   init: () => undefined,
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const { size = 24, className } = h.props
     return (
-    h.svg.attrs({ "width": String(size), "height": String((size * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width), "class": className, "viewBox": `0 0 ${FISH_LOGO_VIEWBOX.width} ${FISH_LOGO_VIEWBOX.height}`, "fill": "none", "aria-hidden": "true" }).children(
-      h.path.attrs({ "d": FISH_LOGO_PATH, "fill": "currentColor" })
+      h.svg.attrs({ 'width': String(size), 'height': String((size * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width), 'class': className, 'viewBox': `0 0 ${FISH_LOGO_VIEWBOX.width} ${FISH_LOGO_VIEWBOX.height}`, 'fill': 'none', 'aria-hidden': 'true' }).children(
+        h.path.attrs({ 'd': FISH_LOGO_PATH, 'fill': 'currentColor' }),
+      )
     )
-  )
   },
 })

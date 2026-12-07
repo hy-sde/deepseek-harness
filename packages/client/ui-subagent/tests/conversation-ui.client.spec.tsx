@@ -10,12 +10,12 @@ import type {
 import type { SubagentAddress, SubagentCatalogEntry } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
-import { SubagentHeaderLineage, type SubagentHeaderLineageProps } from '../src/client/SubagentHeaderLineage.tsx'
+import { SubagentHeaderLineage, type SubagentHeaderLineageProps } from '../src/client/SubagentHeaderLineage.ts'
 import {
   SubagentsProgress, SubagentsRunningIndicator, SubagentsSection,
   type SubagentsProgressProps, type SubagentsRunningIndicatorProps, type SubagentsSectionProps,
-} from '../src/client/SubagentsSection.tsx'
-import { SubagentReadOnlyComposer } from '../src/client/SubagentReadOnlyComposer.tsx'
+} from '../src/client/SubagentsSection.ts'
+import { SubagentReadOnlyComposer } from '../src/client/SubagentReadOnlyComposer.ts'
 import { createSubagentsSectionStore } from '../src/client/subagents-store.ts'
 import { en, zh } from '../src/client/locales.ts'
 import type { PanelDetailsProps, PanelFoldProps } from '@deepseek-ai/dsh-client-ui-session-panel/client'

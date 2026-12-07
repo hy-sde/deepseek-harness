@@ -6,8 +6,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { BrowserBody, type BrowserBodyProps } from './view/BrowserBody.tsx'
-import { BrowserTitle } from './view/BrowserTitle.tsx'
+import { BrowserBody, type BrowserBodyProps } from './view/BrowserBody.ts'
+import { BrowserTitle } from './view/BrowserTitle.ts'
 import { createBrowserControllers } from './BrowserController.ts'
 import type { BrowserInjected } from './BrowserController.ts'
 import { createIframePage } from './browser/pages.ts'
@@ -15,11 +15,11 @@ import { createElectronPage } from './electron/pages.ts'
 import type { DesktopBrowserBridge } from '../types.ts'
 import { browserWorkspace } from './electron/workspace.ts'
 import type { BrowserPageFactory } from './contract/BrowserPage.ts'
-import { BROWSER_ID, browserDefinition } from './definition.tsx'
+import { BROWSER_ID, browserDefinition } from './definition.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { createBrowserStore } from './store.ts'
 
-export type { BrowserBodyProps } from './view/BrowserBody.tsx'
+export type { BrowserBodyProps } from './view/BrowserBody.ts'
 export type { BrowserControllerState, BrowserInjected, BrowserMountRequest } from './BrowserController.ts'
 export type { BrowserFrame, BrowserFrameState, BrowserLoadError, BrowserSandboxControl } from './BrowserFrame.ts'
 export type { BrowserPage, BrowserPageFactory, BrowserPageOptions } from './contract/BrowserPage.ts'
@@ -92,7 +92,7 @@ export function apply(ctx: Context): void {
         controllers.set(sessionId, controller)
         return controller
       },
-    }, BrowserBody)), 'ui-sidebar-browser.body')
+    }, BrowserBody as never)), 'ui-sidebar-browser.body')
   }
   if (desktop === undefined) installFrames(ctx, () => createIframePage)
   else ctx.inject(['workspaces'], (scope) => {
@@ -101,5 +101,5 @@ export function apply(ctx: Context): void {
   })
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title', key: BROWSER_ID, store,
-  }, BrowserTitle)), 'ui-sidebar-browser.title')
+  }, BrowserTitle as never)), 'ui-sidebar-browser.title')
 }

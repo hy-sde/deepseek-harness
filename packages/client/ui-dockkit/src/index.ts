@@ -1,6 +1,6 @@
 /**
  * A docking layout kit: a split tree of tabbed panes with invertible operations,
- * and the React components that render and drive it.
+ * and the native components that render and drive it.
  *
  * Two layers, and the boundary between them is the point of the package. The
  * engine (`applyOp`, `Sequencer`, `DockController`) is pure TypeScript with no
@@ -61,19 +61,17 @@ export type { IdMinter, TabFactory } from './engine/initial.ts'
 // Outward contracts.
 export type { DockIntents, DockLabels, TabMenuExtras, TabRenderer } from './contract/adapter.ts'
 
-// React surface.
-export { DockSurface } from './components/DockSurface.tsx'
-export type { DockSurfaceProps } from './components/DockSurface.tsx'
-export { FloatLayer } from './components/FloatLayer.tsx'
-export type { FloatLayerProps } from './components/FloatLayer.tsx'
-export { DockLayout } from './components/DockSurface.tsx'
-export type { DockLayoutProps } from './components/DockSurface.tsx'
-
-// Effect UI ports (dual runtime until M6): same DOM shapes as the React twins above.
-export { TabTitleEffect } from './components/TabTitle.component.ts'
-export type { TabTitleEffectProps } from './components/TabTitle.component.ts'
-export { DockHintsEffect, DockZoneEffect } from './components/DockHints.component.ts'
-export type { DockHintsEffectProps, DockHintsEffectMessage } from './components/DockHints.component.ts'
-export { PaneTreeEffect } from './components/PaneTree.component.ts'
-export type { PaneTreeEffectNode, PaneTreeEffectProps, PaneTreeEffectMessage } from './components/PaneTree.component.ts'
-export { PaneTreeEffectNodeProps } from './components/PaneTree.component.ts'
+// Native surface: h-first components and builders.
+export { DockSurface, DockLayout } from './components/DockSurface.ts'
+export type { DockLayoutProps, DockSurfaceProps } from './components/DockSurface.ts'
+export { FloatLayer, FloatPanel, FloatHeader, floatStyle } from './components/FloatLayer.ts'
+export type { FloatLayerProps, FloatPlacement } from './components/FloatLayer.ts'
+export { TabLayout } from './components/TabLayout.ts'
+export type { TabLayoutProps, TabRetention } from './components/TabLayout.ts'
+export { TabMenu } from './components/TabMenu.ts'
+export { TabPanel, TabStrip, PaneDropHints } from './components/TabPanel.ts'
+export { PaneTree } from './components/PaneTree.ts'
+export type { SizePreview } from './components/PaneTree.ts'
+export { TabTitle } from './components/TabTitle.ts'
+export { DockHints, DockZoneEffect } from './components/DockHints.ts'
+export type { TabTriggerPart, TabTriggerPartFactory } from './contract/adapter.ts'

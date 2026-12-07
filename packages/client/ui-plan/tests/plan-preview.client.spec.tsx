@@ -4,15 +4,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ConversationNodeAssembler, type TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionLiveEventEntry } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ChatNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { keyedObservableHook } from '../../ui-renderer/src/client/bindings.tsx'
+import { keyedObservableHook } from '../../ui-renderer/src/client/bindings.ts'
 import { ChatSnapshotBuilder, chatViewDefinition } from '../../ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en, zh } from '../src/client/locales.ts'
-import { PlanCards, PlanReviewOpen } from '../src/client/PlanCard.tsx'
-import { PlanPreview, PlanTitle } from '../src/client/PlanPreview.tsx'
+import { PlanCards, PlanReviewOpen } from '../src/client/PlanCard.ts'
+import { PlanPreview, PlanTitle } from '../src/client/PlanPreview.ts'
 import { planAddress, parsePlanAddress, submittedPlan } from '../src/client/plan.ts'
 import { reviewPreviewAddress, isReviewPreviewAddress } from '../src/client/review-preview.ts'
 import { planDefinition } from '../src/client/plan-definition.ts'
@@ -27,7 +27,7 @@ const t = makeTranslate(en, commonEn)
 
 function planHook(plans: readonly typeof plan[]): Parameters<typeof PlanCards>[0]['usePlans'] {
   const source = createSnapshotStore(plans)
-  return keyedObservableHook(() => source) as Parameters<typeof PlanCards>[0]['usePlans']
+  return keyedObservableHook(() => source)
 }
 /** The opener's props share; each test supplies the on-screen Session hook beside it. */
 function reviewProps(review: { plan: string; callId?: typeof plan.callId }, openReview: Mock, store: ReturnType<ReturnType<typeof createPlanReviewStore>['create']>) {
@@ -121,7 +121,7 @@ it('projects native and PTC submissions into their resolved turns without duplic
   expect(snapshot.order).toEqual([])
   expect(snapshot.nodes.values()).toHaveLength(3)
   const props = { turn: { turn: 1 },
-    usePlans: keyedObservableHook(turn => snapshot.nodes.turnDataSource(Number(turn), 'submitted-plan')) as Parameters<typeof PlanCards>[0]['usePlans'],
+    usePlans: keyedObservableHook(turn => snapshot.nodes.turnDataSource(Number(turn), 'submitted-plan')),
     t, openPlan: vi.fn(),
   } as Parameters<typeof PlanCards>[0]
   const view = render(<PlanCards {...props} />)

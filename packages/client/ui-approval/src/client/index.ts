@@ -8,8 +8,8 @@ import type { PendingInteractionPublisher } from '@deepseek-ai/dsh-client-ui-ses
 import type { TypertClientEventListener } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { ApprovalCard } from './ApprovalCard.tsx'
-import { ApprovalPanel } from './ApprovalPanel.tsx'
+import { ApprovalCard } from './ApprovalCard.ts'
+import { ApprovalPanel } from './ApprovalPanel.ts'
 import { PendingApproval } from './contract/slots.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -53,7 +53,7 @@ async function answerApproval(
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
-  const completed = Promise.withResolvers<void>()
+  const completed = Promise.withResolvers<undefined>()
   const remove = registerPendingInteraction(pending, async () => {
     pending.delegate()
     await completed.promise
@@ -67,7 +67,7 @@ async function answerApproval(
     }
   } finally {
     remove()
-    completed.resolve()
+    completed.resolve(undefined)
   }
 }
 /* jscpd:ignore-end */

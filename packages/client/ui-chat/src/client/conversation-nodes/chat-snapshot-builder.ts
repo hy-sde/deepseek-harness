@@ -107,7 +107,7 @@ class TurnKindNodes {
 class MutableChatNodeStore implements ChatNodeStore {
   private readonly byKey = new Map<string, ChatConversationViewNode>()
   private readonly turnProcesses = new ChatTurnProcessProjector()
-  private readonly sources = new Map<string, MutableChatSource<ChatConversationViewNode | undefined>>()
+  private readonly sources = new Map<string, MutableChatSource<ChatNode | undefined>>()
   private readonly processSources = new Map<string, MutableChatSource<ChatTurnProcessPresentation | undefined>>()
   private readonly bottomSources = new Map<string, MutableChatSource<boolean>>()
   /** Bottom membership: the latest loaded exchange. */
@@ -120,8 +120,8 @@ class MutableChatNodeStore implements ChatNodeStore {
   private valuesCache: readonly ChatConversationViewNode[] = EMPTY_LIST
   private valuesDirty = false
 
-  get(key: string): ChatConversationViewNode | undefined {
-    return this.byKey.get(key)
+  get(key: string): ChatNode | undefined {
+    return this.byKey.get(key) as ChatNode | undefined
   }
 
   source(key: string): ChatNodeSource {
@@ -186,12 +186,12 @@ class MutableChatNodeStore implements ChatNodeStore {
     return this.turnProcesses.get(this.get(key) as ChatNode | undefined)
   }
 
-  values(): readonly ChatConversationViewNode[] {
+  values(): readonly ChatNode[] {
     if (this.valuesDirty) {
       this.valuesCache = [...this.byKey.values()]
       this.valuesDirty = false
     }
-    return this.valuesCache
+    return this.valuesCache as readonly ChatNode[]
   }
 
   replace(nodes: readonly ChatConversationViewNode[]): void {

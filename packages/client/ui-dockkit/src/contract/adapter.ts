@@ -5,7 +5,8 @@
  * tab body, and every net gesture result. The kit itself holds no copy, no icon
  * set, and no knowledge of what a tab's `kind` means.
  */
-import type { ReactNode } from 'react'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import type { DockZone, FloatRect, PaneId, SplitId, TabId, TabRecord } from './types.ts'
 
 /**
@@ -51,7 +52,20 @@ export interface DockLabels {
  * must follow from `tab` and the values the renderer captures, and any other
  * input reaches it through a new renderer or the body's own hooks and context.
  */
-export type TabRenderer = (tab: TabRecord) => ReactNode
+export type TabRenderer = <Msg>(h: Html.H<Msg>, tab: TabRecord) => View.Content<Msg>
+
+/** A decorator over a chip's real anchor element: adds the embedder's menu gesture without a wrapper. */
+export type TabTriggerPart = <Msg, R, E, Node, Tag extends string>(
+  builder: Html.Element<Msg, R, E, Node, Tag>,
+) => Html.Element<Msg, R, E, Node, Tag>
+
+/**
+ * Bind one chip to the embedder's explicit menu target.
+ * @param tab - the tab the chip represents.
+ * @param paneId - the pane holding the strip.
+ * @returns A decorator for the chip's own element.
+ */
+export type TabTriggerPartFactory = (tab: TabRecord, paneId: PaneId) => TabTriggerPart
 
 /**
  * Renders extra items at the end of one tab's context menu (opened by a
@@ -66,7 +80,7 @@ export type TabRenderer = (tab: TabRecord) => ReactNode
  * @param dismiss - close the menu without acting.
  * @returns extra actions with ARIA menuitem, menuitemcheckbox, or menuitemradio roles, or nothing.
  */
-export type TabMenuExtras = (tab: TabRecord, dismiss: () => void) => ReactNode
+export type TabMenuExtras = <Msg>(h: Html.H<Msg>, tab: TabRecord, dismiss: () => Msg) => View.Content<Msg>
 
 /**
  * Net gesture results the kit reports. Each call is one settled intent — never a

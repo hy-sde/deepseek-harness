@@ -23,10 +23,10 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-store": "workspace:*",
-    "effect": "4.1.6",
-    "react": "^18.2.0",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "files": [
     "lib/index.js",

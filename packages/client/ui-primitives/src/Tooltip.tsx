@@ -8,6 +8,7 @@ import { pointerModality } from './input-modality.ts'
 import { placeTooltip, type TooltipSide } from './tooltip-placement.ts'
 import { listenForOutsidePointer } from './useDismissOnOutsidePointer.ts'
 import css from './Tooltip.module.css'
+import keysCss from './ShortcutKeys.module.css'
 
 export type { TooltipSide } from './tooltip-placement.ts'
 
@@ -40,7 +41,8 @@ const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor
     let focus = false
     const el = anchor as HTMLElement
     const document = el.ownerDocument
-    const window = document.defaultView!
+    const window = document.defaultView
+    if (window === null) throw new Error('Tooltip requires a window')
     const cancel = () => { window.clearTimeout(timer); timer = undefined }
     const announce = (open: boolean) => {
       el.parentElement?.dispatchEvent(new CustomEvent('dsh-tooltip-suppression', { bubbles: true, detail: { owner: initial.id, open } }))
@@ -88,7 +90,11 @@ const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor
     el.addEventListener('pointerdown', down)
     el.addEventListener('dsh-tooltip-suppression', suppression)
     document.addEventListener('keydown', key, true)
-    const outside = listenForOutsidePointer(el, () => { if (current.open && current.props.openOnClick) dismiss() }, () => document.getElementById(initial.id))
+    const outside = listenForOutsidePointer(
+      el,
+      () => { if (current.open && current.props.openOnClick) dismiss() },
+      () => document.getElementById(initial.id),
+    )
     const originalDescription = el.getAttribute('aria-describedby')
     yield* Effect.addFinalizer(() => Effect.sync(() => {
       cancel(); announce(false); outside()
@@ -112,15 +118,17 @@ const TrackTrigger = Mount.makeStream('Tooltip.Trigger', { args: Args }, (anchor
       else el.setAttribute('aria-describedby', originalDescription)
       if (next.pinned && !next.props.openOnClick) dismiss()
     })).pipe(Effect.forkScoped)
+    yield* Effect.never
   }))),
 )
 
 const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ props: componentProps<TooltipProps>(), anchorId: Schema.String }) }, (anchor, initial, changes) => {
-    const bubble = anchor as HTMLSpanElement
-    const layout = Stream.callback<typeof Message.Type>(queue => Effect.scoped(Effect.gen(function*() {
+  const bubble = anchor as HTMLSpanElement
+  const layout = Stream.callback<typeof Message.Type>(queue => Effect.scoped(Effect.gen(function*() {
     let current = initial
     const document = bubble.ownerDocument
-    const window = document.defaultView!
+    const window = document.defaultView
+    if (window === null) throw new Error('Tooltip requires a window')
     const parent = bubble.parentNode
     const nextSibling = bubble.nextSibling
     if (initial.props.portal) document.body.appendChild(bubble)
@@ -129,14 +137,17 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
       const anchor = document.querySelector<HTMLElement>(`[data-tooltip-anchor="${CSS.escape(current.anchorId)}"]`)
       if (anchor === null || size === undefined) return
       const { side = 'right', align = 'center', gap = 8 } = current.props
-      const placement = placeTooltip({ anchor: anchor.getBoundingClientRect(), ...size, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, side, align, gap })
+      const placement = placeTooltip({
+        anchor: anchor.getBoundingClientRect(), ...size,
+        viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, side, align, gap,
+      })
       const horizontal = placement.side === 'right' || placement.side === 'left'
       bubble.style.left = `${placement.left + (horizontal ? 0 : align === 'end' ? placement.width : placement.width / 2)}px`
       bubble.style.top = `${placement.top + (horizontal ? placement.height / 2 : placement.side === 'top' ? placement.height : 0)}px`
       bubble.dataset.side = placement.side
       bubble.style.visibility = 'visible'
     }
-    const observer = new ResizeObserver(entries => {
+    const observer = new ResizeObserver((entries) => {
       const box = entries[0]?.borderBoxSize[0]
       if (box !== undefined) size = { width: box.inlineSize, height: box.blockSize }
       fit()
@@ -150,6 +161,7 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
     }))
     yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next; fit() })).pipe(Effect.forkScoped)
     void queue
+    yield* Effect.never
   })))
   return Stream.merge(layout, Dismissal.trackDismissal(bubble, { reasons: ['escape-key'] }).pipe(Stream.map(() => Message.Visibility({ open: false, pinned: false }))))
 })
@@ -177,9 +189,14 @@ export const Tooltip = Html.component({
         .attr('data-side', p.props.side ?? 'right').attr('data-align', p.props.align ?? 'center')
         .attr('data-portal', p.props.portal ? '' : undefined).attr('data-pinned', model.pinned ? '' : undefined)
         .attr('data-has-shortcut', keys.length > 0 ? '' : undefined)
-        .attr('aria-label', keys.length > 0 ? [label, keys.join(' ')].filter(Boolean).join(' ') : undefined)
+        .attr('aria-label', [label, keys.join(' ')].filter(Boolean).join(' ') || undefined)
         .style({ visibility: 'hidden', ...(p.props.maxWidth === undefined ? {} : { maxWidth: `min(${p.props.maxWidth}px, calc(100vw - 24px))` }) })
-        .onMount(TrackBubble({ props: p.props, anchorId: id }))),
+        .onMount(TrackBubble({ props: p.props, anchorId: id }))
+        .children(
+          label === '' ? null : (Html.tags.span as Html.Element<never, never, Html.Events, HTMLElement, 'span'>).class(css.label).children(label),
+          keys.length === 0 ? null : (Html.tags.span as Html.Element<never, never, Html.Events, HTMLElement, 'span'>).class(keysCss.keys, keysCss.tooltip, keys.includes('+') && keysCss.joined)
+            .children(...keys.map(key => (Html.tags.kbd as Html.Element<never, never, Html.Events, HTMLElement, 'kbd'>).class(key === '+' ? keysCss.separator : keysCss.key).children(key))),
+        )),
     }
   },
 })

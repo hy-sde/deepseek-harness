@@ -27,9 +27,9 @@ import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createWaterfallRequest, PendingQuestion, type QuestionRpcChannel } from './contract/slots.ts'
 import { createQuestionDraftStore } from './draft-store.ts'
-import { QuestionComposer } from './QuestionComposer.tsx'
+import { QuestionComposer } from './QuestionComposer.ts'
 import { answeredQuestionDefinition, questionReplyDefinition } from './question-reply.ts'
-import { QuestionReplyView } from './QuestionReplyView.tsx'
+import { QuestionReplyView } from './QuestionReplyView.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type QuestionKey } from './locales.ts'
 
 export type {
@@ -233,7 +233,7 @@ async function answerQuestion(
       }
     }, 'ui-user-questions: foreground claim')
     : undefined
-  const completed = Promise.withResolvers<void>()
+  const completed = Promise.withResolvers<undefined>()
   const finishRequest = card.trackRequest(completed.promise)
   try {
     const iterator = claim?.[Symbol.asyncIterator]()
@@ -274,7 +274,7 @@ async function answerQuestion(
     }
     // A blocking request without a call id is not in the projection; its card ends with its waterfall.
     if (callId === undefined) card.remove()
-    completed.resolve()
+    completed.resolve(undefined)
     finishRequest()
   }
 }
@@ -386,7 +386,7 @@ export function apply(ctx: ClientContext): void {
         pendingInteraction instanceof PendingQuestion ? pendingInteraction : null,
       locale: NS,
       store: questionDraftStore,
-      inject: () => ({ keyedHooks: { questionCard: (key: string) => cards.source(key) } }),
+      inject: () => ({ keyedSources: { questionCard: (key: string) => cards.source(key) } }),
       children: { 'conversation.plan-review.actions': { kind: 'list', scope: 'session' } },
     },
     QuestionComposer,

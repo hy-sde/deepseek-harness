@@ -5,10 +5,13 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type { ConversationConfig } from '../types.ts'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { IconPaperclipOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only service and declaration merges used by this assembly.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -41,13 +44,13 @@ import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
 import { queueDockEntry } from './queue/QueueDock.ts'
 import { EnterBehaviorRow } from './settings/EnterBehaviorRow.ts'
 import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.ts'
-import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
-import { ConversationContent } from './skeleton/ConversationContent.tsx'
-import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
-import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
-import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
-import { InputBar } from './skeleton/InputBar.tsx'
-import { todoDockEntry } from './skeleton/TodoPanel.tsx'
+import { ConversationRoot } from './skeleton/ConversationRoot.ts'
+import { ConversationContent } from './skeleton/ConversationContent.ts'
+import { ConversationPanel } from './skeleton/ConversationPanel.ts'
+import { ConversationHeader } from './skeleton/ConversationHeader.ts'
+import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.ts'
+import { InputBar } from './input/InputBar.ts'
+import { todoDockEntry } from './skeleton/TodoPanel.ts'
 import { installStopShortcut } from './stop-shortcut.ts'
 import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
 import { createViewPins } from './view-pins.ts'
@@ -66,7 +69,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  * Conversation shell renders with, so the plugin unloads and reloads with it.
  */
 export const inject = [
-  'slots', 'sessions', 'fileUpload', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'configForms',
+  'slots', 'sessions', 'workspaces', 'fileUpload', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'configForms',
 ]
 
 
@@ -91,6 +94,10 @@ const ABSENT_MENU_LAUNCHER = {
 const EMPTY_FILE_UPLOADS: DraftFileUploads = {}
 const ABSENT_FILE_UPLOADS = {
   getSnapshot: () => EMPTY_FILE_UPLOADS,
+  subscribe: () => () => {},
+}
+const ABSENT_PENDING = {
+  getSnapshot: (): SessionPendingInteraction | undefined => undefined,
   subscribe: () => () => {},
 }
 
@@ -157,6 +164,18 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   const fileUploadLimit = config.maxConcurrentFileUploads
   const workspaceNavigation = ctx.get('uiWorkspace') as WorkspaceNavigation
   const uiConversation = new UiConversation(ctx, sessions)
+  const workspaces = ctx.workspaces
+  const pendingInteractionSources = new Map<SessionId, HostObservable<SessionPendingInteraction | undefined>>()
+  const pendingInteractionFor = (sessionId: SessionId): HostObservable<SessionPendingInteraction | undefined> => {
+    const cached = pendingInteractionSources.get(sessionId)
+    if (cached !== undefined) return cached
+    const source: HostObservable<SessionPendingInteraction | undefined> = {
+      getSnapshot: () => ctx.uiSession.pendingInteractions.getSnapshot().get(sessionId),
+      subscribe: listener => ctx.uiSession.pendingInteractions.subscribe(listener),
+    }
+    pendingInteractionSources.set(sessionId, source)
+    return source
+  }
   uiConversation.userText.register(sessionReferenceRule)
   uiConversation.userText.register(collapseWhitespaceRule)
   uiConversation.userText.register(trimWhitespaceRule)
@@ -362,6 +381,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       sources: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+        workspaces: workspaces.list,
+        pendingInteraction: sessionId === undefined ? ABSENT_PENDING : pendingInteractionFor(sessionId),
       },
       moveDraft: (nextId) => {
         if (sessionId !== undefined && nextId !== sessionId) {

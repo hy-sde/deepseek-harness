@@ -97,16 +97,26 @@ const CLIENT_NOTES: readonly string[] = [
   'Contribute UI only through `ctx.slots.register(options, Component)`; declare `inject: [\'slots\']` in your returned plugin (object form) or the seat is withheld.',
   'Wrap every registration in `ctx.slots.inject(key, () => ctx.slots.register(...))`. A slot exists only while the entry that declared it is mounted, and registering into an undeclared slot throws; `inject` runs your registration when the declaration is (or becomes) live and re-runs it if the owner remounts.',
   PRIORITY_NOTE,
-  'You cannot `import` anything, so the design-system components are out of reach: build markup with `React.createElement` and ship CSS through `styles.insert(css)`. Use the theme CSS variables (`var(--dsw-alias-bg-layer-1)`, `var(--dsw-alias-label-primary)`, …) instead of literal colors, or your contribution breaks in the other color scheme.',
-  'Every component receives the framework hook seats listed under `framework props` for its scope; a selector hook is called with a selector, e.g. `useSessions(state => state.current)`.',
+  'You cannot `import` anything. Build components from the native Effect UI surface the closure receives as `ui`: `ui.Html.component({ name, props?, model, message }).make({ init, update, view })`, `ui.Schema` for declarations, `ui.componentProps()` for slot props, and native design-system components from `ui.primitives`. Ship CSS through `styles.insert(css)` and use the theme CSS variables (`var(--dsw-alias-bg-layer-1)`, `var(--dsw-alias-label-primary)`, …) instead of literal colors, or your contribution breaks in the other color scheme.',
+  'Every component receives the framework `sources`/`keyedSources` atoms listed under `framework props` for its scope; read one through an `atomRead` reader in `reads`, or subscribe to the atom in an Effect.',
   'This catalog is the COMPILE-TIME contract of the shipped web bundle, not a snapshot of one page: a key is registrable only where the owner that declares it is mounted. A failed registration surfaces in the browser-half load report — read it back with `cordis_inspect what:"temporary"`.',
 ]
 
-/** Standard-kit interface that applies to each scope, beyond the global one. */
+/** Standard-kit `props` interface that applies to each scope, beyond the global one. */
 const SCOPE_KIT: Readonly<Record<(typeof SCOPES)[number], string | undefined>> = {
   'root': undefined,
   'session': 'SessionStandardProps',
   'session-maybe': 'SessionMaybeStandardProps',
+}
+
+/** Standard-kit source interfaces that apply to each scope, beyond the global one. */
+const SCOPE_SOURCE_KIT: Readonly<Record<(typeof SCOPES)[number], {
+  sources: string | undefined
+  keyedSources: string | undefined
+}>> = {
+  'root': { sources: undefined, keyedSources: undefined },
+  'session': { sources: 'SessionStandardSources', keyedSources: 'SessionStandardKeyedSources' },
+  'session-maybe': { sources: 'SessionMaybeStandardSources', keyedSources: 'SessionMaybeStandardKeyedSources' },
 }
 
 /** One resolved catalog entry, ready to render. */
@@ -256,14 +266,36 @@ export function resolveSlotEntries(
     .sort((left, right) => left.key.localeCompare(right.key))
 }
 
-/** The framework prop seats per scope, read from the merged standard-kit interfaces. */
+/** Prefix one declared source member as the Atom prop a component receives. */
+function sourceMembers(files: readonly ScannedFile[], interfaceName: string, prefix: string): string[] {
+  return standardKitMembers(files, interfaceName).map((member) => {
+    const separator = member.indexOf(':')
+    const name = separator === -1 ? member : member.slice(0, separator)
+    const type = separator === -1 ? 'unknown' : member.slice(separator + 1).trim()
+    return `${prefix}.${name}: Atom<${type}>`
+  })
+}
+
+/** The framework prop and Atom seats per scope, read from the merged standard-kit interfaces. */
 function standardKits(files: readonly ScannedFile[]): ReadonlyMap<string, readonly string[]> {
   const global = standardKitMembers(files, 'GlobalStandardProps')
+  const globalSources = sourceMembers(files, 'GlobalStandardSources', 'sources')
+  const globalKeyed = standardKitMembers(files, 'GlobalStandardKeyedSources')
+    .map(member => `keyedSources.${member}`)
   const kits = new Map<string, readonly string[]>()
   for (const scope of SCOPES) {
     const extra = SCOPE_KIT[scope]
+    const extraSources = SCOPE_SOURCE_KIT[scope]
     // A scope-kit member replaces the global member of the same name, so each seat is listed once.
-    kits.set(scope, [...new Set([...global, ...extra === undefined ? [] : standardKitMembers(files, extra)])])
+    kits.set(scope, [...new Set([
+      ...global,
+      ...extra === undefined ? [] : standardKitMembers(files, extra),
+      ...globalSources,
+      ...globalKeyed,
+      ...extraSources.sources === undefined ? [] : sourceMembers(files, extraSources.sources, 'sources'),
+      ...extraSources.keyedSources === undefined
+        ? [] : standardKitMembers(files, extraSources.keyedSources).map(member => `keyedSources.${member}`),
+    ])])
   }
   return kits
 }
@@ -369,19 +401,31 @@ function exampleOf(declaration: SlotDeclaration): string {
   const authored = blockTag(declaration.jsDoc, 'example')
   if (authored !== undefined) return authored
   const options = [`name: '${declaration.key}'`, ...KIND_EXAMPLE[declaration.kind] ?? []].join(', ')
+  const name = declaration.key.replace(/[^A-Za-z0-9]+/gu, '-')
+  const view = declaration.kind === 'hoc'
+    ? '      view: h => h.div.children(h.props.children),'
+    : "      view: h => h.div.children('hello'),"
   return [
     'return {',
     "  inject: ['slots'],",
     '  apply(ctx) {',
+    '    const Contribution = ui.Html.component({',
+    `      name: '${name}',`,
+    declaration.kind === 'hoc' ? '      props: ui.componentProps(),' : undefined,
+    '      model: ui.Schema.Struct({}),',
+    '      message: ui.Schema.Never,',
+    '    }).make({',
+    '      init: () => ({}),',
+    '      update: $ => $.model,',
+    view,
+    '    })',
     `    ctx.slots.inject('${declaration.key}', () => ctx.slots.register(`,
     `      { ${options} },`,
-    declaration.kind === 'hoc'
-      ? "      ({ children }) => React.createElement('div', null, children),"
-      : "      () => React.createElement('div', null, 'hello'),",
+    '      Contribution,',
     '    ))',
     '  },',
     '}',
-  ].join('\n')
+  ].filter(line => line !== undefined).join('\n')
 }
 
 /** One multiline JSDoc block tag, without comment decoration. */

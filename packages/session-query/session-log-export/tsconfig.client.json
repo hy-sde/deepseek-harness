@@ -6,8 +6,8 @@
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
   "files": [
-    "src/client/CopyToast.tsx",
-    "src/client/Dialog.tsx",
+    "src/client/CopyToast.ts",
+    "src/client/Dialog.ts",
     "src/client/controller.ts",
     "src/client/copy-controller.ts",
     "src/client/index.ts",

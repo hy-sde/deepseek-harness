@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { Context } from '@deepseek-ai/cordis'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConversationNodeAssembler, UiConversation,
@@ -21,12 +18,12 @@ import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
 import { SessionSeq } from '@deepseek-ai/dsh-session'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import {
-  allowAllAccess, chatSnapshot as emptyChatSnapshot, conversationSnapshot, makeTranslate, sessionSnapshot,
-  stubConfigForm, TestSessions, workspaceSnapshot,
+  makeTranslate,
+  settle, stubConfigForm, TestSessions, mountComponent, type ComponentMount,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   WorkflowRunPanel, type WorkflowRunInjected, type WorkflowRunPanelProps,
-} from '../src/client/WorkflowRunPanel.tsx'
+} from '../src/client/WorkflowRunPanel.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
 import {
@@ -35,32 +32,59 @@ import {
 import { apply as applyNode } from '../src/index.ts'
 import type {} from '../src/client/index.ts'
 
-// Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
-const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0)) await mount.dispose()
+  document.body.replaceChildren()
+})
 
-afterEach(cleanup)
+const normalize = (value: string | null): string => (value ?? '').replace(/\s+/g, ' ').trim()
+const accessibleName = (element: Element): string => {
+  const label = element.getAttribute('aria-label')
+  if (label !== null) return normalize(label)
+  return normalize(element.textContent)
+}
+const matches = (name: string, matcher: string | RegExp): boolean =>
+  typeof matcher === 'string' ? name === matcher : matcher.test(name)
+const queryButton = (root: ParentNode, matcher: string | RegExp): HTMLElement | undefined =>
+  [...root.querySelectorAll<HTMLElement>('button, [role="button"]')]
+    .find(element => matches(accessibleName(element), matcher))
+const button = (root: ParentNode, matcher: string | RegExp): HTMLElement => {
+  const hit = queryButton(root, matcher)
+  if (hit === undefined) throw new Error(`no button matching ${String(matcher)}`)
+  return hit
+}
+const elementByText = (root: ParentNode, text: string): Element | undefined => {
+  const wanted = normalize(text)
+  let shallow: Element | undefined
+  for (const element of root.querySelectorAll('*')) {
+    if (normalize(element.textContent) !== wanted) continue
+    if (element.children.length === 0) return element
+    shallow ??= element
+  }
+  return shallow
+}
+const keyDown = (element: Element, key: string): void => {
+  element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+}
+const mouseDown = (element: Element): boolean => {
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  element.dispatchEvent(event)
+  return !event.defaultPrevented
+}
+const blurTo = (element: Element, relatedTarget: Element): void => {
+  element.dispatchEvent(new FocusEvent('blur', { relatedTarget }))
+}
 
+async function mountPanel(props: Record<string, unknown>): Promise<ComponentMount> {
+  const mounted = await mountComponent(WorkflowRunPanel as never, props as never)
+  mounts.push(mounted)
+  return mounted
+}
 
 const PARENT_ID = 'parent' as SessionId
 const CHILD_ID = 'child-1' as SessionId
 const SECOND_ID = 'child-2' as SessionId
-
-type TrajectoryState = Parameters<Parameters<WorkflowRunPanelProps['useTrajectory']>[0]>[0]
-
-const panelSession = sessionSnapshot(PARENT_ID)
-const panelAttention = new Map<SessionId, never>()
-const panelWorkspace = workspaceSnapshot()
-const panelConversation = conversationSnapshot()
-const panelChat = emptyChatSnapshot()
-const panelTrajectory: TrajectoryState = {
-  eventNodes: [],
-  eventLocations: new Map(),
-  requests: [],
-  callSchemas: new Map(),
-  partial: null,
-  runningCalls: [],
-}
 
 interface ChatSnapshot {
   readonly nodes: ReadonlyMap<string, ChatConversationViewNode>
@@ -336,65 +360,40 @@ const listState = (overrides: Partial<SessionListState> = {}): SessionListState 
   ...overrides,
 })
 
-function panelProps(data: WorkflowRunChatData, sessions = listState(), openSession = vi.fn()): WorkflowRunPanelProps {
+function panelProps(data: WorkflowRunChatData, sessions = listState(), openSession = vi.fn()) {
   return {
     node: node(data),
     sessionId: PARENT_ID,
-    useSessions: selector => selector(sessions),
-    usePanelInfo, useResource,
-    useSessionStatus: selector => selector(panelAttention),
-    useSessionRetainInfo: () => undefined,
-    useSession: selector => selector(panelSession),
-    useProjection: () => undefined,
-    useConversation: selector => selector(panelConversation),
-    useChat: selector => selector(panelChat),
-    useTrajectory: selector => selector(panelTrajectory),
-    useInput: () => { throw new Error('unused') },
-    inputActions: {
-      insertQuote: () => false,
-      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
-      insertText: () => false,
-      setDraft: () => {},
-      persistDraft: () => {},
-      addAttachments: () => false,
-      removeAttachment: () => {},
-      pruneAttachments: () => {},
-      submit: () => {},
-    },
-    useWorkspaces: selector => selector(panelWorkspace),
-    ...allowAllAccess,
-    useContextMenu: contextMenuHook(),
-    useTurnData: () => undefined,
-    useDisclosure: () => { throw new Error('unused') },
-    useGroupAction: () => { throw new Error('unused') },
-    openFile: () => {},
-    inspectCall: () => {},
-    forkAt: () => {},
-    loadImage: () => Promise.reject(new Error('not used')),
     openSession,
+    sources: {
+      sessions: createSnapshotStore(sessions),
+      sessionStatus: createSnapshotStore<ReadonlyMap<SessionId, never>>(new Map()),
+    },
     t: makeTranslate(zh),
   }
 }
 
 describe('WorkflowRunPanel', () => {
-  it('keeps live run and phase controls manual across ordinary updates and outer hiding', () => {
+  it('keeps live run and phase controls manual across ordinary updates and outer hiding', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase({ key: 'research', phase: 'Research' })],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
-    const phaseHeader = screen.getByRole('button', { name: /Research/ })
+    const view = await mountPanel(panelProps(running))
+    const runHeader = button(view.container, /^audit/)
+    const phaseHeader = button(view.container, /Research/)
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('worker')).toBeTruthy()
+    expect(elementByText(view.container, 'worker')).toBeTruthy()
 
-    fireEvent.click(phaseHeader)
+    phaseHeader.click()
+    await settle()
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('worker')).toBeNull()
-    fireEvent.click(runHeader)
+    expect(elementByText(view.container, 'worker')).toBeUndefined()
+    runHeader.click()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
 
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...running,
       phases: [phase({
         key: 'research', phase: 'Research',
@@ -403,35 +402,42 @@ describe('WorkflowRunPanel', () => {
           { seq: 2, label: 'second', childId: 'child-2' as SessionId, status: 'running' },
         ],
       })],
-    })} />)
+    }))
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: /Research/ })).toBeNull()
-    fireEvent.keyDown(runHeader, { key: 'ArrowDown' })
+    expect(queryButton(view.container, /Research/)).toBeUndefined()
+    keyDown(runHeader, 'ArrowDown')
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.keyDown(runHeader, { key: ' ' })
-    const updatedPhase = screen.getByRole('button', { name: /Research/ })
+    keyDown(runHeader, ' ')
+    await settle()
+    const updatedPhase = button(view.container, /Research/)
     expect(updatedPhase.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByText('运行中 2')).toBeTruthy()
-    fireEvent.keyDown(updatedPhase, { key: 'Enter' })
-    expect(screen.getByText('worker')).toBeTruthy()
-    expect(screen.getByText('second')).toBeTruthy()
+    expect(elementByText(view.container, '运行中 2')).toBeTruthy()
+    keyDown(updatedPhase, 'Enter')
+    await settle()
+    expect(elementByText(view.container, 'worker')).toBeTruthy()
+    expect(elementByText(view.container, 'second')).toBeTruthy()
 
-    fireEvent.click(runHeader)
+    runHeader.click()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: /Research/ })).toBeNull()
-    fireEvent.keyDown(runHeader, { key: ' ' })
-    expect(screen.getByRole('button', { name: /Research/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(queryButton(view.container, /Research/)).toBeUndefined()
+    keyDown(runHeader, ' ')
+    await settle()
+    expect(button(view.container, /Research/).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('folds each normal completion once and opens a new same-key activity cycle', () => {
+  it('folds each normal completion once and opens a new same-key activity cycle', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    const runningPhase = screen.getByRole('button', { name: /未分阶段/ })
-    fireEvent.click(runningPhase)
-    fireEvent.keyDown(runningPhase, { key: 'Enter' })
-    expect(screen.getByText('worker')).toBeTruthy()
+    const view = await mountPanel(panelProps(running))
+    const runningPhase = button(view.container, /未分阶段/)
+    runningPhase.click()
+    keyDown(runningPhase, 'Enter')
+    await settle()
+    expect(elementByText(view.container, 'worker')).toBeTruthy()
 
     const phaseCompleted: WorkflowRunChatData = {
       ...running,
@@ -441,12 +447,14 @@ describe('WorkflowRunPanel', () => {
         }],
       })],
     }
-    view.rerender(<WorkflowRunPanel {...panelProps(phaseCompleted)} />)
-    const phaseHeader = screen.getByRole('button', { name: /未分阶段/ })
+    view.setProps(panelProps(phaseCompleted))
+    await settle()
+    const phaseHeader = button(view.container, /未分阶段/)
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('done')).toBeNull()
-    fireEvent.click(phaseHeader)
-    expect(screen.getByText('done')).toBeTruthy()
+    expect(elementByText(view.container, 'done')).toBeUndefined()
+    phaseHeader.click()
+    await settle()
+    expect(elementByText(view.container, 'done')).toBeTruthy()
 
     const cleanUpdate: WorkflowRunChatData = {
       ...phaseCompleted,
@@ -456,12 +464,14 @@ describe('WorkflowRunPanel', () => {
         }],
       })],
     }
-    view.rerender(<WorkflowRunPanel {...panelProps(cleanUpdate)} />)
-    expect(screen.getByText('reviewed')).toBeTruthy()
+    view.setProps(panelProps(cleanUpdate))
+    await settle()
+    expect(elementByText(view.container, 'reviewed')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
-    fireEvent.click(runHeader)
+    button(view.container, /未分阶段/).click()
+    const runHeader = button(view.container, /^audit/)
+    runHeader.click()
+    await settle()
     const renewed: WorkflowRunChatData = {
       name: 'audit', status: 'running',
       phases: [phase({
@@ -471,10 +481,11 @@ describe('WorkflowRunPanel', () => {
         ],
       })],
     }
-    view.rerender(<WorkflowRunPanel {...panelProps(renewed)} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('new')).toBeTruthy()
+    view.setProps(panelProps(renewed))
+    await settle()
+    expect(button(view.container, /^audit/).getAttribute('aria-expanded')).toBe('true')
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('true')
+    expect(elementByText(view.container, 'new')).toBeTruthy()
 
     const renewedPhaseCompleted: WorkflowRunChatData = {
       ...renewed,
@@ -485,21 +496,25 @@ describe('WorkflowRunPanel', () => {
         ],
       })],
     }
-    view.rerender(<WorkflowRunPanel {...panelProps(renewedPhaseCompleted)} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
+    view.setProps(panelProps(renewedPhaseCompleted))
+    await settle()
+    expect(button(view.container, /^audit/).getAttribute('aria-expanded')).toBe('true')
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('false')
+    button(view.container, /未分阶段/).click()
+    await settle()
 
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...renewedPhaseCompleted,
       status: 'completed',
-    })} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: /^audit/ }))
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('true')
+    }))
+    await settle()
+    expect(button(view.container, /^audit/).getAttribute('aria-expanded')).toBe('false')
+    button(view.container, /^audit/).click()
+    await settle()
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('refolds a phase when a complete activity cycle arrives as one clean update', () => {
+  it('refolds a phase when a complete activity cycle arrives as one clean update', async () => {
     const firstMember = {
       seq: 1, label: 'first', childId: 'child-1' as SessionId, status: 'completed' as const,
     }
@@ -507,24 +522,27 @@ describe('WorkflowRunPanel', () => {
       name: 'phase-cycle', status: 'running',
       phases: [phase({ members: [firstMember] })],
     }
-    const phaseView = render(<WorkflowRunPanel {...panelProps(phaseClean)} />)
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
-    expect(screen.getByText('first')).toBeTruthy()
-    const runHeader = screen.getByRole('button', { name: /^phase-cycle/ })
-    fireEvent.click(runHeader)
+    const phaseView = await mountPanel(panelProps(phaseClean))
+    button(phaseView.container, /未分阶段/).click()
+    await settle()
+    expect(elementByText(phaseView.container, 'first')).toBeTruthy()
+    const runHeader = button(phaseView.container, /^phase-cycle/)
+    runHeader.click()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    phaseView.rerender(<WorkflowRunPanel {...panelProps({
+    phaseView.setProps(panelProps({
       ...phaseClean,
       phases: [phase({ members: [firstMember, {
         seq: 2, label: 'second', childId: 'child-2' as SessionId, status: 'completed',
       }] })],
-    })} />)
+    }))
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('first')).toBeNull()
-    expect(screen.queryByText('second')).toBeNull()
+    expect(button(phaseView.container, /未分阶段/).getAttribute('aria-expanded')).toBe('false')
+    expect(elementByText(phaseView.container, 'first')).toBeUndefined()
+    expect(elementByText(phaseView.container, 'second')).toBeUndefined()
 
-    phaseView.rerender(<WorkflowRunPanel {...panelProps({
+    phaseView.setProps(panelProps({
       ...phaseClean,
       status: 'completed',
       phases: [phase({ members: [firstMember, {
@@ -532,18 +550,19 @@ describe('WorkflowRunPanel', () => {
       }, {
         seq: 3, label: 'final', childId: 'child-3' as SessionId, status: 'completed',
       }] })],
-    })} />)
+    }))
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: /未分阶段/ })).toBeNull()
+    expect(queryButton(phaseView.container, /未分阶段/)).toBeUndefined()
   })
 
-  it('initializes a newly observed phase before it becomes interactive', () => {
+  it('initializes a newly observed phase before it becomes interactive', async () => {
     const running: WorkflowRunChatData = {
       name: 'dynamic-phase', status: 'running',
       phases: [phase({ key: 'research', phase: 'Research' })],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    const view = await mountPanel(panelProps(running))
+    view.setProps(panelProps({
       ...running,
       phases: [
         ...running.phases,
@@ -552,53 +571,59 @@ describe('WorkflowRunPanel', () => {
           members: [{ seq: 2, label: 'builder', childId: SECOND_ID, status: 'running' }],
         }),
       ],
-    })} />)
-    const build = screen.getByRole('button', { name: /Build/ })
+    }))
+    await settle()
+    const build = button(view.container, /Build/)
     expect(build.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(build)
+    build.click()
+    await settle()
     expect(build.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('derives the zero-member running and completed states from the current run status', () => {
+  it('derives the zero-member running and completed states from the current run status', async () => {
     const running: WorkflowRunChatData = { name: 'empty', status: 'running', phases: [] }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    expect(screen.getByRole('button', { name: /^empty/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('没有启动成员')).toBeTruthy()
-    view.rerender(<WorkflowRunPanel {...panelProps({ ...running, status: 'completed' })} />)
-    const header = screen.getByRole('button', { name: /^empty/ })
+    const view = await mountPanel(panelProps(running))
+    expect(button(view.container, /^empty/).getAttribute('aria-expanded')).toBe('true')
+    expect(elementByText(view.container, '没有启动成员')).toBeTruthy()
+    view.setProps(panelProps({ ...running, status: 'completed' }))
+    await settle()
+    const header = button(view.container, /^empty/)
     expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('没有启动成员')).toBeNull()
-    fireEvent.click(header)
-    expect(screen.getByText('没有启动成员')).toBeTruthy()
+    expect(elementByText(view.container, '没有启动成员')).toBeUndefined()
+    header.click()
+    await settle()
+    expect(elementByText(view.container, '没有启动成员')).toBeTruthy()
   })
 
   it.each(['failed', 'cancelled', 'interrupted'] as const)(
     'initializes %s attention as an expanded disclosure that remains manually collapsible',
-    (status) => {
-      render(<WorkflowRunPanel {...panelProps({
+    async (status) => {
+      const view = await mountPanel(panelProps({
         name: 'member-outcome', status,
         phases: [phase({
           members: [{ seq: 1, label: status, childId: CHILD_ID, status }],
         })],
-      })} />)
-      const runHeader = screen.getByRole('button', { name: /^member-outcome/ })
-      const phaseHeader = screen.getByRole('button', { name: /未分阶段/ })
+      }))
+      const runHeader = button(view.container, /^member-outcome/)
+      const phaseHeader = button(view.container, /未分阶段/)
       expect(runHeader.getAttribute('aria-expanded')).toBe('true')
       expect(phaseHeader.getAttribute('aria-expanded')).toBe('true')
-      expect(screen.getByText(status)).toBeTruthy()
-      fireEvent.click(phaseHeader)
-      fireEvent.click(runHeader)
+      expect(elementByText(view.container, status)).toBeTruthy()
+      phaseHeader.click()
+      runHeader.click()
+      await settle()
       expect(runHeader.getAttribute('aria-expanded')).toBe('false')
     },
   )
 
-  it('opens the first abnormal edge once and preserves later abnormal choices', () => {
+  it('opens the first abnormal edge once and preserves later abnormal choices', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^audit/ }))
+    const view = await mountPanel(panelProps(running))
+    button(view.container, /未分阶段/).click()
+    button(view.container, /^audit/).click()
+    await settle()
 
     const failed: WorkflowRunChatData = {
       name: 'audit', status: 'running',
@@ -606,13 +631,15 @@ describe('WorkflowRunPanel', () => {
         members: [{ seq: 1, label: 'failed', childId: CHILD_ID, status: 'failed' }],
       })],
     }
-    view.rerender(<WorkflowRunPanel {...panelProps(failed)} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^audit/ }))
+    view.setProps(panelProps(failed))
+    await settle()
+    expect(button(view.container, /^audit/).getAttribute('aria-expanded')).toBe('true')
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('true')
+    button(view.container, /未分阶段/).click()
+    button(view.container, /^audit/).click()
+    await settle()
 
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...failed,
       phases: [phase({
         members: [
@@ -620,15 +647,17 @@ describe('WorkflowRunPanel', () => {
           { seq: 2, label: 'cancelled', childId: 'child-2' as SessionId, status: 'cancelled' },
         ],
       })],
-    })} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: /^audit/ }))
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByText('失败 1 · 已取消 1')).toBeTruthy()
+    }))
+    await settle()
+    expect(button(view.container, /^audit/).getAttribute('aria-expanded')).toBe('false')
+    button(view.container, /^audit/).click()
+    await settle()
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('false')
+    expect(elementByText(view.container, '失败 1 · 已取消 1')).toBeTruthy()
   })
 
-  it('keeps clean sibling phases independent and preserves empty versus absent names', () => {
-    render(<WorkflowRunPanel {...panelProps({
+  it('keeps clean sibling phases independent and preserves empty versus absent names', async () => {
+    const view = await mountPanel(panelProps({
       name: 'audit', status: 'completed',
       phases: [
         phase({ key: 'value:0:', phase: '', members: [{
@@ -638,30 +667,34 @@ describe('WorkflowRunPanel', () => {
           seq: 2, label: 'second', childId: 'child-2' as SessionId, status: 'running',
         }] }),
       ],
-    })} />)
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
+    }))
+    const runHeader = button(view.container, /^audit/)
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
-    const cleanPhase = screen.getByRole('button', { name: /空阶段名/ })
+    const cleanPhase = button(view.container, /空阶段名/)
     expect(cleanPhase.getAttribute('aria-expanded')).toBe('false')
-    const activePhase = screen.getByRole('button', { name: /未分阶段/ })
+    const activePhase = button(view.container, /未分阶段/)
     expect(activePhase.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.queryByText('空成员名')).toBeNull()
-    expect(screen.getByText('second')).toBeTruthy()
-    fireEvent.click(cleanPhase)
-    expect(screen.getByText('空成员名')).toBeTruthy()
-    expect(screen.getByText('second')).toBeTruthy()
-    fireEvent.click(activePhase)
-    expect(screen.queryByText('second')).toBeNull()
-    expect(screen.getByText('空成员名')).toBeTruthy()
-    fireEvent.click(runHeader)
-    fireEvent.click(runHeader)
-    expect(screen.getByRole('button', { name: /空阶段名/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: /空阶段名/ }))
-    expect(screen.queryByText('空成员名')).toBeNull()
+    expect(elementByText(view.container, '空成员名')).toBeUndefined()
+    expect(elementByText(view.container, 'second')).toBeTruthy()
+    cleanPhase.click()
+    await settle()
+    expect(elementByText(view.container, '空成员名')).toBeTruthy()
+    expect(elementByText(view.container, 'second')).toBeTruthy()
+    activePhase.click()
+    await settle()
+    expect(elementByText(view.container, 'second')).toBeUndefined()
+    expect(elementByText(view.container, '空成员名')).toBeTruthy()
+    runHeader.click()
+    runHeader.click()
+    await settle()
+    expect(button(view.container, /空阶段名/).getAttribute('aria-expanded')).toBe('true')
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('false')
+    button(view.container, /空阶段名/).click()
+    await settle()
+    expect(elementByText(view.container, '空成员名')).toBeUndefined()
   })
 
-  it('renders mixed and interrupted aggregate status while attention stays visible', () => {
+  it('renders mixed and interrupted aggregate status while attention stays visible', async () => {
     const mixed: WorkflowRunChatData = {
       name: 'repo-audit', status: 'failed',
       phases: [phase({
@@ -671,15 +704,15 @@ describe('WorkflowRunPanel', () => {
         ],
       })],
     }
-    const mixedView = render(<WorkflowRunPanel {...panelProps(mixed)} />)
-    expect(screen.getByText('失败 1 · 已取消 1')).toBeTruthy()
+    const mixedView = await mountPanel(panelProps(mixed))
+    expect(elementByText(mixedView.container, '失败 1 · 已取消 1')).toBeTruthy()
     expect([...mixedView.container.querySelectorAll('[data-member-status]')]
       .map(row => row.getAttribute('data-member-status'))).toEqual(['failed', 'cancelled'])
     expect(mixedView.container.querySelectorAll('[data-state="error"]')).toHaveLength(2)
     expect(mixedView.container.querySelectorAll('[data-state="warning"]')).toHaveLength(1)
-    mixedView.unmount()
+    await mixedView.dispose()
 
-    const interruptedView = render(<WorkflowRunPanel {...panelProps({
+    const interruptedView = await mountPanel(panelProps({
       name: 'repo-audit', status: 'interrupted',
       phases: [phase({
         members: [
@@ -687,13 +720,13 @@ describe('WorkflowRunPanel', () => {
           { seq: 2, label: 'interrupted', childId: 'child-2' as SessionId, status: 'interrupted' },
         ],
       })],
-    })} />)
-    expect(screen.getByText('已完成 1 · 已中断 1')).toBeTruthy()
+    }))
+    expect(elementByText(interruptedView.container, '已完成 1 · 已中断 1')).toBeTruthy()
     expect(interruptedView.container.querySelector('[data-run-status="interrupted"]')).toBeTruthy()
     expect(interruptedView.container.querySelectorAll('[data-state="warning"]')).toHaveLength(2)
   })
 
-  it('defers normal completion collapse until focused member content loses focus', () => {
+  it('defers normal completion collapse until focused member content loses focus', async () => {
     const sessions = listState({
       ids: [PARENT_ID, CHILD_ID, SECOND_ID],
       projectionsBySession: {
@@ -716,27 +749,29 @@ describe('WorkflowRunPanel', () => {
         ],
       })],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running, sessions)} />)
-    const member = screen.getByRole('button', { name: '打开 worker' })
-    const second = screen.getByRole('button', { name: '打开 second' })
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
-    const phaseHeader = screen.getByRole('button', { name: /未分阶段/ })
+    const view = await mountPanel(panelProps(running, sessions))
+    const member = button(view.container, '打开 worker')
+    const second = button(view.container, '打开 second')
+    const runHeader = button(view.container, /^audit/)
+    const phaseHeader = button(view.container, /未分阶段/)
     member.focus()
     expect(document.activeElement).toBe(member)
-    fireEvent.blur(member, { relatedTarget: second })
+    blurTo(member, second)
     second.focus()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('true')
 
     const outside = document.createElement('button')
     document.body.append(outside)
-    fireEvent.blur(second, { relatedTarget: outside })
+    blurTo(second, outside)
     outside.focus()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('true')
     member.focus()
 
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       name: 'audit', status: 'completed',
       phases: [phase({
         members: [
@@ -744,124 +779,139 @@ describe('WorkflowRunPanel', () => {
           { seq: 2, label: 'second', childId: SECOND_ID, status: 'completed' },
         ],
       })],
-    }, sessions)} />)
+    }, sessions))
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('true')
-    const retained = screen.getByRole('button', { name: 'worker' })
+    const retained = button(view.container, 'worker')
     expect(retained.getAttribute('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(retained)
 
-    fireEvent.blur(retained, { relatedTarget: outside })
+    blurTo(retained, outside)
     outside.focus()
+    await settle()
     expect(document.activeElement).toBe(outside)
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(runHeader)
-    const completedPhase = screen.getByRole('button', { name: /未分阶段/ })
+    runHeader.click()
+    await settle()
+    const completedPhase = button(view.container, /未分阶段/)
     expect(completedPhase.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(completedPhase)
-    expect(screen.queryByRole('button', { name: '打开 worker' })).toBeNull()
-    expect(screen.getByText('worker')).toBeTruthy()
+    completedPhase.click()
+    await settle()
+    expect(queryButton(view.container, '打开 worker')).toBeUndefined()
+    expect(elementByText(view.container, 'worker')).toBeTruthy()
     outside.remove()
   })
 
-  it('handles a pointer blur and header click as one pending-completion close', () => {
+  it('handles a pointer blur and header click as one pending-completion close', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    const member = screen.getByRole('button', { name: '打开 worker' })
+    const view = await mountPanel(panelProps(running))
+    const member = button(view.container, '打开 worker')
     member.focus()
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       name: 'audit', status: 'completed',
       phases: [phase({
         members: [{ seq: 1, label: 'worker', childId: CHILD_ID, status: 'completed' }],
       })],
-    })} />)
-    const retained = screen.getByRole('button', { name: 'worker' })
-    const phaseHeader = screen.getByRole('button', { name: /未分阶段/ })
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
+    }))
+    await settle()
+    const retained = button(view.container, 'worker')
+    const phaseHeader = button(view.container, /未分阶段/)
+    const runHeader = button(view.container, /^audit/)
 
-    expect(fireEvent.mouseDown(retained)).toBe(true)
+    expect(mouseDown(retained)).toBe(true)
     expect(document.activeElement).toBe(retained)
-    expect(fireEvent.mouseDown(phaseHeader)).toBe(false)
-    fireEvent.click(phaseHeader)
+    expect(mouseDown(phaseHeader)).toBe(false)
+    phaseHeader.click()
+    await settle()
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('false')
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
 
-    expect(fireEvent.mouseDown(runHeader)).toBe(false)
-    fireEvent.click(runHeader)
+    expect(mouseDown(runHeader)).toBe(false)
+    runHeader.click()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('settles pending completion when keyboard focus moves from content to its header', () => {
+  it('settles pending completion when keyboard focus moves from content to its header', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    const member = screen.getByRole('button', { name: '打开 worker' })
+    const view = await mountPanel(panelProps(running))
+    const member = button(view.container, '打开 worker')
     member.focus()
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...running,
       phases: [phase({
         members: [{ seq: 1, label: 'worker', childId: CHILD_ID, status: 'completed' }],
       })],
-    })} />)
-    const retained = screen.getByRole('button', { name: 'worker' })
-    const phaseHeader = screen.getByRole('button', { name: /未分阶段/ })
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
-    fireEvent.blur(retained, { relatedTarget: phaseHeader })
+    }))
+    await settle()
+    const retained = button(view.container, 'worker')
+    const phaseHeader = button(view.container, /未分阶段/)
+    const runHeader = button(view.container, /^audit/)
+    blurTo(retained, phaseHeader)
     phaseHeader.focus()
+    await settle()
     expect(phaseHeader.getAttribute('aria-expanded')).toBe('false')
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
 
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...running,
       status: 'completed',
       phases: [phase({
         members: [{ seq: 1, label: 'worker', childId: CHILD_ID, status: 'completed' }],
       })],
-    })} />)
+    }))
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.blur(phaseHeader, { relatedTarget: runHeader })
+    blurTo(phaseHeader, runHeader)
     runHeader.focus()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('settles a deferred phase close when the user hides the outer run', () => {
+  it('settles a deferred phase close when the user hides the outer run', async () => {
     const running: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(running)} />)
-    const member = screen.getByRole('button', { name: '打开 worker' })
+    const view = await mountPanel(panelProps(running))
+    const member = button(view.container, '打开 worker')
     member.focus()
-    view.rerender(<WorkflowRunPanel {...panelProps({
+    view.setProps(panelProps({
       ...running,
       phases: [phase({
         members: [{ seq: 1, label: 'worker', childId: CHILD_ID, status: 'completed' }],
       })],
-    })} />)
-    const runHeader = screen.getByRole('button', { name: /^audit/ })
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(runHeader)
+    }))
+    await settle()
+    const runHeader = button(view.container, /^audit/)
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('true')
+    runHeader.click()
+    await settle()
     expect(runHeader.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(runHeader)
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('false')
+    runHeader.click()
+    await settle()
+    expect(button(view.container, /未分阶段/).getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('reinitializes manual choices from durable facts after a renderer remount', () => {
+  it('reinitializes manual choices from durable facts after a renderer remount', async () => {
     const data: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(data)} />)
-    fireEvent.click(screen.getByRole('button', { name: /未分阶段/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^audit/ }))
-    view.unmount()
-    render(<WorkflowRunPanel {...panelProps(data)} />)
-    expect(screen.getByRole('button', { name: /^audit/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /未分阶段/ }).getAttribute('aria-expanded')).toBe('true')
+    const view = await mountPanel(panelProps(data))
+    button(view.container, /未分阶段/).click()
+    button(view.container, /^audit/).click()
+    await settle()
+    await view.dispose()
+    const remounted = await mountPanel(panelProps(data))
+    expect(button(remounted.container, /^audit/).getAttribute('aria-expanded')).toBe('true')
+    expect(button(remounted.container, /未分阶段/).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it.each(['one-shot', 'continuable'] as const)('opens a running %s member from its own identity without a parent catalog', (mode) => {
+  it.each(['one-shot', 'continuable'] as const)('opens a running %s member from its own identity without a parent catalog', async (mode) => {
     const data: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
@@ -869,8 +919,8 @@ describe('WorkflowRunPanel', () => {
     const sessions = listState({ projectionsBySession: { [CHILD_ID]: { state: 'ready', error: null, values: {
       subagent: { mode, label: 'worker', seq: SessionSeq(0) },
     } } } })
-    render(<WorkflowRunPanel {...panelProps(data, sessions, openSession)} />)
-    fireEvent.click(screen.getByRole('button', { name: '打开 worker' }))
+    const view = await mountPanel(panelProps(data, sessions, openSession))
+    button(view.container, '打开 worker').click()
     expect(openSession).toHaveBeenCalledWith({
       parentSessionId: PARENT_ID,
       childSessionId: CHILD_ID,
@@ -878,33 +928,36 @@ describe('WorkflowRunPanel', () => {
     })
   })
 
-  it('uses observed running state for a member absent from the visible list', () => {
+  it('uses observed running state for a member absent from the visible list', async () => {
     const data: WorkflowRunChatData = { name: 'audit', status: 'running', phases: [phase()] }
     const sessions = listState({
       ids: [PARENT_ID],
       byId: { ...listState().byId, [CHILD_ID]: { ...listState().byId[CHILD_ID]!, running: false } },
     })
     const openSession = vi.fn()
-    let statuses = new Map([[CHILD_ID, { running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false }]])
-    const props: WorkflowRunPanelProps = { ...panelProps(data, sessions, openSession),
-      useSessionStatus: select => select(statuses),
-    }
-    const view = render(<WorkflowRunPanel {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: '打开 worker' }))
+    const props = panelProps(data, sessions, openSession)
+    props.sources.sessionStatus.set(new Map([[CHILD_ID, {
+      running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+    }]]))
+    const view = await mountPanel(props)
+    button(view.container, '打开 worker').click()
     expect(openSession).toHaveBeenCalledWith({ parentSessionId: PARENT_ID, childSessionId: CHILD_ID, mode: 'one-shot' })
-    statuses = new Map([[CHILD_ID, { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }]])
-    view.rerender(<WorkflowRunPanel {...props} />)
-    expect(screen.queryByRole('button', { name: '打开 worker' })).toBeNull()
+    props.sources.sessionStatus.set(new Map([[CHILD_ID, {
+      running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+    }]]))
+    await settle()
+    expect(queryButton(view.container, '打开 worker')).toBeUndefined()
   })
 
-  it('promotes a running member when its own identity arrives', () => {
+  it('promotes a running member when its own identity arrives', async () => {
     const data: WorkflowRunChatData = {
       name: 'audit', status: 'running', phases: [phase()],
     }
-    const view = render(<WorkflowRunPanel {...panelProps(data, listState({ projectionsBySession: {} }))} />)
-    expect(screen.queryByRole('button', { name: '打开 worker' })).toBeNull()
-    view.rerender(<WorkflowRunPanel {...panelProps(data, listState())} />)
-    expect(screen.getByRole('button', { name: '打开 worker' })).toBeTruthy()
+    const view = await mountPanel(panelProps(data, listState({ projectionsBySession: {} })))
+    expect(queryButton(view.container, '打开 worker')).toBeUndefined()
+    view.setProps(panelProps(data, listState()))
+    await settle()
+    expect(button(view.container, '打开 worker')).toBeTruthy()
   })
 
   it.each([
@@ -914,7 +967,7 @@ describe('WorkflowRunPanel', () => {
     ['wrong parent', listState({ byId: { ...listState().byId, [CHILD_ID]: { ...listState().byId[CHILD_ID]!, parentId: 'other' as SessionId } } }), 'running'],
     ['child inactive', listState({ byId: { ...listState().byId, [CHILD_ID]: { ...listState().byId[CHILD_ID]!, running: false } } }), 'running'],
     ['member terminal', listState(), 'completed'],
-  ] as const)('does not navigate when %s', (_name, sessions, memberStatus) => {
+  ] as const)('does not navigate when %s', async (_name, sessions, memberStatus) => {
     const data: WorkflowRunChatData = {
       name: 'audit', status: 'running',
       phases: [phase({
@@ -923,9 +976,8 @@ describe('WorkflowRunPanel', () => {
         }],
       })],
     }
-    render(<WorkflowRunPanel {...panelProps(data, sessions)} />)
-    expect(screen.queryByRole('button', { name: '打开 worker' })).toBeNull()
-    cleanup()
+    const view = await mountPanel(panelProps(data, sessions))
+    expect(queryButton(view.container, '打开 worker')).toBeUndefined()
   })
 })
 

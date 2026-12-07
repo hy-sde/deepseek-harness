@@ -14,17 +14,18 @@ import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import { Panel } from './Panel.tsx'
-import type { PanelInjected } from './Panel.tsx'
-import { TaskDock } from './TaskDock.tsx'
-import type { TaskDockInjected } from './TaskDock.tsx'
+import { Panel } from './Panel.ts'
+import type { PanelInjected } from './Panel.ts'
+import { TaskDock } from './TaskDock.ts'
+import type { TaskDockInjected } from './TaskDock.ts'
 import { createSettingsStore, createViewStore } from './store.ts'
-import { Settings } from './Settings.tsx'
-import { TimelineIcon } from './TimelineIcon.tsx'
-import { TaskCard } from './TaskCard.tsx'
-import type { TaskCardInjected } from './TaskCard.tsx'
-import type { SettingsInjected } from './Settings.tsx'
+import { Settings } from './Settings.ts'
+import { TimelineIcon } from './TimelineIcon.ts'
+import { TaskCard } from './TaskCard.ts'
+import type { TaskCardInjected } from './TaskCard.ts'
+import type { SettingsInjected } from './Settings.ts'
 import { dictionaries } from './locales.ts'
+import { seat } from './native-seat.ts'
 import './timeline.css'
 import { appLanguage, minuteAt, TIMELINE_CONFIG_ID } from '../policy.ts'
 import { startMinuteClock } from './clock.ts'
@@ -106,14 +107,14 @@ export function apply(ctx: Context): void {
         locale: 'timeline',
         store: viewStore,
         inject: (sessionId, actions): TaskCardInjected => ({
-          hooks: { settings, locale: ctx.locale },
+          sources: { settings, locale: ctx.locale },
           openTask: (tree, task) => {
             actions.open(tree, task)
             ctx.sidebarRight.openTabIn(sessionId, 'timeline')
           },
         }),
       },
-      TaskCard,
+      seat(TaskCard),
     ),
   )
   ctx.slots.inject('plugins.bundle.config', () =>
@@ -124,7 +125,7 @@ export function apply(ctx: Context): void {
         locale: 'timeline',
         store: createSettingsStore(),
         inject: (): SettingsInjected => ({
-          hooks: { settings, locale: ctx.locale },
+          sources: { settings, locale: ctx.locale },
           save: (value, revision) => {
             const [intervalMs, ...higher] = value.periods
             if (intervalMs === undefined) return Promise.resolve(false)
@@ -159,7 +160,7 @@ export function apply(ctx: Context): void {
           },
         }),
       },
-      Settings,
+      seat(Settings),
     ),
   )
   ctx.effect(
@@ -175,7 +176,7 @@ export function apply(ctx: Context): void {
             order: 50,
             title: () => t('title'),
             description: () => t('guide'),
-            icon: TimelineIcon,
+            icon: (h, options) => TimelineIcon(h, { size: options.props.size, className: options.props.className }),
           },
         ],
       }),
@@ -237,7 +238,7 @@ export function apply(ctx: Context): void {
         locale: 'timeline',
         store: viewStore,
         inject: (sessionId): PanelInjected => ({
-          hooks: { clock, settings, selection, locale: ctx.locale },
+          sources: { clock, settings, selection, locale: ctx.locale },
           consumeSelection: () => {
             if (selection.getSnapshot() === sessionId) selection.set(null)
           },
@@ -248,7 +249,7 @@ export function apply(ctx: Context): void {
           removeTree: tree => requests.removeTree(sessionId, tree),
         }),
       },
-      Panel,
+      seat(Panel),
     ),
   )
   ctx.slots.inject('conversation.input.dock', () =>
@@ -260,7 +261,7 @@ export function apply(ctx: Context): void {
         locale: 'timeline',
         store: viewStore,
         inject: (sessionId): TaskDockInjected => ({
-          hooks: { settings },
+          sources: { settings },
           removeTree: tree => requests.removeTree(sessionId, tree, true),
           toggleSidebar: (showingTree) => {
             if (showingTree && isSidebarOpen(sessionId)) sidebar.toggleExpanded()
@@ -268,7 +269,7 @@ export function apply(ctx: Context): void {
           },
         }),
       },
-      TaskDock,
+      seat(TaskDock),
     ),
   )
 }

@@ -2,8 +2,8 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { Effect, Exit, Schema, Scope } from 'effect'
 import { BrowserHost, Html } from '@effect/ui/html'
-import { TrajectoryTableEffect } from '../src/client/TrajectoryTable.component.ts'
-import type { TableMessage } from '../src/client/TrajectoryTable.component.ts'
+import { TrajectoryTable } from '../src/client/TrajectoryTable.ts'
+import type { TrajectoryTableMessage } from '../src/client/TrajectoryTable.ts'
 import { groupTrajectoryVirtualRows } from '../src/client/trajectory-virtual-rows.ts'
 import type { VirtualizableTrajectoryRecord } from '../src/client/trajectory-virtual-rows.ts'
 import type { TrajectoryCellProps, TrajectorySourceBlock } from '../src/client/trajectory-record.ts'
@@ -125,7 +125,7 @@ async function mountTable(
   Effect.runFork(
     Effect.provideService(
       Effect.gen(function*() {
-        yield* BrowserHost.mountEffect(TrajectoryTableEffect, props, container, {
+        yield* BrowserHost.mountEffect(TrajectoryTable, props, container, {
           head: false,
           key: `test-trajectory-table-${scopes.length}`,
         })
@@ -135,7 +135,7 @@ async function mountTable(
       scope,
     ),
   )
-  await new Promise((resolve) => { setTimeout(resolve, 80) })
+  await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 80) })
   const root = container.firstElementChild
   if (root === null) throw new Error('mount produced no root')
   return { root, container }
@@ -158,7 +158,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('TrajectoryTableEffect windowed rendering', () => {
+describe('TrajectoryTable windowed rendering', () => {
   it('renders every row without virtualization below the threshold', async () => {
     const turns = makeTurns(6) // 12 cells, under VIRTUALIZATION_THRESHOLD
     const { root } = await mountTable(turns)
@@ -210,7 +210,7 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     const scrollTop = 9000
     pane.scrollTop = scrollTop
     pane.dispatchEvent(new Event('scroll'))
-    await new Promise((resolve) => { setTimeout(resolve, 40) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 40) })
     const windowed = trajectoryLedgerWindow(ledger, scrollTop, 600, count)
     const firstStart = ledger.starts[windowed.startIndex] ?? 0
     const lastEnd = (ledger.starts[windowed.endIndex] ?? 0) + (rows[windowed.endIndex]?.height ?? 0)
@@ -236,7 +236,7 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     const deep = trajectoryLedgerWindow(ledger, 9000, 600, count)
     pane!.scrollTop = 9000
     pane!.dispatchEvent(new Event('scroll'))
-    await new Promise((resolve) => { setTimeout(resolve, 40) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 40) })
     const rowsAfter = rowsIn(root)
     const firstAfter = rowsAfter[0]?.getAttribute('data-virtual-position')
     expect(Number(firstAfter)).toBe(deep.startIndex)
@@ -258,13 +258,13 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     const pane = container.querySelector<HTMLElement>('[data-trajectory-scroll]')!
     pane.scrollTop = 9000
     pane.dispatchEvent(new Event('scroll'))
-    await new Promise((resolve) => { setTimeout(resolve, 40) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 40) })
     // The shifted window no longer contains the row: same key must be absent,
     // proving the window moved instead of re-rendering everything.
     expect(container.querySelector(`tr[data-trajectory-row-key='${rowKey}']`)).toBeNull()
     pane.scrollTop = 0
     pane.dispatchEvent(new Event('scroll'))
-    await new Promise((resolve) => { setTimeout(resolve, 40) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 40) })
     // Scrolling back re-renders the row with the identical key and index.
     const returned = container.querySelector(`tr[data-trajectory-row-key='${rowKey}']`)
     expect(returned).not.toBeNull()
@@ -308,7 +308,7 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     }).make({
       init: () => ({}),
       update: $ => $.model,
-      view: h => TrajectoryTableEffect(h, {
+      view: h => TrajectoryTable(h, {
         key: 'trajectory-table',
         props: h.props as never,
         onEmit: (event) => {
@@ -330,11 +330,11 @@ describe('TrajectoryTableEffect windowed rendering', () => {
         scope,
       ),
     )
-    await new Promise((resolve) => { setTimeout(resolve, 80) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 80) })
     const root = container.firstElementChild!
     const summary = root.querySelector("[data-collapsed-summary='turn']")!
     summary.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((resolve) => { setTimeout(resolve, 40) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 40) })
     expect(seen).toEqual([{ _tag: 'ToggleTurn', turn: 1 }])
   })
 
@@ -351,13 +351,13 @@ describe('TrajectoryTableEffect windowed rendering', () => {
     // cumulative pane offset continuous across the flip.
     pane.scrollTop = 419 // effective offset 389 < starts[13]: window still starts at row 0.
     pane.dispatchEvent(new Event('scroll', { bubbles: true }))
-    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 20) })
     expect(rows[0]?.getAttribute('data-virtual-position')).toBe('0')
     expect(spacerOf(root, 'top')).toBeUndefined()
 
     pane.scrollTop = 420 // effective offset 390 ≥ starts[13]: base row 13, rendered start row 1.
     pane.dispatchEvent(new Event('scroll', { bubbles: true }))
-    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 20) })
     const moved = rowsIn(root)
     expect(moved[0]?.getAttribute('data-virtual-position')).toBe('1')
     expect(spacerOf(root, 'top')).toContain('--trajectory-virtual-spacer-height:30px')
@@ -409,6 +409,6 @@ describe('TrajectoryTableEffect windowed rendering', () => {
   })
 })
 
-// TableMessage is imported for the type surface; the twin's program messages are
+// TrajectoryTableMessage is imported for the type surface; the twin's program messages are
 // driven through DOM events in these specs.
-void (undefined as unknown as TableMessage | undefined)
+void (undefined as unknown as TrajectoryTableMessage | undefined)

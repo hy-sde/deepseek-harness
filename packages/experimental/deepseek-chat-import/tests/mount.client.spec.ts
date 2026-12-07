@@ -7,7 +7,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { DeepseekChatImportInjected } from '../src/client/ImportSessions.tsx'
+import type { DeepseekChatImportInjected } from '../src/client/ImportSessions.ts'
 import { inject, mountImport } from '../src/client/mount.ts'
 import type { UploadAnswer } from '../src/client/upload.ts'
 import type { DeepseekChatImportLimits, DeepseekChatImportResult } from '../src/types.ts'
@@ -45,8 +45,13 @@ async function fixture(
   }
   new TestRemote()
   const refresh = vi.fn(refreshed)
+  const list = { getSnapshot: () => ({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }), subscribe: () => () => {} }
   ctx.provide('remote.deepseekChatImport', { limits: vi.fn((_signal?: AbortSignal) => Promise.resolve(limits)) } as never)
-  ctx.provide('sessions', { refresh } as never)
+  ctx.provide('sessions', { refresh, list } as never)
+  ctx.provide('workspaces', {
+    list: { getSnapshot: () => ({ items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null }), subscribe: () => () => {} },
+  } as never)
+  ctx.provide('remoteAccess', { whenAccess: (_action: string, callback: () => () => void) => callback() } as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({ name: 'root', children: { 'sidebar.session.action': { kind: 'hoc', scope: 'root' } } } as never, () => null)

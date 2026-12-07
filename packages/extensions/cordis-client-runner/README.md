@@ -29,7 +29,7 @@ Mount this plugin in a web client whose composition also mounts the host runner 
 
 ### What the page does
 
-A browser half is written in plain JavaScript — no JSX, no TypeScript, no module imports — and runs as an async function. It receives a fixed set of names — `React`, `console`, `styles`, and `host` — while browser globals like `fetch` and `setTimeout` are unavailable. The plugin it returns can use the lifecycle verbs and only the services it declared in its own `inject`. Calling `host.call(method, args)` from the loaded half reaches its own host half. A crash that happens while React renders the loaded half is reported to the host with the slot, whether the crash removed the entry, and a message written for the author.
+A browser half is written in plain JavaScript — no JSX, no TypeScript, no module imports — and runs as an async function. It receives a fixed set of names — `ui`, `console`, `styles`, and `host` — while browser globals like `fetch` and `setTimeout` are unavailable. `ui` is the native Effect UI authoring surface: `ui.Html.component({ name, props?, model, message, reads? }).make({ init, update, view })`, `ui.Schema` for those declarations, `ui.componentProps()` for opaque slot props, `ui.Effect` for Mounts and Commands, and `ui.primitives` for the design-system components. The plugin it returns can use the lifecycle verbs and only the services it declared in its own `inject`; it contributes native components through `ctx.slots`, and each component receives the scope's `sources`/`keyedSources` atoms instead of hook seats. Calling `host.call(method, args)` from the loaded half reaches its own host half. A crash that happens while the Client renders the loaded half is reported to the host with the slot, whether the crash removed the entry, and a message written for the author.
 
 ### What the run surface offers
 
@@ -113,7 +113,7 @@ Host steering appends to the session history; this package does not rewrite earl
 
 #### What the model sees
 
-React can fail after a successful load. The Client reports each owned entry failure with its slot, message, and whether the entry was removed. The Host retains the latest failure and steers the owning session; the page also displays its local failure.
+A loaded browser half can fail after a successful load. The Client reports each owned entry failure with its slot, message, and whether the entry was removed. The Host retains the latest failure and steers the owning session; the page also displays its local failure.
 
 #### Token effect
 

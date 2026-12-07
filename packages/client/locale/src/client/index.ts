@@ -25,11 +25,11 @@ import {
   en as settingsEn, ja as settingsJa, es as settingsEs, fr as settingsFr,
   de as settingsDe, ru as settingsRu, pt as settingsPt, zh as settingsZh, type SettingsLocaleKey,
 } from '../locales/settings.ts'
-import type { LanguageRowInjected } from './LanguageRow.tsx'
-import { LanguageRow } from './LanguageRow.tsx'
+import type { LanguageRowInjected } from './LanguageRow.ts'
+import { LanguageRow } from './LanguageRow.ts'
 import { createLanguageRowStore } from './settings-store.ts'
 
-export type { LanguageRowComponentProps, LanguageRowInjected } from './LanguageRow.tsx'
+export type { LanguageRowComponentProps, LanguageRowInjected } from './LanguageRow.ts'
 export type { LanguageOptionRow, LanguageRowState } from './settings-store.ts'
 export type { CommonKey } from '../locales/index.ts'
 export type { BuiltInLocaleId, LocaleId, LocaleSettings } from '../locale-settings.ts'

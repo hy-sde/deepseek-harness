@@ -1,6 +1,6 @@
 /** Controlled conversion completions pin shared cancellation, freshness, and bounded binary reuse. */
 import type { OfficeKitGeneration } from '@deepseek-ai/dsh-office-kit/types'
-import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError } from './helpers.ts'
 import { expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionFile } from '../src/client/rpc.ts'

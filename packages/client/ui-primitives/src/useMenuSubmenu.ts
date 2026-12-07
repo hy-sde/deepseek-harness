@@ -57,7 +57,7 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   let current = initial.value
   const dom = current.dom
   dom.popup = node
-  dom.send = message => { Queue.offerUnsafe(queue, message) }
+  dom.send = (message) => { Queue.offerUnsafe(queue, message) }
   let walkIndex: number | null = null
   let selectingWithTab = false
   let pendingFocus: HTMLButtonElement | 'child' | null = null
@@ -71,7 +71,8 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   let wasPositioned = false
   const openedByTouch = touchModality()
   const document = node.ownerDocument
-  const window = document.defaultView!
+  const window = document.defaultView
+  if (window === null) throw new Error('menu requires a window')
   const anchorName = `--dsh-menu-trigger-${current.menuId}`
   const resolveAnchor = (): HTMLElement | null => current.props.anchor?.() ?? dom.trigger
   const contains = (target: Node | null): boolean => node.contains(target) || dom.child?.contains(target) === true
@@ -155,7 +156,8 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
     if (!wasPositioned && current.props.exiting === undefined) {
       wasPositioned = true
       const search = node.querySelector<HTMLInputElement>('[role="searchbox"]')
-      if (search !== null && !(current.props.search?.skipAutoFocusOnTouch && openedByTouch) && !isBehindModal(dom.original ?? next)) search.focus({ preventScroll: true })
+      if (search !== null && !(current.props.search?.skipAutoFocusOnTouch && openedByTouch)
+        && !isBehindModal(dom.original ?? next)) search.focus({ preventScroll: true })
       else if (current.props.autoFocus && search === null && !contains(document.activeElement)) {
         const first = buttons(node)[0]
         walkIndex = first ? 0 : null
@@ -190,17 +192,21 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   }
   const onOtherTrigger = (event: MouseEvent): void => {
     const trigger = event.target instanceof Element ? event.target.closest('[aria-haspopup]') : null
-    if (current.props.exiting !== undefined || trigger === null || contains(trigger) || resolveAnchor()?.contains(trigger) || current.props.isExternalTrigger?.(trigger)) return
+    if (current.props.exiting !== undefined || trigger === null || contains(trigger)
+      || resolveAnchor()?.contains(trigger) || current.props.isExternalTrigger?.(trigger)) return
     requestClose()
   }
   const onKey = (event: KeyboardEvent): void => {
-    if (current.props.exiting !== undefined || composition.guards(event) || isBehindModal(dom.original ?? resolveAnchor()) || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+    if (current.props.exiting !== undefined || composition.guards(event)
+      || isBehindModal(dom.original ?? resolveAnchor()) || event.defaultPrevented
+      || event.ctrlKey || event.altKey || event.metaKey) return
     const focused = document.activeElement
     const search = node.querySelector<HTMLInputElement>('[role="searchbox"]')
     const inSearch = focused !== null && focused === search
     const onClear = !inSearch && focused instanceof Element && focused.closest('[data-menu-search]') !== null
     const inside = contains(focused)
-    const anchored = inside || focused === current.props.returnFocus?.() || resolveAnchor()?.contains(focused) === true || (search !== null && focused === dom.original)
+    const anchored = inside || focused === current.props.returnFocus?.()
+      || resolveAnchor()?.contains(focused) === true || (search !== null && focused === dom.original)
     if (inSearch && event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       if (!event.repeat) buttons(node.querySelector('[data-menu-viewport]')).find(button => button.getAttribute('role') === 'menuitem' && button.getAttribute('aria-disabled') !== 'true')?.click()
@@ -272,7 +278,9 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
     if (current.props.closeOnPointerLeave) closeGrace.arm()
     if (!submenuPage(current.expanded)) childGrace.arm()
   }
-  const context = (event: MouseEvent): void => { if (current.props.contextual) { event.preventDefault(); event.stopPropagation(); requestClose() } }
+  const context = (event: MouseEvent): void => {
+    if (current.props.contextual) { event.preventDefault(); event.stopPropagation(); requestClose() }
+  }
   const observer = new MutationObserver(sync)
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['inert','hidden'] })
   document.addEventListener('pointerdown', onPointer)
@@ -288,7 +296,8 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   const frame = window.requestAnimationFrame(sync)
   sync()
   yield* Effect.addFinalizer(() => Effect.sync(() => {
-    observer.disconnect(); composition.dispose(); closeGrace.cancel(); childGrace.cancel(); releaseAnchor(); window.cancelAnimationFrame(frame)
+    observer.disconnect(); composition.dispose(); closeGrace.cancel()
+    childGrace.cancel(); releaseAnchor(); window.cancelAnimationFrame(frame)
     document.removeEventListener('pointerdown', onPointer); document.removeEventListener('click', onOtherTrigger, true)
     document.removeEventListener('keydown', onKey); document.removeEventListener('click', onClick)
     document.removeEventListener('pointerover', onRow); document.removeEventListener('focusin', onRow); window.removeEventListener('blur', onBlur)
@@ -298,6 +307,7 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   }))
   yield* Effect.forkScoped(Stream.runForEach(changes, ({ value }) => Effect.sync(() => { current = value; sync() })))
   yield* Effect.forkScoped(Stream.runForEach(Dismissal.trackDismissal(node, { reasons: ['escape-key'] }), () => Effect.sync(onEscape)))
+  yield* Effect.never
 }))))
 
 export const TrackSubmenu = Mount.makeStream('TrackSubmenu', {

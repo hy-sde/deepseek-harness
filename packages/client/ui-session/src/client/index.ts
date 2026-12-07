@@ -204,9 +204,9 @@ interface RuntimeSessionSourceContribution {
 }
 
 interface RuntimeSessionSourceDescriptor {
-  readonly sources?: readonly string[]
-  readonly keyedSources?: readonly string[]
-  readonly props?: readonly string[]
+  readonly sources?: readonly string[] | undefined
+  readonly keyedSources?: readonly string[] | undefined
+  readonly props?: readonly string[] | undefined
   resolve(binding: SessionBinding): RuntimeSessionSourceContribution
 }
 

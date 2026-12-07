@@ -1,21 +1,20 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { CHAT_SEARCH_MAX_LINES, searchCardModel } from '../src/client/tool/models/search-card-model.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { SearchRow, searchToolview } from '../src/client/tool/toolviews/search-row.tsx'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { SearchRow, searchToolview } from '../src/client/tool/toolviews/search-row.ts'
+import { click, findText, mountView } from './native.ts'
 
-type SearchRowProps = Parameters<typeof SearchRow>[0]
-
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const t: GenericToolCardProps['t'] = makeTranslate(zh, commonZh)
 
@@ -28,8 +27,6 @@ function searchKindOf(container: HTMLElement): string | null {
 function searchRows(container: HTMLElement): string[] {
   return [...container.querySelectorAll('[data-search] [class^="_line_"]')].map(row => row.textContent ?? '')
 }
-
-const SID = 's1' as SessionId
 
 const GREP_ARGS = '{"pattern":"foo","path":"src"}'
 const GLOB_ARGS = '{"pattern":"**/*.ts","path":"src"}'
@@ -201,167 +198,176 @@ describe('searchCardModel', () => {
   })
 })
 
-describe('chat row search body (GenericToolCard fallback)', () => {
-  const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): GenericToolCardProps => ({
-    getFileTriggerProps: () => ({}),
-    loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useDisclosure, callId: 'c1', toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), t,
-  })
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
-  }
+const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): GenericToolCardProps => ({
+  getFileTriggerProps: () => (builder: unknown) => builder,
+  loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
+  callId: 'c1', toolName,
+  ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+  openFile: vi.fn(), t,
+})
 
-  it.each([undefined, ''])('the expanded body groups matches when include is %j', (include) => {
+async function mountGeneric(block: StartedToolCall | ToolResultNode, toolName: string) {
+  const props = ownerProps(block, toolName)
+  const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
+  mounts.push(mount as never)
+  return mount
+}
+
+/** The whole summary row is the expand toggle (ToolRow's unified interaction). */
+async function toggleRow(view: ComponentMount) {
+  click(view.container.querySelector('[data-expandable]'))
+  await settle()
+}
+
+describe('chat row search body (GenericToolCard fallback)', () => {
+  it.each([undefined, ''])('the expanded body groups matches when include is %j', async (include) => {
     expect(CHAT_SEARCH_MAX_LINES).toBeLessThan(16)
     const block = settledGrep({
       call: { name: 'grep', argsRaw: JSON.stringify({ pattern: 'foo', path: 'src', ...include === undefined ? {} : { include } }) },
     })
-    const view = render(<GenericToolCard {...ownerProps(block, 'grep')} />)
+    const view = await mountGeneric(block, 'grep')
     // Collapsed: the one-line summary row only, no card.
-    expect(view.queryByText(/const foo = 1/)).toBeNull()
-    toggleRow(view)
+    expect(view.container.textContent).not.toMatch(/const foo = 1/)
+    await toggleRow(view)
     expect(searchRows(view.container)).toContain('12: const foo = 1')
-    expect(view.getByText('a.ts')).toBeTruthy()
+    expect(findText(view.container, 'a.ts')).toBeTruthy()
     expect(searchKindOf(view.container)).toBe('matches')
     // The args JSON body the generic path would have shown is gone.
-    expect(view.queryByText(/"pattern"/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"pattern"')
   })
 
-  it('the glob fallback expands to the flat path card', () => {
-    const view = render(<GenericToolCard {...ownerProps(settledGlob(), 'glob')} />)
-    toggleRow(view)
-    expect(view.getByText('src/a.ts')).toBeTruthy()
+  it('the glob fallback expands to the flat path card', async () => {
+    const view = await mountGeneric(settledGlob(), 'glob')
+    await toggleRow(view)
+    expect(findText(view.container, 'src/a.ts')).toBeTruthy()
     expect(searchKindOf(view.container)).toBe('paths')
   })
 
-  it('a non-search result keeps the args-JSON text body', () => {
-    const view = render(<GenericToolCard {...ownerProps(settledGrep({
-      meta: undefined,
-    }), 'grep')} />)
-    toggleRow(view)
-    expect(view.getByText(/"pattern"/)).toBeTruthy()
+  it('a non-search result keeps the args-JSON text body', async () => {
+    const view = await mountGeneric(settledGrep({ meta: undefined }), 'grep')
+    await toggleRow(view)
+    expect(view.container.textContent).toContain('"pattern"')
     expect(searchKindOf(view.container)).toBeNull()
   })
 
-  it('the expanded body shows the recovery footer below a capped card', () => {
+  it('the expanded body shows the recovery footer below a capped card', async () => {
     const recovery = 'a.ts\n  12: const foo = 1\n\n(Full grep result stored at: spill://grep-1. Read it to see every match.)'
-    const view = render(<GenericToolCard {...ownerProps(settledGrep({
+    const view = await mountGeneric(settledGrep({
       content: [{ type: 'text', text: recovery }],
       meta: matchesMeta({ truncated: true, total: 42 }),
-    }), 'grep')} />)
-    toggleRow(view)
+    }), 'grep')
+    await toggleRow(view)
     expect(searchKindOf(view.container)).toBe('matches')
-    expect(view.getByText(/Full grep result stored at: spill:\/\/grep-1/)).toBeTruthy()
+    expect(view.container.textContent).toMatch(/Full grep result stored at: spill:\/\/grep-1/)
   })
 })
 
 describe('SearchRow keyed card', () => {
-  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): SearchRowProps => ({
-    useDisclosure, callId: 'c1', toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), sessionId: SID, t,
-  } as SearchRowProps)
+  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): Parameters<typeof SearchRow>[0] => ({
+    callId: 'c1', toolName,
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), t,
+  } as unknown as Parameters<typeof SearchRow>[0])
 
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
+    const mount = await mountComponent(SearchRow as never, rowProps(block, toolName) as never)
+    mounts.push(mount)
+    return mount
   }
 
-  it('collapses to the summary row; expanding reveals the grep card', () => {
-    const view = render(<SearchRow {...rowProps(settledGrep(), 'grep')} />)
-    expect(view.getByText('搜索文件内容')).toBeTruthy()
-    expect(view.queryByText('Search')).toBeNull()
+  it('collapses to the summary row; expanding reveals the grep card', async () => {
+    const view = await mountRow(settledGrep(), 'grep')
+    expect(findText(view.container, '搜索文件内容')).toBeTruthy()
+    expect(findText(view.container, 'Search')).toBeUndefined()
     // Collapsed: the card is not in the DOM until the row is expanded.
     expect(searchKindOf(view.container)).toBeNull()
-    expect(view.queryByText(/const foo = 1/)).toBeNull()
-    toggleRow(view)
+    expect(view.container.textContent).not.toMatch(/const foo = 1/)
+    await toggleRow(view)
     expect(searchRows(view.container)).toContain('12: const foo = 1')
     expect(searchKindOf(view.container)).toBe('matches')
     // The card's copy control lives inside the expanded body.
-    expect(view.getByText('复制')).toBeTruthy()
+    expect(findText(view.container, '复制')).toBeTruthy()
   })
 
-  it('expands to the glob path card', () => {
-    const view = render(<SearchRow {...rowProps(settledGlob(), 'glob')} />)
-    expect(view.getByText('查找文件')).toBeTruthy()
-    expect(view.queryByText('Search')).toBeNull()
+  it('expands to the glob path card', async () => {
+    const view = await mountRow(settledGlob(), 'glob')
+    expect(findText(view.container, '查找文件')).toBeTruthy()
+    expect(findText(view.container, 'Search')).toBeUndefined()
     expect(searchKindOf(view.container)).toBeNull()
-    toggleRow(view)
-    expect(view.getByText('src/a.ts')).toBeTruthy()
+    await toggleRow(view)
+    expect(findText(view.container, 'src/a.ts')).toBeTruthy()
     expect(searchKindOf(view.container)).toBe('paths')
   })
 
-  it('agrees with the summary row about the run state', () => {
-    const runningView = render(<SearchRow {...rowProps(runningGrep(), 'grep')} />)
+  it('agrees with the summary row about the run state', async () => {
+    const runningView = await mountRow(runningGrep(), 'grep')
     expect(runningView.container.querySelector('[data-variant="search"]')?.getAttribute('data-state')).toBe('running')
     // No result metadata yet, so no card even once material could expand.
     expect(searchKindOf(runningView.container)).toBeNull()
-    cleanup()
-    const errorView = render(<SearchRow {...rowProps(settledGrep({
-      isError: true,
-    }), 'grep')} />)
+    const errorView = await mountRow(settledGrep({ isError: true }), 'grep')
     expect(errorView.container.querySelector('[data-variant="search"]')?.getAttribute('data-state')).toBe('error')
     expect(errorView.container.querySelector('[data-variant="search"] svg')).not.toBeNull()
   })
 
-  it('surfaces the result text through the Output section when an errored search has no card', () => {
+  it('surfaces the result text through the Output section when an errored search has no card', async () => {
     // Failed search metadata cannot select a success card; the row keeps the
     // first error line collapsed and the full text once expanded.
-    const view = render(<SearchRow {...rowProps(settledGrep({
+    const view = await mountRow(settledGrep({
       isError: true,
       content: [{ type: 'text', text: 'grep: invalid regular expression' }],
-    }), 'grep')} />)
+    }), 'grep')
     expect(searchKindOf(view.container)).toBeNull()
     // Error state: the first line is the collapsed summary.
-    expect(view.getByText('grep: invalid regular expression')).toBeTruthy()
-    toggleRow(view)
+    expect(findText(view.container, 'grep: invalid regular expression')).toBeTruthy()
+    await toggleRow(view)
     // Now in ToolRow's Output section too (the kept summary makes it appear twice).
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('grep: invalid regular expression')
   })
 
-  it('surfaces the result text for a settled non-error call with no card once expanded', () => {
+  it('surfaces the result text for a settled non-error call with no card once expanded', async () => {
     // Missing metadata keeps a successful result on ToolRow's raw Output path.
-    const view = render(<SearchRow {...rowProps(settledGrep({
+    const view = await mountRow(settledGrep({
       isError: false, meta: undefined,
       content: [{ type: 'text', text: 'nested run_code output line' }],
-    }), 'grep')} />)
+    }), 'grep')
     expect(view.container.querySelector('[data-variant="search"]')?.getAttribute('data-state')).toBe('ok')
     expect(searchKindOf(view.container)).toBeNull()
     // Collapsed: the ok row shows its args summary, not the output text.
-    expect(view.queryByText('nested run_code output line')).toBeNull()
-    toggleRow(view)
-    expect(view.getByText('nested run_code output line')).toBeTruthy()
+    expect(findText(view.container, 'nested run_code output line')).toBeUndefined()
+    await toggleRow(view)
+    expect(findText(view.container, 'nested run_code output line')).toBeTruthy()
   })
 
-  it('renders the recovery footer below the card when the search was capped', () => {
+  it('renders the recovery footer below the card when the search was capped', async () => {
     const recovery = 'a.ts\n  12: const foo = 1\n\n(Full grep result stored at: spill://grep-1. Read it to see every match.)'
-    const view = render(<SearchRow {...rowProps(settledGrep({
+    const view = await mountRow(settledGrep({
       content: [{ type: 'text', text: recovery }],
       meta: matchesMeta({ truncated: true, total: 42 }),
-    }), 'grep')} />)
-    toggleRow(view)
+    }), 'grep')
+    await toggleRow(view)
     expect(searchKindOf(view.container)).toBe('matches')
-    expect(view.getByText(/Full grep result stored at: spill:\/\/grep-1/)).toBeTruthy()
+    expect(view.container.textContent).toMatch(/Full grep result stored at: spill:\/\/grep-1/)
   })
 
-  it('shows no recovery footer for an uncapped search', () => {
-    const view = render(<SearchRow {...rowProps(settledGrep(), 'grep')} />)
-    toggleRow(view)
+  it('shows no recovery footer for an uncapped search', async () => {
+    const view = await mountRow(settledGrep(), 'grep')
+    await toggleRow(view)
     expect(searchKindOf(view.container)).toBe('matches')
     expect(view.container.textContent).not.toMatch(/stored at/)
   })
 
-  it('falls back to the error name/code when an errored result has no text block', () => {
-    const view = render(<SearchRow {...rowProps(settledGrep({
+  it('falls back to the error name/code when an errored result has no text block', async () => {
+    const view = await mountRow(settledGrep({
       isError: true, content: [],
       error: { name: 'ToolError', code: 'timeout' },
-    }), 'grep')} />)
+    }), 'grep')
     // Error state: the derived name/code line is the collapsed summary.
-    expect(view.getByText('ToolError: timeout')).toBeTruthy()
+    expect(findText(view.container, 'ToolError: timeout')).toBeTruthy()
   })
 
-  it('keeps the args-derived summary beside the metadata-derived card', () => {
-    const view = render(<SearchRow {...rowProps(settledGrep(), 'grep')} />)
-    expect(view.getByText('foo')).toBeTruthy()
+  it('keeps the args-derived summary beside the metadata-derived card', async () => {
+    const view = await mountRow(settledGrep(), 'grep')
+    expect(findText(view.container, 'foo')).toBeTruthy()
   })
 
   it('registers the one row component under both grep and glob keys', () => {

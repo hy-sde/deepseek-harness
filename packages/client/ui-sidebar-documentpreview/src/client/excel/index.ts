@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../index.ts'
 import type { ExcelLimits } from '../../types.ts'
-import { LazyExcelBody } from './LazyExcelBody.tsx'
+import { LazyExcelBody } from './LazyExcelBody.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 /**

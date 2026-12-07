@@ -1,27 +1,29 @@
 /**
- * Static access for client specs. Production pages receive the
- * `remoteAccess` Client service and the global-resource `useRemoteAccess` Hook
- * from the remote-access Client plugin, and the Session and Workspace access
- * Hooks (Session-scope `useAccess`, `useSessionAccess`, `useWorkspaceAccess`)
- * from ui-session and ui-workspace over that service. The test runtimes
- * install an allow-all service and `useRemoteAccess` Hook instead, and
- * hand-built component props spread {@link allowAllAccess}; a spec of a
- * refused path overrides one Hook or provides a {@link StaticRemoteAccess}
- * that refuses the action.
+ * Static access for native client specs. Production pages read access through
+ * the `remoteAccess` Client service and its Atom sources; the test runtimes
+ * install an allow-all service instead, and hand-built component props spread
+ * {@link allowAllAccess}; a spec of a refused path overrides one function or
+ * provides a {@link StaticRemoteAccess} that refuses the action.
  * @module @deepseek-ai/dsh-client-test-runtime/src/access
  */
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { AccessEffect, ClientRemoteAccess, RemoteEndpoint, TypertResourceKind } from '@deepseek-ai/dsh-api-remote-access/client'
-import type { GlobalStandardProps, HostObservable, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 
-/** The access Hooks every Slot component receives. */
-export type AccessStandardProps =
-  & Pick<GlobalStandardProps, 'useRemoteAccess' | 'useSessionAccess' | 'useWorkspaceAccess'>
-  & Pick<SessionStandardProps, 'useAccess'>
+/** Access answers for hand-built component props (the legacy Hook seat's call shapes). */
+export interface AccessStandardProps {
+  /** Whether the global resource allows one action. */
+  useRemoteAccess(action: RemoteEndpoint): boolean
+  /** Whether one Session allows one action. */
+  useAccess(action: RemoteEndpoint): boolean
+  /** Whether another Session allows one action. */
+  useSessionAccess(sessionId: SessionId, action: RemoteEndpoint): boolean
+  /** Whether one Workspace allows one action. */
+  useWorkspaceAccess(workspaceId: WorkspaceId, action: RemoteEndpoint): boolean
+}
 
 /** Access Hooks that allow every action on every resource, for hand-built component props. */
 export const allowAllAccess: AccessStandardProps = {
@@ -86,7 +88,7 @@ export function staticAccessPlugin(allows: (action: string) => boolean): StaticA
     inject: ['slots'],
     apply(ctx: Context): void {
       new StaticRemoteAccess(ctx, allows)
-      ctx.slots.provideRoot({ keyedHooks: { remoteAccess: (action: string) => (allows(action) ? ALLOWED : REFUSED) } })
+      ctx.slots.provideRoot({ keyedSources: { remoteAccess: (action: string) => (allows(action) ? ALLOWED : REFUSED) } })
     },
   }
 }

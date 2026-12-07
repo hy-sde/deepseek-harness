@@ -10,25 +10,24 @@
  * plugin fiber (HMR safety), and the node half stays inert.
  */
 import { Context, Service } from '@deepseek-ai/cordis'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { GoalActivation, GoalId, GoalProjection, GoalView } from '@deepseek-ai/dsh-goal/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { makeTranslate, RemoteError, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { makeTranslate, mountComponent, RemoteError, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { GoalActivationSnapshot, GoalBarActions, GoalBarInjected } from '../src/client/slots.ts'
+import type { GoalBarActions, GoalBarInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { GoalDock } from '../src/client/GoalBar.tsx'
+import { GoalDock } from '../src/client/GoalBar.ts'
 import { zh } from '../src/client/locales.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
-afterEach(cleanup)
+afterEach(() => { document.body.replaceChildren() })
 
 const sid = (k: string): SessionId => k as SessionId
 const GOAL_ID = 'g-1' as GoalId
@@ -170,13 +169,13 @@ describe('ui-goal browser plugin', () => {
     const opened = Promise.withResolvers<undefined>()
     const b = await bench({ projection: makeProjection(), activation: 'disarmed', initialOpen: () => opened.promise })
     await b.fiber.await()
-    const source = b.entry()!.inject!(sid('s1')).hooks.goalActivation
+    const source = b.entry()!.inject!(sid('s1')).sources.goalActivation
     const dispose = source.subscribe(() => {})
     try {
       expect(b.calls).toEqual([])
       expect(b.sessions.retainInfo(sid('s1')).getSnapshot().retainedBy.goalActivation).toBe(1)
       opened.resolve(undefined)
-      await waitFor(() => { expect(source.getSnapshot().activation).toBe('disarmed') })
+      await vi.waitFor(() => { expect(source.getSnapshot().activation).toBe('disarmed') })
       expect(b.calls).toEqual([{ method: 'goals/get', args: [sid('s1')] }])
       expect(b.sessions.retainInfo(sid('s1')).getSnapshot().referenceCount).toBe(1)
     } finally {
@@ -191,10 +190,10 @@ describe('ui-goal browser plugin', () => {
     onTestFinished(() => { warn.mockRestore() })
     const b = await bench({ projection: makeProjection(), snapshot: { openState: 'error', openError: reported ? error : null } })
     await b.fiber.await()
-    const source = b.entry()!.inject!(sid('s1')).hooks.goalActivation
+    const source = b.entry()!.inject!(sid('s1')).sources.goalActivation
     const dispose = source.subscribe(() => {})
     try {
-      await waitFor(() => { expect(warn).toHaveBeenCalledOnce() })
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledOnce() })
       expect(warn).toHaveBeenCalledWith('[ui-goal] goal activation read failed:', expect.objectContaining({
         message: reported ? 'history unavailable' : 'session "s1" is not open',
       }))
@@ -211,12 +210,12 @@ describe('ui-goal browser plugin', () => {
     onTestFinished(() => { warn.mockRestore() })
     const b = await bench({ projection: makeProjection() })
     await b.fiber.await()
-    const source = b.entry()!.inject!(sid('s1')).hooks.goalActivation
+    const source = b.entry()!.inject!(sid('s1')).sources.goalActivation
     b.owner.release()
     b.sessions.retainFor(b.ctx, sid('s1'))
     const dispose = source.subscribe(() => {})
     try {
-      await waitFor(() => { expect(warn).toHaveBeenCalledWith('[ui-goal] goal activation read failed:', expect.objectContaining({
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('[ui-goal] goal activation read failed:', expect.objectContaining({
         message: 'ui-goal: session "s1" is unavailable',
       })) })
       expect(b.calls).toEqual([])
@@ -269,10 +268,10 @@ describe('ui-goal browser plugin', () => {
     const b = await bench({ projection: makeProjection(), activation: 'disarmed' })
     await b.fiber.await()
     const injected = b.entry()!.inject!(sid('s1'))
-    const source = injected.hooks.goalActivation
+    const source = injected.sources.goalActivation
     const seen: unknown[] = []
     const dispose = source.subscribe(() => { seen.push(source.getSnapshot()) })
-    await waitFor(() => {
+    await vi.waitFor(() => {
       expect(source.getSnapshot()).toMatchObject({ id: 'g-1', revision: 3, activation: 'disarmed' })
     })
     expect(b.calls.at(-1)).toMatchObject({ method: 'goals/get', args: ['s1'] })
@@ -337,51 +336,39 @@ describe('ui-goal browser plugin', () => {
 })
 
 describe('GoalDock adapter', () => {
-  it('renders the projected goal snapshot and nothing for absent/null', () => {
-    const projection = makeProjection()
-    const useProjection = vi.fn(() => projection)
-    const useGoalActivation = (
-      selector: (snapshot: GoalActivationSnapshot) => unknown,
-    ) => selector({ id: GOAL_ID, revision: 3, activation: 'armed' })
-    const actions: GoalBarActions = {
-      onEdit: () => Promise.resolve({ ok: true, value: undefined }),
-      onPause: () => Promise.resolve({ ok: true, value: undefined }),
-      onResume: () => Promise.resolve({ ok: true, value: undefined }),
-      onClear: () => Promise.resolve({ ok: true, value: undefined }),
+  const actions: GoalBarActions = {
+    onEdit: () => Promise.resolve({ ok: true, value: undefined }),
+    onPause: () => Promise.resolve({ ok: true, value: undefined }),
+    onResume: () => Promise.resolve({ ok: true, value: undefined }),
+    onClear: () => Promise.resolve({ ok: true, value: undefined }),
+  }
+
+  async function mountDock(projection: GoalProjection | null | undefined, activation: GoalActivation) {
+    return mountComponent(GoalDock as never, {
+      keyedSources: { projection: () => createSnapshotStore(projection) },
+      sources: { goalActivation: createSnapshotStore({ id: GOAL_ID, revision: 3, activation }) },
+      ...actions,
+      t: makeTranslate(zh, commonZh),
+    } as never)
+  }
+
+  it('renders the projected goal snapshot and nothing for absent/null', async () => {
+    const shown = await mountDock(makeProjection(), 'armed')
+    expect(shown.container.textContent).toContain('Ship it')
+    await shown.dispose()
+
+    for (const projection of [null, undefined]) {
+      const empty = await mountDock(projection, 'armed')
+      expect(empty.container.querySelector('[data-goal-bar]')).toBeNull()
+      await empty.dispose()
     }
-    const t = makeTranslate(zh, commonZh)
-    const dockProps = (up: () => GoalProjection | null | undefined) =>
-      ({ useProjection: up, useGoalActivation, ...actions, t }) as unknown as Parameters<typeof GoalDock>[0]
-    const shown = render(<GoalDock {...dockProps(useProjection)} />)
-    expect(shown.getByText('Ship it')).toBeTruthy()
-    cleanup()
-
-    const empty = render(<GoalDock {...dockProps(() => null)} />)
-    expect(empty.container.firstChild).toBeNull()
-    cleanup()
-
-    const absent = render(<GoalDock {...dockProps(() => undefined)} />)
-    expect(absent.container.firstChild).toBeNull()
   })
 
-  it('matches activation by goal id and revision from the injected hook', () => {
-    const projection = makeProjection()
-    const useProjection = vi.fn(() => projection)
-    const useGoalActivation = (
-      selector: (snapshot: GoalActivationSnapshot) => unknown,
-    ) => selector({ id: GOAL_ID, revision: 3, activation: 'disarmed' })
-    const actions: GoalBarActions = {
-      onEdit: () => Promise.resolve({ ok: true, value: undefined }),
-      onPause: () => Promise.resolve({ ok: true, value: undefined }),
-      onResume: () => Promise.resolve({ ok: true, value: undefined }),
-      onClear: () => Promise.resolve({ ok: true, value: undefined }),
-    }
-    const t = makeTranslate(zh, commonZh)
-    const props = { useProjection, useGoalActivation, ...actions, t } as unknown as Parameters<typeof GoalDock>[0]
-    const rendered = render(<GoalDock {...props} />)
-    expect(rendered.getByText('待继续的目标')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '恢复目标' })).toBeTruthy()
-    expect(rendered.queryByRole('button', { name: '暂停目标' })).toBeNull()
+  it('matches activation by goal id and revision from the injected hook', async () => {
+    const mount = await mountDock(makeProjection(), 'disarmed')
+    expect(mount.container.textContent).toContain('待继续的目标')
+    expect([...mount.container.querySelectorAll('button')].map(node => node.getAttribute('aria-label'))).toEqual(['编辑目标', '清除目标', '恢复目标'])
+    await mount.dispose()
   })
 })
 

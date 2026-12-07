@@ -62,10 +62,12 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // The sidebar renders from the boot graph: every inject layer activated.
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') === 'official') {
-    expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull()
+    // The brand mark arrives with the brand plugin's activation, one boot stage
+    // after the sidebar shell itself.
+    await waitFor(() => { expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull() }, { timeout: 5_000 })
     expect(screen.queryByText('DSH Local Build')).toBeNull()
   } else {
-    expect(document.querySelector('svg[viewBox="0 0 23.16 17.04"]')).not.toBeNull()
+    await waitFor(() => { expect(document.querySelector('svg[viewBox="0 0 23.16 17.04"]')).not.toBeNull() }, { timeout: 5_000 })
     const version = clientBuildValue('DSH_CLIENT_VERSION')
     if (version === undefined) throw new Error('default client build record must carry DSH_CLIENT_VERSION')
     const commit = clientBuildValue('DSH_CLIENT_COMMIT_HASH')
@@ -97,8 +99,8 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   fireEvent.click(waitingTitle)
   await waitFor(() => {
     expect(document.querySelector('[data-sample="bash"]')).not.toBeNull()
-    expect(document.querySelector('[data-chat-running]')?.parentElement?.getAttribute('data-slot'))
-      .toBe('conversation.chat.flow')
+    expect(document.querySelector('[data-chat-running]')?.closest('[data-slot="conversation.chat.flow"]'))
+      .not.toBeNull()
   }, { timeout: 10_000 })
   // The generated bundle roster mounts the question UI before the approval UI.
   // Skip the resident fixture's three questions, then resolve its approval so

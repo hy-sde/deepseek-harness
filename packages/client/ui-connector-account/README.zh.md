@@ -92,7 +92,7 @@ Host 一半 `ConnectorAccounts` 是一个 Remote 服务。`register()` 观察账
 | [`src/types.ts`](src/types.ts) | 注册、来源、视图、display 和条目类型 |
 | [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：字典和插槽注册 |
 | [`src/client/state.ts`](src/client/state.ts) | 流的 store、本浏览器发起的操作，以及它们的页面和提示 |
-| [`src/client/components.tsx`](src/client/components.tsx) | 各界面的插槽条目，以及按钮的 Remote 调用 |
+| [`./src/client/components.ts`](./src/client/components.ts) | 各界面的插槽条目，以及按钮的 Remote 调用 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 共用字典 |
 | [`src/client/types.ts`](src/client/types.ts) | 浏览器状态、提示和 face 类型 |
 

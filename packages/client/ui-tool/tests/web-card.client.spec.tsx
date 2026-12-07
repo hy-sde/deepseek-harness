@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import type { Context } from '@deepseek-ai/cordis'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import { IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
-import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.tsx'
-import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
+import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.ts'
+import { click, disclosure, findText, keydown, mountView } from './native.ts'
 
-afterEach(cleanup)
-
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const t = makeTranslate(zh, commonZh)
 
@@ -151,62 +152,75 @@ describe('webFetchHref', () => {
 
 describe('chat row web body', () => {
   const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): ToolCallOwnerProps => ({
-    useDisclosure, callId: block.callId, toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
+    callId: block.callId, toolName,
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
   })
   // WebRow reads only toolName/block off the full runtime share plus the locale
   // seat; the standard kit is unused, so the cast supplies the owner slice and
   // `t` alone (as BashRow's tests do for the terminal card).
   const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): Parameters<typeof WebRow>[0] =>
-    ({ ...ownerProps(block, toolName), t } as unknown as Parameters<typeof WebRow>[0])
+    ({
+      ...ownerProps(block, toolName), t,
+      contextMenuPart: contextMenuHook(), sessionId: 's1',
+    } as unknown as Parameters<typeof WebRow>[0])
 
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
+    const mount = await mountComponent(WebRow as never, rowProps(block, toolName) as never)
+    mounts.push(mount)
+    return mount
   }
 
-  it('the WebRow collapses to the summary row, expanding to the full search card', () => {
-    const globe = render(<IconGlobeOutlineRegular />).container.querySelector('svg')!.outerHTML
-    const view = render(<WebRow {...rowProps(settledSearch(), 'web_search')} useContextMenu={contextMenuHook()} />)
+  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
+  const toggleRow = async (view: ComponentMount) => {
+    click(view.container.querySelector('[data-expandable]'))
+    await settle()
+  }
+
+  it('the WebRow collapses to the summary row, expanding to the full search card', async () => {
+    const view = await mountRow(settledSearch(), 'web_search')
     // Collapsed: the summary row alone, no card in the DOM.
-    expect(view.getByText('网页搜索')).toBeTruthy()
-    expect(view.container.querySelector('svg')?.outerHTML).toBe(globe)
-    expect(view.queryByText('Titled')).toBeNull()
+    expect(findText(view.container, '网页搜索')).toBeTruthy()
+    expect(view.container.querySelector('svg')?.getAttribute('data-icon')).toBe('dsw-icon-globe-outline-regular')
+    expect(findText(view.container, 'Titled')).toBeUndefined()
     expect(view.container.querySelector('[data-web]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     // Expanded: the resident search card with every source field.
-    expect(view.getByText('Titled')).toBeTruthy()
-    expect(view.getByText('excerpt')).toBeTruthy()
+    expect(findText(view.container, 'Titled')).toBeTruthy()
+    expect(findText(view.container, 'excerpt')).toBeTruthy()
     // hostname fallback for the source with no title
-    expect(view.getByText('plain.example.org')).toBeTruthy()
+    expect(findText(view.container, 'plain.example.org')).toBeTruthy()
   })
 
-  it('the WebRow expands to the fetch card, titled Fetch', () => {
-    const view = render(<WebRow {...rowProps(settledFetch(), 'web_fetch')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText('网页获取')).toBeTruthy()
+  it('the WebRow expands to the fetch card, titled Fetch', async () => {
+    const view = await mountRow(settledFetch(), 'web_fetch')
+    expect(findText(view.container, '网页获取')).toBeTruthy()
     expect(view.container.querySelector('[data-web]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     // The url shows as the card's link; scope to the card.
     const card = view.container.querySelector('[data-web="fetch"]')
     expect(card?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/page')
-    expect(view.getByText('HTTP 200')).toBeTruthy()
+    expect(findText(view.container, 'HTTP 200')).toBeTruthy()
   })
 
-  it('the collapsed WebRow summary opens the fetch URL in a new tab without expanding', () => {
-    const view = render(<WebRow {...rowProps(settledFetch(), 'web_fetch')} useContextMenu={contextMenuHook()} />)
-    const link = view.getByRole('link', { name: 'https://example.com/page' })
-    expect(link.getAttribute('href')).toBe('https://example.com/page')
-    expect(link.getAttribute('target')).toBe('_blank')
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  it('the collapsed WebRow summary opens the fetch URL in a new tab without expanding', async () => {
+    const view = await mountRow(settledFetch(), 'web_fetch')
+    const link = view.container.querySelector('a[href="https://example.com/page"]')
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
     // jsdom does not implement navigation; cancel it after the row's handlers run.
-    link.addEventListener('click', (event) => { event.preventDefault() })
-    fireEvent.click(link)
-    fireEvent.keyDown(link, { key: 'Enter' })
+    link?.addEventListener('click', (event) => { event.preventDefault() })
+    click(link)
+    keydown(link, 'Enter')
+    await settle()
     expect(view.container.querySelector('[data-web]')).toBeNull()
   })
 
-  it('a failed web fetch keeps its plain error summary', () => {
-    const view = render(<WebRow {...rowProps(settledFetch({ isError: true }), 'web_fetch')} useContextMenu={contextMenuHook()} />)
-    expect(view.queryByRole('link')).toBeNull()
+  it('a failed web fetch keeps its plain error summary', async () => {
+    const view = await mountRow(settledFetch({ isError: true }), 'web_fetch')
+    expect(view.container.querySelector('a')).toBeNull()
+    expect(view.container.querySelector('[data-state="error"]')).not.toBeNull()
   })
 
   /** A settled web_fetch transport failure as the provider records it. */
@@ -226,63 +240,68 @@ describe('chat row web body', () => {
     ['WEB_FETCH_CONNECTION_INTERRUPTED', 'the connection was interrupted (UND_ERR_SOCKET): other side closed', '连接中断，请稍后重试'],
     ['WEB_FETCH_NETWORK_UNREACHABLE', 'the network or host is unreachable (ENETUNREACH): connect ENETUNREACH 10.0.0.1:443', '网络或主机不可达，请检查网络连接或代理'],
     ['WEB_FETCH_NETWORK_ERROR', 'the network request failed (EPROTO): write EPROTO', '网络请求失败，详情见输出'],
-  ])('a %s web fetch leads with its localized summary and keeps the detail in the output', (code, detail, summary) => {
+  ])('a %s web fetch leads with its localized summary and keeps the detail in the output', async (code, detail, summary) => {
     const text = `Error: web fetch failed: ${detail}`
-    const view = render(<WebRow {...rowProps(transportFailure(code, text), 'web_fetch')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText(summary)).toBeTruthy()
-    expect(view.queryByText(text)).toBeNull()
-    toggleRow(view)
-    expect(view.getByText(text)).toBeTruthy()
+    const view = await mountRow(transportFailure(code, text), 'web_fetch')
+    expect(findText(view.container, summary)).toBeTruthy()
+    expect(findText(view.container, text)).toBeUndefined()
+    await toggleRow(view)
+    expect(findText(view.container, text)).toBeTruthy()
   })
 
-  it('a failure without a transport failure code keeps the recorded first line', () => {
+  it('a failure without a transport failure code keeps the recorded first line', async () => {
     const text = 'Error: unsupported content type "image/png"'
-    const view = render(<WebRow {...rowProps(transportFailure('WEB_UNSUPPORTED_CONTENT_TYPE', text), 'web_fetch')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText(text)).toBeTruthy()
+    const view = await mountRow(transportFailure('WEB_UNSUPPORTED_CONTENT_TYPE', text), 'web_fetch')
+    expect(findText(view.container, text)).toBeTruthy()
   })
 
-  it('a web search failure keeps the recorded first line even with a fetch failure code', () => {
+  it('a web search failure keeps the recorded first line even with a fetch failure code', async () => {
     const text = 'Error: web search failed'
-    const view = render(<WebRow {...rowProps(transportFailure('WEB_FETCH_NETWORK_ERROR', text, 'web_search'), 'web_search')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText(text)).toBeTruthy()
+    const view = await mountRow(transportFailure('WEB_FETCH_NETWORK_ERROR', text, 'web_search'), 'web_search')
+    expect(findText(view.container, text)).toBeTruthy()
   })
 
-  it('a running web call is the summary row alone, with nothing to expand', () => {
-    const view = render(<WebRow {...rowProps(runningSearch(), 'web_search')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText('网页搜索')).toBeTruthy()
-    expect(view.queryByText('Titled')).toBeNull()
+  it('a running web call is the summary row alone, with nothing to expand', async () => {
+    const view = await mountRow(runningSearch(), 'web_search')
+    expect(findText(view.container, '网页搜索')).toBeTruthy()
+    expect(findText(view.container, 'Titled')).toBeUndefined()
     // No card material and no expandable body: clicking the row reveals nothing.
     expect(view.container.querySelector('[data-expandable]')).toBeNull()
     expect(view.container.querySelector('[data-web]')).toBeNull()
   })
 
-  it('a failed web call keeps the summary row without the card', () => {
-    const view = render(<WebRow {...rowProps(settledSearch({
-      isError: true,
-    }), 'web_search')} useContextMenu={contextMenuHook()} />)
-    expect(view.getByText('网页搜索')).toBeTruthy()
+  it('a failed web call keeps the summary row without the card', async () => {
+    const view = await mountRow(settledSearch({ isError: true }), 'web_search')
+    expect(findText(view.container, '网页搜索')).toBeTruthy()
     expect(view.container.querySelector('[data-web]')).toBeNull()
     // The row reflects the error state so the summary line still reads as failed.
     expect(view.container.querySelector('[data-state="error"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="error"] svg')).not.toBeNull()
   })
 
-  it('the GenericToolCard fallback does not promote an unknown tool from metadata alone', () => {
-    const view = render(<GenericToolCard {...ownerProps(settledSearch({
-      call: { name: 'fx-web', argsRaw: SEARCH_ARGS },
-    }), 'fx-web')} t={t}
-    getFileTriggerProps={() => ({})} />)
-    toggleRow(view)
+  async function mountGeneric(block: StartedToolCall | ToolResultNode, toolName: string) {
+    const props = {
+      ...ownerProps(block, toolName), t,
+      getFileTriggerProps: () => (builder: unknown) => builder,
+    }
+    const mount = await mountView('GenericToolCardHarness', (h, p: typeof props) => GenericToolCard(h, p as never), props)
+    mounts.push(mount)
+    return mount
+  }
+
+  it('the GenericToolCard fallback does not promote an unknown tool from metadata alone', async () => {
+    const view = await mountGeneric(settledSearch({ call: { name: 'fx-web', argsRaw: SEARCH_ARGS } }), 'fx-web')
+    await toggleRow(view)
     expect(view.container.querySelector('[data-web]')).toBeNull()
-    expect(view.getByText('search text')).toBeTruthy()
+    expect(findText(view.container, 'search text')).toBeTruthy()
+    expect(disclosure(view.container, true)).toBeTruthy()
   })
 
-  it('the GenericToolCard fallback keeps the plain row for a non-web call', () => {
-    const view = render(<GenericToolCard {...ownerProps(settledSearch({
+  it('the GenericToolCard fallback keeps the plain row for a non-web call', async () => {
+    const view = await mountGeneric(settledSearch({
       call: { name: 'echo', argsRaw: '{}' },
       meta: undefined,
-    }), 'echo')} t={t}
-    getFileTriggerProps={() => ({})} />)
+    }), 'echo')
     expect(view.container.querySelector('[data-web]')).toBeNull()
   })
 })
@@ -301,7 +320,7 @@ describe('web toolview registration', () => {
           return () => {}
         },
       },
-    } as unknown as import('@deepseek-ai/cordis').Context
+    } as unknown as Context
     webToolview.apply(ctx)
     expect(registered.map(r => r.key)).toEqual(['web_search', 'web_fetch'])
     // Both keys claim the conversation locale seat ToolRow's body copy needs.

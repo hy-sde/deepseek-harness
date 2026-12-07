@@ -1,6 +1,7 @@
 /**
  * Browser UI renderer. It provides the Effect mount face used by the web boot
  * kernel after the complete client roster settles.
+ * @module @deepseek-ai/dsh-client-ui-renderer
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry } from './registry.ts'
@@ -9,15 +10,13 @@ import { EffectRenderer, type EffectRendererService } from './effect-renderer.ts
 export { SlotRegistry } from './registry.ts'
 export type { RootOwnerProps } from './registry.ts'
 export type { EffectMount, EffectRendererService } from './effect-renderer.ts'
-export { EffectSlotOutlet } from './effect-outlet.ts'
-export type { EffectOutletFace } from './effect-outlet.ts'
+export { NativeSlots, SlotOutlet, FactoryOutlet } from './scoped-slots.ts'
+export type { SlotOutletFace } from './effect-outlet.ts'
 export type { FrameRenderProps } from './effect-assembly.ts'
 export { DocumentStyles } from './styles/document-styles.ts'
-export { EffectChainSlotOutlet, EffectFactorySlotOutlet, boundEffectFactoryRenderSeat } from './scoped-slots.effect.ts'
-export type { EffectFactoryOutletFace, EffectFactoryRenderSeat } from './scoped-slots.effect.ts'
 
 export type {
-  ChainRenderOpts, HostObservable, RenderOpts, SnapshotSelectorHook, SlotRenderer,
+  ChainRenderOpts, HostObservable, RenderOpts,
   ScopedStandardSourceBinding, SlotRendererHost, SlotScopeAdapter,
   StandardSourceBinding, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots'
@@ -44,8 +43,7 @@ declare module '@deepseek-ai/cordis' {
 export const inject: string[] = ['modules']
 
 /**
- * Provide the Effect application mount face. The registry installs no React
- * renderer; the web boot kernel mounts 'root' through the Effect path.
+ * Provide the Effect application mount face through the slot registry.
  * @param ctx - Plugin context.
  */
 export function apply(ctx: Context): void {

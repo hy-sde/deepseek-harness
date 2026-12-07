@@ -25,7 +25,7 @@ export interface LoginLinkFace {
   /** Retire the specified clipboard notice. */
   dismissCopyNotice: (sequence: number) => void
   /** Shared source for the settings panel and the longer-lived shell toast. */
-  hooks: { loginLink: SnapshotStore<LoginLinkState> }
+  sources: { loginLink: SnapshotStore<LoginLinkState> }
 }
 
 /** Owns credential reads and clipboard writes; disposal drains them and discards late results. */
@@ -63,7 +63,7 @@ export class LoginLinkController {
       dismissCopyNotice: (sequence) => {
         if (this.store.getSnapshot().sequence === sequence) this.store.update((state) => { state.notice = null })
       },
-      hooks: { loginLink: this.store },
+      sources: { loginLink: this.store },
     }
   }
 
@@ -114,7 +114,7 @@ export class LoginLinkController {
     const url = credentialUrl ?? this.accessAddress()
     if (url === null) return Promise.resolve()
     const warningGeneration = this.warningGeneration
-    const completion = Promise.withResolvers<void>()
+    const completion = Promise.withResolvers<undefined>()
     this.copying = this.track(completion.promise.finally(() => { this.copying = undefined }))
     this.store.update((state) => { state.phase = 'copying'; state.notice = null })
     void this.writeLink(url, credentialUrl !== null, warningGeneration).then(completion.resolve, completion.reject)

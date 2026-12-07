@@ -1,7 +1,8 @@
 /** Session-owned memory of pending plans already opened automatically. */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 
-interface PlanReviewState {
+/** Which pending reviews this Session already opened automatically. */
+export interface PlanReviewState {
   opened: Partial<Record<string, true>>
 }
 

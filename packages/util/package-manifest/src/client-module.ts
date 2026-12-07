@@ -37,6 +37,8 @@ export type ClientModuleFactory = (require: ClientBundleRequire) => Record<strin
 export interface DshClientModuleManifest {
   readonly id: string
   readonly chunk?: string
+  /** Package-local chunk files this factory requires synchronously; loaded before materialization. */
+  readonly chunks?: readonly string[]
   readonly factory: ClientModuleFactory
   readonly meta?: ClientModuleMetaFactory
 }

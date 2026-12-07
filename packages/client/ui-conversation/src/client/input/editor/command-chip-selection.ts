@@ -16,8 +16,8 @@ import {
   COMMAND_PRIORITY_CRITICAL, COMMAND_PRIORITY_HIGH, DELETE_CHARACTER_COMMAND, KEY_DOWN_COMMAND,
 } from 'lexical'
 import { mergeRegister } from '@lexical/utils'
-import { $isCommandChipNode } from './command-chip-node.tsx'
-import type { CommandChipNode } from './command-chip-node.tsx'
+import { $isCommandChipNode } from './command-chip-node.ts'
+import type { CommandChipNode } from './command-chip-node.ts'
 
 /**
  * Keys that never clear a selected chip by themselves: bare modifiers, and

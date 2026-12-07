@@ -112,13 +112,13 @@ describe('FileTypeIcon', () => {
   })
 
   it('uses white marks and fold for coloured sheets, with a darker grey fold for other', async () => {
-    const coloured = (await renderNativeIcon(FileTypeIcon, { kind: "pdf" })).container
+    const coloured = (await renderNativeIcon(FileTypeIcon, { kind: 'pdf' })).container
     expect(coloured.querySelector('[data-file-type-mark]')?.getAttribute('color'))
       .toBe('var(--dsw-static-neutral-00)')
     expect(coloured.querySelector('svg > path:nth-of-type(2)')?.getAttribute('fill'))
       .toBe('var(--dsw-static-neutral-00)')
 
-    const other = (await renderNativeIcon(FileTypeIcon, { kind: "other" })).container
+    const other = (await renderNativeIcon(FileTypeIcon, { kind: 'other' })).container
     expect(other.querySelector('svg > path:nth-of-type(2)')?.getAttribute('fill'))
       .toBe('var(--dsw-static-neutral-400)')
   })
@@ -150,7 +150,7 @@ describe('FileTypeIcon', () => {
   )
 
   it('uses the supplied unscaled 1.2px table grid for spreadsheet files', async () => {
-    const { container } = (await renderNativeIcon(FileTypeIcon, { kind: "excel" }))
+    const { container } = (await renderNativeIcon(FileTypeIcon, { kind: 'excel' }))
     const mark = container.querySelector('[data-file-type-mark]')
     expect(mark?.getAttribute('transform')).toBeNull()
     expect(mark?.querySelector('path')?.getAttribute('stroke')).toBe('currentColor')
@@ -158,17 +158,17 @@ describe('FileTypeIcon', () => {
   })
 
   it('keeps the generic file glyph without an invented center mark', async () => {
-    const { container } = (await renderNativeIcon(FileTypeIcon, { kind: "other" }))
+    const { container } = (await renderNativeIcon(FileTypeIcon, { kind: 'other' }))
     expect(container.querySelector('[data-file-type-mark]')).toBeNull()
   })
 
   it('classifies the path by default and forwards size and className', async () => {
-    const inferred = (await renderNativeIcon(FileTypeIcon, { path: "report.pdf" }))
-    const explicit = (await renderNativeIcon(FileTypeIcon, { kind: "pdf" }))
+    const inferred = (await renderNativeIcon(FileTypeIcon, { path: 'report.pdf' }))
+    const explicit = (await renderNativeIcon(FileTypeIcon, { kind: 'pdf' }))
     expect(inferred.container.innerHTML).toBe(explicit.container.innerHTML)
     expect(inferred.container.querySelector('svg')!.getAttribute('width')).toBe('28')
 
-    const sized = (await renderNativeIcon(FileTypeIcon, { path: "photo.png", size: 20, className: "x" }))
+    const sized = (await renderNativeIcon(FileTypeIcon, { path: 'photo.png', size: 20, className: 'x' }))
     const svg = sized.container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('20')
     expect(svg.getAttribute('height')).toBe('20')

@@ -9,9 +9,9 @@ import type {
   ConversationLocation, ConversationNode, RequestView,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { TrajectoryGroupHeader } from '../src/client/TrajectoryGroupHeader.tsx'
-import { TrajectoryTurn } from '../src/client/TrajectoryTurn.tsx'
-import { TrajectoryTurnHeader } from '../src/client/TrajectoryTurnHeader.tsx'
+import { TrajectoryGroupHeader } from '../src/client/TrajectoryGroupHeader.ts'
+import { TrajectoryTurn } from '../src/client/TrajectoryTurn.ts'
+import { TrajectoryTurnHeader } from '../src/client/TrajectoryTurnHeader.ts'
 import {
   appendTrajectoryPartialLayout as appendTrajectoryPartialLayoutWithLocale,
   deriveTrajectoryLayout as deriveTrajectoryLayoutWithLocale,

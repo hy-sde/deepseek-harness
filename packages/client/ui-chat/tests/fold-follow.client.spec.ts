@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Recorded layout arithmetic supplements browser geometry; no browser layout is asserted here. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
-import { ChatReading } from '../src/client/chat/use-chat-reading.ts'
-import { ScrollFollow } from '../src/client/chat/use-scroll-follow.ts'
+import { ChatViewport } from '../src/client/chat/chat-viewport.ts'
+import { ChatReading } from '../src/client/chat/chat-reading.ts'
+import { ScrollFollow } from '../src/client/chat/scroll-follow.ts'
 
 const disposers = new Set<() => void>()
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })

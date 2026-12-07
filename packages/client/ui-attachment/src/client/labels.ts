@@ -1,9 +1,9 @@
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import type { AttachmentRailLabels } from '../AttachmentRail.tsx'
-import type { DropOverlayLabels } from '../DropOverlay.tsx'
-import type { FileCardLabels } from '../FileCard.tsx'
+import type { AttachmentRailLabels } from '../AttachmentRail.ts'
+import type { DropOverlayLabels } from '../DropOverlay.ts'
+import type { FileCardLabels } from '../FileCard.ts'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MessageImageLabels } from '../MessageImage.tsx'
+import type { MessageImageLabels } from '../MessageImage.ts'
 
 /**
  * Resolve original-image lightbox strings from the conversation namespace.

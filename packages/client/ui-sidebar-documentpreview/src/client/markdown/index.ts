@@ -1,8 +1,8 @@
 /** Builtin Markdown metadata and keyed document-body registration. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../index.ts'
-import type { DocumentPreviewDefinition } from '../document/registry.ts'
-import { MarkdownBody } from './MarkdownBody.tsx'
+import type { DocumentPreviewDefinition } from '../contract/document.ts'
+import { MarkdownBody } from './MarkdownBody.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 /** Implementation identity shared by metadata and the document slot. */

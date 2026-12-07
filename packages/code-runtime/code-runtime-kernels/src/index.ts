@@ -766,8 +766,8 @@ export function apply(ctx: Context, config: Config): void {
           },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: renderResult(value as RunKernelCodeValue) }],
-      presentationMeta: (_args, value) => runKernelCodeMeta(value as RunKernelCodeValue),
+      render: (_args, value) => [{ type: 'text', text: renderResult(value) }],
+      presentationMeta: (_args, value) => runKernelCodeMeta(value),
     },
     async execute(args: RunKernelCodeArgs, exec) {
       // Best-effort recovery for output overruns: persist the full captured

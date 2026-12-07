@@ -1,5 +1,5 @@
 ---
-description: "Browser UI renderer: React bindings for ordinary Slots and reusable Component Factories, ctx.uiRenderer, and the assembled dsh web application root."
+description: "Browser UI renderer: native Effect slot outlets, the ctx.effectRenderer mount face, and the assembled dsh web application root."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-renderer` mounts the assembled dsh Web GUI after the client plugin roster settles. The application frame uses Effect UI; React slot descendants receive injected callbacks, bound selector hooks and authorized child renderers through the ordinary React outlets. Business plugins receive session and workspace data through typed props without wiring subscriptions themselves. The Web boot kernel owns the loading-page handoff and document styles.
+`dsh-client-ui-renderer` mounts the assembled dsh Web GUI after the client plugin roster settles. The application frame and every slot entry use Effect UI; components receive runtime sources as native atoms through typed `sources` and `keyedSources` props, plus authorized child renderers, without wiring subscriptions themselves. The Web boot kernel owns the loading-page handoff and document styles.
 
 ## Table of Contents
 
@@ -33,7 +33,7 @@ This package is infrastructure for the Web GUI. `dsh-client-web` loads the roste
 
 ### For business plugins
 
-A business plugin registers an ordinary Slot entry or a reusable Component Factory; the renderer binds the runtime's session and workspace observable sources into selector hooks at the render position. The plugin receives standard scope props through its derived Component props — it never imports the renderer or touches React internals. Every renderer-created Component can render a Factory occurrence, and a Factory can expose caller-selected local Components without sharing implementation values between packages.
+A business plugin registers an ordinary Slot entry or a reusable Component Factory; the renderer exposes the runtime's session and workspace observable sources as atoms at the render position. The plugin receives standard scope props through its derived Component props — it never imports the renderer or touches framework internals. Every renderer-created Component can render a Factory occurrence, and a Factory can expose caller-selected local Components without sharing implementation values between packages.
 
 -----
 
@@ -43,7 +43,7 @@ A business plugin registers an ordinary Slot entry or a reusable Component Facto
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package realizes one boundary: the object layer (runtime, React-free) owns business state; this renderer is the only place ctx-to-React integration happens — slot renderer, `SessionProvider`, and the `useSyncExternalStore` adapter.
+The package realizes one boundary: the object layer (runtime, framework-free) owns business state; this renderer is the only place ctx-to-Effect integration happens — the native slot runtime, the `EffectRenderer` mount face, and the locale seat.
 
 ### Activation and mount
 
@@ -53,13 +53,13 @@ For modules with `meta`, stylesheets are collected from its optional `stylesheet
 
 ### Slot bindings
 
-`createSlotRenderer` connects the slot registry to React: ordinary entry lists and Factory definitions become reactive sources, and each outlet or occurrence renders through the installed renderer. Business plugins pass bare observable sources through typed `hooks`; the renderer binds them at the render position via the uSES adapter. A Factory Store factory stays lazy until an occurrence first materializes; its exclusive handle rejects persistence, render-time records stay weak, and an idempotent effect strongly retains only mounted occurrences while preserving identity across effect replay. Factory errors use the ordinary supervision channel without abdicating the shared definition: the definition and its fallback local Components report against the definition, caller-selected local Components report against the caller registration, and each boundary resets with its own scope incarnation.
+The native runtime (`NativeSlots`) adapts bare registry sources into atoms once per renderer instance and resolves each slot's entries, standard sources, inject compartments, locale and store seats. Business plugins pass bare observable sources through typed `sources` and `keyedSources`; the outlet binds them as atoms at the render position. A Factory Store factory stays lazy until an occurrence first materializes; its exclusive handle rejects persistence, and an occurrence subscription retains only mounted occurrences while preserving identity across re-renders. Factory errors use the ordinary supervision channel without abdicating the shared definition: the definition and its fallback local Components report against the definition, while caller-selected local Components report against the caller.
 
-The Effect application frame bridges React slot descendants into the ordinary React providers and outlets. These descendants receive the same injected callbacks, bound hooks, store actions and authorized child renderers as React-owned entries; nested slot registrations remain live. Native Effect entries keep their Effect mounting path. Each slot uses one component runtime; React-owned descendant slots contain React entries.
+`SlotOutlet`, `FactoryOutlet`, and the chain and hoc paths render every entry as native Effect children, including authorized `renderSlot`, `renderSlotChain`, `renderFactorySlot`, and `SessionArea` seats. Nested slot registrations remain live through the registry version subscriptions, and entry failures are contained by the outlet error channel.
 
 ### Identity
 
-React, React DOM, Cordis, ui-slots, and ui-primitives retain one browser identity through the web shell's static module table; this package arrives as a dynamic client bundle.
+Cordis, ui-slots, and ui-primitives retain one browser identity through the web shell's static module table; this package arrives as a dynamic client bundle.
 
 </details>
 
@@ -70,9 +70,9 @@ React, React DOM, Cordis, ui-slots, and ui-primitives retain one browser identit
 
 These pages cover the surrounding machinery and the composition model.
 
-- [ui-slots](../ui-slots/README.md) — the slot registry pure core this renderer binds to React.
+- [ui-slots](../ui-slots/README.md) — the slot registry pure core this renderer realizes natively.
 - [web](../web/README.md) — the shell that loads the roster and calls `mount`.
-- [ui-session](../ui-session/README.md) — the adapter that supplies the standard Session sources and hooks this renderer binds.
+- [ui-session](../ui-session/README.md) — the adapter that declares the standard Session sources this renderer delivers as atoms.
 - [Web client architecture](../../../docs/subsystems/web-client.md) — the loading chain, object layer, and layering red lines.
 - [Slot system standard](../../../.agents/notes/implemented/architecture/2026-07-22-slot-type-chain-implementation.md) — the definitive composition model.
 - [Component Factories](../../../.agents/notes/implemented/architecture/2026-09-10-component-factories-and-local-slots.md) — reusable definitions, local Component selection, and occurrence lifetimes.

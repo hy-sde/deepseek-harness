@@ -4,8 +4,6 @@
  * policy, uses CSS transitions. Motion is opt-in under `[data-chat-motion]`, respects reduced motion,
  * and clears temporary styles.
  */
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
-import { useSearchableHidden, type HiddenTransition } from './searchable-hidden.ts'
 import type { FlowMotionRows } from '../contract/slots.ts'
 
 export type { FlowMotionRows }
@@ -486,58 +484,4 @@ export function createFlowMotion(
     active: () => running.size > 0 || batchScheduled || batch || settling,
     inputActive: () => batch || (batchScheduled && [...boxes.values()].some(box => box.closing && batchMember(box))),
   }
-}
-
-function useFlowTransition(motion: FlowMotionRows | undefined, grow: boolean): HiddenTransition | undefined {
-  const current = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => () => {
-    if (current.current !== null) motion?.cancelMotion(current.current)
-    current.current = null
-  }, [motion])
-  const transition = useCallback<HiddenTransition>((element, hidden, commit) => {
-    const mounted = current.current === element
-    const animate = mounted && motionEnabled(element)
-    current.current = element
-    if (hidden) {
-      if (hiddenOrCollapsing(element)) return
-      if (mounted && element.closest(MOTION_SCOPE) !== null && motion !== undefined) motion.collapse(element, commit)
-      else if (mounted && motion?.hideNow !== undefined) motion.hideNow(element, commit)
-      else commit()
-      return
-    }
-    motion?.cancelMotion(element)
-    const wasHidden = element.hasAttribute('hidden')
-    commit()
-    if (wasHidden && animate && grow) motion?.reveal(element)
-  }, [motion, grow])
-  return motion === undefined ? undefined : transition
-}
-
-/**
- * Apply searchable hiding with the containing Chat viewport's optional fold animation.
- * @param hidden - desired visibility.
- * @param reveal - browser-find and focus-protection callback.
- * @param motion - owning viewport's row callbacks; undefined applies visibility synchronously.
- * @returns the stable subtree ref.
- */
-export function useFlowHidden(hidden: boolean, reveal: () => void, motion: FlowMotionRows | undefined): RefObject<HTMLDivElement> {
-  return useSearchableHidden(hidden, reveal, useFlowTransition(motion, false))
-}
-
-/**
- * Toggle a plain hidden attribute on the fold clock, growing newly revealed headers.
- * @param ref - element whose visibility follows hidden.
- * @param hidden - desired hidden state.
- * @param motion - containing viewport's row callbacks.
- */
-export function useMotionHidden(ref: RefObject<HTMLElement | null>, hidden: boolean, motion: FlowMotionRows): void {
-  const transition = useFlowTransition(motion, true)
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (element === null) return
-    transition?.(element, hidden, () => {
-      if (hidden) element.setAttribute('hidden', '')
-      else element.removeAttribute('hidden')
-    })
-  }, [ref, hidden, transition])
 }

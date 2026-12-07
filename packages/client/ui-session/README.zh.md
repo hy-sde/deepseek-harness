@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用本包可通过原生 Slot `sources` Atom 与 `keyedSources` Atom family 读取 Session catalog 与 retain 信息。贡献声明这两个分区及普通 `props`。h-first 的 `SessionArea(h, { owner, children, empty?, session? })` 席位把 owner 数据与原生作用域 props 传给 `children(h, props)`。省略 `session` 会继承外围 binding；显式 `SessionReference` 或 `undefined` 只覆盖该子树，不获取或释放 reference。它拥有进程本地的 pending-interaction 策略，但不拥有 Controller transport、历史或 reference。
+使用本包可通过原生 Slot `sources` Atom 与 `keyedSources` Atom family 读取 Session catalog 与 retain 信息。贡献声明这两个分区及普通 `props`。h-first 的 `SessionArea(h, { owner, children, empty?, session? })` 席位把 owner 数据与原生作用域 props 传给 `children(h, props)`。省略 `session` 会继承外围 binding；显式 `SessionReference` 或 `undefined` 只覆盖该子树，不获取或释放 reference。它拥有进程本地的 pending-interaction 策略，但不拥有 transport、历史或 reference。
 
 领域插件通过 `ctx.uiSession.registerPendingInteraction(precedence)` 发布等待用户处理的请求，`ctx.uiSession.pendingInteractions` 以只读方式提供每个 Session 优先级最高的请求。会话状态表与 `sources.sessionStatus` 归 [`dsh-client-ui-session-status`](../ui-session-status/README.zh.md) 所有。
 

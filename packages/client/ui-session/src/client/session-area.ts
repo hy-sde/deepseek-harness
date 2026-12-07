@@ -21,5 +21,5 @@ export function renderSessionArea<Msg>(
   binding: StandardSourceBinding,
   body: SessionAreaBody,
 ): View.Content<Msg> {
-  return binding.key === undefined ? body.empty?.(h) : body.children(h)
+  return binding.key === undefined ? body.empty?.(h) ?? h.text('') : body.children(h)
 }

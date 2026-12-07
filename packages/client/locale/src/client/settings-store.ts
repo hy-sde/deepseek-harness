@@ -28,11 +28,14 @@ type LanguageRowActions = {
   sync: (draft: LanguageRowState, active: string, options: LanguageOptionRow[], revision: number) => void
 }
 
+/** The Language row's shared store handle type. */
+export type LanguageRowStore = EngineStoreHandle<LanguageRowState, LanguageRowActions>
+
 /**
  * Declares the Language row state and write surface.
  * @returns the store handle.
  */
-export function createLanguageRowStore(): EngineStoreHandle<LanguageRowState, LanguageRowActions> {
+export function createLanguageRowStore(): LanguageRowStore {
   return defineStore({
     init: (): LanguageRowState => ({ active: '', options: [], revision: -1 }),
     actions: {

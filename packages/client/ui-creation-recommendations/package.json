@@ -53,7 +53,9 @@
     "@deepseek-ai/dsh-action-cards": "workspace:*",
     "zod": "4.6.6",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*"
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "effect": "4.1.6",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [
     "locale/*.json",

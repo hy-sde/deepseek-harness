@@ -27,8 +27,10 @@ import type { RightbarOwnerProps } from '@deepseek-ai/dsh-client-ui-layout/clien
 // lookup chain consults after this namespace misses.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots'
-import type { TabHookContext } from '../tab-info.ts'
+import type { SlotSourceFactory } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SidebarRightTabInjected, TabContext } from '../tab-info.ts'
+export type { SidebarRightTabInjected, TabContext } from '../tab-info.ts'
+export type { SlotSourceFactory } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SidebarRightKey } from '../locales.ts'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './params.ts'
 
@@ -59,7 +61,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'sidebar.right.pane.tab': {
       kind: 'keyed'
       scope: 'session'
-      hookContext: TabHookContext
+      hookContext: TabContext
       inject: SidebarRightTabInjected
     }
     /**
@@ -73,7 +75,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'sidebar.right.pane.tab.title': {
       kind: 'keyed'
       scope: 'session'
-      hookContext: TabHookContext
+      hookContext: TabContext
       inject: SidebarRightTabInjected
     }
     /**
@@ -84,8 +86,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'sidebar.right.tab.guide': {
       kind: 'chain'
       scope: 'session'
-      hookContext: UseSidebarRightTabInfo
-      inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.guide', UseSidebarRightTabInfo> } }
+      hookContext: SidebarRightTabInfo | undefined
+      inject: { sources: { tabInfo: SlotSourceFactory<'sidebar.right.tab.guide', SidebarRightTabInfo | undefined> } }
     }
     /** Rows of the guide's More menu; the guide shows More only while this list has registrations. */
     'sidebar.right.tab.guide.actions': { kind: 'list'; scope: 'root'; owner: SidebarRightGuideActionsOwnerProps }
@@ -94,8 +96,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       kind: 'keyed'
       scope: 'session'
       owner: SidebarRightGuideEntryOwnerProps
-      hookContext: UseSidebarRightTabInfo
-      inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.guide.entry', UseSidebarRightTabInfo> } }
+      hookContext: SidebarRightTabInfo | undefined
+      inject: { sources: { tabInfo: SlotSourceFactory<'sidebar.right.tab.guide.entry', SidebarRightTabInfo | undefined> } }
     }
     /**
      * Extra items at the end of one tab's actions menu, in registration order.
@@ -206,17 +208,6 @@ export interface SidebarRightTabInfo {
     readonly signal: AbortSignal
     readonly actions: SidebarRightTabActions
   }
-}
-
-/**
- * Read current tab information through the slot framework's subscriptions.
- * @returns the sidebar presentation, containing pane, and live tab record.
- */
-export type UseSidebarRightTabInfo = () => SidebarRightTabInfo
-
-/** The slot-owned hook shared by every tab body and title registration. */
-export interface SidebarRightTabInjected {
-  hooks: { tabInfo: SlotHookFactory<'sidebar.right.pane.tab', UseSidebarRightTabInfo> }
 }
 
 /** Owner share of one tab-menu item occurrence. */

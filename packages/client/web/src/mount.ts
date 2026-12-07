@@ -15,8 +15,7 @@ import type { } from '@deepseek-ai/dsh-client-ui-layout/client'
  * provided and reinstalls when it is replaced.
  *
  * The Effect renderer mounts the registered 'root' component. Static compiled
- * library stylesheets install with it (the removed React renderer previously
- * owned this through its own mount), and the layout owner's frame facts flow
+ * library stylesheets install with it, and the layout owner's frame facts flow
  * into the mounted root as props (viewport measurement, drag callbacks,
  * transition state). `layout` is optional: boot machinery rosters mount
  * without a layout owner, and the facts then arrive only when one appears.
@@ -34,6 +33,14 @@ export async function mountClient(ctx: Context, container: HTMLElement): Promise
     // The first draw needs the frame facts already resolved: the view reads
     // `cols` unconditionally, and a crashed view stands as an empty fallback.
     const layout = scope.get('layout')
+    if (layout !== undefined) {
+      // Resolve the frame width before the first draw: the mounting box is the
+      // authoritative frame once laid out, and the viewport is the sane answer
+      // when layout has not happened yet (an observer-less host or first paint).
+      const measured = container.getBoundingClientRect().width
+      const initialWidth = measured > 0 ? measured : window.innerWidth
+      if (initialWidth > 0) layout.setViewport(initialWidth)
+    }
     const root = scope.effectRenderer.mount('root', container, {
       ...buildFrameRenderProps(scope.slots.slotOutletFace()),
       ...(layout !== undefined ? layout.frameProps.getSnapshot() : {}),

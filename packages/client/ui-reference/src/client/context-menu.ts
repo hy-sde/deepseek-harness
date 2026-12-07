@@ -1,7 +1,11 @@
 /** File references contributed to the shared file menu. */
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Context } from '@deepseek-ai/cordis'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type { ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
@@ -14,9 +18,19 @@ import type { ReferenceKey } from './locales.ts'
  * @param t - localized labels and failure feedback.
  */
 export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => string): void {
+  const AddToChatIcon = Html.component({
+    name: 'ReferenceAddToChatIcon',
+    props: componentProps<ComposedProps<'contextMenu.icon', 'reference.addToChat', never, undefined, object>>(),
+    model: Schema.Void,
+    message: Schema.Never,
+  }).make({
+    init: () => undefined,
+    update: $ => $.model,
+    view: h => IconPlusOutlineRegular(h, { props: {} }),
+  })
   ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: 'reference.addToChat',
-  }, IconPlusOutlineRegular))
+  }, AddToChatIcon))
   const targetInput = ({ sessionId }: ContextMenuTargetMap['file']) => {
     const binding = ctx.sessions.binding(sessionId)
     if (binding === undefined) return undefined

@@ -37,11 +37,13 @@
  * the row's Session identity; a Session binding would activate and retain
  * every listed Session.
  */
+import type { Atom } from 'effect/reactivity'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {
-  FactoryComponentPropsOf, HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderFactories, PropsRenderSlots,
-  PropsRuntime, PropsStore, SlotHookFactory,
+  FactoryComponentPropsOf, HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots,
+  PropsRuntime, PropsSources, PropsStore, SlotSourceFactory,
 } from '@deepseek-ai/dsh-client-ui-slots'
+import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 // Type-only: pull the owner SlotMap merges into programs that resolve the
 // runtime shares below.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -49,7 +51,7 @@ import type { EmptyWorkspaceOwnerProps } from '@deepseek-ai/dsh-client-ui-conver
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionActivity, WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
@@ -115,15 +117,18 @@ export type MenuOpenState = readonly [open: boolean, setOpen: (open: boolean) =>
 export type UseMenuOpenState = () => MenuOpenState
 
 /**
- * Bind the row's render occurrence into the entries' `useMenuOpenState` hook:
+ * Bind the row's render occurrence into the entries' `menuOpenState` source:
  * the owner supplies its open-state pair as the occurrence's `hookContext`,
- * and the hook hands that pair back.
+ * and the source hands that pair back unchanged.
  * @param _standard - framework standard props (unused).
  * @param state - the menu's open-state pair from the render occurrence.
- * @returns the hook the entry calls.
+ * @returns a stable observable of the hook the entry calls.
  */
-export const menuOpenStateFactory: SlotHookFactory<'sidebar.workspaces.session.menu.item', UseMenuOpenState> =
-  (_standard, state) => () => state
+export const menuOpenStateFactory: SlotSourceFactory<'sidebar.workspaces.session.menu.item', UseMenuOpenState> =
+  (_standard, state) => {
+    const hook: UseMenuOpenState = () => state
+    return { getSnapshot: () => hook, subscribe: () => () => {} }
+  }
 
 /**
  * Owner share of the two Session-row schedule seats. Both receive only the
@@ -213,8 +218,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'root'
       owner: SessionRowOwnerProps
       hookContext: MenuOpenState
-      inject: { hooks: {
-        menuOpenState: SlotHookFactory<'sidebar.workspaces.session.menu.item', UseMenuOpenState>
+      inject: { sources: {
+        menuOpenState: SlotSourceFactory<'sidebar.workspaces.session.menu.item', UseMenuOpenState>
         shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
       } }
     }
@@ -256,20 +261,20 @@ export type DirectoryFlowSlotName =
 
 /**
  * Directory-picking share every trigger surface consumes. Occupancy rides the
- * inject face's reserved `hooks` compartment: the renderer binds the source
- * into the `useDirectoryFlow` selector hook, so an empty hole hides the
+ * inject face's reserved `sources` compartment: the renderer binds the source
+ * into the `directoryFlow` atom, so an empty hole hides the
  * "Add workspace…" entry reactively and the surface withdraws an open
  * flow whose occupant unloaded mid-interaction (nobody is left to cancel).
  */
 export type DirectoryPickingInjected = {
-  hooks: {
+  sources: {
     /** True while this surface's directory-flow hole is occupied. */
     directoryFlow: HostObservable<boolean>
   }
 }
 
-/** Component-side view of the picking share: the bound occupancy selector hook. */
-export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']>
+/** Component-side view of the picking share: the bound occupancy source atom. */
+export type DirectoryPickingHooks = PropsSources<DirectoryPickingInjected['sources']>
 
 /**
  * Browser-private injected share (arrives via the register inject factory).
@@ -279,11 +284,11 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
 export type WorkspaceBrowserInjected = {
   /** Dismiss the settled Workspace dialog. */
   settleWorkspaceAction: () => void
-  hooks: DirectoryPickingInjected['hooks'] & {
+  sources: DirectoryPickingInjected['sources'] & {
     workspaceActionRequest: HostObservable<WorkspaceActionRequest | null>
     contextMenuTarget: HostObservable<ContextMenuTarget | null>
     /**
-     * Fixed Host facts, reached through a hook rather than injected as values:
+     * Fixed Host facts, reached through a source rather than injected as values:
      * the renderer memoizes an entry's inject result for the registration's
      * lifetime, so facts read there would freeze at whatever the first render
      * saw. Select the field the surface needs (`info => info.home`).
@@ -340,6 +345,18 @@ export type WorkspaceBrowserInjected = {
 /** The browser's declared viewing store handle, shared with the row actions that write view state. */
 export type WorkspaceViewStoreHandle = ReturnType<typeof createWorkspaceViewStore>
 
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface GlobalStandardSources {
+    /** Workspace registry snapshot every browsing surface reads. */
+    workspaces: WorkspaceSnapshot
+  }
+
+  interface GlobalStandardKeyedSources {
+    /** One Workspace resource's access answer, resolved per Workspace and endpoint. */
+    workspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => Atom.Atom<boolean>
+  }
+}
+
 /** Props of one legacy row-menu entry: owner share + locale seat + the entry's own injected share. */
 export type SessionMenuItemProps<Injected extends object = object> =
   PropsRuntime<'sidebar.workspaces.session.menu.item'>
@@ -378,11 +395,11 @@ export type RowToastState = RowToast & { seq: number }
 /**
  * Pin action share (menu row and hover button). The callbacks carry the whole
  * behavior: the Host call, fronting the Session in its saved orders after a
- * pin, and the failure notice. The hooks are the registry-global sets as
+ * pin, and the failure notice. The sources are the registry-global sets as
  * Sets, so a row reads its own membership with one lookup.
  */
 export interface PinSessionInjected {
-  hooks: {
+  sources: {
     /** Pinned Session ids. */
     pinned: HostObservable<ReadonlySet<SessionId>>
     /** Archived Session ids (pin does not apply to an archived row). */
@@ -401,7 +418,7 @@ export interface PinSessionInjected {
  * the diagnostics for any other rejection.
  */
 export interface ArchiveSessionInjected {
-  hooks: {
+  sources: {
     /** Archived Session ids. */
     archived: HostObservable<ReadonlySet<SessionId>>
   }
@@ -435,7 +452,7 @@ export interface SessionArchiveConfirmRequest {
  * and the archive hop that asks the Host to stop the work first.
  */
 export interface SessionArchiveConfirmInjected {
-  hooks: {
+  sources: {
     /** The confirmation asked for, until the dialog consumes or cancels it. */
     archiveRequest: HostObservable<SessionArchiveConfirmRequest | null>
   }
@@ -477,7 +494,7 @@ export interface SessionRenameTarget {
 
 /** Rename dialog share: the pending request, its settlement, and the rename hop the dialog confirms with. */
 export interface SessionRenameDialogInjected {
-  hooks: {
+  sources: {
     /** The rename asked for, until the dialog consumes or cancels it. */
     renameRequest: HostObservable<SessionRenameTarget | null>
   }
@@ -489,7 +506,7 @@ export interface SessionRenameDialogInjected {
 
 /** Existing overlay share: the current notice and its dismissal. */
 export interface RowToastInjected {
-  hooks: {
+  sources: {
     /** The notice on display, or none. */
     toast: HostObservable<RowToastState | null>
   }
@@ -511,22 +528,19 @@ export interface RowToastActions {
 export type SessionRenameDialogProps =
   PropsRuntime<'shell.overlay'>
   & PropsLocale<'workspace'>
-  & Omit<SessionRenameDialogInjected, 'hooks'>
-  & PropsHooks<SessionRenameDialogInjected['hooks']>
+  & InjectFace<SessionRenameDialogInjected>
 
 /** Props of the stop-and-archive dialog entry in `shell.overlay`. */
 export type SessionArchiveConfirmProps =
   PropsRuntime<'shell.overlay'>
   & PropsLocale<'workspace'>
-  & Omit<SessionArchiveConfirmInjected, 'hooks'>
-  & PropsHooks<SessionArchiveConfirmInjected['hooks']>
+  & InjectFace<SessionArchiveConfirmInjected>
 
 /** Props of the existing overlay's keyed notice dispatcher. */
 export type RowToastProps =
   PropsRuntime<'shell.overlay'>
   & PropsRenderSlots<'workspace.toast'>
-  & Pick<RowToastInjected, 'dismissToast'>
-  & PropsHooks<RowToastInjected['hooks']>
+  & InjectFace<RowToastInjected>
 
 /** Full browser props: shell owner share + viewing store + injected actions + the locale seat. */
 export type WorkspaceBrowserProps =
@@ -540,8 +554,7 @@ export type WorkspaceBrowserProps =
     | 'sidebar.session.row.hover'
   >
   & PropsStore<WorkspaceViewStoreHandle>
-  & Omit<WorkspaceBrowserInjected, 'hooks'>
-  & PropsHooks<WorkspaceBrowserInjected['hooks']>
+  & InjectFace<WorkspaceBrowserInjected>
   & PropsLocale<'workspace'>
 
 /**
@@ -562,8 +575,7 @@ export type WorkspacePickerInjected = DirectoryPickingInjected & {
 export type WorkspacePickerProps =
   PropsRuntime<'conversation.hero.workspace'>
   & PropsRenderSlots<'conversation.hero.workspace.directoryFlow'>
-  & Omit<WorkspacePickerInjected, 'hooks'>
-  & PropsHooks<WorkspacePickerInjected['hooks']>
+  & InjectFace<WorkspacePickerInjected>
   & PropsLocale<'workspace'>
 
 /**

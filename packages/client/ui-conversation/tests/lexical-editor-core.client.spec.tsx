@@ -16,12 +16,12 @@ import type { ReferenceInsert } from '../src/client/contract/draft-editor.ts'
 import type { CommandClaim } from '../src/client/contract/input.ts'
 import {
   $createReferenceChipNode, $isReferenceChipNode, ReferenceChipNode,
-} from '../src/client/input/editor/chip-node.tsx'
+} from '../src/client/input/editor/chip-node.ts'
 import {
   $createCommandChipNode, $isCommandChipNode, CommandChipNode, registerCommandChipSeat,
-} from '../src/client/input/editor/command-chip-node.tsx'
+} from '../src/client/input/editor/command-chip-node.ts'
 import { TextRefNode } from '../src/client/input/editor/text-ref.ts'
-import type { SerializedReferenceChipNode } from '../src/client/input/editor/chip-node.tsx'
+import type { SerializedReferenceChipNode } from '../src/client/input/editor/chip-node.ts'
 import {
   $composerLayout, $detectOffsetOfPoint, $projectComposer, ATOMIC_CHAR,
 } from '../src/client/input/editor/projection.ts'

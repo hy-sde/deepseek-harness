@@ -20,7 +20,8 @@ export interface SubagentLimitsCardState extends SettingsFormShell {
 
 /** Actions and observable state bound by the slot renderer. */
 export interface SubagentLimitsCardFace extends SettingsFormActions {
-  hooks: {
+  sources: {
+    /** Staged limits bound by the renderer as the `subagentLimitsCard` source atom. */
     subagentLimitsCard: SnapshotStore<SubagentLimitsCardState>
   }
 }
@@ -58,7 +59,7 @@ export class SubagentLimitsCardController {
    * @returns The limits snapshot and staged write actions.
    */
   inject(): SubagentLimitsCardFace {
-    return { hooks: { subagentLimitsCard: this.store }, ...this.form.actions() }
+    return { sources: { subagentLimitsCard: this.store }, ...this.form.actions() }
   }
   /** Release accepted-value subscriptions. */
   dispose(): void { this.form.dispose() }

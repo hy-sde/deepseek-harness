@@ -9,7 +9,7 @@ import { en } from '../src/client/task-manager-locales.ts'
 
 describe('scheduleTaskDefinition', () => {
   it('registers the builtin task type and names its chip through the bound translate', () => {
-    const definition = scheduleTaskDefinition(makeTranslate(en))
+    const definition = scheduleTaskDefinition(makeTranslate(en) as Parameters<typeof scheduleTaskDefinition>[0])
     expect(definition.id).toBe(SCHEDULE_TASK_ID)
     expect(definition.kind).toBe(SCHEDULE_TASK_KIND)
     expect(definition.priority).toBe('builtin')

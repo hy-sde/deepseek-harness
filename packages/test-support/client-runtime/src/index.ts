@@ -1,10 +1,16 @@
 /**
  * jsdom slot test runtime: a real small runtime — Cordis `Context`, the
  * renderer-owned `SlotRegistry`, the `ui-session` adapter, the
- * `ui-session-status` table, and the UI renderer — assembled around
- * test-owned session/workspace doubles and fail-loud file-upload and reading-mark stubs, so feature specs exercise
- * declaration, registration, scope, store, inject, rendering, updates, and
- * disposal without hand-building the machinery per suite.
+ * `ui-session-status` table, and native Effect slot outlets — assembled
+ * around test-owned session/workspace doubles and fail-loud file-upload and
+ * reading-mark stubs, so feature specs exercise declaration, registration,
+ * scope, store, inject, rendering, updates, and disposal without
+ * hand-building the machinery per suite.
+ *
+ * Mounts go through the production `SlotOutlet` on `BrowserHost.mountEffect`,
+ * each with its own `AtomRegistry`, exactly as the product renderer mounts a
+ * seat. Views are plain DOM: `SlotView.container` is the renderer's own
+ * `[data-slot]` anchor.
  *
  * Not part of the product plugin graph (no `dsh.client`); feature packages
  * depend on it in devDependencies only. It copies no SlotCore/renderer/store
@@ -17,15 +23,14 @@
  * programs merge their own keys in; the rule fires on the narrow-map view. */
 import { Context, Inject } from '@deepseek-ai/cordis'
 import type { Fiber, Plugin } from '@deepseek-ai/cordis'
-import { createElement, Fragment, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
-import { act, render, within } from '@testing-library/react'
-import type { RenderResult } from '@testing-library/react'
-import type { queries } from '@testing-library/dom'
-import type { BoundFunctions } from '@testing-library/dom'
-import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { bindSnapshotSelector as bindRendererSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/src/client/bind.ts'
-import { createSlotRenderer as createRenderer } from '@deepseek-ai/dsh-client-ui-renderer/src/client/scoped-slots.tsx'
+import { BrowserHost, Html } from '@effect/ui/html'
+import { UiSchema, type View } from '@effect/ui'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { AtomRegistry } from 'effect/reactivity'
+import {
+  SlotRegistry, SlotOutlet,
+} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
 import {
   apply as applyUiSession, inject as uiSessionInject,
 } from '@deepseek-ai/dsh-client-ui-session/client'
@@ -34,12 +39,15 @@ import {
 } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import {
+  atomRead, createSnapshotStore, SnapshotAtoms,
+} from '@deepseek-ai/dsh-client-store'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {
-  ChildrenDecl, ComposedProps, HostObservable, OwnerOf, RenderOpts, SlotComponent, SlotMap, SlotRenderer,
-  ScopedStandardSourceBinding, SessionProviderComponent, SlotEntryDef, SlotFactoryMap, SlotRendererHost, SlotSpec,
-  SnapshotSelectorHook, StoredFactory, StoreInstanceLike,
+  ChildrenDecl, ComposedProps, HostObservable, OwnerOf, RenderOpts, SlotComponent, SlotMap,
+  ScopedStandardSourceBinding, SlotFactoryMap, StandardSourceBinding, StoredFactory,
+  StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { registerDomSnapshotSerializer } from './snapshot.ts'
 import { TestRemote } from './remote.ts'
@@ -48,7 +56,6 @@ import { TestWorkspaces } from './workspaces.ts'
 import type { Stabilizer } from './fixtures.ts'
 import { allowAllAccessPlugin } from './access.ts'
 
-export type { UseSession } from '@deepseek-ai/dsh-client-ui-session/client'
 export { domSnapshotSerializer, registerDomSnapshotSerializer } from './snapshot.ts'
 export { FixtureSession, TestSessions } from './sessions.ts'
 export { stubConfigForm } from './config-form.ts'
@@ -68,63 +75,100 @@ export { allowAllAccess, allowAllAccessPlugin, StaticRemoteAccess, staticAccessP
 export type { AccessStandardProps, StaticAccessPlugin } from './access.ts'
 export { usePinnedBrowserLanguages } from './locale-env.ts'
 
-/**
- * Bind an observable source to the production renderer's selector hook.
- * @param source - Observable snapshot source.
- * @returns Typed React selector hook.
- */
-export function bindSnapshotSelector<T>(source: HostObservable<T>): SnapshotSelectorHook<T> {
-  return bindRendererSnapshotSelector(source)
-}
-
-/**
- * Create the production slot renderer used by client feature tests.
- * @returns Slot renderer instance.
- */
-export function createSlotRenderer(): SlotRenderer {
-  return createRenderer()
-}
-
 /** Erased register face for the internal root call (the public declaration contract holds the typing). */
 type ErasedRegister = (options: object, component: unknown) => () => void
 
 /** Per-view render options; the caller owns the explicitly supplied Session reference. */
 export interface SlotTestRenderOptions extends RenderOpts {
+  /** Active Session reference bound to this view; omitted or `undefined` renders the absent projection. */
   readonly session?: SessionReference | undefined
+}
+
+/** One owner-props share installed under a declared key. */
+interface FrameEntry {
+  readonly key: string
+  readonly owner: object
+  readonly options: SlotTestRenderOptions | undefined
 }
 
 /**
  * One rendered slot's local view, from {@link SlotTestRuntime.renderSlot}:
  * the renderer's own `[data-slot]` outlet anchor is the snapshot root
  * (`expect(view.container).toMatchSnapshot()` captures exactly this slot's
- * output), Testing Library queries are bound inside it, and `update`
- * re-renders with new owner props.
+ * output), and `update` hands the mounted outlet new owner props.
  */
 export interface SlotView<K extends keyof SlotMap & string> {
   /** The renderer's `<div data-slot="<key>">` anchor around the slot's rendered output. */
   readonly container: HTMLElement
-  /** Testing Library queries scoped to {@link SlotView.container}. */
-  readonly view: BoundFunctions<typeof queries>
   /**
-   * Replace the owner props and flush the re-render (the render-site update:
-   * in production the owner recomputes the share and React re-renders).
+   * Replace the owner props and flush the render (the render-site update: in
+   * production the owner recomputes the share and the outlet re-renders).
    * @param owner - the next owner props share.
    * @param opts - replacement render options and borrowed reference; omission keeps this view's options.
+   * @returns completion of the render flush.
    */
-  update(owner: OwnerOf<K>, opts?: SlotTestRenderOptions): void
+  update(owner: OwnerOf<K>, opts?: SlotTestRenderOptions): Promise<void>
+  /**
+   * Unmount this view and release its AtomRegistry.
+   * @returns completion of the unmount.
+   */
+  dispose(): Promise<void>
+}
+
+/** The mounted root tree, from {@link SlotTestRuntime.renderRoot}. */
+export interface RootView {
+  /** The mount container; its `[data-slot="root"]` child is the root outlet anchor. */
+  readonly container: HTMLElement
+  /** The renderer's `[data-slot="root"]` anchor. */
+  readonly slot: HTMLElement
+  /**
+   * Unmount the root tree and release its AtomRegistry.
+   * @returns completion of the unmount.
+   */
+  dispose(): Promise<void>
 }
 
 /**
- * Mounted feature plugin handle: the live fiber plus an act-wrapped,
- * idempotent dispose (unload cascade: entries, declared child slots, store
- * instances, and provided services all fall together).
+ * Mounted feature plugin handle: the live fiber plus an idempotent dispose
+ * (unload cascade: entries, declared child slots, store instances, and
+ * provided services all fall together).
  */
 export interface FeatureHandle {
   /** The plugin's live Cordis fiber (state assertions, escape hatch). */
   readonly fiber: Fiber
   /**
-   * Dispose the plugin fiber inside React act; repeated calls no-op.
+   * Dispose the plugin fiber; repeated calls no-op.
    * @returns completion of the unload cascade.
+   */
+  dispose(): Promise<void>
+}
+
+/** Component shape `mountComponent` accepts (an `Html.component` definition). */
+export type MountableComponent = Parameters<typeof BrowserHost.mountEffect>[0]
+
+/** Options for {@link mountComponent}. */
+export interface ComponentMountOptions {
+  /** Mount into this element instead of a fresh `document.body` child. */
+  readonly container?: HTMLElement
+}
+
+/**
+ * A directly mounted native component, for component-level specs that need no
+ * Slot registration. Backed by `BrowserHost.mountEffect` with its own
+ * `AtomRegistry`.
+ */
+export interface ComponentMount<Props extends object = Record<string, unknown>> {
+  /** The mount container (the fresh child, or the caller's element). */
+  readonly container: HTMLElement
+  /** Read the mounted root's current model, or undefined before init. */
+  model(): unknown
+  /** Send one message to the mounted root. */
+  send(message: unknown): void
+  /** Replace the mounted root's data props without remounting. */
+  setProps(props: Props): void
+  /**
+   * Unmount the component and release its AtomRegistry.
+   * @returns completion of the unmount.
    */
   dispose(): Promise<void>
 }
@@ -137,46 +181,233 @@ export interface TestFileUpload {
   uploadImage: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
 }
 
+/** One live native mount: its container, render root, scope, and AtomRegistry. */
+interface MountedTree {
+  readonly container: HTMLDivElement
+  /** Replace the outlet request and flush the mounted tree's props. */
+  setProps(request: Record<string, unknown>): void
+  /** Close the mount scope, dispose the AtomRegistry, and drop the container. */
+  dispose(): void
+  disposed: boolean
+}
+
+/** Render one auto-frame entry through the production outlet (message-erased for the frame). */
+type FrameRenderer = (h: Html.H<never>, entry: FrameEntry) => View.Content<never>
+
+/** One mounted outlet request: the raw SlotOutlet props of a root or slot view. */
+interface OutletRequest {
+  readonly request: Record<string, unknown>
+}
+
 /**
- * Owner-props cell behind the auto frame: one external store the frame
- * subscribes to, so {@link SlotTestRuntime.renderSlot} and
- * {@link SlotView.update} drive React through the standard uSES boundary.
+ * Mount root for one outlet request. `SlotOutlet` is a nested component, not
+ * an `HtmlRoot`; this thin native wrapper gives `BrowserHost.mountEffect` a
+ * mountable root whose props stay replaceable.
  */
-class OwnerPropsCell {
-  private readonly owners = new Map<string, { owner: object; opts: SlotTestRenderOptions | undefined }>()
-  private readonly listeners = new Set<() => void>()
-  private version = 0
+const OutletMount = Html.component({
+  name: '@dsh/client-test-runtime/outlet',
+  props: componentProps<OutletRequest>(),
+  model: Schema.Null,
+  message: UiSchema.TaggedEnum({}),
+}).make({
+  init: () => null,
+  update: () => null,
+  view: h => SlotOutlet(h, { props: h.props.request as never }) as View.Content<never>,
+})
 
-  /** Snapshot version for uSES pairing (bumped on every set). */
-  readonly getVersion = (): number => this.version
+/**
+ * Drain the renderer's microtask flush chain. Effect UI flushes a dirty tree on
+ * a microtask; yielding repeatedly runs the flush and any nested work it
+ * queues, without depending on timers (specs may use fake ones).
+ * @returns completion of the drain.
+ */
+async function flushRendererWork(): Promise<void> {
+  for (let turn = 0; turn < 16; turn++) await Promise.resolve()
+}
 
-  /**
-   * Subscribe to owner-props changes.
-   * @param fn - change callback.
-   * @returns unsubscribe.
-   */
-  readonly subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => { this.listeners.delete(fn) }
+/** Strip the borrowed Session reference: it travels through `inherited`, never as a render option. */
+function outletOptions(options: SlotTestRenderOptions): RenderOpts {
+  return {
+    ...(options.entryKey === undefined ? {} : { entryKey: options.entryKey }),
+    ...(options.only === undefined ? {} : { only: options.only }),
+    ...(options.fallback === undefined ? {} : { fallback: options.fallback }),
+    ...(options.hookContext === undefined ? {} : { hookContext: options.hookContext }),
   }
+}
 
-  /**
-   * Install or replace one key's owner props and notify (synchronous; the
-   * caller wraps in act).
-   * @param key - slot key.
-   * @param owner - owner props share.
-   * @param opts - explicit keyed or list selection for the render site.
-   */
-  set(key: string, owner: object, opts?: SlotTestRenderOptions): void {
-    this.owners.set(key, { owner, opts })
-    this.version += 1
-    for (const fn of [...this.listeners]) fn()
-  }
+/** One live mount handle over a native root. */
+interface NativeRoot<Props extends object> {
+  setProps(props: Props): void
+  model(): unknown
+  send(message: unknown): void
+  dispose(): void
+}
 
-  /** Keys with supplied owner props, in first-supply order. */
-  entries(): readonly (readonly [string, { owner: object; opts: SlotTestRenderOptions | undefined }])[] {
-    return [...this.owners.entries()]
+/**
+ * Mount a component synchronously under a fresh Effect scope and AtomRegistry.
+ * @param component - mountable native component.
+ * @param props - its data props.
+ * @param container - element the tree owns.
+ * @param key - mount key (distinct element-id namespaces).
+ * @returns the live root handle.
+ */
+function startMount<Props extends object>(
+  component: MountableComponent,
+  props: Props,
+  container: HTMLElement,
+  key: string,
+): NativeRoot<Props> {
+  const scope = Scope.makeUnsafe()
+  const registry = AtomRegistry.make()
+  let root!: { setProps(props: Props): void; model(): unknown; send(message: unknown): void }
+  const program = Effect.gen(function*() {
+    root = yield* BrowserHost.mountEffect(component, props, container, { head: false, key })
+      .pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry))
+    return undefined
+  }) as Effect.Effect<void, never, Scope.Scope>
+  Effect.runSync(Effect.provideService(program, Scope.Scope, scope))
+  return {
+    setProps: (next) =>{  root.setProps(next) },
+    model: () => root.model(),
+    send: (message) =>{  root.send(message) },
+    dispose() {
+      const close = Scope.closeUnsafe(scope, Exit.void)
+      if (close !== undefined) Effect.runSync(close)
+      registry.dispose()
+      container.replaceChildren()
+    },
   }
+}
+
+/** Mount one outlet request with its own scope and AtomRegistry. */
+function mountTree(request: Record<string, unknown>, key: string): MountedTree {
+  const container = document.createElement('div')
+  container.setAttribute('data-test-runtime', key)
+  document.body.append(container)
+  const root = startMount(OutletMount as never, { request }, container, key)
+  return {
+    container,
+    setProps(next) {
+      root.setProps({ request: next })
+    },
+    dispose() {
+      root.dispose()
+      container.remove()
+    },
+    disposed: false,
+  }
+}
+
+/** Whether a value is an observable snapshot source rather than a native Atom. */
+function isObservableSource(value: unknown): value is { getSnapshot(): unknown; subscribe(listener: () => void): () => void } {
+  if (typeof value !== 'object' || value === null) return false
+  if (!('getSnapshot' in value) || !('subscribe' in value)) return false
+  return typeof value.getSnapshot === 'function' && typeof value.subscribe === 'function' && !('read' in value)
+}
+
+/**
+ * Bind observable standard data to atoms before it reaches component props:
+ * native components read `sources`/`keyedSources` atoms, and a raw
+ * `{ getSnapshot, subscribe }` would reach `Atom.map` as a function. Already
+ * bound atoms pass through, as do plain data, callbacks, and `store`.
+ * @param props - caller-supplied component props.
+ * @param atoms - mount-owned source cache.
+ * @returns props safe to hand a native component.
+ */
+function bindComponentProps(props: object, atoms: SnapshotAtoms): object {
+  const bind = (value: unknown): unknown => isObservableSource(value) ? atoms.of(value) : value
+  const bound: Record<string, unknown> = { ...props }
+  if ('sources' in props && typeof props.sources === 'object' && props.sources !== null) {
+    bound.sources = Object.fromEntries(Object.entries(props.sources).map(([name, value]) => [name, bind(value)]))
+  }
+  if ('keyedSources' in props && typeof props.keyedSources === 'object' && props.keyedSources !== null) {
+    bound.keyedSources = Object.fromEntries(Object.entries(props.keyedSources).map(([name, resolver]) => [
+      name,
+      typeof resolver === 'function'
+        ? (key: string, member?: string) => {
+          const source = (resolver as (key: string, member?: string) => unknown)(key, member)
+          return source === undefined ? atoms.of(ABSENT_SOURCE) : bind(source)
+        }
+        : bind(resolver),
+    ]))
+  }
+  if ('store' in props) bound.store = bind(props.store)
+  return bound
+}
+
+/** Shared undefined snapshot source for absent keyed reads. */
+const ABSENT_SOURCE = { getSnapshot: () => undefined, subscribe: () => () => {} }
+
+/**
+ * Mount one native component directly (no Slot declaration), for
+ * component-level specs. The mount owns its `Scope` and `AtomRegistry`, and
+ * observable `sources`/`keyedSources`/`store` props are bound to atoms.
+ * @param component - native component to mount.
+ * @param props - its data props.
+ * @param options - optional caller-owned container element.
+ * @returns the mount handle.
+ */
+export async function mountComponent<Props extends object>(
+  component: MountableComponent,
+  props: Props,
+  options: ComponentMountOptions = {},
+): Promise<ComponentMount<Props>> {
+  const owned = options.container === undefined
+  const container = options.container ?? document.createElement('div')
+  if (owned) document.body.append(container)
+  const atoms = new SnapshotAtoms()
+  const root = startMount(component as never, bindComponentProps(props, atoms), container, 'component')
+  await flushRendererWork()
+  return {
+    container,
+    model: () => root.model(),
+    send: (message) =>{  root.send(message) },
+    setProps: (next) =>{  root.setProps(bindComponentProps(next, atoms)) },
+    dispose: async () => {
+      root.dispose()
+      if (owned) container.remove()
+      await flushRendererWork()
+    },
+  }
+}
+
+/**
+ * Drain the native renderer's microtask flush chain, for mutations made
+ * outside a runtime/view method (Atom stores, direct controller writes).
+ * @returns completion of the flush.
+ */
+export async function settle(): Promise<void> {
+  await flushRendererWork()
+}
+
+/**
+ * Build the auto-frame component: a display-contents wrapper that renders one
+ * outlet per recorded owner share through the production `SlotOutlet`.
+ * @param atoms - renderer-owned atom cache (the runtime's SlotRegistry one).
+ * @param entries - owner shares recorded by `declare`/`renderSlot`.
+ * @param render - per-entry outlet renderer bound to the runtime.
+ * @returns the native root component.
+ */
+function makeAutoFrame(
+  atoms: SnapshotAtoms,
+  entries: SnapshotStore<readonly FrameEntry[]>,
+  render: FrameRenderer,
+) {
+  const entriesRead = atomRead('ClientTestRuntimeFrameEntries', (value: readonly FrameEntry[]) => value)
+  const entriesAtom = atoms.of(entries)
+  return Html.component({
+    name: '@dsh/client-test-runtime/auto-frame',
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({}),
+    reads: { entries: { owner: entriesRead, select: () => entriesAtom } },
+  }).make({
+    init: () => null,
+    update: () => null,
+    view: h => h.div.style({ display: 'contents' }).children(
+      h.reads.entries.map(entry => render(h as Html.H<never>, entry)),
+    ),
+  })
 }
 
 /**
@@ -189,17 +420,22 @@ export class TestRoot {
 
   /**
    * @param slots - the runtime SlotRegistry.
-   * @param stabilize - the owning runtime's act wrapper.
+   * @param stabilize - the owning runtime's flush wrapper.
+   * @param onDeclared - records the declared keys for runtime-local view mounting.
    */
-  constructor(private readonly slots: SlotRegistry, private readonly stabilize: Stabilizer) {}
+  constructor(
+    private readonly slots: SlotRegistry,
+    private readonly stabilize: Stabilizer,
+    private readonly onDeclared: (keys: readonly string[]) => void = () => {},
+  ) {}
 
   /**
    * Register the root frame, declaring (and thereby claiming) the child
    * slots. One declaration per runtime — a second call fails loud in the
    * core ('root' is a single slot).
    * @param children - child-slot declaration table (declaration + render authorization + runtime spec).
-   * @param frame - minimal frame component; its props derive from the declared keys (composed-props contract).
-   * @returns completion of the act-wrapped registration.
+   * @param frame - native frame component; its props derive from the declared keys (composed-props contract).
+   * @returns completion of the flush-wrapped registration.
    */
   async declare<const D extends ChildrenDecl>(
     children: D,
@@ -209,6 +445,7 @@ export class TestRoot {
       // Erased hop (same pattern as SlotRegistry's own implementation arm);
       // the declaration signature above is the typed contract.
       this.disposeEntry = (this.slots.register as ErasedRegister)({ name: 'root', children }, frame)
+      this.onDeclared(Object.keys(children))
     })
   }
 
@@ -221,9 +458,10 @@ export class TestRoot {
 
 /**
  * The assembled test runtime. Obtain via {@link SlotTestRuntime.create};
- * dispose with {@link SlotTestRuntime.dispose} (afterEach). Public mutators
- * are act-wrapped throughout — tests never handle SlotCore microtask
- * batching or React act themselves.
+ * dispose with {@link SlotTestRuntime.dispose} (afterEach). Every mount is a
+ * real native `SlotOutlet` with its own `AtomRegistry`; tests never handle
+ * Effect scopes or the renderer's microtask flush themselves — mutators and
+ * view updates flush it.
  */
 export class SlotTestRuntime {
   /** The runtime's Cordis root for owner APIs and explicit test-only services. */
@@ -238,30 +476,39 @@ export class SlotTestRuntime {
   readonly remote: TestRemote
   /** Workspaces double (list observable, recorded intent actions). */
   readonly workspaces: TestWorkspaces
-  /** Test-owned panel selection used by the framework's usePanelInfo hook. */
+  /** Test-owned panel selection used by the framework's native panel source. */
   readonly panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
   /** Mutable file-upload stub; replace `upload` in suites that exercise the capability. */
   readonly fileUpload: TestFileUpload
 
   private readonly stabilizer: Stabilizer = async (fn) => {
-    await act(async () => { await fn() })
+    await fn()
+    await flushRendererWork()
   }
 
-  private host: SlotRendererHost | undefined
-  private readonly views: RenderResult[] = []
   private readonly handles: FeatureHandle[] = []
+  private readonly mounts = new Set<MountedTree>()
+  /** Owner shares rendered by the auto frame ({@link SlotTestRuntime.renderSlot}). */
+  private readonly frameEntries = createSnapshotStore<readonly FrameEntry[]>([])
+  /** Keys declared through either `declare` path. */
+  private readonly declaredKeys = new Set<string>()
+  /**
+   * Closure-only views over the session binding sources. The adapter's own
+   * source object carries enumerable `value`/`listeners` fields whose binding
+   * graph (Contexts, controller stores) must not become component props.
+   */
+  private readonly inheritedSources = new WeakMap<HostObservable<StandardSourceBinding>, HostObservable<StandardSourceBinding>>()
   private disposed = false
-  /** Auto-frame state ({@link SlotTestRuntime.declare} / {@link SlotTestRuntime.renderSlot}). */
-  private readonly ownerCell = new OwnerPropsCell()
-  private readonly autoDeclared = new Set<string>()
-  private autoRootView: RenderResult | undefined
+  private hasMounted = false
   private readonly disposeWorkspaceSource: () => void
   private readonly disposePanelInfoSource: () => void
 
   private constructor(ctx: Context, slots: SlotRegistry) {
     this.ctx = ctx
     this.slots = slots
-    this.root = new TestRoot(slots, this.stabilizer)
+    this.root = new TestRoot(slots, this.stabilizer, (keys) => {
+      for (const key of keys) this.declaredKeys.add(key)
+    })
     this.sessions = new TestSessions(this.stabilizer, ctx)
     this.remote = new TestRemote(ctx)
     this.workspaces = new TestWorkspaces(this.stabilizer)
@@ -276,22 +523,13 @@ export class SlotTestRuntime {
       follow: (signal: AbortSignal) => idleReadingStream(signal),
       mark: () => Promise.reject(new Error('client test runtime: reading mark is not stubbed')),
     } })
-    this.disposeWorkspaceSource = slots.provideRoot({ hooks: { workspaces: this.workspaces.list } })
-    this.disposePanelInfoSource = slots.provideRoot({ hooks: { panelInfo: this.panelInfo } })
-    // Capturing install: the production renderer does the rendering; the
-    // wrapper only takes the host face for storeOf (no machinery copied).
-    const renderer = createSlotRenderer()
-    slots.install({
-      renderRoot: (host, ownerProps) => {
-        this.host = host
-        return renderer.renderRoot(host, ownerProps)
-      },
-    })
+    this.disposeWorkspaceSource = slots.provideRoot({ sources: { workspaces: this.workspaces.list } })
+    this.disposePanelInfoSource = slots.provideRoot({ sources: { panelInfo: this.panelInfo } })
   }
 
   /**
-   * Assemble a runtime: real Context, mounted SlotRegistry, installed
-   * renderer, and the session/workspace doubles provided as services.
+   * Assemble a runtime: real Context, mounted SlotRegistry, and the
+   * session/workspace doubles provided as services.
    * @returns the ready runtime.
    */
   static async create(): Promise<SlotTestRuntime> {
@@ -337,115 +575,127 @@ export class SlotTestRuntime {
     return handle
   }
 
-  /** Release the default Workspace hook before mounting its production owner. */
+  /** Release the default Workspace source before mounting its production owner. */
   releaseWorkspaceSource(): void {
     this.disposeWorkspaceSource()
   }
 
-  /** Release the default panel hook before mounting the production Layout owner. */
+  /** Release the default panel source before mounting the production Layout owner. */
   releasePanelInfoSource(): void {
     this.disposePanelInfoSource()
   }
 
   /**
-   * Render the root slot tree through the ctx-level entry (the shell's own
-   * entry point): `ctx.slots.renderSlot('root', {})` under Testing Library.
-   * @returns the Testing Library view.
+   * Render the registered root frame through the production outlet.
+   * @returns the mount container and root anchor.
    */
-  renderRoot(): RenderResult {
-    const view = render(createElement(Fragment, null, this.slots.renderSlot('root', {})))
-    this.views.push(view)
-    return view
+  renderRoot(): RootView {
+    this.assertLive()
+    if (this.slots.entries('root').length === 0) {
+      throw new Error("renderRoot(): 'root' has no registration — declare a root frame first")
+    }
+    const tree = mountTree(this.rootProps(), 'root')
+    const slot = tree.container.querySelector('[data-slot="root"]')
+    if (!(slot instanceof HTMLElement)) {
+      tree.dispose()
+      throw new Error('renderRoot(): the root slot rendered no wrapper')
+    }
+    this.hasMounted = true
+    this.mounts.add(tree)
+    return {
+      container: tree.container,
+      slot,
+      dispose: async () => {
+        this.mounts.delete(tree)
+        tree.dispose()
+        await flushRendererWork()
+      },
+    }
   }
 
   /**
-   * Declare child slots under an auto-generated root frame — the single-slot
-   * mounting path for local DOM snapshots. Each key later supplied through
-   * {@link SlotTestRuntime.renderSlot} renders inside the renderer's own
-   * `<div data-slot="<key>">` outlet anchor (the snapshot root — the frame
-   * adds no wrapper of its own). Mutually exclusive with
-   * {@link TestRoot.declare} ('root' is a single slot); one call per runtime.
+   * Declare child slots under the auto frame, the single-slot mounting path:
+   * each key supplied through {@link SlotTestRuntime.renderSlot} renders
+   * inside the renderer's own `<div data-slot="<key>">` outlet anchor (the
+   * snapshot root — the frame adds no wrapper of its own). Mutually exclusive
+   * with {@link TestRoot.declare} ('root' is a single slot); one call per
+   * runtime.
    * @param children - child-slot declaration table (same contract as TestRoot.declare).
-   * @returns completion of the act-wrapped registration.
+   * @returns completion of the flush-wrapped registration.
    */
   async declare(children: ChildrenDecl): Promise<void> {
-    for (const key of Object.keys(children)) this.autoDeclared.add(key)
-    const cell = this.ownerCell
-    const AutoFrame = (props: {
-      renderSlot: (key: string, owner: object, opts?: RenderOpts) => ReactNode
-      SessionProvider: SessionProviderComponent
-    }) => {
-      useSyncExternalStore(cell.subscribe, cell.getVersion)
-      // Keyed Fragments only: the renderer's outlet anchor is the one
-      // `[data-slot]` element — the frame adding its own would nest
-      // duplicate anchors under the same key.
-      return createElement(Fragment, null, cell.entries().map(([key, { owner, opts }]) => {
-        const body = props.renderSlot(key, owner, opts)
-        const spec = children[key as keyof typeof children] as SlotSpec<SlotEntryDef>
-        if (spec.scope === 'root') return createElement(Fragment, { key }, body)
-        return createElement(props.SessionProvider, {
-          key,
-          session: opts?.session,
-          children: body,
-          ...spec.scope === 'session-maybe' ? { empty: () => body } : {},
-        })
-      }))
-    }
-    await this.root.declare(children as never, AutoFrame as never)
+    for (const key of Object.keys(children)) this.declaredKeys.add(key)
+    const frame = makeAutoFrame(this.slots.nativeSlots().atoms, this.frameEntries, (h, entry) => this.renderFrameEntry(h, entry))
+    await this.root.declare(children as never, frame as never)
   }
 
   /**
    * Render one declared slot with its owner props and return the local view.
-   * The whole root tree mounts through the production assembly path
-   * (renderer, scope providers, store axis); only this key's output lands in
-   * the returned container. Call again with another key to view a sibling
-   * slot of the same tree.
-   * @param key - a key declared through {@link SlotTestRuntime.declare}.
+   * The key mounts through the production outlet with its own AtomRegistry;
+   * only this key's output lands in the returned container.
+   * @param key - a key declared through {@link SlotTestRuntime.declare} or {@link TestRoot.declare}.
    * @param owner - owner props share for the render site.
    * @param opts - explicit entry selection and borrowed Session reference; retained by view updates.
-   * @returns the slot-local view (snapshot container, scoped queries, owner updates).
+   * @returns the slot-local view (snapshot container and owner updates).
    */
   renderSlot<K extends keyof SlotMap & string>(
     key: K,
     owner: OwnerOf<K>,
     opts?: SlotTestRenderOptions,
   ): SlotView<K> {
-    if (!this.autoDeclared.has(key)) {
+    this.assertLive()
+    if (!this.declaredKeys.has(key)) {
       throw new Error(`renderSlot('${key}') without declare() — declare the key first (or use root.declare for a custom frame)`)
     }
     let options = opts
-    const install = (next: object, nextOptions = options): void => {
-      options = nextOptions
-      // Synchronous cell write inside act: the frame re-renders through uSES.
-      act(() => {
-        this.ownerCell.set(key, next, options)
-      })
-    }
-    install(owner)
-    this.autoRootView ??= this.renderRoot()
-    const container = this.autoRootView.container.querySelector(`[data-slot="${key}"]`)
+    this.setFrameEntry(key, owner, options)
+    const tree = mountTree(this.slotProps(key, owner, options), `slot:${key}`)
+    const container = tree.container.querySelector(`[data-slot="${key}"]`)
     if (!(container instanceof HTMLElement)) {
-      throw new Error(`renderSlot('${key}'): the auto frame rendered no wrapper — was the runtime already disposed?`)
+      tree.dispose()
+      throw new Error(`renderSlot('${key}'): the outlet rendered no wrapper`)
     }
-    return { container, view: within(container), update: install }
+    this.hasMounted = true
+    this.mounts.add(tree)
+    return {
+      container,
+      update: async (nextOwner, nextOpts) => {
+        if (tree.disposed || this.disposed) {
+          throw new Error(`renderSlot('${key}').update after dispose — the view is unmounted`)
+        }
+        if (nextOpts !== undefined) options = nextOpts
+        this.setFrameEntry(key, nextOwner, options)
+        tree.setProps(this.slotProps(key, nextOwner, options))
+        await flushRendererWork()
+      },
+      dispose: async () => {
+        this.mounts.delete(tree)
+        if (!tree.disposed) {
+          tree.disposed = true
+          tree.dispose()
+        }
+        await flushRendererWork()
+      },
+    }
   }
 
   /**
-   * Resolve the store instance the renderer would hand a slot's component
-   * (identity assertions, action-driven writes). Requires a prior
-   * {@link SlotTestRuntime.renderRoot} — the host face exists only inside the
-   * installed renderer, exactly as in production.
+   * Resolve the store instance the outlet hands a slot's component (identity
+   * assertions, action-driven writes). Works once a slot has mounted (or
+   * `renderRoot()` ran), exactly as in production the instance belongs to the
+   * renderer.
    * @param key - slot key whose first entry declares the store.
    * @param session - retained Session reference for session-scope slots; omit for root scope.
    * @returns the live store instance.
    */
   storeOf(key: keyof SlotMap & string, session?: SessionReference): StoreInstanceLike {
-    if (this.host === undefined) {
-      throw new Error('storeOf before renderRoot() — the host face exists only inside the installed renderer')
+    if (!this.hasMounted) {
+      throw new Error('storeOf before renderRoot() — mount a slot or the root first')
     }
-    const entry = this.host.entriesOf(key)[0]
+    const host = this.slots.nativeSlots().host
+    const entry = host.entriesOf(key)[0]
     if (entry === undefined) throw new Error(`storeOf('${key}'): no registration on the ledger`)
-    const adapter = session === undefined ? undefined : this.host.scope('session')
+    const adapter = session === undefined ? undefined : host.scope('session')
     const resolved = session === undefined ? undefined : adapter?.bindingSource(session).getSnapshot()
     const scopeBinding = resolved?.key === undefined
       ? undefined
@@ -453,7 +703,7 @@ export class SlotTestRuntime {
     if (session !== undefined && scopeBinding === undefined) {
       throw new Error(`storeOf('${key}'): no live Session binding for '${session.sessionId}'`)
     }
-    const instance = this.host.storeOf(entry, scopeBinding)
+    const instance = host.storeOf(entry, scopeBinding)
     if (instance === undefined) throw new Error(`storeOf('${key}'): the entry declares no store`)
     return instance
   }
@@ -464,32 +714,35 @@ export class SlotTestRuntime {
    * @returns the live Factory definition.
    */
   factoryOf(name: keyof SlotFactoryMap & string): StoredFactory {
-    if (this.host === undefined) throw new Error('factoryOf before renderRoot()')
-    const definition = this.host.factoryOf(name)
+    if (!this.hasMounted) throw new Error('factoryOf before renderRoot() — mount a slot or the root first')
+    const definition = this.slots.nativeSlots().host.factoryOf(name)
     if (definition === undefined) throw new Error(`factoryOf('${name}'): no definition`)
     return definition
   }
 
   /**
-   * Flush pending ledger/store notifications inside act — for mutations made
-   * outside the runtime's own methods (e.g. a direct `slots.register`).
-   * @returns completion of the act pass.
+   * Flush the renderer's microtask work — for mutations made outside the
+   * runtime's own methods (a direct `slots.register`, an Atom store write).
+   * @returns completion of the flush.
    */
   async flush(): Promise<void> {
-    await this.stabilizer(() => {})
+    await flushRendererWork()
   }
 
   /**
-   * Tear down: unmount React trees first, then dispose feature fibers, the
-   * root registration and standard sources, minted session scopes, and persisted test state.
-   * Idempotent.
+   * Tear down: unmount native trees and release their AtomRegistries, then
+   * dispose feature fibers, the root registration and standard sources,
+   * minted session scopes, and persisted test state. Idempotent.
    * @returns completion of the teardown.
    */
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
-    this.autoRootView = undefined
-    for (const view of this.views.splice(0)) view.unmount()
+    for (const tree of [...this.mounts]) {
+      tree.disposed = true
+      tree.dispose()
+    }
+    this.mounts.clear()
     for (const handle of this.handles.splice(0)) await handle.dispose()
     this.root.release()
     this.disposeWorkspaceSource()
@@ -498,11 +751,77 @@ export class SlotTestRuntime {
     await this.stabilizer(() => this.ctx.fiber.dispose())
     localStorage.clear()
   }
+
+  /** Fail loud when a disposed runtime is asked for a new view. */
+  private assertLive(): void {
+    if (this.disposed) throw new Error('slot renderer not installed — the test runtime is disposed')
+  }
+
+  /** Install or replace one key's owner share (first-supply order preserved). */
+  private setFrameEntry(key: string, owner: object, options: SlotTestRenderOptions | undefined): void {
+    const entries = this.frameEntries.getSnapshot()
+    const index = entries.findIndex(entry => entry.key === key)
+    const next: FrameEntry = { key, owner, options }
+    this.frameEntries.set(index === -1
+      ? [...entries, next]
+      : entries.map((entry, at) => at === index ? next : entry))
+  }
+
+  /** Root slot props: the production outlet request for the registered frame. */
+  private rootProps(): Record<string, unknown> {
+    return { runtime: this.slots.nativeSlots(), key: 'root', owner: {} }
+  }
+
+  /** One slot's outlet props: owner share plus the explicit Session binding. */
+  private slotProps(key: string, owner: object, options: SlotTestRenderOptions | undefined): Record<string, unknown> {
+    const spec = this.slots.spec(key as keyof SlotMap & string)
+    const inherited = spec === undefined || spec.scope === 'root'
+      ? undefined
+      : this.inheritedSource(options?.session)
+    return {
+      runtime: this.slots.nativeSlots(),
+      key,
+      owner,
+      ...(options === undefined ? {} : { options: outletOptions(options) }),
+      ...(inherited === undefined ? {} : { inherited }),
+    }
+  }
+
+  /** Stable closure-only view over one session binding source. */
+  private inheritedSource(session: SessionReference | undefined): HostObservable<StandardSourceBinding> {
+    const source = this.ctx.uiSession.bindingSource(session)
+    const cached = this.inheritedSources.get(source)
+    if (cached !== undefined) return cached
+    const safe: HostObservable<StandardSourceBinding> = {
+      getSnapshot: () => source.getSnapshot(),
+      subscribe: listener => source.subscribe(listener),
+    }
+    this.inheritedSources.set(source, safe)
+    return safe
+  }
+
+  /** Render one auto-frame entry through the production outlet. */
+  private renderFrameEntry(h: Html.H<never>, entry: FrameEntry): View.Content<never> {
+    const spec = this.slots.spec(entry.key as keyof SlotMap & string)
+    const inherited = spec === undefined || spec.scope === 'root'
+      ? undefined
+      : this.inheritedSource(entry.options?.session)
+    return SlotOutlet(h, {
+      key: `frame:${entry.key}`,
+      props: {
+        runtime: this.slots.nativeSlots(),
+        key: entry.key,
+        owner: entry.owner,
+        ...(entry.options === undefined ? {} : { options: outletOptions(entry.options) }),
+        ...(inherited === undefined ? {} : { inherited }),
+      },
+    }) as View.Content<never>
+  }
 }
 
 /** Empty reading baseline held open until the stream generation is cancelled. */
 async function *idleReadingStream(signal: AbortSignal): AsyncGenerator<{ readonly type: 'baseline'; readonly items: readonly [] }> {
   yield { type: 'baseline', items: [] }
   signal.throwIfAborted()
-  await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+  await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve(undefined) }, { once: true }) })
 }

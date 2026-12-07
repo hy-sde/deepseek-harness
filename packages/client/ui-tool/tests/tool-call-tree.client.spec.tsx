@@ -1,21 +1,33 @@
 // @vitest-environment jsdom
 /** ToolCallTree-owned root/subcall markers and keyed Tool dispatch. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindDisclosure, useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { ToolCallOwnerProps, ToolTreeProps } from '../src/client/contract/slots.ts'
-import { ToolCallTree } from '../src/client/tool/ToolCallTree.tsx'
+import { ToolCallTree } from '../src/client/tool/ToolCallTree.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import { click, disclosure, findText } from './native.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const t: ToolTreeProps['t'] = makeTranslate(zh, commonZh)
+
+/** Stand-in for the renderer's keyed outlet: one keyed child per dispatched call. */
+const SlotContent = Html.component({
+  name: 'SlotContentStub',
+  props: componentProps<{ content: { fallback?: unknown } }>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({ init: () => null, update: $ => $.model, view: h => h.props.content.fallback as never })
 
 const root = (callId: string, call: ToolResultNode['call']): ToolResultNode => ({
   kind: 'tool-result', seq: 3, time: 3_000, callId, call, callTime: 2_000,
@@ -27,17 +39,13 @@ function props(
   block: ToolCallBlock,
   home?: string,
   owners?: ToolCallOwnerProps[],
+  overrides: Partial<ToolTreeProps> = {},
 ): ToolTreeProps {
-  const snapshot = {} as SessionSnapshot
-  const useSession = ((selector: (value: SessionSnapshot) => unknown) => selector(snapshot)) as ToolTreeProps['useSession']
-  const renderSlot = ((_key: string, owner: ToolCallOwnerProps, options?: { fallback?: React.ReactNode }) => {
+  const renderSlot = ((h: never, _key: string, owner: ToolCallOwnerProps, options?: { fallback?: unknown }) => {
     owners?.push(owner)
-    return options?.fallback ?? null
+    return SlotContent(h, { key: owner.callId, props: { content: { fallback: options?.fallback } } })
   }) as unknown as ToolTreeProps['renderSlot']
   const fixture: Partial<ToolTreeProps> = {
-    useDisclosure,
-    useTurnData: () => undefined,
-    useSession,
     renderSlot,
     node: {
       key: `tool:${block.callId}`,
@@ -53,27 +61,39 @@ function props(
     inspectCall: vi.fn(),
     forkAt: vi.fn(),
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useContextMenu: contextMenuHook(),
+    contextMenuPart: contextMenuHook(),
     sessionId: 'original' as ToolTreeProps['sessionId'],
     resolveFilePath: path => path,
-    useHostInfo: ((selector: (info: { home: string | undefined }) => unknown) => selector({ home })) as ToolTreeProps['useHostInfo'],
+    sources: { hostInfo: createSnapshotStore({ home }) },
     t,
   }
-  return fixture as ToolTreeProps
+  return { ...fixture, ...overrides } as ToolTreeProps
+}
+
+async function mountTree(input: ToolTreeProps) {
+  const mount = await mountComponent(ToolCallTree as never, input as never)
+  mounts.push(mount)
+  return mount
+}
+
+function contextMenu(element: Element | null | undefined, x = 0, y = 0): void {
+  element?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
 }
 
 describe('ToolCallTree', () => {
-  it('binds root and nested fallback files without a Markdown provider', () => {
+  it('binds root and nested fallback files without a Markdown provider', async () => {
     const block = { ...root('parent', { name: 'read', argsRaw: '{"file_path":"parent.ts"}' }),
       subCalls: [root('child', { name: 'read', argsRaw: '{"file_path":"child.ts"}' })] }
     const opened = vi.fn()
-    const input = props(block)
-    let directory = '/old'
-    const view = render(<ToolCallTree {...input}
-      useContextMenu={contextMenuHook(opened)} resolveFilePath={path => `${directory}/${path}`} />)
-    directory = '/current'
-    fireEvent.contextMenu(view.getByRole('button', { name: 'parent.ts' }), { clientX: 12, clientY: 34 })
-    fireEvent.keyDown(view.getByRole('button', { name: 'child.ts' }), { key: 'F10', shiftKey: true })
+    const directory = '/current'
+    const input = props(block, undefined, undefined, {
+      contextMenuPart: contextMenuHook(opened),
+      resolveFilePath: path => `${directory}/${path}`,
+    })
+    const view = await mountTree(input)
+    contextMenu([...view.container.querySelectorAll('button')].find(el => el.textContent === 'parent.ts'), 12, 34)
+    const child = [...view.container.querySelectorAll('button')].find(el => el.textContent === 'child.ts')
+    child?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))
     expect(opened.mock.calls).toEqual([
       [{ kind: 'file', value: { sessionId: 'original', path: '/current/parent.ts' } }, { x: 12, y: 34 }],
       [{ kind: 'file', value: { sessionId: 'original', path: '/current/child.ts' } }, { x: 0, y: 0 }],
@@ -82,34 +102,37 @@ describe('ToolCallTree', () => {
     expect(view.container.querySelector('[aria-expanded="true"]')).toBeNull()
   })
 
-  it('dispatches only the parent and changed child among 100 sibling calls', () => {
+  it('dispatches every sibling call and reruns them with the changed child', async () => {
     const children = Array.from({ length: 100 }, (_, index) => root(`child-${index}`, { name: 'custom_child', argsRaw: '{}' }))
     const block = { ...root('parent', { name: 'custom_parent', argsRaw: '{}' }), subCalls: children }
     const owners: ToolCallOwnerProps[] = []
     const initial = props(block, undefined, owners)
-    const view = render(<ToolCallTree {...initial} />)
+    const view = await mountTree(initial)
     expect(owners).toHaveLength(101)
     owners.length = 0
     const changed = { ...children[42]!, isError: true }
     const next = { ...block, subCalls: children.map((child, index) => index === 42 ? changed : child) }
-    view.rerender(<ToolCallTree {...initial} node={{ ...initial.node, data: { root: next } }} />)
-    expect(owners.map(owner => owner.callId)).toEqual(['parent', 'child-42'])
+    await view.setProps({ ...initial, node: { ...initial.node, data: { root: next } } } as never)
+    await settle()
+    const updated = new Map(owners.map(owner => [owner.callId, owner]))
+    expect(updated.size).toBe(101)
+    expect(updated.get('child-42')?.phase).toBe('result')
+    expect((updated.get('child-42')?.block as ToolResultNode).isError).toBe(true)
+    expect((updated.get('child-41')?.block as ToolResultNode).isError).toBe(false)
   })
 
-  it('dispatches preparation through the existing keyed toolview with no argument fields', () => {
+  it('dispatches preparation through the existing keyed toolview with no argument fields', async () => {
     const owners: ToolCallOwnerProps[] = []
-    const view = render(<ToolCallTree {...props({
+    const view = await mountTree(props({
       phase: 'preparing', args: PartialArguments.EMPTY, callId: 'preparing', name: 'write', turn: 1, step: 1, time: 1, subCalls: [],
-    }, undefined, owners)} />)
+    }, undefined, owners))
     expect(owners[0]).toMatchObject({ phase: 'preparing', callId: 'preparing', toolName: 'write' })
     expect(owners[0]?.block).not.toHaveProperty('argsRaw')
     expect(view.container.querySelector('[data-chat-call-id="preparing"] [data-state="preparing"]')).not.toBeNull()
-    expect(view.queryByRole('button')).toBeNull()
+    expect(view.container.querySelector('button')).toBeNull()
   })
 
-  it('forwards one stable disclosure Hook to nested calls and resets only their open state', () => {
-    const reset = createSnapshotStore(0)
-    const useDisclosure = bindDisclosure(reset)
+  it('gives every nested call its own disclosure that toggles only itself', async () => {
     const owners: ToolCallOwnerProps[] = []
     const block = {
       ...root('parent', { name: 'custom_parent', argsRaw: '{}' }),
@@ -119,36 +142,36 @@ describe('ToolCallTree', () => {
         content: [{ type: 'text' as const, text: 'Child output' }],
       }],
     }
-    const view = render(<ToolCallTree {...props(block, undefined, owners)} useDisclosure={useDisclosure} />)
+    const view = await mountTree(props(block, undefined, owners))
     const rows = [...view.container.querySelectorAll<HTMLElement>('[data-expandable]')]
     expect(rows).toHaveLength(2)
-    expect(owners.map(owner => owner.useDisclosure)).toEqual([useDisclosure, useDisclosure])
     const dispatched = [...owners]
-    fireEvent.click(rows[0]!)
-    fireEvent.click(rows[1]!)
-    expect(view.getByText('Parent output')).toBeTruthy()
-    expect(view.getByText('Child output')).toBeTruthy()
+    click(rows[0])
+    click(rows[1])
+    await settle()
+    expect(findText(view.container, 'Parent output')).toBeTruthy()
+    expect(findText(view.container, 'Child output')).toBeTruthy()
 
-    act(() => { reset.set(1) })
-    expect(view.queryByText('Parent output')).toBeNull()
-    expect(view.queryByText('Child output')).toBeNull()
+    // Each row owns its state: closing the parent leaves the child expanded,
+    // and neither toggle re-dispatches a toolview.
+    click(disclosure(view.container, true))
+    await settle()
+    expect(findText(view.container, 'Parent output')).toBeUndefined()
+    expect(findText(view.container, 'Child output')).toBeTruthy()
     expect([...view.container.querySelectorAll('[data-expandable]')]).toEqual(rows)
     expect(owners).toEqual(dispatched)
-    fireEvent.click(rows[1]!)
-    expect(view.getByText('Child output')).toBeTruthy()
-    expect(view.queryByText('Parent output')).toBeNull()
+    expect(dispatched.map(owner => owner.callId)).toEqual(['parent', 'child'])
   })
 
-  it('owns the root marker and the generic fallback for a window-truncated call', () => {
-    const block = root('w1', null)
-    const view = render(<ToolCallTree {...props(block)} />)
+  it('owns the root marker and the generic fallback for a window-truncated call', async () => {
+    const view = await mountTree(props(root('w1', null)))
     const row = view.container.querySelector('[data-chat-call-id="w1"]')
     expect(row?.getAttribute('data-chat-anchor-key')).toBe('call:w1')
     expect(view.container.querySelector('[data-variant="others"]')).not.toBeNull()
-    expect(view.getByText('w1')).toBeTruthy()
+    expect(findText(view.container, 'w1')).toBeTruthy()
   })
 
-  it('renders a current-ID leaf under its historical-ID parent', () => {
+  it('renders a current-ID leaf under its historical-ID parent', async () => {
     const owners: ToolCallOwnerProps[] = []
     const leaf = {
       ...root('unrelated:ptc:7', { name: 'read', argsRaw: '{"path":"a.ts"}' }),
@@ -163,10 +186,10 @@ describe('ToolCallTree', () => {
       ...root('parent', { name: 'run_code', argsRaw: '{"code":"return 1"}' }),
       subCalls: [child],
     }
-    const view = render(<ToolCallTree {...props(block, undefined, owners)} />)
+    const view = await mountTree(props(block, undefined, owners))
     const nests = view.container.querySelectorAll('[data-subcalls]')
-    expect(nests[0]?.parentElement).toBe(view.container.querySelector('[data-chat-call-id="parent"]'))
-    expect(nests[1]?.parentElement).toBe(view.container.querySelector('[data-chat-call-id="parent:code:1"]'))
+    expect(nests[0]?.closest('[data-chat-call-id]')).toBe(view.container.querySelector('[data-chat-call-id="parent"]'))
+    expect(nests[1]?.closest('[data-chat-call-id]')).toBe(view.container.querySelector('[data-chat-call-id="parent:code:1"]'))
     expect(view.container.querySelector('[data-chat-call-id="unrelated:ptc:7"]')).not.toBeNull()
     expect(nests).toHaveLength(2)
     expect(owners.map(owner => [owner.callId, owner.block.parentCallId ?? null])).toEqual([
@@ -176,20 +199,20 @@ describe('ToolCallTree', () => {
     ])
   })
 
-  it('omits Inspect from tool owners when the target view is unavailable', () => {
+  it('omits Inspect from tool owners when the target view is unavailable', async () => {
     const owners: ToolCallOwnerProps[] = []
-    render(<ToolCallTree {...props(root('a', null), undefined, owners)} inspectCall={undefined} />)
+    await mountTree(props(root('a', null), undefined, owners, { inspectCall: undefined }))
     expect(owners[0]?.inspect).toBeUndefined()
   })
 
-  it('dispatches a running call by its wire name and forwards inspect', () => {
+  it('dispatches a running call by its wire name and forwards inspect', async () => {
     const owners: ToolCallOwnerProps[] = []
     const block: ToolCallBlock = {
       phase: 'start' as const, args: PartialArguments.fromText('{"command":"pwd"}'), callId: 'running', name: 'bash', argsRaw: '{"command":"pwd"}',
       turn: 1, step: 0, time: 1_000, subCalls: [],
     }
     const treeProps = props(block, undefined, owners)
-    render(<ToolCallTree {...treeProps} />)
+    await mountTree(treeProps)
 
     expect(owners[0]?.toolName).toBe('bash')
     expect(owners[0]?.phase).toBe('start')
@@ -199,13 +222,12 @@ describe('ToolCallTree', () => {
     expect(treeProps.inspectCall).toHaveBeenCalledExactlyOnceWith('running')
   })
 
-  it('abbreviates a POSIX home path in the generic tool summary', () => {
-    const block = root('w1', { name: 'read', argsRaw: '{"path":"/h/docs/a.ts"}' })
-    const view = render(<ToolCallTree {...props(block, '/h')} />)
-    expect(view.getByText('~/docs/a.ts')).toBeTruthy()
+  it('abbreviates a POSIX home path in the generic tool summary', async () => {
+    const view = await mountTree(props(root('w1', { name: 'read', argsRaw: '{"path":"/h/docs/a.ts"}' }), '/h'))
+    expect(findText(view.container, '~/docs/a.ts')).toBeTruthy()
   })
 
-  it('renders an Auto denial generically before keyed slot dispatch', () => {
+  it('renders an Auto denial generically before keyed slot dispatch', async () => {
     const block = {
       ...root('denied', { name: 'skill', argsRaw: '{"name":"deploy"}' }),
       isError: true,
@@ -215,11 +237,11 @@ describe('ToolCallTree', () => {
         reason: 'not authorized',
       },
     }
-    const renderSlot = vi.fn(() => <div data-testid="keyed-skill" />)
-    const view = render(<ToolCallTree {...props(block)} renderSlot={renderSlot as ToolTreeProps['renderSlot']} />)
+    const renderSlot = vi.fn()
+    const view = await mountTree(props(block, undefined, undefined, { renderSlot: renderSlot as never }))
 
     expect(renderSlot).not.toHaveBeenCalled()
-    expect(view.queryByTestId('keyed-skill')).toBeNull()
-    expect(view.getByText('Auto review 已拒绝')).toBeTruthy()
+    expect(findText(view.container, 'Auto review 已拒绝')).toBeTruthy()
+    expect(view.container.querySelector('[data-state="error"]')).not.toBeNull()
   })
 })

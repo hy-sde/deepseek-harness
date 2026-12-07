@@ -98,7 +98,6 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/zod": "workspace:~",
     "react": "^18.2.0",
-    "qrcode.react": "^4.2.0",
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",
@@ -107,6 +106,9 @@
     "@deepseek-ai/dsh-host-frontend-static": "workspace:*",
     "@deepseek-ai/dsh-api-remote-access": "workspace:*",
     "@deepseek-ai/dsh-client-resources": "workspace:*",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "effect": "4.1.6",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "qrcode-generator": "2.0.4"
   }
 }

@@ -3,7 +3,7 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
 import type { MenuActionView, MenuPoint, ContextMenuTarget } from './types.ts'
 
 interface Notice { id: number; text: string; success: boolean; action?: { label: string; onClick: () => void } }
-interface MenuState {
+export interface MenuState {
   occurrence: number
   closing: boolean
   replacing: boolean

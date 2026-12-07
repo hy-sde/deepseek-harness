@@ -51,7 +51,7 @@ describe('native snapshot reads', () => {
     const selected = Text.family(atom)
     const values: string[] = []
     const runtime = registry()
-    const release = runtime.subscribe(selected, value => { values.push(value) })
+    const release = runtime.subscribe(selected, (value) => { values.push(value) })
     onTestFinished(release)
     expect(runtime.get(selected)).toBe('first')
     input.set({ text: 'first', tokens: 2 })

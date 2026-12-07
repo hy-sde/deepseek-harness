@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
+import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 
 const packageRoot = resolve(import.meta.dirname, '..')
@@ -79,14 +80,18 @@ describe('published document preview licenses', () => {
       }
       const frontmatter = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.frontmatter-fields.js'], packageRoot, task.timeout)
       expect(frontmatter).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
+      // The primitives package carries browser stylesheets and cannot load under Node;
+      // this harness only proves each chunk factory initializes, so that baseline external
+      // exposes the opaque props schema its factories build with.
+      const requireExternal = (specifier: string): unknown =>
+        specifier === '@deepseek-ai/dsh-client-ui-primitives'
+          ? { componentProps: () => Schema.Unknown }
+          : require(specifier)
       let frontmatterInitialized = false
       runInNewContext(frontmatter, { window: { __ModuleLoader__: { load: (registration: {
         factory: (resolve: (specifier: string) => unknown) => { FrontmatterFields: unknown }
       }) => {
-        const loaded = registration.factory((specifier) => {
-          if (specifier === 'react' || specifier === 'react/jsx-runtime') return require(specifier)
-          throw new Error(`Unexpected browser dependency: ${specifier}`)
-        })
+        const loaded = registration.factory(requireExternal)
         expect(typeof loaded.FrontmatterFields).toBe('function')
         frontmatterInitialized = true
       } } } })
@@ -95,11 +100,7 @@ describe('published document preview licenses', () => {
       runInNewContext(excel, { window: { __ModuleLoader__: { load: (registration: {
         factory: (resolve: (specifier: string) => unknown) => { ExcelBody: unknown }
       }) => {
-        const loaded = registration.factory((specifier) => {
-          if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return {}
-          if (specifier === 'react' || specifier === 'react/jsx-runtime' || specifier === 'react-dom') return require(specifier)
-          throw new Error(`Unexpected browser dependency: ${specifier}`)
-        })
+        const loaded = registration.factory(requireExternal)
         expect(typeof loaded.ExcelBody).toBe('function')
         initialized = true
       } } } })

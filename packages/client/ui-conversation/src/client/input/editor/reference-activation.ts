@@ -5,7 +5,7 @@ import {
 } from 'lexical'
 import type { LexicalEditor } from 'lexical'
 import type { ReferenceInsert } from '../../contract/draft-editor.ts'
-import { $isReferenceChipNode } from './chip-node.tsx'
+import { $isReferenceChipNode } from './chip-node.ts'
 import { TextRefNode } from './text-ref.ts'
 
 /**

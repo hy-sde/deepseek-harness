@@ -10,7 +10,7 @@ import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol
 import { expect, it, onTestFinished, vi } from 'vitest'
 import {
   ConnectorAccountActivationEntry, ConnectorAccountBadgeEntry, ConnectorAccountSectionEntry, ConnectorAccountToastEntry,
-} from '../src/client/components.tsx'
+} from '../src/client/components.ts'
 import { NS } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
 import type { ConnectorAccountFace, ConnectorBundleAccountFace } from '../src/client/types.ts'

@@ -36,27 +36,27 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from './contract/slots.ts'
-import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.tsx'
-import { GuideTitle } from './tabs/guide/GuideTitle.tsx'
-import { ExpandButton } from './shell/ExpandButton.tsx'
-import { RightbarSeat, type SidebarRightInjected } from './shell/SidebarRight.tsx'
+import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.ts'
+import { GuideTitle } from './tabs/guide/GuideTitle.ts'
+import { ExpandButton } from './shell/ExpandButton.ts'
+import { RightbarSeat, type SidebarRightInjected } from './shell/SidebarRight.ts'
 import { closeWithPaneFocus, openWithPaneFocus } from './shell/close-focus.ts'
-import { RightbarRoot, type RightbarRootInjected } from './shell/RightbarRoot.tsx'
+import { RightbarRoot, type RightbarRootInjected } from './shell/RightbarRoot.ts'
 import { SidebarSessionViews } from './session-views.ts'
 import { createSidebarRightController, type SidebarRightController } from './service.ts'
 import { SidebarRightTabRegistry } from './tab-registry.ts'
-import { createSidebarRightStore } from './stores.ts'
+import { createSidebarRightStore, type SurfaceState } from './stores.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
 import { createGuidePins } from './tabs/guide/guide-pins.ts'
-import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
+import { guideTabInfoSource, tabInfoSource } from './tab-info.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { defaultSeed } from './contract/seed.ts'
 
 export type { SidebarRightTarget } from './focus.ts'
-export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
-export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
-export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
+export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.ts'
+export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.ts'
+export type { ExpandButtonProps } from './shell/ExpandButton.ts'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
   ISidebarRight, SidebarRightOpenContentOptions, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
@@ -67,7 +67,7 @@ export type {
   SidebarRightTabPriority,
 } from './tab-registry.ts'
 export type {
-  SidebarRightTabInfo, SidebarRightTabInjected, UseSidebarRightTabInfo, SidebarRightTabActions,
+  SidebarRightTabInfo, SidebarRightTabInjected, SidebarRightTabActions, TabContext, SlotSourceFactory,
   SidebarRightTabMenuOwnerProps, SidebarRightTabNavigation, SidebarRightTabPlacement, SidebarRightGuideEntryOwnerProps,
   SidebarRightGuideActionEntry, SidebarRightGuideActionsOwnerProps,
 } from './contract/slots.ts'
@@ -137,7 +137,7 @@ export function apply(ctx: ClientContext): void {
   )
   ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: 'sidebar.close',
-  }, IconCloseOutlineRegular)), 'sidebar: menu icon')
+  }, IconCloseOutlineRegular as never)), 'sidebar: menu icon')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'sidebar.close', target: 'tab', order: 100,
     resolve: ({ sessionId, paneId, tab }) => {
@@ -159,8 +159,8 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
     name: 'contextMenu.content', key: 'tab',
     children: { 'sidebar.right.tab.menu.item': { kind: 'list', scope: 'session' } },
-    inject: () => ({ hooks: { views: views.source } }),
-  }, TabMenuContent)), 'sidebar: menu extensions')
+    inject: () => ({ sources: { views: views.source } }),
+  }, TabMenuContent as never)), 'sidebar: menu extensions')
   // The Session on screen: the selected one while the Conversation fills the
   // main column. Both sources notify before React renders their change, so the
   // service names the arriving Session before any component of that commit
@@ -202,12 +202,17 @@ export function apply(ctx: ClientContext): void {
     // Each Session Context generation owns one Store. Background tab actions
     // use the latest adoption for that Session.
     const adoptions = new Map<SessionId, () => void>()
+    const surfaces = new Map<SessionId, import('@deepseek-ai/dsh-client-store').ObservableSnapshot<SurfaceState | undefined>>()
     const store: typeof handle = {
       ...handle,
       create: (scopeKey) => {
         const instance = handle.create(scopeKey)
         if (scopeKey !== undefined) {
           const sessionId = scopeKey as SessionId
+          surfaces.set(sessionId, {
+            getSnapshot: () => instance.getSnapshot().bySession[sessionId],
+            subscribe: listener => instance.subscribe(listener),
+          })
           adoptions.get(sessionId)?.()
           adoptions.set(sessionId, adopt(sessionId, instance))
         }
@@ -217,7 +222,10 @@ export function apply(ctx: ClientContext): void {
         } }
       },
     }
-    const injected: Omit<SidebarRightInjected, 'keyedHooks' | 'occurrence' | 'closeTab' | 'measureRoom' | 'hooks'> = {
+    const missingSurface: import('@deepseek-ai/dsh-client-store').ObservableSnapshot<SurfaceState | undefined> = {
+      getSnapshot: () => undefined, subscribe: () => () => {},
+    }
+    const injected: Omit<SidebarRightInjected, 'occurrence' | 'closeTab' | 'measureRoom' | 'sources' | 'surface' | 'navigation'> = {
       syncPresentation({ shown, track, fullscreen }) {
         if (shown) layout.openRightbar(track, fullscreen)
         else layout.closeRightbar()
@@ -235,32 +243,33 @@ export function apply(ctx: ClientContext): void {
         name: 'rightbar',
         children: { 'rightbar.session': { kind: 'single', scope: 'session' } },
         inject: (): RightbarRootInjected => ({
-          hooks: { views: views.source },
+          sources: { views: views.source },
           mountView: reference => views.mount(reference),
         }),
-      }, RightbarRoot)
+      }, RightbarRoot as never)
       yield ctx.slots.register({
         name: 'rightbar.session',
         locale: NS,
         children: {
-          'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: tabInfoFactory } } },
-          'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: tabInfoFactory } } },
+          'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session', inject: { sources: { tabInfo: tabInfoSource } } },
+          'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session', inject: { sources: { tabInfo: tabInfoSource } } },
         },
         store,
         inject: (sessionId): SidebarRightInjected => ({
           ...injected,
-          hooks: {
+          sources: {
             contextMenuTarget: ctx.contextMenus.active, shortcuts: ctx.shortcuts.catalog, tabTypes, flash: controller.flashOf(sessionId),
           },
+          surface: session => surfaces.get(session) ?? missingSurface,
+          navigation: (session, tabId) => controller.tabDomain.occurrence(session, { id: tabId }).navigation,
           measureRoom: (canSplitPane) => { measure(sessionId, canSplitPane) },
           closeTab: (tabId) => {
             try { controller.closeIn(sessionId, tabId) }
             catch (error) { console.error('Sidebar tab close failed:', error) }
           },
-          keyedHooks: { tabNavigation: key => controller.tabDomain.occurrence(sessionId, { id: key as TabId }).navigation },
           occurrence: tab => controller.tabDomain.occurrence(sessionId, tab),
         }),
-      }, RightbarSeat)
+      }, RightbarSeat as never)
     })
     // The expand button shares the panel's store: it only needs to know whether
     // the panel is expanded, and to ask for it to be. The header's corner seat
@@ -270,13 +279,13 @@ export function apply(ctx: ClientContext): void {
       name: 'conversation.session.header.corner',
       locale: NS,
       store,
-      inject: () => ({ hooks: { shortcuts: ctx.shortcuts.catalog } }),
-    }, ExpandButton))
+      inject: () => ({ sources: { shortcuts: ctx.shortcuts.catalog } }),
+    }, ExpandButton as never))
     // Stage two for the guide: it declares the chain child it hosts and reads
     // the registry's entry boxes, which an ordinary type has no reason to do.
     const guidePins = createGuidePins()
     const guideInjected: GuideInjected = {
-      hooks: {
+      sources: {
         shortcuts: ctx.shortcuts.catalog,
         guideEntries: { subscribe: listener => tabs.subscribe(listener), getSnapshot: () => tabs.guide() },
         entryPins: guidePins.unpinned,
@@ -294,17 +303,17 @@ export function apply(ctx: ClientContext): void {
       children: {
         'sidebar.right.tab.guide.actions': { kind: 'list', scope: 'root' },
         'sidebar.right.tab.guide.entry': {
-          kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: guideTabInfoFactory } },
+          kind: 'keyed', scope: 'session', inject: { sources: { tabInfo: guideTabInfoSource } },
         },
         'sidebar.right.tab.guide': {
-          kind: 'chain', scope: 'session', inject: { hooks: { tabInfo: guideTabInfoFactory } },
+          kind: 'chain', scope: 'session', inject: { sources: { tabInfo: guideTabInfoSource } },
         },
       },
       inject: () => guideInjected,
-    }, GuideBody))
+    }, GuideBody as never))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: GUIDE_ID },
-      GuideTitle,
+      GuideTitle as never,
     ))
     return () => {
       disposeGuideTitle()

@@ -272,7 +272,7 @@ describe('the real workspace surface', () => {
     // A hoc layer wraps the owner content; its example must keep rendering it.
     const frame = entries.find(entry => entry.key === 'conversation.hero.frame')
     expect(frame?.replaceRisk).toBe('wraps-owner-content')
-    expect(frame?.example).toContain('({ children }) => React.createElement(\'div\', null, children)')
+    expect(frame?.example).toContain('view: h => h.div.children(h.props.children)')
     expect(root?.occupants.join(' ')).toContain('AppFrame')
     expect(entries.find(entry => entry.key === 'conversation.session')?.declaredBy)
       .toContain("factory 'conversation.content' (client-ui-conversation)")

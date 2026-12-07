@@ -39,7 +39,7 @@ export const CodeToolbar = Html.component({
 }).make({
   init: () => null,
   update: ($, message) => $.emit(message),
-  view: h => {
+  view: (h) => {
     const { lang, title, status, labels, copyLabel, copiedLabel, copied, wrapped,
       copyable = true, wrappable = false } = h.props
     const wrapLabel = wrapped ? labels.unwrapLabel : labels.wrapLabel
@@ -52,23 +52,25 @@ export const CodeToolbar = Html.component({
       h.div.class(css.actions).children(
         status !== undefined && h.span.class(css.status).children(status),
         wrappable && Tooltip(h, {
+          key: 'wrap',
           props: { label: wrapLabel, side: 'top', portal: true },
           view: tip => h.span.style({ display: 'contents' }).children(
             tip.trigger(h.button.attr('type', 'button').class(css.action)
               .attr('aria-label', labels.wrapLabel).attr('aria-pressed', wrapped ? 'true' : 'false')
               .on('click', { _tag: 'Wrap' })).children(wrapped
-                ? IconNowrapFillRegular(h, { props: { size: 14 } })
-                : IconWrapFillRegular(h, { props: { size: 14 } })),
+              ? IconNowrapFillRegular(h, { props: { size: 14 } })
+              : IconWrapFillRegular(h, { props: { size: 14 } })),
             tip.open ? tip.popup(h.span) : null,
           ),
         }),
         copyable && Tooltip(h, {
+          key: 'copy',
           props: { label: clipboardLabel, side: 'top', portal: true },
           view: tip => h.span.style({ display: 'contents' }).children(
             tip.trigger(h.button.attr('type', 'button').class(css.action)
               .attr('aria-label', clipboardLabel).on('click', { _tag: 'Copy' })).children(copied
-                ? IconCheckOutlineRegular(h, { props: { size: 14 } })
-                : IconCopyOutlineRegular(h, { props: { size: 14 } })),
+              ? IconCheckOutlineRegular(h, { props: { size: 14 } })
+              : IconCopyOutlineRegular(h, { props: { size: 14 } })),
             tip.open ? tip.popup(h.span) : null,
           ),
         }),

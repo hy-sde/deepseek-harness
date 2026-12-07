@@ -1,6 +1,6 @@
-import { Component, UiSchema } from '@effect/ui'
+import { Component, Mount, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { Pill } from './Pill.tsx'
 import css from './SegmentedTabs.module.css'
 
@@ -11,6 +11,26 @@ export interface SegmentedTab<Value extends string = string> {
   id: string
   panelId: string
 }
+
+/** Keys whose handling belongs to the tablist and must not reach ancestor key listeners. */
+const TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
+
+/**
+ * Keep handled tab keydowns inside the tablist: the native event options carry
+ * `preventDefault` only, so the element mount stops propagation of the keys the
+ * tab row consumes. Unhandled keys, such as Tab, still bubble.
+ */
+const StopTabKeys = Mount.make('SegmentedTabs.stopKeys', {}, (node: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const listener = (event: KeyboardEvent): void => {
+        if (TAB_KEYS.has(event.key)) event.stopPropagation()
+      }
+      node.addEventListener('keydown', listener)
+      return listener
+    }),
+    listener => Effect.sync(() => { node.removeEventListener('keydown', listener) }),
+  ).pipe(Effect.as(Component.noop)))
 
 /** Controlled equal-width tabs; `Selected` reports click and keyboard selections. */
 export const SegmentedTabs = Html.component({
@@ -35,7 +55,7 @@ export const SegmentedTabs = Html.component({
       ? result.run(HtmlCommand.focus(Html.ref(message.value, 'button'), () => Component.noop))
       : result
   },
-  view: h => {
+  view: (h) => {
     const { items, value, label, className, size = 'md' } = h.props
     const selectedIndex = items.findIndex(item => item.value === value)
     return h.div.attr('role', 'tablist').attr('data-size', size).attr('aria-label', label)
@@ -46,9 +66,10 @@ export const SegmentedTabs = Html.component({
           transform: `translateX(${selectedIndex * 100}%)`,
         }),
         ...items.map((item, index) => Pill(h, { interactive: true, className: css.tab })
-          .key(item.value).ref(Html.ref(item.value, 'button')).attr('id', item.id).attr('role', 'tab')
+          .key(item.value).ref(Html.ref(item.value, 'button')).attr('id', item.id).attr('role', 'tab').attr('aria-controls', item.panelId)
           .attr('aria-selected', value === item.value ? 'true' : 'false')
           .prop('tabIndex', value === item.value ? 0 : -1)
+          .onMount(StopTabKeys())
           .on('click', { _tag: 'Select', value: item.value, focus: false })
           .on('keydown', ({ key }) => {
             let next: number

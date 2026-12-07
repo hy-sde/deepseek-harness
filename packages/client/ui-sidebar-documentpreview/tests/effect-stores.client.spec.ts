@@ -7,8 +7,8 @@ import type { OfficeFileBytes } from '../src/client/office/cache.ts'
 import type { WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { createPdfStore } from '../src/client/pdf/store.ts'
 import { createTextStore, fresh } from '../src/client/store.ts'
-import { createZoomStore } from '../src/client/zoom/store.ts'
-import { FIT_WIDTH } from '../src/client/zoom/types.ts'
+import { createZoomStore } from '../src/client/contract/zoom/store.ts'
+import { FIT_WIDTH } from '../src/client/contract/zoom/types.ts'
 
 const TAB = 'tab-1' as TabId
 const ABSOLUTE_PATH = '/host/notes.md'

@@ -8,7 +8,7 @@ import type {
 
 /** Both existing form sources and the actions exposed by one Subagent card. */
 export interface SubagentCardFace {
-  hooks: SubagentLimitsCardFace['hooks'] & SubagentModelSelectionCardFace['hooks']
+  sources: SubagentLimitsCardFace['sources'] & SubagentModelSelectionCardFace['sources']
   editLimit: SubagentLimitsCardFace['edit']
   resetLimit: SubagentLimitsCardFace['resetField']
   toggleEnabled: SubagentModelSelectionCardFace['toggleEnabled']
@@ -53,15 +53,15 @@ export function subagentCardFace(
   models: SubagentModelSelectionCardFace,
 ): SubagentCardFace {
   return {
-    hooks: { ...limits.hooks, ...models.hooks },
+    sources: { ...limits.sources, ...models.sources },
     editLimit: limits.edit,
     resetLimit: limits.resetField,
     toggleEnabled: models.toggleEnabled,
     toggleModel: models.toggleModel,
     retryCatalog: models.retryCatalog,
     save: () => {
-      const limitState = limits.hooks.subagentLimitsCard.getSnapshot()
-      const modelState = models.hooks.subagentModelSelectionCard.getSnapshot()
+      const limitState = limits.sources.subagentLimitsCard.getSnapshot()
+      const modelState = models.sources.subagentModelSelectionCard.getSnapshot()
       const state = subagentCardShell(limitState, modelState)
       if (!state.available || !state.writable || !state.dirty || state.invalid || state.saving) return
       if (modelState.available && modelState.dirty) models.save()
@@ -69,8 +69,8 @@ export function subagentCardFace(
     },
     discard: () => {
       if (subagentCardShell(
-        limits.hooks.subagentLimitsCard.getSnapshot(),
-        models.hooks.subagentModelSelectionCard.getSnapshot(),
+        limits.sources.subagentLimitsCard.getSnapshot(),
+        models.sources.subagentModelSelectionCard.getSnapshot(),
       ).saving) return
       limits.discard()
       models.discard()

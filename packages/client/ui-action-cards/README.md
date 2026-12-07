@@ -46,8 +46,8 @@ A `conversation.chat.markdown.fence` layer keyed `action-card` renders nothing, 
 | Source | Contents |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Registry, dictionaries and slot entries |
-| [`src/client/SettingsRow.tsx`](src/client/SettingsRow.tsx) | General settings switch |
-| [`src/client/Card.tsx`](src/client/Card.tsx) | Turn tail, frame, fold, fallback body and block layer |
+| [`./src/client/SettingsRow.ts`](./src/client/SettingsRow.ts) | General settings switch |
+| [`../ui-plugin-recommendations/src/client/Card.ts`](../ui-plugin-recommendations/src/client/Card.ts) | Turn tail, frame, fold, fallback body and block layer |
 | [`src/client/registry.ts`](src/client/registry.ts) | Body registry and body props |
 | [`tests/`](tests/) | Placement, frame, fallback, block and registration tests |
 

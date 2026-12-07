@@ -1,27 +1,25 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
-import { contextMenuHook, bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { toolRowModel } from '../src/client/tool/models/tool-call-model.ts'
 import { CHAT_DIFF_MAX_LINES, diffCardModel } from '../src/client/tool/models/diff-card-model.ts'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { FileMutationRow, fileMutationToolview } from '../src/client/tool/toolviews/file-mutation-row.tsx'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { FileMutationRow, fileMutationToolview } from '../src/client/tool/toolviews/file-mutation-row.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { allText, button, click, disclosure, findText, keydown, mountView } from './native.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 type FileMutationRowProps = Parameters<typeof FileMutationRow>[0]
 
-const SID = 's1' as SessionId
+const SID = 's1' as Parameters<typeof FileMutationRow>[0]['sessionId']
 
 const t = makeTranslate(zh, commonZh)
 
@@ -183,67 +181,81 @@ describe('diffCardModel', () => {
 
 describe('chat row diff body', () => {
   const ownerProps = (block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-    getFileTriggerProps: () => ({}),
+    getFileTriggerProps: () => (builder: unknown) => builder,
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useDisclosure, callId: 'c1', toolName: 'edit', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), t,
+    callId: 'c1', toolName: 'edit',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), t,
   })
 
-  it('the expanded body is the applied diff, capped tighter than the panel', () => {
+  async function mountGeneric(props: GenericToolCardProps) {
+    const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
+    mounts.push(mount as never)
+    return mount
+  }
+
+  it('the expanded body is the applied diff, capped tighter than the panel', async () => {
     expect(CHAT_DIFF_MAX_LINES).toBeLessThan(16)
-    const view = render(<GenericToolCard {...ownerProps(settled())} />)
+    const view = await mountGeneric(ownerProps(settled()))
     // Collapsed: the summary row (path) only, no diff body.
-    expect(view.queryByText('hello fixture')).toBeNull()
+    expect(findText(view.container, 'hello fixture')).toBeUndefined()
     // The path link is not the expand control; the leading toggle is.
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    click(disclosure(view.container, false))
+    await settle()
     expect(view.container.querySelector('[data-diff]')).not.toBeNull()
-    expect(view.getByText('hello fixture')).toBeTruthy()
+    expect(findText(view.container, 'hello fixture')).toBeTruthy()
   })
 
-  it('a running diff call expands to its intended change', () => {
-    const view = render(<GenericToolCard {...ownerProps(running())} />)
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  it('a running diff call expands to its intended change', async () => {
+    const view = await mountGeneric(ownerProps(running()))
+    click(disclosure(view.container, false))
+    await settle()
     expect(view.container.querySelector('[data-diff]')).not.toBeNull()
   })
 
-  it('a non-diff call keeps the args-JSON text body', () => {
+  it('a non-diff call keeps the args-JSON text body', async () => {
     // A non-file tool name so the row is not single-file (no path link), and its
     // args body is the fallback the diff card must not have replaced.
-    const view = render(<GenericToolCard {...{
-      useDisclosure, callId: 'c1', toolName: 'some_tool', openFile: vi.fn(),
+    const view = await mountGeneric({
+      callId: 'c1', toolName: 'some_tool', openFile: vi.fn(),
       loadImage: vi.fn(() => Promise.reject(new Error('not used'))), t,
       phase: 'result' as const, block: settled({
         call: { name: 'some_tool', argsRaw: '{"foo":"bar"}' },
         meta: undefined,
       }),
-    }}
-    getFileTriggerProps={() => ({})} />)
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+      getFileTriggerProps: () => (builder: unknown) => builder,
+    })
+    click(disclosure(view.container, false))
+    await settle()
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    expect(view.getByText(/"foo"/)).toBeTruthy()
+    expect(view.container.textContent).toContain('"foo"')
   })
 })
 
 describe('FileMutationRow diff card', () => {
-  const list = () => createSnapshotStore<SessionListState>({
-    ids: [SID],
-    byId: { [SID]: { id: SID, displayTitle: 'r', running: false, retainedBy: {}, blank: false, updatedAt: 0, cwd: '/w/app' } },
-    phase: 'ready',
-    projectionsBySession: {},
-  })
-
-  const rowProps = (block: StartedToolCall | ToolResultNode, toolName = 'edit'): FileMutationRowProps => ({
-    useDisclosure, callId: 'c1', toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), cwd: '/w/app',
-    useContextMenu: contextMenuHook(), resolveFilePath: path => path,
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
+  const rowProps = (block: StartedToolCall | ToolResultNode, toolName = 'edit', over: Partial<FileMutationRowProps> = {}): FileMutationRowProps => ({
+    callId: 'c1', toolName,
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), cwd: '/w/app',
+    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    sessionId: SID,
     t,
-  } as FileMutationRowProps)
+    ...over,
+  } as unknown as FileMutationRowProps)
 
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  async function mountRow(block: StartedToolCall | ToolResultNode, toolName = 'edit', over: Partial<FileMutationRowProps> = {}) {
+    const mount = await mountComponent(FileMutationRow as never, rowProps(block, toolName, over) as never)
+    mounts.push(mount)
+    return mount
   }
 
-  it('shows patch titles, applied multi-file diffs, and stopped reasons together', () => {
+  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
+  const toggleRow = async (view: ComponentMount) => {
+    click(view.container.querySelector('[data-expandable]'))
+    await settle()
+  }
+
+  it('shows patch titles, applied multi-file diffs, and stopped reasons together', async () => {
     const output = 'Patch stopped after 1 of 3 operations.\nFailed:\nsource removal denied\n  destination b was written; source a remains'
     const block = settled({ call: { name: 'apply_patch', argsRaw: JSON.stringify({ input: '*** Begin Patch' }) },
       content: [{ type: 'text', text: output }], meta: { stopped: true, diffs: [
@@ -256,12 +268,12 @@ describe('FileMutationRow diff card', () => {
     expect(model.filePath).toBeUndefined()
     expect(model.state).toBe('error')
     expect(model.errorSummary).toBe('Patch stopped after 1 of 3 operations.')
-    const view = render(<FileMutationRow {...rowProps(block, 'apply_patch')} />)
-    expect(view.getByText('编辑')).toBeTruthy()
-    toggleRow(view)
+    const view = await mountRow(block, 'apply_patch')
+    expect(findText(view.container, '编辑')).toBeTruthy()
+    await toggleRow(view)
     expect(view.container.querySelectorAll('[data-diff]').length).toBeGreaterThan(0)
-    expect(view.getByText('created')).toBeTruthy()
-    expect(view.getByText('after')).toBeTruthy()
+    expect(findText(view.container, 'created')).toBeTruthy()
+    expect(findText(view.container, 'after')).toBeTruthy()
     expect(view.container.textContent).toContain(output)
   })
 
@@ -298,132 +310,130 @@ describe('FileMutationRow diff card', () => {
     expect(toolRowModel('apply_patch', settled({ call: { name: 'apply_patch', argsRaw }, isError: true }), '/w/app').fileTargets).toEqual(expected)
   })
 
-  it('opens each file a multi-file patch names without toggling the row', () => {
+  it('opens each file a multi-file patch names without toggling the row', async () => {
     const open = vi.fn()
     const openFile = vi.fn()
     const input = '*** Begin Patch\n*** Add File: docs/new.md\n+hi\n*** Update File: a.ts\n*** Move to: b.ts\n@@\n-x\n+y\n*** Delete File: old.txt\n*** End Patch'
     const block = settled({ call: { name: 'apply_patch', argsRaw: JSON.stringify({ input }) } })
-    const view = render(<FileMutationRow {...{ ...rowProps(block, 'apply_patch'), openFile, useContextMenu: contextMenuHook(open) }} />)
-    expect([...view.container.querySelectorAll('button')].map(button => button.textContent)).toEqual(['docs/new.md', 'b.ts'])
+    const view = await mountRow(block, 'apply_patch', { openFile, contextMenuPart: contextMenuHook(open) })
+    expect([...view.container.querySelectorAll('button')].map(element => element.textContent)).toEqual(['docs/new.md', 'b.ts'])
     expect(view.container.textContent).toContain('docs/new.md, a.ts → b.ts, old.txt')
     // Enter on a link stays with the link: the row does not expand. Activation is the native button's.
-    fireEvent.keyDown(view.getByRole('button', { name: 'docs/new.md' }), { key: 'Enter' })
+    keydown(button(view.container, 'docs/new.md'), 'Enter')
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: 'b.ts' }))
-    fireEvent.click(view.getByRole('button', { name: 'docs/new.md' }))
+    click(button(view.container, 'b.ts'))
+    click(button(view.container, 'docs/new.md'))
     expect(openFile.mock.calls).toEqual([['b.ts'], ['docs/new.md']])
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    fireEvent.contextMenu(view.getByRole('button', { name: 'docs/new.md' }))
+    button(view.container, 'docs/new.md')
+      ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     expect(open).toHaveBeenCalledWith({ kind: 'file', value: { sessionId: SID, path: 'docs/new.md' } }, expect.anything())
   })
 
-  it('keeps running and failed multi-file patches as plain summary text', () => {
+  it('keeps running and failed multi-file patches as plain summary text', async () => {
     const input = '*** Begin Patch\n*** Add File: /w/app/a.md\n+a\n*** Update File: /w/app/b.ts\n@@\n-x\n+y\n*** End Patch'
     const argsRaw = JSON.stringify({ input })
-    const live = render(<FileMutationRow {...rowProps(running({ name: 'apply_patch', argsRaw }), 'apply_patch')} />)
+    const live = await mountRow(running({ name: 'apply_patch', argsRaw }), 'apply_patch')
     expect(live.container.querySelectorAll('button')).toHaveLength(0)
     expect(live.container.textContent).toContain('a.md, b.ts')
-    cleanup()
     const stopped = settled({ call: { name: 'apply_patch', argsRaw }, meta: { stopped: true, diffs: DIFFS } })
-    const view = render(<FileMutationRow {...rowProps(stopped, 'apply_patch')} />)
+    const view = await mountRow(stopped, 'apply_patch')
     expect(view.container.querySelectorAll('button')).toHaveLength(0)
   })
 
-  it('collapses to the summary row; expanding reveals the applied diff card', () => {
-    const view = render(<FileMutationRow {...rowProps(settled())} />)
+  it('collapses to the summary row; expanding reveals the applied diff card', async () => {
+    const view = await mountRow(settled())
     // The diff card is collapsed by default — not in the DOM until expanded.
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    expect(view.queryByText('hello fixture')).toBeNull()
-    toggleRow(view)
+    expect(findText(view.container, 'hello fixture')).toBeUndefined()
+    await toggleRow(view)
     expect(view.container.querySelector('[data-diff]')).not.toBeNull()
-    expect(view.getByText('hello fixture')).toBeTruthy()
-    expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
+    expect(findText(view.container, 'hello fixture')).toBeTruthy()
+    expect(button(view.container, '复制')).toBeTruthy()
   })
 
-  it('the summary is a path link that opens the tool path through the host', () => {
+  it('the summary is a path link that opens the tool path through the host', async () => {
     const openFile = vi.fn()
-    const view = render(<FileMutationRow {...{ ...rowProps(settled()), openFile }} />)
+    const view = await mountRow(settled(), 'edit', { openFile })
     // The path link rides the collapsed summary, so it opens without expanding.
-    fireEvent.click(view.getByRole('button', { name: 'notes/demo.txt' }))
+    click(button(view.container, 'notes/demo.txt'))
     // The row passes the tool's own path; the injected openFile resolves it
     // against the session cwd (apply.ts), so the row must not resolve twice.
     expect(openFile).toHaveBeenCalledWith('notes/demo.txt')
   })
 
-  it('registers under write too, rendering a create as an added-only diff', () => {
+  it('registers under write too, rendering a create as an added-only diff', async () => {
     const writeArgs = '{"file_path":"notes/new.txt","content":"hello fixture\\n"}'
-    const view = render(<FileMutationRow {...rowProps(settled({
+    const view = await mountRow(settled({
       call: { name: 'write', argsRaw: writeArgs },
       meta: { diffs: [] },
-    }), 'write')} />)
+    }), 'write')
     // The collapsed row already carries the card's +/- totals beside the path.
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toContain('+1 -0')
-    toggleRow(view)
-    expect(view.getAllByText('+1')).toHaveLength(1)
-    expect(view.getAllByText('-0')).toHaveLength(1)
-    expect(view.getByText('hello fixture')).toBeTruthy()
+    await toggleRow(view)
+    expect(allText(view.container, '+1')).toHaveLength(1)
+    expect(allText(view.container, '-0')).toHaveLength(1)
+    expect(findText(view.container, 'hello fixture')).toBeTruthy()
   })
 
-  it('reflects the run state on its leading slot', () => {
-    const runningView = render(<FileMutationRow {...rowProps(running())} />)
+  it('reflects the run state on its leading slot', async () => {
+    const runningView = await mountRow(running())
     expect(runningView.container.querySelector('[data-state="running"]')).not.toBeNull()
-    cleanup()
-    const errorView = render(<FileMutationRow {...rowProps(settled({ isError: true }))} />)
+    const errorView = await mountRow(settled({ isError: true }))
     expect(errorView.container.querySelector('[data-state="error"]')).not.toBeNull()
     expect(errorView.container.querySelector('[data-state="error"] svg')).not.toBeNull()
   })
 
-  it('a mutation result with no metadata renders the summary row alone', () => {
-    const view = render(<FileMutationRow {...rowProps(settled({ meta: undefined }))} />)
+  it('a mutation result with no metadata renders the summary row alone', async () => {
+    const view = await mountRow(settled({ meta: undefined }))
     // No diff material: expanding shows the args-JSON body, never a diff card.
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     expect(view.container.querySelector('[data-diff]')).toBeNull()
   })
 
-  it('surfaces the result text when an errored mutation has no diff card', () => {
+  it('surfaces the result text when an errored mutation has no diff card', async () => {
     // Failed mutations have no diff; ToolRow keeps the model-facing error text.
-    const view = render(<FileMutationRow {...rowProps(settled({
+    const view = await mountRow(settled({
       isError: true,
       content: [{ type: 'text', text: 'old_string not found in notes/demo.txt' }],
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    expect(view.getByText('old_string not found in notes/demo.txt')).toBeTruthy()
+    expect(findText(view.container, 'old_string not found in notes/demo.txt')).toBeTruthy()
   })
 
-  it('falls back to the error name/code when an errored result has no text block', () => {
-    const view = render(<FileMutationRow {...rowProps(settled({
+  it('falls back to the error name/code when an errored result has no text block', async () => {
+    const view = await mountRow(settled({
       isError: true, content: [],
       error: { name: 'ToolError', code: 'sandbox_denied' },
-    }))} />)
-    expect(view.getByText('ToolError: sandbox_denied')).toBeTruthy()
+    }))
+    expect(findText(view.container, 'ToolError: sandbox_denied')).toBeTruthy()
   })
 
-  it('shows no error summary for a successful diff or a running call', () => {
+  it('shows no error summary for a successful diff or a running call', async () => {
     // ToolRow's error-color summary line is set only on the error state.
-    const ok = render(<FileMutationRow {...rowProps(settled())} />)
+    const ok = await mountRow(settled())
     expect(ok.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
-    cleanup()
-    const run = render(<FileMutationRow {...rowProps(running())} />)
+    const run = await mountRow(running())
     expect(run.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
   })
 
-  it('shows the stopped state when the call was interrupted', () => {
-    const view = render(<FileMutationRow {...rowProps(settled({
+  it('shows the stopped state when the call was interrupted', async () => {
+    const view = await mountRow(settled({
       isError: true,
       error: { name: 'ToolError', code: 'interrupted' },
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-state="stopped"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="stopped"] svg')).not.toBeNull()
-    expect(view.getByText('已停止').className).toContain('visuallyHidden')
+    expect(findText(view.container, '已停止')?.className).toContain('visuallyHidden')
     expect(view.container.querySelector('[class*="_stoppedSummary_"]')?.textContent).toBe('notes/demo.txt')
   })
 
-  it('renders a plain summary span when the call carries no file path', () => {
+  it('renders a plain summary span when the call carries no file path', async () => {
     // Empty args leave deriveFilePath undefined, so the summary is not a link.
-    const view = render(<FileMutationRow {...rowProps(settled({
+    const view = await mountRow(settled({
       call: { name: 'edit', argsRaw: '' },
-    }))} />)
+    }))
     expect(view.container.querySelector('[class*="_fileLink_"]')).toBeNull()
     expect(view.container.querySelector('[class*="_summary_"]')).not.toBeNull()
   })
@@ -458,5 +468,6 @@ describe('fileMutationToolview registration', () => {
     // Disposal removes each contribution (packages/AGENTS.md registry contract).
     disposeInjection()
     expect(registered.every(r => r.disposed)).toBe(true)
+    expect(disposers).toHaveLength(3)
   })
 })

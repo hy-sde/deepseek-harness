@@ -94,8 +94,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export interface ModelSelectInjected {
   /** Whether this session supports Agent-bound model inspection and selection. */
   available: boolean
-  /** The session's shared directory store (same instance the /model popup reads). */
-  directory: SnapshotStore<ModelDirectoryState>
+  /** The session's shared directory store (same instance the /model popup reads), bound as the `directory` source atom. */
+  sources: { directory: SnapshotStore<ModelDirectoryState> }
   /** Ensure the shared advisory catalog is loaded (errors land on the store). */
   load: () => void
   /**

@@ -278,7 +278,7 @@ export class SubagentRuntime extends TypertRemoteService {
         identityOf: session => identityProjection.stateOf(session).identity,
         catalogOf: session => subagentCatalogProjectionDefinition.wire.view(catalogProjection.stateOf(session)),
         emitLifecycle: this.emitLifecycle,
-        onDecisionReport: (childId, parentId, decision) => this.recordOpenDecision(childId, parentId, decision),
+        onDecisionReport: (childId, parentId, decision) =>{  this.recordOpenDecision(childId, parentId, decision) },
       }, () => this.maxActiveSubagents, { wakeCoalesceMs: this.config.wakeCoalesceMs.get() })
       ctx.effect(() => {
         this.attachStreamSupervision(childCtx)
@@ -290,7 +290,7 @@ export class SubagentRuntime extends TypertRemoteService {
         const timer = setInterval(() => {
           void this.runSupervision(Date.now()).catch(() => undefined)
         }, tickMs)
-        return () => clearInterval(timer)
+        return () =>{  clearInterval(timer) }
       }, 'subagents.supervisor()')
       this.manager = manager
       childCtx.effect(() => () => {

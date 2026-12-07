@@ -26,8 +26,8 @@ import type { InjectParams } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ClientSessionContext, InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { apply, inject } from '../src/client/index.ts'
-import { SkillRow as SkillToolRow } from '../src/client/SkillRow.tsx'
-import { SkillReference, type SkillReferenceInjected } from '../src/client/SkillReference.tsx'
+import { SkillRow as SkillToolRow } from '../src/client/SkillRow.ts'
+import { SkillReference, type SkillReferenceInjected } from '../src/client/SkillReference.ts'
 import { UserTextRegistry } from '../../ui-conversation/src/client/conversation/user-text-registry.ts'
 
 type SkillRow = { name: string; description: string; whenToUse?: string; path?: string; modelInvocable?: boolean }

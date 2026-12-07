@@ -12,14 +12,10 @@
 // still leave the path and image size visible.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import { contextMenuHook, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -29,9 +25,13 @@ import type { AttachmentId, ImageAttachmentRef } from '@deepseek-ai/dsh-attachme
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolImagesOwnerProps, ToolTreeProps } from '../src/client/contract/slots.ts'
 import { imageCardModel } from '../src/client/tool/models/image-card-model.ts'
-import { ReadImageRow, readImageToolview } from '../src/client/tool/toolviews/read-image-row.tsx'
+import { ReadImageRow, readImageToolview } from '../src/client/tool/toolviews/read-image-row.ts'
+import { click } from './native.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const SID = 's1' as SessionId
 const t: ToolTreeProps['t'] = makeTranslate(zh, commonZh)
@@ -94,19 +94,22 @@ const settled = (over?: Partial<ToolResultNode>): ToolResultNode => {
  * `MessageImageSource` is a union of a durable attachment arm and a
  * submission-echo preview arm, so the stub renders both.
  */
-const stubRenderSlot = (): PropsRenderSlots<'tool.call.images'>['renderSlot'] => (
-  vi.fn((_key: 'tool.call.images', owner: ToolImagesOwnerProps) => (
-    <div data-images>
-      {owner.images.map((image, index) => (
-        'attachment' in image ? (
-          <span key={image.attachment.attachmentId} data-image-id={image.attachment.attachmentId} />
-        ) : (
-          <span key={index} data-preview-url={image.preview.url} />
-        )
-      ))}
-    </div>
-  )) as unknown as PropsRenderSlots<'tool.call.images'>['renderSlot']
-)
+function stubRenderSlot() {
+  const calls: { key: string; owner: ToolImagesOwnerProps }[] = []
+  const renderSlot = ((h: never, key: string, owner: ToolImagesOwnerProps) => {
+    calls.push({ key, owner })
+    const builder = h as unknown as {
+      div: { attr(name: string, value: string): { children(...content: unknown[]): unknown } }
+      span: { key(key: string): { attr(name: string, value: string): unknown } }
+    }
+    return builder.div.attr('data-images', '').children(owner.images.map((image, index) => (
+      'attachment' in image
+        ? builder.span.key(image.attachment.attachmentId).attr('data-image-id', image.attachment.attachmentId)
+        : builder.span.key(String(index)).attr('data-preview-url', image.preview.url)
+    )))
+  }) as unknown as PropsRenderSlots<'tool.call.images'>['renderSlot']
+  return { renderSlot, calls }
+}
 
 /** Authenticated loader stand-in; the stub gallery never resolves it. */
 const loadImage: MessageImageLoader = vi.fn(() => Promise.reject(new Error('not used')))
@@ -266,62 +269,68 @@ describe('imageCardModel', () => {
 })
 
 describe('ReadImageRow keyed toolview', () => {
-  const list = () => createSnapshotStore<SessionListState>({
-    ids: [SID],
-    byId: { [SID]: { id: SID, displayTitle: 'r', running: false, blank: false, updatedAt: 0, cwd: '/w/app' } },
-    current: SID,
-    phase: 'ready',
-    projectionsBySession: {}, jobsBySession: {},
-    currentAddress: undefined,
-  } as unknown as SessionListState)
-
   const rowProps = (
     block: StartedToolCall | ToolResultNode,
     renderSlot?: PropsRenderSlots<'tool.call.images'>['renderSlot'],
     loader: MessageImageLoader = loadImage,
   ): Parameters<typeof ReadImageRow>[0] => ({
-    useDisclosure, callId: 'c1', toolName: 'read_image', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), renderSlot, loadImage: loader,
-    useContextMenu: contextMenuHook(), resolveFilePath: path => path,
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
+    callId: 'c1', toolName: 'read_image',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(), renderSlot, loadImage: loader,
+    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    sessionId: SID,
     t,
-  } as Parameters<typeof ReadImageRow>[0])
+  } as unknown as Parameters<typeof ReadImageRow>[0])
 
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+  async function mountRow(
+    block: StartedToolCall | ToolResultNode,
+    renderSlot?: PropsRenderSlots<'tool.call.images'>['renderSlot'],
+    loader: MessageImageLoader = loadImage,
+  ) {
+    const mount = await mountComponent(ReadImageRow as never, rowProps(block, renderSlot, loader) as never)
+    mounts.push(mount)
+    return mount
   }
 
-  it('classifies read_image into the read family so the row keeps its promises', () => {
+  const toggleRow = async (view: ComponentMount) => {
+    click(view.container.querySelector('[data-expandable]'))
+    await settle()
+  }
+
+  it('classifies read_image into the read family so the row keeps its promises', async () => {
     // Unclassified, read_image falls to `others`: a generic title and no filePath
     // (FILE_PATH_VARIANTS covers only read/write/edit), so the openable path the
     // row advertises would never be openable.
     const openFile = vi.fn()
-    const view = render(<ReadImageRow {...rowProps(settled(), stubRenderSlot())} openFile={openFile} />)
-    expect(view.container.querySelector('[data-variant]')?.getAttribute('data-variant')).toBe('read')
-    const link = view.container.querySelector('button[class*="fileLink"]')
+    const mount = await mountComponent(ReadImageRow as never, {
+      ...rowProps(settled(), stubRenderSlot().renderSlot), openFile,
+    } as never)
+    mounts.push(mount)
+    expect(mount.container.querySelector('[data-variant]')?.getAttribute('data-variant')).toBe('read')
+    const link = mount.container.querySelector('button[class*="fileLink"]')
     expect(link).not.toBeNull()
-    fireEvent.click(link!)
+    click(link)
     expect(openFile).toHaveBeenCalledWith('shots/card.png')
   })
 
-  it('expands to the image, dispatched through the tool-owned image slot', () => {
-    const renderSlot = stubRenderSlot()
-    const view = render(<ReadImageRow {...rowProps(settled(), renderSlot)} />)
+  it('expands to the image, dispatched through the tool-owned image slot', async () => {
+    const { renderSlot, calls } = stubRenderSlot()
+    const view = await mountRow(settled(), renderSlot)
     expect(view.container.querySelector('[data-images]')).toBeNull()
-    toggleRow(view)
+    await toggleRow(view)
     expect(view.container.querySelector('[data-images]')).not.toBeNull()
-    expect(renderSlot).toHaveBeenLastCalledWith('tool.call.images', {
-      images: [{ attachment: sampleImage }],
-      loadImage,
-      align: 'start',
+    expect(calls.at(-1)).toEqual({
+      key: 'tool.call.images',
+      owner: { images: [{ attachment: sampleImage }], loadImage, align: 'start' },
     })
     expect(view.container.querySelector(`[data-image-id="${sampleImage.attachmentId}"]`)).not.toBeNull()
   })
 
-  it('never prints the raw attachment object under the picture', () => {
+  it('never prints the raw attachment object under the picture', async () => {
     // The row's flattened output JSON.stringifies the image block the real content
     // carries, so the card takes its text from the derived envelope instead.
-    const view = render(<ReadImageRow {...rowProps(settled(), stubRenderSlot())} />)
-    toggleRow(view)
+    const view = await mountRow(settled(), stubRenderSlot().renderSlot)
+    await toggleRow(view)
     const text = view.container.textContent ?? ''
     expect(text).not.toContain('"attachmentId"')
     expect(text).not.toContain('"type": "image"')
@@ -329,63 +338,63 @@ describe('ReadImageRow keyed toolview', () => {
     expect(text).not.toContain('image/png image')
   })
 
-  it('shows the full path once, then the image size, under the picture', () => {
-    const view = render(<ReadImageRow {...rowProps(settled({ meta: imageMeta({ path: '/w/app/shots/card.png' }) }), stubRenderSlot())} />)
-    toggleRow(view)
+  it('shows the full path once, then the image size, under the picture', async () => {
+    const view = await mountRow(settled({ meta: imageMeta({ path: '/w/app/shots/card.png' }) }), stubRenderSlot().renderSlot)
+    await toggleRow(view)
     const lines = [...view.container.querySelectorAll('[class*="imageMeta"] > div')].map(line => line.textContent)
     expect(lines).toEqual(['/w/app/shots/card.png', '1496x260px，24588 字节'])
   })
 
-  it('names the original size of a downscaled image', () => {
+  it('names the original size of a downscaled image', async () => {
     const downscaled = { ...sampleImage, originalDimensions: { width: 2992, height: 520 } }
-    const view = render(<ReadImageRow {...rowProps(settled({ content: withImage(downscaled) } as never), stubRenderSlot())} />)
-    toggleRow(view)
+    const view = await mountRow(settled({ content: withImage(downscaled) } as never), stubRenderSlot().renderSlot)
+    await toggleRow(view)
     expect(view.container.textContent).toContain('1496x260px（由 2992x520px 缩小），24588 字节')
   })
 
-  it('keeps appended non-envelope text under the picture', () => {
-    const view = render(<ReadImageRow {...rowProps(settled({
+  it('keeps appended non-envelope text under the picture', async () => {
+    const view = await mountRow(settled({
       content: [...settled().content, { type: 'text', text: 'analysis: empty card' }],
-    } as never), stubRenderSlot())} />)
-    toggleRow(view)
+    } as never), stubRenderSlot().renderSlot)
+    await toggleRow(view)
     expect(view.container.textContent).toContain('analysis: empty card')
   })
 
-  it('keeps the result text readable when the attachment slot renders nothing', () => {
+  it('keeps the result text readable when the attachment slot renders nothing', async () => {
     // The attachment slot renders nothing in a deployment without the attachment
     // presentation plugin. That must not leave a blank card.
-    const emptySlot = vi.fn(() => null)
-    const view = render(<ReadImageRow {...rowProps(settled(), emptySlot as never)} />)
-    toggleRow(view)
+    const emptySlot = vi.fn()
+    const view = await mountRow(settled(), emptySlot as never)
+    await toggleRow(view)
     expect(emptySlot).toHaveBeenCalled()
     expect(view.container.querySelector('[data-images]')).toBeNull()
     expect(view.container.textContent).toContain('1496x260px，24588 字节')
   })
 
-  it('degrades to the text body when neither the slot nor the loader is supplied', () => {
-    const view = render(<ReadImageRow {...rowProps(settled(), undefined)} />)
-    toggleRow(view)
+  it('degrades to the text body when neither the slot nor the loader is supplied', async () => {
+    const view = await mountRow(settled(), undefined)
+    await toggleRow(view)
     expect(view.container.querySelector('[data-images]')).toBeNull()
   })
 
-  it('a running call renders the summary row alone', () => {
-    const renderSlot = stubRenderSlot()
-    const view = render(<ReadImageRow {...rowProps(running(), renderSlot)} />)
+  it('a running call renders the summary row alone', async () => {
+    const { renderSlot, calls } = stubRenderSlot()
+    const view = await mountRow(running(), renderSlot)
     expect(view.container.querySelector('[data-images]')).toBeNull()
-    expect(renderSlot).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(0)
   })
 
-  it('a refusal renders its error without an image card', () => {
+  it('a refusal renders its error without an image card', async () => {
     // read_image refuses a text-only route, a missing attachment service, and an
     // unreadable file. Claiming the key means this row owns those shapes too.
-    const renderSlot = stubRenderSlot()
-    const view = render(<ReadImageRow {...rowProps(settled({
+    const { renderSlot, calls } = stubRenderSlot()
+    const view = await mountRow(settled({
       isError: true,
       meta: undefined,
       content: [{ type: 'text', text: 'Error: model "x" does not declare image input' }],
-    } as never), renderSlot)} />)
+    } as never), renderSlot)
     expect(view.container.querySelector('[data-images]')).toBeNull()
-    expect(renderSlot).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(0)
     expect(view.container.textContent).toContain('does not declare image input')
   })
 

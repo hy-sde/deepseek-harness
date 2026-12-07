@@ -19,6 +19,8 @@ export interface JobsSectionState {
   settledOpen: boolean | null
   /** Whether each group shows every row instead of holding back the rows past its limit. */
   unfolded: Record<JobGroup, boolean>
+  /** Expanded observable row key, or null when every row is collapsed. */
+  expandedKey: string | null
 }
 
 /** The jobs section store's write set. */
@@ -26,15 +28,19 @@ type JobsSectionActions = {
   cleared: (draft: JobsSectionState, keys: readonly string[]) => void
   settledOpened: (draft: JobsSectionState, open: boolean) => void
   unfoldedSet: (draft: JobsSectionState, group: JobGroup, unfolded: boolean) => void
+  expandedKey: (draft: JobsSectionState, key: string | null) => void
 }
+
+/** The jobs section's shared store handle type. */
+export type JobsSectionStore = EngineStoreHandle<JobsSectionState, JobsSectionActions>
 
 /**
  * Declare the jobs section's store.
  * @returns the store handle to declare on the registration.
  */
-export function createJobsSectionStore(): EngineStoreHandle<JobsSectionState, JobsSectionActions> {
+export function createJobsSectionStore(): JobsSectionStore {
   return defineStore({
-    init: (): JobsSectionState => ({ cleared: {}, settledOpen: null, unfolded: { live: false, settled: false } }),
+    init: (): JobsSectionState => ({ cleared: {}, settledOpen: null, unfolded: { live: false, settled: false }, expandedKey: null }),
     actions: {
       /**
        * Hide settled rows from the section; the registry keeps their records.
@@ -62,6 +68,14 @@ export function createJobsSectionStore(): EngineStoreHandle<JobsSectionState, Jo
        */
       unfoldedSet: (d, group: JobGroup, unfolded: boolean) => {
         d.unfolded[group] = unfolded
+      },
+      /**
+       * Expand one observable row or collapse the open one.
+       * @param d - draft state.
+       * @param key - row key, or null to collapse every row.
+       */
+      expandedKey: (d, key: string | null) => {
+        d.expandedKey = key
       },
     },
   })

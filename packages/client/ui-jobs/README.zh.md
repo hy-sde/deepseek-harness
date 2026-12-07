@@ -53,7 +53,7 @@ kind: "package-reference"
 
 | 文件 | 角色 |
 |---|---|
-| [`src/client/JobsSection.tsx`](src/client/JobsSection.tsx) | 分栏：进行中与已结束的行、时长、停止控件、输出面板 |
+| [`./src/client/JobsSection.ts`](./src/client/JobsSection.ts) | 分栏：进行中与已结束的行、时长、停止控件、输出面板 |
 | [`src/client/jobs-store.ts`](src/client/jobs-store.ts) | 按 Session 保存已清空行的 store |
 | [`src/client/index.ts`](src/client/index.ts) | 会话面板分栏注册与词典 |
 | [`src/client/locales.ts`](src/client/locales.ts) | `job` 命名空间文案（zh 为事实源） |

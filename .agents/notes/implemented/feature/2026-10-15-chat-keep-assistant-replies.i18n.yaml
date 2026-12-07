@@ -18,8 +18,8 @@
   en: 352c5bdf25c09c62
   zh: 24878584535b4d57
 /agent-note-keep-every-assistant-reply-when-a-turn-folds/decision/implementation:
-  en: e40156780daec8fe
-  zh: 4447a61c2b1574c8
+  en: ee6b801c52b2d947
+  zh: 9a974c26119ade7e
 /agent-note-keep-every-assistant-reply-when-a-turn-folds/alternatives-considered:
   en: 28694c0a82df72ac
   zh: 8f6f81c833cf8f2c
@@ -27,5 +27,5 @@
   en: d648f688c7e6c87d
   zh: d84f1a43de8992b2
 /agent-note-keep-every-assistant-reply-when-a-turn-folds/testing:
-  en: 70133688614f2a5c
-  zh: 931a2710211ced3f
+  en: 9e097ea48f99def3
+  zh: 0be5c3cb19512260

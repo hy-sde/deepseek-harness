@@ -1,74 +1,79 @@
 // @vitest-environment jsdom
 /** The General settings switch follows the accepted Host value and reports refused or failed writes. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { mountComponent, makeTranslate, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import { SettingsRow, type CardSettings } from '../src/client/SettingsRow.tsx'
+import { SettingsRow, type CardSettings } from '../src/client/SettingsRow.ts'
 import { en } from '../src/client/locales.ts'
 
-afterEach(cleanup)
-type Props = Parameters<typeof SettingsRow>[0]
+afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function fixture(snapshot: Partial<ConfigFormSnapshot<CardSettings>> = {}) {
-  let current: ConfigFormSnapshot<CardSettings> = {
+  const store = createSnapshotStore<ConfigFormSnapshot<CardSettings>>({
     status: 'ready', value: { enabled: true }, base: {}, user: {}, revision: 0, writable: true, ...snapshot,
-  }
-  const listeners = new Set<() => void>()
-  const form = {
-    getSnapshot: () => current,
-    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-  }
+  })
   const setEnabled = vi.fn(async (enabled: boolean) => {
-    current = { ...current, value: { enabled } }
-    for (const listener of listeners) listener()
+    store.set({ ...store.getSnapshot(), value: { enabled } })
     return true
   })
-  const props = { useCardSettings: bindSnapshotSelector(form), setEnabled, t: makeTranslate(en) } as Props
-  return { props, setEnabled }
+  const props = { sources: { cardSettings: store }, setEnabled, t: makeTranslate(en) }
+  return { props, setEnabled, store }
 }
+
+const switchButton = (container: HTMLElement): HTMLButtonElement | null =>
+  container.querySelector<HTMLButtonElement>('button[role="switch"]')
 
 it('shows the accepted value with its copy and writes a toggle', async () => {
   const { props, setEnabled } = fixture()
-  render(<SettingsRow {...props} />)
-  expect(screen.getByText(en['settings.title'])).toBeTruthy()
-  expect(screen.getByText(en['settings.description'])).toBeTruthy()
-  expect(screen.queryByText(en['settings.details'])).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: en['settings.detailsLabel'] }))
-  expect(screen.getByRole('tooltip').textContent).toBe(en['settings.details'])
-  const toggle = screen.getByRole('switch', { name: en['settings.title'] })
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
+  const mount = await mountComponent(SettingsRow as never, props as never)
+  expect(mount.container.textContent).toContain(en['settings.title'])
+  expect(mount.container.textContent).toContain(en['settings.description'])
+  expect(mount.container.textContent).not.toContain(en['settings.details'])
+  mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${en['settings.detailsLabel']}"]`)!.click()
+  await settle()
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(en['settings.details'])
+  const toggle = switchButton(mount.container)!
   expect(toggle.getAttribute('aria-checked')).toBe('true')
-  fireEvent.click(toggle)
-  await waitFor(() => { expect(toggle.getAttribute('aria-checked')).toBe('false') })
+  toggle.click()
+  await vi.waitFor(() => { expect(switchButton(mount.container)?.getAttribute('aria-checked')).toBe('false') })
   expect(setEnabled).toHaveBeenCalledWith(false)
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(mount.container.querySelector('[role="alert"]')).toBeNull()
+  await mount.dispose()
 })
 
 it.each(['refused', 'rejected'] as const)('keeps the accepted value and reports a %s write', async (failure) => {
   const { props, setEnabled } = fixture()
   if (failure === 'refused') setEnabled.mockResolvedValueOnce(false)
   else setEnabled.mockRejectedValueOnce(new Error('Disconnected'))
-  render(<SettingsRow {...props} />)
-  fireEvent.click(screen.getByRole('switch'))
-  expect((await screen.findByRole('alert')).textContent).toBe(en['settings.error'])
-  expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
+  const mount = await mountComponent(SettingsRow as never, props as never)
+  switchButton(mount.container)!.click()
+  const alert = await vi.waitFor(() => {
+    const found = mount.container.querySelector('[role="alert"]')
+    if (found === null) throw new Error('no alert yet')
+    return found
+  })
+  expect(alert.textContent).toBe(en['settings.error'])
+  expect(switchButton(mount.container)?.getAttribute('aria-checked')).toBe('true')
+  await mount.dispose()
 })
 
 it('disables the switch while a write is pending and until the Host value is ready and writable', async () => {
   const { props, setEnabled } = fixture()
   const pending = Promise.withResolvers<boolean>()
   setEnabled.mockReturnValueOnce(pending.promise)
-  render(<SettingsRow {...props} />)
-  fireEvent.click(screen.getByRole('switch'))
-  await waitFor(() => { expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true) })
+  const mount = await mountComponent(SettingsRow as never, props as never)
+  switchButton(mount.container)!.click()
+  await vi.waitFor(() => { expect(switchButton(mount.container)?.hasAttribute('disabled')).toBe(true) })
   pending.resolve(true)
-  await waitFor(() => { expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(false) })
-  cleanup()
+  await vi.waitFor(() => { expect(switchButton(mount.container)?.hasAttribute('disabled')).toBe(false) })
+  await mount.dispose()
   for (const snapshot of [{ status: 'loading' as const, value: undefined }, { writable: false }]) {
-    const view = render(<SettingsRow {...fixture(snapshot).props} />)
-    const toggle = view.getByRole('switch')
+    const view = await mountComponent(SettingsRow as never, fixture(snapshot).props as never)
+    const toggle = switchButton(view.container)!
     expect(toggle.hasAttribute('disabled')).toBe(true)
     expect(toggle.getAttribute('aria-checked')).toBe(snapshot.status === 'loading' ? 'false' : 'true')
-    view.unmount()
+    await view.dispose()
   }
 })

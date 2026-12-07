@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { $createParagraphNode, $createTextNode, $getRoot, createEditor } from 'lexical'
 import { registerPlainText } from '@lexical/plain-text'
-import { ReferenceChipNode } from '../src/client/input/editor/chip-node.tsx'
+import { ReferenceChipNode } from '../src/client/input/editor/chip-node.ts'
 import { TextRefNode } from '../src/client/input/editor/text-ref.ts'
 import { registerReferenceActivation } from '../src/client/input/editor/reference-activation.ts'
 

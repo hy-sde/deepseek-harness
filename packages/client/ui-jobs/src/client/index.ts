@@ -6,8 +6,8 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { JobId } from '@deepseek-ai/dsh-jobs/types'
-import { JobsRunningIndicator, JobsSection } from './JobsSection.tsx'
-import type { JobsRunningIndicatorInjected, JobsSectionInjected } from './JobsSection.tsx'
+import { JobsRunningIndicator, JobsSection } from './JobsSection.ts'
+import type { JobsRunningIndicatorInjected, JobsSectionInjected } from './JobsSection.ts'
 import { createJobsSectionStore } from './jobs-store.ts'
 import type {} from '@deepseek-ai/dsh-api-job-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -23,7 +23,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-export type { JobsRunningIndicatorInjected, JobsRunningIndicatorProps, JobsSectionProps, JobsSectionInjected } from './JobsSection.tsx'
+export type { JobsRunningIndicatorInjected, JobsRunningIndicatorProps, JobsSectionProps, JobsSectionInjected } from './JobsSection.ts'
 
 /** Required services: the jobs rosters, observations, and kill, the slot registry, and dictionaries. */
 export const inject = ['jobs', 'slots', 'locale']
@@ -46,7 +46,7 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       store: createJobsSectionStore(),
       inject: (): JobsSectionInjected => ({
-        hooks: { jobs: ctx.jobs.state },
+        sources: { jobs: ctx.jobs.state },
         watchRows: sessionId => ctx.jobs.watchRows(sessionId),
         observe: (sessionId, id) => ctx.jobs.observe(sessionId, id),
         // The brand is nominal typing only; the row key is the registry id the
@@ -62,7 +62,7 @@ export function apply(ctx: ClientContext): void {
     order: 20,
     locale: NS,
     inject: (): JobsRunningIndicatorInjected => ({
-      hooks: { jobs: ctx.jobs.state },
+      sources: { jobs: ctx.jobs.state },
       watchRows: sessionId => ctx.jobs.watchRows(sessionId),
     }),
   }, JobsRunningIndicator))

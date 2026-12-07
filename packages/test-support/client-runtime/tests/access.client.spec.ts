@@ -44,7 +44,7 @@ describe('StaticRemoteAccess', () => {
 })
 
 describe('allow-all access', () => {
-  it('allows every action through the props Hooks and a predicate-less service', async () => {
+  it('allows every action through the hand-built props answers and a predicate-less service', async () => {
     expect([
       allowAllAccess.useRemoteAccess(GUARDED),
       allowAllAccess.useAccess(GUARDED),
@@ -59,12 +59,12 @@ describe('allow-all access', () => {
 })
 
 describe('staticAccessPlugin', () => {
-  it('provides the fixed-answer service and the matching global-resource Hook', async () => {
+  it('provides the fixed-answer service and the matching global-resource keyed source', async () => {
     const root = new Context()
     let contribution: RootStandardSourceContribution | undefined
     root.provide('slots', { provideRoot: (value: RootStandardSourceContribution) => { contribution = value; return () => {} } } as never)
     await root.plugin(staticAccessPlugin(action => action === GUARDED)).await()
-    const hook = contribution?.keyedHooks?.['remoteAccess']
+    const hook = contribution?.keyedSources?.['remoteAccess']
     expect(hook?.(GUARDED)?.getSnapshot()).toBe(true)
     expect(hook?.('session/fork')?.getSnapshot()).toBe(false)
     expect(root.get('remoteAccess')?.source('session', 's1', 'session/fork').getSnapshot()).toBe(false)
@@ -76,7 +76,7 @@ describe('staticAccessPlugin', () => {
     let contribution: RootStandardSourceContribution | undefined
     root.provide('slots', { provideRoot: (value: RootStandardSourceContribution) => { contribution = value; return () => {} } } as never)
     await root.plugin(allowAllAccessPlugin).await()
-    expect(contribution?.keyedHooks?.['remoteAccess']?.('session/fork')?.getSnapshot()).toBe(true)
+    expect(contribution?.keyedSources?.['remoteAccess']?.('session/fork')?.getSnapshot()).toBe(true)
     await root.fiber.dispose()
   })
 })

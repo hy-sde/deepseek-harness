@@ -10,63 +10,96 @@
 
 .workbook {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
-  color-scheme: light;
-  /* FortuneSheet's white controls need light-scheme text even in a dark app. */
-  color: CanvasText;
 }
 
-/* Hide editing handles and redundant controls within the read-only preview. */
-.workbook :global(.fortune-stat-area),
-.workbook :global(.luckysheet-sheets-item-function),
-.workbook :global(.fortune-cols-freeze-handle),
-.workbook :global(.fortune-rows-freeze-handle) {
-  display: none;
-}
-
-.workbook :global(.luckysheet-sheet-area div.luckysheet-sheets-item) {
-  padding-right: 5px;
-}
-
-.workbook :global(.luckysheet-sheet-area) {
-  padding: 0;
-}
-
-.workbook :global(#luckysheet-sheet-content) {
+.gridViewport {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--dsw-alias-bg-layer-0, Canvas);
 }
 
-.workbook :global(.fortune-sheettab-container) {
-  flex: 1;
-  min-width: 0;
-  max-width: 100%;
+.grid {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
 }
 
-.workbook :global(.fortune-sheettab-container .fortune-sheettab-container-c) {
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.workbook :global(.fortune-sheettab-scroll),
-.workbook :global(.fortune-sheet-area-right) {
-  flex: none;
-}
-
-.workbook :global(.fortune-fx-input-container) {
-  min-width: 0;
-}
-
-.workbook :global(.fortune-fx-input) {
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+.grid th,
+.grid td {
+  box-sizing: border-box;
+  max-width: 320px;
+  padding: 3px 6px;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.12));
+}
+
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--dsw-alias-bg-layer-2, #f3f3f3);
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+  text-align: center;
+}
+
+.corner {
+  left: 0;
+  z-index: 2;
+}
+
+.rowIndex,
+.colIndex {
+  position: sticky;
+  background: var(--dsw-alias-bg-layer-2, #f3f3f3);
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+  text-align: center;
+}
+
+.rowIndex {
+  left: 0;
+  z-index: 1;
+}
+
+.cell {
+  background: var(--dsw-alias-bg-layer-0, Canvas);
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.12));
   scrollbar-width: none;
+}
+
+.tab {
+  flex: none;
+  padding: 4px 10px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tabActive {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.06));
 }
 
 .notice {
@@ -90,7 +123,7 @@
 .formulaWarning {
   position: absolute;
   top: 4px;
-  left: 142px;
+  left: 52px;
   z-index: 3;
   display: flex;
   width: 20px;
@@ -112,10 +145,6 @@
     background: var(--dsw-alias-state-warn-tertiary);
     outline: none;
   }
-}
-
-.withFormulaWarning :global(.fortune-fx-input) {
-  padding-left: 24px;
 }
 
 .status {

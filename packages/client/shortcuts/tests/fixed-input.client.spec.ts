@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { fireEvent } from '@testing-library/dom'
 import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
@@ -13,6 +12,12 @@ import type { ShortcutsConfig } from '../src/types.ts'
 
 let dispose: (() => void) | undefined
 afterEach(() => { dispose?.(); document.body.replaceChildren(); vi.restoreAllMocks(); vi.useRealTimers(); localStorage.clear() })
+const composition = (input: HTMLElement, type: 'compositionstart' | 'compositionend') => {
+  input.dispatchEvent(new CompositionEvent(type, { bubbles: true }))
+}
+const focusIn = (target: HTMLElement) => { target.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) }
+const pointerDown = (target: HTMLElement) => { target.dispatchEvent(new Event('pointerdown', { bubbles: true })) }
+const blurWindow = () => { window.dispatchEvent(new Event('blur')) }
 const press = (target: EventTarget, extra: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, ...extra })
   target.dispatchEvent(event)
@@ -36,10 +41,10 @@ it('runs fixed handlers after local ownership and preserves their consumption fo
   fixed.mockImplementation((event) => { if (event.type === 'keydown') event.consume() })
   expect(press(input).defaultPrevented).toBe(true)
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPrevented: true }), expect.anything(), expect.any(Function))
-  fireEvent.compositionStart(input)
+  composition(input, 'compositionstart')
   press(input)
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', gesture: { composing: true } })
-  fireEvent.compositionEnd(input)
+  composition(input, 'compositionend')
   press(input)
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', gesture: { composing: true } })
 })
@@ -60,7 +65,7 @@ it('resets sequences when local controls stop propagation, including two inputs 
 
 it('resets on focus, pointer, blur, and modal transitions even when focus stays unchanged', async () => {
   const { input, fixed } = mount()
-  fireEvent.focusIn(input); fireEvent.pointerDown(input); fireEvent.blur(window)
+  focusIn(input); pointerDown(input); blurWindow()
   expect(fixed.mock.calls.map(([event]) => event.type)).toEqual(['reset', 'reset', 'reset'])
   const dialog = document.createElement('div')
   dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true')
@@ -88,7 +93,7 @@ it('releases listeners, modal observation, and pending local-input resets on dis
   input.addEventListener('keydown', (event) => { event.stopPropagation() }, { once: true })
   press(input)
   dispose?.()
-  fireEvent.focusIn(input); fireEvent.pointerDown(input); fireEvent.blur(window); press(input)
+  focusIn(input); pointerDown(input); blurWindow(); press(input)
   const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true')
   document.body.append(dialog)
   await vi.runOnlyPendingTimersAsync()
@@ -151,7 +156,7 @@ it('delivers resets and skips an observer removed earlier in the same dispatch',
     service.observeFixedInput(first)
     const removed = vi.fn()
     off = service.observeFixedInput(removed)
-    fireEvent.focusIn(document.body)
+    focusIn(document.body)
     expect(first).toHaveBeenLastCalledWith({ type: 'reset' })
     expect(removed).not.toHaveBeenCalled()
   } finally { await ctx.fiber.dispose() }

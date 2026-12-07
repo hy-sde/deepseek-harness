@@ -39,7 +39,7 @@ export interface GoalActivationSnapshot {
 
 /** Registrant-private observable source bound by the slot renderer. */
 export interface GoalActivationInjected {
-  readonly hooks: {
+  readonly sources: {
     readonly goalActivation: HostObservable<GoalActivationSnapshot>
   }
 }

@@ -58,9 +58,9 @@ describe('LinkIcon', () => {
   })
 
   it('defaults to the 14px inline link seat; size and className land on the svg', async () => {
-    const { container } = (await renderNativeIcon(LinkIconRegular, { kind: "url" }))
+    const { container } = (await renderNativeIcon(LinkIconRegular, { kind: 'url' }))
     expect(container.querySelector('svg')!.getAttribute('width')).toBe('14')
-    const sized = (await renderNativeIcon(LinkIconRegular, { kind: "folder", size: 20, className: "x" }))
+    const sized = (await renderNativeIcon(LinkIconRegular, { kind: 'folder', size: 20, className: 'x' }))
     const svg = sized.container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('20')
     expect(svg.getAttribute('height')).toBe('20')
@@ -68,7 +68,7 @@ describe('LinkIcon', () => {
   })
 
   it('offers medium artwork with a 1.3px stroke', async () => {
-    const { container } = (await renderNativeIcon(LinkIconMedium, { kind: "url" }))
+    const { container } = (await renderNativeIcon(LinkIconMedium, { kind: 'url' }))
     expect(container.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.3')
   })
 })
@@ -116,13 +116,13 @@ const SITE_URLS: string[] = [
 
 /** The single path data of the mark a URL renders. */
 async function glyphPath(href: string): Promise<string> {
-  const { container } = (await renderNativeIcon(LinkIconMedium, { kind: "url", href: href }))
+  const { container } = (await renderNativeIcon(LinkIconMedium, { kind: 'url', href: href }))
   return container.querySelector('path')!.getAttribute('d')!
 }
 
 describe('LinkIcon site marks', () => {
   it('draws each mapped site its own mark, not the globe', async () => {
-    const globe = (await renderNativeIcon(LinkIconMedium, { kind: "url" })).container.querySelector('path')!.getAttribute('d')
+    const globe = (await renderNativeIcon(LinkIconMedium, { kind: 'url' })).container.querySelector('path')!.getAttribute('d')
     const marks = await Promise.all(SITE_URLS.map(glyphPath))
     expect(marks).not.toContain(globe)
     // Thirty-seven destinations, thirty-four mapped sites: the three extra
@@ -157,17 +157,17 @@ describe('LinkIcon site marks', () => {
     ['a destination that is not a URL', 'src/index.ts'],
     ['a single-label host', 'https:///a'],
   ])('keeps the globe for %s', async (_case, href) => {
-    const globe = (await renderNativeIcon(LinkIconMedium, { kind: "url" })).container.querySelector('svg')!.outerHTML
-    expect((await renderNativeIcon(LinkIconMedium, { kind: "url", href: href })).container.querySelector('svg')!.outerHTML).toBe(globe)
+    const globe = (await renderNativeIcon(LinkIconMedium, { kind: 'url' })).container.querySelector('svg')!.outerHTML
+    expect((await renderNativeIcon(LinkIconMedium, { kind: 'url', href: href })).container.querySelector('svg')!.outerHTML).toBe(globe)
   })
 
   it('ignores the destination for file categories', async () => {
-    const plain = (await renderNativeIcon(LinkIconMedium, { kind: "code" })).container.querySelector('svg')!.outerHTML
-    expect((await renderNativeIcon(LinkIconMedium, { kind: "code", href: "https://github.com/a" })).container.querySelector('svg')!.outerHTML).toBe(plain)
+    const plain = (await renderNativeIcon(LinkIconMedium, { kind: 'code' })).container.querySelector('svg')!.outerHTML
+    expect((await renderNativeIcon(LinkIconMedium, { kind: 'code', href: 'https://github.com/a' })).container.querySelector('svg')!.outerHTML).toBe(plain)
   })
 
   it('sizes the site mark through the shared seat', async () => {
-    const { container } = (await renderNativeIcon(LinkIconMedium, { kind: "url", href: "https://github.com/a", size: 20, className: "x" }))
+    const { container } = (await renderNativeIcon(LinkIconMedium, { kind: 'url', href: 'https://github.com/a', size: 20, className: 'x' }))
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('20')
     expect(svg.getAttribute('height')).toBe('20')

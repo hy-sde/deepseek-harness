@@ -21,24 +21,25 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { WorkspaceFileParams } from '@deepseek-ai/dsh-api-workspace-files/client'
-import { SummaryPreview, SummaryTitle } from './SummaryPreview.tsx'
-import { TextPreview } from './TextPreview.tsx'
-import type { TextPreviewInjected } from './TextPreview.tsx'
-import { TextTitle } from './TextTitle.tsx'
+import { SummaryPreview, SummaryTitle } from './SummaryPreview.ts'
+import { TextPreview } from './document/TextPreview.ts'
+import type { TextPreviewInjected } from './document/TextPreview.ts'
+import { TextTitle } from './TextTitle.ts'
 import { TEXTPREVIEW_ID, textDefinition } from './definition.ts'
-import { textFace } from './face.ts'
+import { textFace } from './document/face.ts'
 import { createReadPage } from './rpc.ts'
 import { createTextStore } from './store.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { DocumentPreviewRegistry } from './document/registry.ts'
-import { documentTabInfoFactory } from './document/contract.ts'
 import { apply as registerText } from './text/index.ts'
 import { apply as registerMarkdown } from './markdown/index.ts'
 import { apply as registerHtml } from './html/index.ts'
 import { apply as registerImage } from './image/index.ts'
 import { apply as registerPdf } from './pdf/index.ts'
 import { apply as registerCode } from './code/index.ts'
-import { apply as registerOffice } from './office/index.ts'
+import { apply as registerOffice, OFFICE_BODY_ID } from './office/index.ts'
+import { LazyPdfBody } from './pdf/LazyPdfBody.ts'
+import { pdfBodyRegistration } from './pdf/index.ts'
 import { apply as registerExcel } from './excel/index.ts'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type { DocumentPreviewConfig } from '../types.ts'
@@ -48,12 +49,12 @@ import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from '../defaults.ts'
 // surface is `apply`, `inject`, and the store factory another registration may
 // share, plus the types a consumer of the seat or the store names.
 export type { SidebarDocumentPreviewKey } from './locales.ts'
-export type { TextPreviewProps } from './TextPreview.tsx'
-export type { TextInjected } from './face.ts'
+export type { TextPreviewProps } from './document/TextPreview.ts'
+export type { TextInjected } from './document/face.ts'
 export type { ReadDocumentBytes, DocumentFileBytes, ReadWorkspaceFilePage, SessionFile, WorkspaceFilesReadRemote } from './rpc.ts'
 export type { TextPage, TextState, TextStore, TextTabState } from './store.ts'
-export type { DocumentContent, DocumentPreviewProps, DocumentTextPage } from './document/contract.ts'
-export type { DocumentLoadMode, DocumentPreviewDefinition } from './document/registry.ts'
+export type { DocumentContent, DocumentPreviewProps, DocumentTextPage } from './contract/document.ts'
+export type { DocumentLoadMode, DocumentPreviewDefinition } from './contract/document.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -113,14 +114,14 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
     {
       name: 'sidebar.right.pane.tab', key: TEXTPREVIEW_ID, locale: NS, store,
       children: {
-        'sidebar.right.tab.document': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+        'sidebar.right.tab.document': { kind: 'keyed', scope: 'session' },
         'sidebar.right.tab.document.actions': { kind: 'list', scope: 'session' },
         'sidebar.right.tab.document.unpreviewable': { kind: 'list', scope: 'session' },
-        'sidebar.right.tab.document.action': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+        'sidebar.right.tab.document.action': { kind: 'keyed', scope: 'session' },
       },
       inject: (sessionId, actions): TextPreviewInjected => ({
         ...face(sessionId, actions),
-        hooks: { documentPreviews: source },
+        sources: { documentPreviews: source },
       }),
     },
     TextPreview,
@@ -135,6 +136,10 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   registerImage(ctx)
   registerPdf(ctx)
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)
+  const officePdf = pdfBodyRegistration(ctx)
+  ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.office.pdf', () => ctx.slots.register({
+    name: 'sidebar.right.tab.document.office.pdf', key: OFFICE_BODY_ID, locale: 'sidebarPdf', ...officePdf,
+  }, LazyPdfBody)))
   registerExcel(ctx, config.excel.get() ?? EXCEL_DEFAULTS)
   registerCode(ctx)
   const summaryId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction'

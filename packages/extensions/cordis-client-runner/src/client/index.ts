@@ -69,7 +69,7 @@ export interface CordisRunnerFace {
   readonly lastRunError: CordisObservable<ReadonlyMap<CordisDynamicPluginId, CordisRunFailure>>
   /**
    * This page's last render crash per definition: a browser half that loaded
-   * cleanly and then broke while React rendered it. Page-local and current by
+   * cleanly and then broke while the Client rendered it. Page-local and current by
    * construction — cleared when the package stops, is retracted, or loads again —
    * which is what makes it safe for a row to render directly. The host keeps its
    * own last-across-pages copy for the model; the two have different owners and

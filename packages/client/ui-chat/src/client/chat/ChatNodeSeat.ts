@@ -1,84 +1,79 @@
-import { Component, Mount, UiAtom } from '@effect/ui'
+/** One ordered Chat row: process visibility plus the keyed node renderer at its position. */
+import { UiAtom } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema, Stream } from 'effect'
+import { Schema } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { atomRead, createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { atomRead, createSnapshotStore, SnapshotAtoms, propsFamily } from '@deepseek-ai/dsh-client-store'
 import { componentProps, JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatNodeOwnerProps, ChatFlowSlotProps } from '../contract/slots.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
-import type { ChatSnapshot, ChatTurnProcessPresentation } from '../contract/snapshot.ts'
+import type { ChatTurnProcessPresentation } from '../contract/snapshot.ts'
+import type { ConversationTurnDataMap } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { turnProcessOpen } from '../stores.ts'
-import { FlowHiddenController, hiddenOrCollapsing } from './flow-motion.ts'
+import { HiddenBox } from './hidden-box.ts'
 import css from './ChatView.module.css'
 
-export type ChatNodeSeatProps = Pick<ChatFlowSlotProps, 'sources' | 'keyedSources' | 'store' | 'actions' | 'renderSlot' | 'renderFactorySlot' | 't' | 'deferCollapse'>
-  & ChatNodeOwnerProps & { readonly nodeKey: string; readonly nodeStore: ChatSnapshot['nodes'] }
+/** Props the flow binds for one node row. */
+export type ChatNodeSeatProps = Pick<
+  ChatFlowSlotProps,
+  'sources' | 'keyedSources' | 'renderSlot' | 'renderFactorySlot' | 'store' | 'actions' | 't'
+> & Pick<ChatNodeOwnerProps, 'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'loadImage' | 'motion' | 'markdown'> & {
+  readonly nodeKey: string
+  readonly groupPart?: string | undefined
+  readonly deferCollapse: boolean
+}
 
 const NodeRead = atomRead('ChatNodeSeat.node', (node: ChatNode | undefined) => node)
-const BottomRead = atomRead('ChatNodeSeat.bottom', (bottom: boolean) => bottom)
+const BottomRead = atomRead('ChatNodeSeat.bottom', (bottom: boolean | undefined) => bottom)
 const ProcessRead = atomRead('ChatNodeSeat.process', (process: ChatTurnProcessPresentation | undefined) => process)
 const PolicyRead = atomRead('ChatNodeSeat.policy', (policy: ChatPresentationPolicy) => policy)
-const StoredOpen = UiAtom.family(Atom.family((props: ChatNodeSeatProps) => Atom.make(get => {
+const StoredOpen = UiAtom.family(propsFamily((props: ChatNodeSeatProps) => Atom.make((get) => {
   const presentation = get(props.keyedSources.chatNodeProcess(props.nodeKey))
   const spec = presentation?.spec
   return spec !== undefined && turnProcessOpen(get(props.store), spec,
-    get(props.keyedSources.chatNodeBottom(props.nodeKey)) && props.deferCollapse)
+    get(props.keyedSources.chatNodeBottom(props.nodeKey)) === true && props.deferCollapse)
 })), { name: 'ChatNodeSeat.storedOpen' })
-
-const HideNode = Mount.make('ChatNodeSeat.hide', { args: componentProps<{
-  motion: ChatNodeSeatProps['motion']; hidden: boolean; member: boolean; reveal: () => void
-  reset: ReturnType<typeof createSnapshotStore<number>>
-}>() }, (element: HTMLDivElement, _args, changes) => Effect.gen(function*() {
-  let controller: FlowHiddenController | undefined
-  let motion: ChatNodeSeatProps['motion']
-  let hidden = false
-  yield* Effect.addFinalizer(() => Effect.sync(() => { controller?.dispose() }))
-  yield* Stream.runForEach(changes, args => Effect.sync(() => {
-    if (controller === undefined || motion !== args.motion) {
-      controller?.dispose(); motion = args.motion
-      controller = new FlowHiddenController(motion)
-      controller.ref(element)
-    }
-    controller.commit(args.hidden, args.reveal)
-    if (!hidden && args.hidden && args.member && hiddenOrCollapsing(element)) args.reset.set(args.reset.getSnapshot() + 1)
-    hidden = args.hidden
-  }))
-  return Component.noop
-}))
 
 type RoutedOwner = { [Kind in ChatNode['kind']]: ChatNodeOwnerProps & { readonly node: ChatNode<Kind> } }[ChatNode['kind']]
 
+
+
+/**
+ * One row of the ordered Chat flow. Visibility and disclosure resets follow
+ * the owning viewport's fold clock; the keyed renderer never remounts when
+ * only its visibility changes.
+ */
 export const ChatNodeSeat = Html.component({
-  name: 'ChatNodeSeat', props: componentProps<ChatNodeSeatProps>(),
-  model: componentProps<{ reset: ReturnType<typeof createSnapshotStore<number>>; resetAtom: Atom.Atom<number>; atoms: SnapshotAtoms }>(),
+  name: 'ChatNodeSeat',
+  props: componentProps<ChatNodeSeatProps>(),
+  model: componentProps<{ reset: ReturnType<typeof createSnapshotStore<number>>; atoms: SnapshotAtoms }>(),
   message: Schema.Never,
   reads: {
+    storedOpen: { owner: StoredOpen, select: (_model, props) => props },
     node: { owner: NodeRead, select: (_model, props) => props.keyedSources.chatNode(props.nodeKey) },
     bottom: { owner: BottomRead, select: (_model, props) => props.keyedSources.chatNodeBottom(props.nodeKey) },
     process: { owner: ProcessRead, select: (_model, props) => props.keyedSources.chatNodeProcess(props.nodeKey) },
     policy: { owner: PolicyRead, select: (_model, props) => props.sources.presentation },
-    storedOpen: { owner: StoredOpen, select: (_model, props) => props },
   },
 }).make({
   init: () => {
     const reset = createSnapshotStore(0)
-    const atoms = new SnapshotAtoms()
-    return { reset, resetAtom: atoms.of(reset), atoms }
+    return { reset, atoms: new SnapshotAtoms() }
   },
   update: $ => $.model,
-  view: h => {
+  view: (h, model) => {
     const props = h.props
-    const { node, process, policy, storedOpen } = h.reads
-    if (node === undefined) return null
+    const { node, process, policy } = h.reads
+    if (node === undefined) return h.span.attr('hidden', '')
     const spec = process?.spec
     const live = process !== undefined && !process.turnClosed
     const interleaved = process?.hasInterleavedInput === true
     const alwaysOpen = live || interleaved || turnProcessAlwaysOpen(node)
-    const open = alwaysOpen || storedOpen
+    const open = alwaysOpen || h.reads.storedOpen
     const setOpen = (value: boolean) => {
       if (spec !== undefined && !alwaysOpen) props.actions.setTurnProcessOpen(spec.turn, spec.answerStep ?? 0, value)
     }
@@ -94,27 +89,55 @@ export const ChatNodeSeat = Html.component({
     const hidden = (node.kind === 'turn-process' && policy.foldCompletedTurns && !foldable) || (foldable && member && !open)
     const location = node.location
     const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
-    const owner = {
-      ...props, node,
-      turnProcess: spec === undefined ? undefined : { spec, foldable, open, setOpen,
-        hasContent: !interleaved && (spec.inlineReasoning || (policy.foldedReplies === 'all'
-          ? process?.hasNonReplyProcess === true : process?.hasExternalProcess === true)) },
-      disclosureReset: h.model.resetAtom,
-      turnData: <K extends keyof import('@deepseek-ai/dsh-client-ui-conversation/client').ConversationTurnDataMap>(key: K) => {
+    const owner: RoutedOwner = {
+      groupPart: props.groupPart,
+      cwd: props.cwd,
+      openFile: props.openFile,
+      inspectCall: props.inspectCall,
+      forkAt: props.forkAt,
+      loadImage: props.loadImage,
+      motion: props.motion,
+      disclosureReset: model.atoms.of(model.reset),
+      turnData: <Key extends Extract<keyof ConversationTurnDataMap, string>>(key: Key) => {
         const source = turn?.data.source(key)
-        return source === undefined ? undefined : h.model.atoms.of(source)
+        return source === undefined ? undefined : model.atoms.of(source)
+      },
+      markdown: props.markdown,
+      node,
+      turnProcess: spec === undefined ? undefined : {
+        spec, foldable, open, setOpen,
+        hasContent: !interleaved && (spec.inlineReasoning || (policy.foldedReplies === 'all'
+          ? process?.hasNonReplyProcess === true : process?.hasExternalProcess === true)),
       },
     } as RoutedOwner
     const flowKey = props.groupPart === undefined || props.groupPart === 'response' ? node.key : JSON.stringify([node.key, props.groupPart])
-    return h.div.class(css.flowItem).attr('data-chat-anchor-key', flowKey).attr('data-chat-flow-key', flowKey)
+    return h.div.class(css.flowItem)
+      .attr('data-chat-anchor-key', flowKey)
+      .attr('data-chat-flow-key', flowKey)
       .attr('data-chat-paging-anchor', node.kind !== 'turn-process' ? '' : undefined)
-      .attr('data-chat-node-key', node.key).attr('data-chat-group-part', props.groupPart).attr('data-chat-flow-kind', node.kind)
+      .attr('data-chat-node-key', node.key)
+      .attr('data-chat-group-part', props.groupPart)
+      .attr('data-chat-flow-kind', node.kind)
       .attr('data-chat-turn', turn === undefined ? undefined : String(turn.turn))
-      .attr('data-turn-process-member', member ? '' : undefined).attr('data-turn-process-hidden', hidden ? '' : undefined)
-      .onMount(HideNode({ motion: props.motion, hidden, member, reveal: () => { if (member) setOpen(true) }, reset: h.model.reset }))
-      .children(props.renderSlot(h, 'conversation.chat.node', owner, { entryKey: node.kind,
-        fallback: JsonBlock(h, { props: { label: props.t('message.unknownSurface', { type: node.kind }), payload: node.data,
-          truncatedLabel: total => props.t('json.truncated', { total }) } }),
+      .attr('data-turn-process-member', member ? '' : undefined)
+      .attr('data-turn-process-hidden', hidden ? '' : undefined)
+      .onMount(HiddenBox({ value: {
+        motion: props.motion, hidden, grow: false, member,
+        onReveal: () => { if (member) setOpen(true) },
+        onCollapsed: () => {
+          const reset = model.reset
+          reset.set(reset.getSnapshot() + 1)
+        },
+      } }))
+      .children(props.renderSlot(h, 'conversation.chat.node', owner, {
+        entryKey: node.kind,
+        fallback: JsonBlock(h, {
+          props: {
+            label: props.t('message.unknownSurface', { type: node.kind }),
+            payload: node.data,
+            truncatedLabel: total => props.t('json.truncated', { total }),
+          },
+        }),
       }))
   },
 })

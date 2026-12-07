@@ -19,19 +19,41 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { changesReviewAddress } from '../changes.ts'
 import { ChangesDiffStore } from './changes-diff.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
 import { PresentedOpenController } from './present-open.ts'
-import { PresentRow } from './PresentRow.tsx'
-import { DeliverablesTail, type DeliverablesInjected } from './Deliverables.tsx'
-import { ReviewTab, type ReviewInjected } from './ReviewTab.tsx'
+import { PresentRow } from './PresentRow.ts'
+import { DeliverablesTail, type DeliverablesInjected } from './Deliverables.ts'
+import { ReviewTab, type ReviewInjected } from './ReviewTab.ts'
 import { CHANGES_REVIEW_ID, changesReviewDefinition } from './review-definition.ts'
 import { createReviewStore } from './review-store.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type DeliverablesKey } from './locales.ts'
 import {
   deliverablesDefinition, presentedForClosing, producedFileMentions, selectProducedFiles,
 } from './turn-deliverables.ts'
+
+/**
+ * Adapt one record store to per-key sources, caching the source each URL reads.
+ * @param store - record-valued controller store.
+ * @returns a resolver satisfying the slot keyed-source signature.
+ */
+function keyedRecord<T>(store: SnapshotStore<Record<string, T>>): (url: string) => HostObservable<T | undefined> {
+  const sources = new Map<string, HostObservable<T | undefined>>()
+  return (url) => {
+    let source = sources.get(url)
+    if (source === undefined) {
+      source = {
+        getSnapshot: () => store.getSnapshot()[url],
+        subscribe: listener => store.subscribe(listener),
+      }
+      sources.set(url, source)
+    }
+    return source
+  }
+}
 
 export type { PresentedOpenOutcome, PresentedOpenFailure } from './present-open.ts'
 
@@ -53,6 +75,8 @@ export function apply(ctx: ClientContext): void {
   const opener = new PresentedOpenController()
   const summaries = new ChangesSummaryStore()
   const diffs = new ChangesDiffStore()
+  const summaryOf = keyedRecord(summaries.state)
+  const diffOf = keyedRecord(diffs.state)
   ctx.effect(() => () => Promise.all([opener.dispose(), summaries.dispose(), diffs.dispose()]))
   ctx.on('connection/reset', () => {
     opener.resetHost()
@@ -69,8 +93,9 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       children: { 'deliverables.file.actions': { kind: 'list', scope: 'session' } },
       inject: (): DeliverablesInjected => ({
-        hooks: { changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host, changesSummary: summaries.state,
+        sources: { presentedOpen: opener.state, presentedHost: opener.host,
           showCodeDiff: ctx.configForms.developerTools.enabled },
+        keyedSources: { changesSummary: summaryOf, changesDiff: diffOf },
         loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
         reloadPresentedHost: () => opener.loadHost(),
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
@@ -92,7 +117,8 @@ export function apply(ctx: ClientContext): void {
       name: 'sidebar.right.pane.tab', key: CHANGES_REVIEW_ID, locale: NS, store: createReviewStore(),
       children: { 'deliverables.review.file.actions': { kind: 'list', scope: 'session' } },
       inject: (): ReviewInjected => ({
-        hooks: { changesSummary: summaries.state, changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host },
+        sources: { changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host },
+        keyedSources: { changesSummary: summaryOf },
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
         loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
         reloadPresentedHost: () => opener.loadHost(),

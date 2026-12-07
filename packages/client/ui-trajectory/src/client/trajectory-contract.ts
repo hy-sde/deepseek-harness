@@ -3,7 +3,6 @@ import type {
   ConversationViewNode, MessageImagesOwnerProps, PartialAssistant, RequestPromptChange,
   RequestView, RunningToolCall, SystemPromptNode, ToolCallBlock,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Request-header facts retained by the Trajectory target. */
 export interface TrajectoryRequestHeaderState {
@@ -77,9 +76,6 @@ export interface TrajectorySnapshot {
   readonly runningCalls: readonly RunningToolCall[]
 }
 
-/** Selector hook over the current Conversation binding's Trajectory target. */
-export type UseTrajectory = SnapshotSelectorHook<TrajectorySnapshot>
-
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface ConversationViewSnapshotMap {
     /** Independently assembled data consumed by the Trajectory view. */
@@ -88,9 +84,9 @@ declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface SessionStandardProps {
-    /** Selector hook over the current Conversation binding's Trajectory target. */
-    useTrajectory: UseTrajectory
+  interface SessionStandardSources {
+    /** Independently assembled data consumed by the Trajectory view. */
+    trajectory: TrajectorySnapshot
   }
 
   interface SlotMap {

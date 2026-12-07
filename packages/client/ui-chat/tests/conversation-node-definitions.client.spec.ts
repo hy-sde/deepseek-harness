@@ -879,7 +879,7 @@ describe('built-in conversation node Definitions', () => {
       // Before Turn 2 records process evidence, its control anchors at the Turn start.
       const waiting = snapshot(value)
       const quietKey = waiting.order.find((key) => {
-        const candidate = waiting.nodes.get(key) as ChatNode | undefined
+        const candidate = waiting.nodes.get(key)
         return candidate?.kind === 'steering' && candidate.data.messageId === 'batch-quiet'
       })!
       const presentation = waiting.nodes.processSource(quietKey).getSnapshot()
@@ -891,18 +891,18 @@ describe('built-in conversation node Definitions', () => {
       value.flush()
       const partial = snapshot(value)
       expect(partial.nodes.values().filter(candidate => candidate.kind === 'steering')
-        .map(candidate => String((candidate as ChatNode<'steering'>).data.messageId)).sort()).toEqual(['batch-idle', 'batch-quiet'])
+        .map(candidate => String((candidate).data.messageId)).sort()).toEqual(['batch-idle', 'batch-quiet'])
       value.prepend(entries.slice(0, split), false)
     }
     value.flush()
     const current = snapshot(value)
 
     const rows = current.order.flatMap((key, index) => {
-      const row = current.nodes.get(key) as ChatNode | undefined
+      const row = current.nodes.get(key)
       if (row?.kind !== 'steering') return []
       const turn = row.location.kind === 'turn' || row.location.kind === 'step' ? row.location.turn.turn : undefined
       const control = current.order.findIndex((other) => {
-        const candidate = current.nodes.get(other) as ChatNode | undefined
+        const candidate = current.nodes.get(other)
         return candidate?.kind === 'turn-process' && candidate.data.turn === turn
       })
       return [{
@@ -1833,7 +1833,7 @@ describe('built-in conversation node Definitions', () => {
       const view = snapshot(value)
       const roots = view.order.flatMap((key) => {
         const entry = view.nodes.get(key)
-        return entry?.kind === 'tool-call' ? [(entry.data as ToolChatData).root] : []
+        return entry?.kind === 'tool-call' ? [(entry.data).root] : []
       })
       expect(roots).toHaveLength(2)
       expect(roots.find(root => root.callId === 'root')).toMatchObject(expected)

@@ -7,7 +7,7 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
  * registrations' fiber-teardown removal (HMR safety) against the real
  * SlotRegistry.
  */
-import { renderFileActions } from './file-actions.tsx'
+import { renderFileActions } from './file-actions.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
@@ -26,8 +26,8 @@ import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import type { ChatFileMentions, TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { makeTranslate, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
-import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
-import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
+import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.ts'
+import type { ReviewInjected } from '../src/client/ReviewTab.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
@@ -1116,7 +1116,7 @@ it('shows descriptions and falls back to file metadata without hiding extensionl
 })
 
 it('distinguishes PDF, Word, Markdown, and code files with compact decorative card icons', () => {
-  const paths = ['report.pdf', 'report.docx', 'README.md', 'index.tsx']
+  const paths = ['report.pdf', 'report.docx', 'README.md', 'index.ts']
   const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented:
     paths.map((path, index) => ({ path, seq: 2, index })),
   }} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)

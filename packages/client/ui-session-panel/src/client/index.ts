@@ -13,12 +13,12 @@ import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { EnvironmentSection } from './EnvironmentSection.tsx'
-import { PanelDetails } from './PanelDetails.tsx'
-import { PanelFold } from './PanelFold.tsx'
-import { ProjectRow } from './ProjectRow.tsx'
-import { SessionPanel } from './SessionPanel.tsx'
-import { SessionPanelToggle } from './SessionPanelToggle.tsx'
+import { EnvironmentSection } from './EnvironmentSection.ts'
+import { PanelDetails } from './PanelDetails.ts'
+import { PanelFold } from './PanelFold.ts'
+import { ProjectRow } from './ProjectRow.ts'
+import { SessionPanel } from './SessionPanel.ts'
+import { SessionPanelToggle } from './SessionPanelToggle.ts'
 import { ENVIRONMENT_SECTION_ID, sectionSource } from './sections.ts'
 import type { ProjectRowInjected, SessionPanelInjected, SessionPanelToggleInjected } from './slots.ts'
 import { SessionPanelState } from './visibility.ts'
@@ -73,7 +73,7 @@ export function apply(ctx: ClientContext): void {
       sources: { visibility: state.visibility, dockable: state.dockable },
       toggle: (sessionId) => { state.toggle(sessionId) },
     }),
-  }, SessionPanelToggle))
+  }, SessionPanelToggle as never))
 
   ctx.slots.inject('conversation.chat.aside', () => ctx.slots.register({
     name: 'conversation.chat.aside',
@@ -88,7 +88,7 @@ export function apply(ctx: ClientContext): void {
       closeOverlay: (sessionId) => { state.closeOverlay(sessionId) },
       moveSection: (id, target, placement) => { sections.move(id, target, placement) },
     }),
-  }, SessionPanel))
+  }, SessionPanel as never))
 
   ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
     name: 'conversation.session.panel.section',
@@ -98,7 +98,7 @@ export function apply(ctx: ClientContext): void {
     children: {
       'conversation.session.panel.environment.row': { kind: 'list', scope: 'session' },
     },
-  }, EnvironmentSection))
+  }, EnvironmentSection as never))
 
   ctx.slots.inject('conversation.session.panel.environment.row', () => ctx.slots.register({
     name: 'conversation.session.panel.environment.row',
@@ -106,5 +106,5 @@ export function apply(ctx: ClientContext): void {
     order: 0,
     locale: NS,
     inject: (): ProjectRowInjected => ({ sources: { host } }),
-  }, ProjectRow))
+  }, ProjectRow as never))
 }

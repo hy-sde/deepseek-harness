@@ -1,6 +1,6 @@
 /** General Settings row for Chat HTTP(S) link destinations. */
 import { Html } from '@effect/ui/html'
-import { Schema, Effect } from 'effect'
+import { Schema } from 'effect'
 import { atomRead, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -23,10 +23,12 @@ export const LinkOpeningRow = Html.component({
   },
 }).make({
   init: () => null, update: $ => $.model,
-  view: h => !h.reads.browserAvailable ? null : PreferenceRow(h, { props: {
-    title: h.props.t('settings.links.title'), description: h.props.t('settings.links.description'),
-    value: h.reads.destination, selectedLabel: h.props.t(h.reads.destination === 'sidebar' ? 'settings.links.sidebar' : 'settings.links.newTab'),
-    options: [{ id: 'sidebar', label: h.props.t('settings.links.sidebar') }, { id: 'new-tab', label: h.props.t('settings.links.newTab') }],
-    onSelect: value => h.props.setLinkOpening(value as LinkOpening),
-  } }),
+  view: h => !h.reads.browserAvailable ? h.span.attr('hidden', '') : h.span.style({ display: 'contents' }).children(
+    PreferenceRow(h, { props: {
+      title: h.props.t('settings.links.title'), description: h.props.t('settings.links.description'),
+      value: h.reads.destination, selectedLabel: h.props.t(h.reads.destination === 'sidebar' ? 'settings.links.sidebar' : 'settings.links.newTab'),
+      options: [{ id: 'sidebar', label: h.props.t('settings.links.sidebar') }, { id: 'new-tab', label: h.props.t('settings.links.newTab') }],
+      onSelect: (value) =>{  h.props.setLinkOpening(value as LinkOpening) },
+    } }),
+  ),
 })

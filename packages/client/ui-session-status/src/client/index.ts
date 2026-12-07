@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { installReading } from './read.ts'
 import { UiSessionStatus } from './status.ts'
 
-export type { SessionStatus, SessionStatusSnapshot, UiSessionStatus, UseSessionStatus } from './status.ts'
+export type { SessionStatus, SessionStatusSnapshot, UiSessionStatus } from './status.ts'
 
 /** Required Controller, Remote, generated reading namespace, access, renderer, and Session UI services. */
 export const inject = ['remote', 'remote.sessionStatus', 'remoteAccess', 'sessions', 'slots', 'uiSession']
@@ -19,6 +19,6 @@ export const inject = ['remote', 'remote.sessionStatus', 'remoteAccess', 'sessio
  */
 export function apply(ctx: Context): void {
   const status = new UiSessionStatus(ctx, ctx.sessions, ctx.uiSession.pendingInteractions)
-  ctx.slots.provideRoot({ hooks: { sessionStatus: status } })
+  ctx.slots.provideRoot({ sources: { sessionStatus: status } })
   installReading(ctx, status)
 }

@@ -1,11 +1,9 @@
 /** Tool UI slot declarations and their composed component props. */
-import type {
-  HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionIdOf,
-} from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionIdOf, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   OpenFileOptions, PreparingToolCall, StartedToolCall,
-  ToolResultNode, UseDisclosure,
+  ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { MessageImageLoader, MessageImageSource } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { AskUserQuestionAnswerItem, AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
@@ -57,8 +55,6 @@ export interface ToolImagesOwnerProps {
 
 /** Standard owner currency supplied to every atomic Tool view. */
 export interface ToolCallCommonProps {
-  /** Stable Hook; each invocation owns its open state and subscribes to enclosing-Turn resets. */
-  useDisclosure: UseDisclosure
   /** Call identity, stable across all stages. */
   callId: string
   /** Wire Tool name and keyed dispatch value. */
@@ -85,7 +81,7 @@ export type ToolCallPhaseProps =
 export type ToolCallOwnerProps = ToolCallCommonProps & ToolCallPhaseProps
 
 /** Full props of a registered atomic Tool view. */
-export type ToolCallViewProps = PropsRuntime<'tool.call.toolview'>
+export type ToolCallViewProps = PropsRuntime<'tool.call.toolview'> & PropsRenderSlots<never> & PropsRenderFactories
 
 /** Existing argument/result business components exclude the preparation stage. */
 export type StartedToolCallViewProps = Exclude<ToolCallViewProps, { readonly phase: 'preparing' }>
@@ -139,19 +135,18 @@ declare module '@deepseek-ai/cordis' {
 
 /** Injected Host description for POSIX home-path display. */
 export type ToolHostInfoInjected = {
-  hooks: {
+  sources: {
     /**
-     * Fixed Host facts, reached through a hook rather than injected as values:
-     * the renderer memoizes an entry's inject result for the registration's
-     * lifetime, so facts read there would freeze at whatever the first render
-     * saw. Select the field the view needs (`info => info.home`).
+     * Fixed Host facts as one source: the renderer memoizes an entry's inject
+     * result for the registration's lifetime, so facts read there would freeze
+     * at whatever the first render saw.
      */
     hostInfo: HostObservable<RemoteHostFacts>
   }
 }
 
 /** Full props of the Tool call-tree renderer registered as a tool-call Chat Node. */
-export type ToolTreeProps = PropsRuntime<'conversation.chat.node', 'tool-call'>
+export type ToolTreeProps = PropsRuntime<'conversation.chat.node', 'tool-call'> & PropsRenderSlots<never> & PropsRenderFactories
   & PropsRenderSlots<'tool.call.toolview'>
   & PropsLocale<'conversation'>
   & InjectFace<ToolHostInfoInjected & ToolFileInjected>

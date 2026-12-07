@@ -52,7 +52,13 @@ export interface DetailDocumentCopy {
 export function detailDocumentLabels(copy: DetailDocumentCopy): DetailDocumentLabels {
   const { title, loading, retry, footnotes } = copy
   const { copy: copyLabel, copied: copiedLabel, codeBlock: codeLabel, wrap: wrapLabel, unwrap: unwrapLabel } = copy
-  return { title, loading, retry, markdown: { code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes } }
+  return {
+    title, loading, retry,
+    markdown: {
+      code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } },
+      footnotes,
+    },
+  }
 }
 
 /** Localized chrome of a detail document. */
@@ -79,11 +85,11 @@ export const DetailDocument = Html.component({
   message: Schema.Struct({ _tag: Schema.Literal('Retry') }),
 }).make({
   init: () => ({}),
-  update: $ => {
+  update: ($) => {
     $.props.onRetry()
     return $.model
   },
-  view: h => {
+  view: (h) => {
     const { state, labels, images } = h.props
     if (state.status === 'none') return h.text('')
     return h.section.class(css.section).attr('data-detail-document', '').children(

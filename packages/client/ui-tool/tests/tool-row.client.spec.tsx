@@ -1,26 +1,27 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, fireEvent, render } from '@testing-library/react'
 
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import {
+  contextMenuHook, makeTranslate, settle, type ComponentMount,
+} from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { localizeAutoReviewDenial, normalizeAutoReviewReason } from '../src/client/tool/models/auto-review-denial.ts'
 import {
   classifyTool, formatToolBody, resultText, toolRowModel,
 } from '../src/client/tool/models/tool-call-model.ts'
-import { ToolRow } from '../src/client/tool/components/ToolRow.tsx'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
+import { ToolRow } from '../src/client/tool/components/ToolRow.ts'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { allText, button, click, disclosure, findText, keydown, mountView } from './native.ts'
 
-afterEach(() => {
-  cleanup()
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
   vi.restoreAllMocks()
 })
 
@@ -173,18 +174,20 @@ describe('tool-call-model', () => {
     expect(toolRowModel('read', running({ name: 'read', argsRaw: '{"path":"/Users/u/ws/a.md"}' }), '').summary).toBe('/Users/u/ws/a.md')
   })
 
-  it.each(['read', 'write', 'edit', 'read_image'].flatMap(name => [false, true].map(nested => ({ name, nested }))))('opens $name nested=$nested at its recorded target after later directory changes without relabeling it', ({ name, nested }) => {
+  it.each(['read', 'write', 'edit', 'read_image'].flatMap(name => [false, true].map(nested => ({ name, nested }))))('opens $name nested=$nested at its recorded target after later directory changes without relabeling it', async ({ name, nested }) => {
     const block = result({ ...(nested ? { parentCallId: 'outer' } : {}), call: { name, argsRaw: '{"file_path":"note.txt"}' }, meta: { path: '/workspace/b/note.txt' } })
     for (const cwd of ['/workspace/a', '/workspace/c']) {
       const model = toolRowModel(name, block, cwd)
       expect(model.filePath).toBe('/workspace/b/note.txt')
       expect(model.summary).toBe('note.txt')
       const openFile = vi.fn()
-      const view = render(<GenericToolCard
-        getFileTriggerProps={() => ({})} useDisclosure={useDisclosure} phase="result" callId="c1" toolName={name} block={block} cwd={cwd} openFile={openFile} loadImage={vi.fn(async () => '')} t={t} />)
-      fireEvent.click(view.getByText('note.txt'))
+      const view = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), {
+        ...genericProps(name, block), cwd, openFile, loadImage: vi.fn(async () => ''),
+      })
+      mounts.push(view)
+      click(findText(view.container, 'note.txt'))
       expect(openFile).toHaveBeenCalledWith('/workspace/b/note.txt')
-      view.unmount()
+      await view.dispose()
     }
   })
 
@@ -359,279 +362,322 @@ describe('tool-call-model', () => {
   })
 })
 
-describe('ToolRow', () => {
-  const rowProps = {
-    useDisclosure,
-    t,
-    variant: 'bash' as const, icon: <i data-testid="tool-icon" />, title: 'Bash',
-    summary: 'List files', bodyRaw: '{"a":1}', state: 'ok' as const,
-  }
+type ToolRowProps = Parameters<typeof ToolRow>[0]['props']
 
-  it('declares file and URL menus without losing line numbers or toggling the row', () => {
+const baseRow: Omit<ToolRowProps, 'icon'> = {
+  t,
+  variant: 'bash',
+  title: 'Bash',
+  summary: 'List files',
+  bodyRaw: '{"a":1}',
+  state: 'ok',
+}
+
+async function mountRow(over: Partial<Omit<ToolRowProps, 'icon'>> = {}): Promise<ComponentMount<ToolRowProps>> {
+  const mount = await mountView('ToolRowHarness', (h, props: ToolRowProps) => ToolRow(h, {
+    props: { ...props, icon: h.i.attr('data-testid', 'tool-icon') },
+  }), { ...baseRow, ...over })
+  mounts.push(mount)
+  return mount
+}
+
+const genericProps = (toolName: string, block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
+  getFileTriggerProps: () => (builder: unknown) => builder,
+  loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
+  callId: 'c1', toolName,
+  ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+  openFile: vi.fn(), t,
+})
+
+function contextmenu(element: Element | null | undefined, x = 0, y = 0): void {
+  element?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+}
+
+describe('ToolRow', () => {
+  it('declares file and URL menus without losing line numbers or toggling the row', async () => {
     const open = vi.fn(), openFile = vi.fn()
-    const view = render(<ToolRow fileContextMenuProps={contextMenuHook(open)().getTriggerProps({ kind: 'file', value: { sessionId: 'original' as SessionId, path: '/workspace/file.ts', line: 42 } })} {...rowProps} variant="read" summary="file.ts:42" filePath="/workspace/file.ts" filePathLine={42} onOpenFile={openFile} />)
-    const file = view.getByRole('button', { name: 'file.ts:42' })
-    file.getBoundingClientRect = () => new DOMRect(10, 20, 100, 20)
-    fireEvent.contextMenu(file, { clientX: 30, clientY: 40 })
-    fireEvent.keyDown(file, { key: 'F10', shiftKey: true })
+    const filePart = contextMenuHook(open)({ kind: 'file', value: { sessionId: 'original' as SessionId, path: '/workspace/file.ts', line: 42 } })
+    const view = await mountRow({
+      variant: 'read', summary: 'file.ts:42', filePath: '/workspace/file.ts', filePathLine: 42, onOpenFile: openFile,
+      fileContextMenuPart: filePart,
+    })
+    const file = button(view.container, 'file.ts:42')
+    expect(file).toBeTruthy()
+    file!.getBoundingClientRect = () => new DOMRect(10, 20, 100, 20)
+    contextmenu(file, 30, 40)
+    file!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))
     expect(open.mock.calls).toEqual([
       [{ kind: 'file', value: { sessionId: 'original', path: '/workspace/file.ts', line: 42 } }, { x: 30, y: 40 }],
       [{ kind: 'file', value: { sessionId: 'original', path: '/workspace/file.ts', line: 42 } }, { x: 10, y: 40 }],
     ])
-    expect(view.container.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
     expect(openFile).not.toHaveBeenCalled()
-    view.rerender(<ToolRow urlContextMenuProps={contextMenuHook(open)().getTriggerProps({ kind: 'url', value: { url: 'https://example.com?q=1#part' } })} {...rowProps} summary="Website" href="https://example.com?q=1#part" />)
-    const link = view.getByRole('link')
-    fireEvent.contextMenu(link, { clientX: 40, clientY: 50 })
+
+    const urlPart = contextMenuHook(open)({ kind: 'url', value: { url: 'https://example.com?q=1#part' } })
+    await view.setProps({
+      ...baseRow, summary: 'Website', href: 'https://example.com?q=1#part', urlContextMenuPart: urlPart,
+    })
+    await settle()
+    const link = view.container.querySelector('a')
+    expect(link).not.toBeNull()
+    contextmenu(link, 40, 50)
     expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { url: 'https://example.com?q=1#part' } }, { x: 40, y: 50 })
-    fireEvent.keyDown(link, { key: 'F10', shiftKey: true })
+    link!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))
     expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { url: 'https://example.com?q=1#part' } }, { x: 0, y: 0 })
-    expect(view.container.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('renders leading icon, title and summary while collapsed', () => {
-    const view = render(<ToolRow {...rowProps} />)
-    expect(view.queryByTestId('tool-icon')).not.toBeNull()
-    expect(view.getByText('Bash')).toBeTruthy()
-    expect(view.getByText('List files')).toBeTruthy()
-    expect(view.container.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+  it('renders leading icon, title and summary while collapsed', async () => {
+    const view = await mountRow()
+    expect(view.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
+    expect(findText(view.container, 'Bash')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeTruthy()
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('row click expands: chevron leading, summary kept inline, body in the scrolling card', () => {
-    const view = render(<ToolRow {...rowProps} />)
-    fireEvent.click(view.getByRole('button'))
-    expect(view.queryByTestId('tool-icon')).toBeNull()
+  it('row click expands: chevron leading, summary kept inline, body in the scrolling card', async () => {
+    const view = await mountRow()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(view.container.querySelector('[data-testid="tool-icon"]')).toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
-    expect(view.getByText('List files')).toBeTruthy()
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeTruthy()
+    expect(view.container.textContent).toContain('"a": 1')
     expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
-    fireEvent.click(view.getByRole('button'))
-    expect(view.queryByTestId('tool-icon')).not.toBeNull()
-    expect(view.getByText('List files')).toBeTruthy()
+    click(disclosure(view.container, true))
+    await settle()
+    expect(view.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
+    expect(findText(view.container, 'List files')).toBeTruthy()
   })
 
-  it('shows totals once and shared context once when an edit expands', () => {
-    const view = render(<ToolRow {...rowProps} variant="edit" title="Edit" summary="settings.ts" diff={{
-      card: { diffs: [{
-        path: 'settings.ts',
-        oldText: 'start\nsecond\nthird\nold\nfourth\nfifth\nend',
-        newText: 'start\nsecond\nthird\nnew\nfourth\nfifth\nend',
-      }] },
-    }} />)
+  it('shows totals once and shared context once when an edit expands', async () => {
+    const view = await mountRow({
+      variant: 'edit', title: 'Edit', summary: 'settings.ts',
+      diff: {
+        card: { diffs: [{
+          path: 'settings.ts',
+          oldText: 'start\nsecond\nthird\nold\nfourth\nfifth\nend',
+          newText: 'start\nsecond\nthird\nnew\nfourth\nfifth\nend',
+        }] },
+      },
+    })
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toContain('+1 -1')
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    fireEvent.click(view.getByRole('button'))
-    expect(view.getAllByText('+1')).toHaveLength(1)
-    expect(view.getAllByText('-1')).toHaveLength(1)
-    expect(view.getAllByText('start')).toHaveLength(1)
-    expect(view.getAllByText('end')).toHaveLength(1)
-    expect(view.getByText('old', { exact: true })).toBeTruthy()
-    expect(view.getByText('new', { exact: true })).toBeTruthy()
-    expect(view.queryByRole('button', { name: /展开其余/ })).toBeNull()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(allText(view.container, '+1')).toHaveLength(1)
+    expect(allText(view.container, '-1')).toHaveLength(1)
+    expect(allText(view.container, 'start')).toHaveLength(1)
+    expect(allText(view.container, 'end')).toHaveLength(1)
+    expect(findText(view.container, 'old')).toBeTruthy()
+    expect(findText(view.container, 'new')).toBeTruthy()
+    expect([...view.container.querySelectorAll('button')].find(el => /展开其余/.test(el.textContent ?? ''))).toBeUndefined()
   })
 
-  it('formats the argument body only while expanding it', () => {
+  it('formats the argument body only while expanding it', async () => {
     const stringify = vi.spyOn(JSON, 'stringify')
     const bodyFormatCalls = () => stringify.mock.calls.filter(
       ([value, replacer, space]) => typeof value === 'object'
         && value !== null
         && 'a' in value
-        && (value as { a?: unknown }).a === 1
+        && value.a === 1
         && replacer === null
         && space === 2,
     ).length
-    const view = render(<ToolRow {...rowProps} />)
+    const view = await mountRow()
     expect(bodyFormatCalls()).toBe(0)
 
-    fireEvent.click(view.getByRole('button'))
+    click(disclosure(view.container, false))
+    await settle()
     expect(bodyFormatCalls()).toBe(1)
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    expect(view.container.textContent).toContain('"a": 1')
 
-    fireEvent.click(view.getByRole('button'))
+    click(disclosure(view.container, true))
+    await settle()
     expect(bodyFormatCalls()).toBe(1)
-    expect(view.queryByText(/"a": 1/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"a": 1')
   })
 
-  it('keeps the business icon across running and error states', () => {
-    const runningView = render(<ToolRow {...rowProps} state="running" />)
-    expect(runningView.queryByTestId('tool-icon')).not.toBeNull()
+  it('keeps the business icon across running and error states', async () => {
+    const runningView = await mountRow({ state: 'running' })
+    expect(runningView.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
     expect(runningView.container.querySelector('[data-state="running"]')).not.toBeNull()
-    const errorView = render(<ToolRow {...rowProps} state="error" />)
+    const errorView = await mountRow({ state: 'error' })
     expect(errorView.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
     expect(errorView.container.querySelector('[class*="chevronHover"]')).not.toBeNull()
   })
 
-  it('non-expandable rows render a passive leading slot and no row button', () => {
-    const view = render(<ToolRow {...rowProps} bodyRaw={null} />)
-    expect(view.queryByRole('button')).toBeNull()
+  it('non-expandable rows render a passive leading slot and no row button', async () => {
+    const view = await mountRow({ bodyRaw: null })
+    expect(disclosure(view.container)).toBeUndefined()
     expect(view.container.querySelector('[aria-expanded]')).toBeNull()
-    expect(view.queryByTestId('tool-icon')).not.toBeNull()
+    expect(view.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
   })
 
-  it('the row toggles from Enter and Space, ignoring other keys', () => {
-    const view = render(<ToolRow {...rowProps} />)
-    const row = view.getByRole('button')
-    fireEvent.keyDown(row, { key: 'Tab' })
-    expect(row.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.keyDown(row, { key: 'Enter' })
-    expect(row.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.keyDown(row, { key: ' ' })
-    expect(row.getAttribute('aria-expanded')).toBe('false')
+  it('the row toggles from Enter and Space, ignoring other keys', async () => {
+    const view = await mountRow()
+    const row = disclosure(view.container, false)
+    keydown(row, 'Tab')
+    expect(row?.getAttribute('aria-expanded')).toBe('false')
+    keydown(row, 'Enter')
+    await settle()
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('true')
+    keydown(disclosure(view.container, true), ' ')
+    await settle()
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('file rows expand from the row while the path link opens without toggling', () => {
+  it('file rows expand from the row while the path link opens without toggling', async () => {
     const open = vi.fn()
-    const view = render(
-      <ToolRow {...rowProps} variant="read" title="Read" summary="src/a.ts" filePath="src/a.ts" onOpenFile={open} />,
-    )
-    const row = view.getByRole('button', { name: /Read/ })
-    const path = view.getByText('src/a.ts')
+    const view = await mountRow({ variant: 'read', title: 'Read', summary: 'src/a.ts', filePath: 'src/a.ts', onOpenFile: open })
+    const row = disclosure(view.container, false)
+    const path = findText(view.container, 'src/a.ts')
+    expect(path).toBeTruthy()
     for (const key of ['Enter', ' ', 'Tab']) {
-      fireEvent.keyDown(path, { key })
-      expect(row.getAttribute('aria-expanded')).toBe('false')
+      keydown(path, key)
+      expect(row?.getAttribute('aria-expanded')).toBe('false')
     }
     // Path click opens the file and leaves the row collapsed.
-    fireEvent.click(path)
+    click(path)
     expect(open).toHaveBeenCalledWith('src/a.ts')
-    expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
     // Row click (outside the link) expands the args body.
-    fireEvent.click(row)
-    expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('true')
+    expect(view.container.textContent).toContain('"a": 1')
   })
 
-  it('a file path without onOpenFile renders a plain summary on an expandable row', () => {
-    const view = render(
-      <ToolRow {...rowProps} variant="write" title="Write" summary="作文.md" filePath="作文.md" />,
-    )
+  it('a file path without onOpenFile renders a plain summary on an expandable row', async () => {
+    const view = await mountRow({ variant: 'write', title: 'Write', summary: '作文.md', filePath: '作文.md' })
     expect(view.container.querySelector('button')).toBeNull()
-    const row = view.getByRole('button')
-    fireEvent.click(row)
-    expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('true')
+    expect(view.container.textContent).toContain('"a": 1')
   })
 
-  it('non-file rows do not open anything when the summary is clicked', () => {
+  it('non-file rows do not open anything when the summary is clicked', async () => {
     const open = vi.fn()
-    const view = render(<ToolRow {...rowProps} onOpenFile={open} />)
-    fireEvent.click(view.getByText('List files'))
+    const view = await mountRow({ onOpenFile: open })
+    click(findText(view.container, 'List files'))
     expect(open).not.toHaveBeenCalled()
   })
 
-  it('an error row shows the failure first line in the collapsed summary and the full text expanded', () => {
-    const view = render(
-      <ToolRow {...rowProps} state="error" errorSummary="boom" output={'boom\ndetail'} />,
-    )
-    expect(view.getByText('boom')).toBeTruthy()
-    expect(view.queryByText('List files')).toBeNull()
-    fireEvent.click(view.getByRole('button'))
-    expect(view.getByText(/detail/)).toBeTruthy()
+  it('an error row shows the failure first line in the collapsed summary and the full text expanded', async () => {
+    const view = await mountRow({ state: 'error', errorSummary: 'boom', output: 'boom\ndetail' })
+    expect(findText(view.container, 'boom')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeUndefined()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(view.container.textContent).toContain('detail')
     expect(view.container.querySelector('[data-error]')).not.toBeNull()
   })
 
-  it('an error row without an error summary keeps the args summary', () => {
-    const view = render(<ToolRow {...rowProps} state="error" errorSummary={null} />)
-    const summary = view.getByText('List files')
-    expect(summary.parentElement?.className).toContain('errorSummary')
+  it('an error row without an error summary keeps the args summary', async () => {
+    const view = await mountRow({ state: 'error', errorSummary: null })
+    const summary = findText(view.container, 'List files')
+    expect(summary?.closest('[class*="_errorSummary_"]')).not.toBeNull()
   })
 
-  it('renders summarySuffix outside the ellipsized summary span, and drops it on a failure line', () => {
-    const view = render(<ToolRow {...rowProps} summarySuffix="+2" />)
-    const summary = view.getByText('List files')
-    const suffix = view.getByText('+2')
+  it('renders summarySuffix outside the ellipsized summary span, and drops it on a failure line', async () => {
+    const view = await mountRow({ summarySuffix: '+2' })
+    const summary = findText(view.container, 'List files')
+    const suffix = findText(view.container, '+2')
     // Separate spans: .summary truncates, the suffix must not travel inside it.
-    expect(summary.contains(suffix)).toBe(false)
-    view.unmount()
+    expect(summary?.contains(suffix as Node)).toBe(false)
     // The failure line replaces the summary wholesale, so the suffix goes with it.
-    const failed = render(
-      <ToolRow {...rowProps} state="error" errorSummary="boom" summarySuffix="+2" />,
-    )
-    expect(failed.queryByText('+2')).toBeNull()
+    await view.setProps({ ...baseRow, state: 'error', errorSummary: 'boom', summarySuffix: '+2' })
+    await settle()
+    expect(findText(view.container, '+2')).toBeUndefined()
   })
 
-  it('places the summary suffix before diff totals without replacing them', () => {
-    const diff = { card: { diffs: [{ path: 'out.txt', oldText: null, newText: 'one\ntwo\n' }] } }
-    const view = render(<ToolRow {...rowProps} variant="write" summary="out.txt" summarySuffix="2KB" diff={diff} />)
+  it('places the summary suffix before diff totals without replacing them', async () => {
+    const diff = { card: { diffs: [{ path: 'out.txt', oldText: null as string | null, newText: 'one\ntwo\n' }] } }
+    const view = await mountRow({ variant: 'write', summary: 'out.txt', summarySuffix: '2KB', diff })
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toMatch(/2KB.*\+2 -0/)
     for (const state of ['error', 'stopped'] as const) {
-      view.rerender(<ToolRow {...rowProps} state={state} summarySuffix="2KB" diff={diff} />)
-      expect(view.queryByText('2KB')).toBeNull()
-      expect(view.queryByText('+2')).toBeNull()
-      expect(view.queryByText('-0')).toBeNull()
+      await view.setProps({ ...baseRow, state, summarySuffix: '2KB', diff })
+      await settle()
+      expect(findText(view.container, '2KB')).toBeUndefined()
+      expect(findText(view.container, '+2')).toBeUndefined()
+      expect(findText(view.container, '-0')).toBeUndefined()
     }
   })
 
-  it('an error file row drops the open-file link (the summary is failure prose, not the path)', () => {
+  it('an error file row drops the open-file link (the summary is failure prose, not the path)', async () => {
     const open = vi.fn()
-    const view = render(
-      <ToolRow
-        {...rowProps}
-        variant="write" title="Write" state="error" errorSummary="cannot overwrite"
-        filePath="src/a.ts" onOpenFile={open}
-      />,
-    )
-    fireEvent.click(view.getByText('cannot overwrite'))
+    const view = await mountRow({
+      variant: 'write', title: 'Write', state: 'error', errorSummary: 'cannot overwrite',
+      filePath: 'src/a.ts', onOpenFile: open,
+    })
+    click(findText(view.container, 'cannot overwrite'))
     expect(open).not.toHaveBeenCalled()
     // The failure line renders as plain text, not the underlined link button.
     expect(view.container.querySelector('[class*="fileLink"]')).toBeNull()
   })
 
-  it('the expanded body carries a hover Inspect pill that fires the callback', () => {
+  it('the expanded body carries a hover Inspect pill that fires the callback', async () => {
     const inspect = vi.fn()
-    const view = render(<ToolRow {...rowProps} inspect={inspect} />)
+    const view = await mountRow({ inspect })
     // Collapsed: no pill.
-    expect(view.queryByText('查看')).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /Bash/ }))
-    const pill = view.getByText('查看')
-    fireEvent.click(pill)
+    expect(findText(view.container, '查看')).toBeUndefined()
+    click(disclosure(view.container, false))
+    await settle()
+    click(button(view.container, '查看'))
     expect(inspect).toHaveBeenCalledTimes(1)
     // The pill click must not collapse the row (body is a .row sibling).
-    expect(view.getByRole('button', { name: /Bash/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('no inspect callback, no pill', () => {
-    const view = render(<ToolRow {...rowProps} />)
-    fireEvent.click(view.getByRole('button'))
-    expect(view.queryByText('查看')).toBeNull()
+  it('no inspect callback, no pill', async () => {
+    const view = await mountRow()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(findText(view.container, '查看')).toBeUndefined()
   })
 
-  it('the expanded card gutter-labels each section it carries (IN / OUT)', () => {
-    const both = render(<ToolRow {...rowProps} output="result text" />)
-    fireEvent.click(both.getByRole('button'))
-    expect(both.getByText('输入')).toBeTruthy()
-    expect(both.getByText('输出')).toBeTruthy()
-    expect(both.getByText('result text')).toBeTruthy()
-    cleanup()
-    const inputOnly = render(<ToolRow {...rowProps} />)
-    fireEvent.click(inputOnly.getByRole('button'))
-    expect(inputOnly.getByText('输入')).toBeTruthy()
-    expect(inputOnly.queryByText('输出')).toBeNull()
-    cleanup()
-    const outputOnly = render(<ToolRow {...rowProps} bodyRaw={null} output="only out" />)
-    fireEvent.click(outputOnly.getByRole('button'))
-    expect(outputOnly.queryByText('输入')).toBeNull()
-    expect(outputOnly.getByText('输出')).toBeTruthy()
-    expect(outputOnly.getByText('only out')).toBeTruthy()
+  it('the expanded card gutter-labels each section it carries (IN / OUT)', async () => {
+    const both = await mountRow({ output: 'result text' })
+    click(disclosure(both.container, false))
+    await settle()
+    expect(findText(both.container, '输入')).toBeTruthy()
+    expect(findText(both.container, '输出')).toBeTruthy()
+    expect(findText(both.container, 'result text')).toBeTruthy()
+    const inputOnly = await mountRow()
+    click(disclosure(inputOnly.container, false))
+    await settle()
+    expect(findText(inputOnly.container, '输入')).toBeTruthy()
+    expect(findText(inputOnly.container, '输出')).toBeUndefined()
+    const outputOnly = await mountRow({ bodyRaw: null, output: 'only out' })
+    click(disclosure(outputOnly.container, false))
+    await settle()
+    expect(findText(outputOnly.container, '输入')).toBeUndefined()
+    expect(findText(outputOnly.container, '输出')).toBeTruthy()
+    expect(findText(outputOnly.container, 'only out')).toBeTruthy()
   })
 })
 
 describe('GenericToolCard', () => {
-  const props = (toolName: string, block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-    getFileTriggerProps: () => ({}),
-    loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useDisclosure, callId: 'c1', toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), t,
-  })
+  const props = (toolName: string, block: StartedToolCall | ToolResultNode): GenericToolCardProps => genericProps(toolName, block)
+
+  async function mountCard(toolName: string, block: StartedToolCall | ToolResultNode, over: Partial<GenericToolCardProps> = {}) {
+    const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), { ...props(toolName, block), ...over })
+    mounts.push(mount)
+    return mount
+  }
 
   it.each([
     [t, 'sha256:image (8x4px，64 字节)'],
     [makeTranslate(en), 'sha256:image (8x4px, 64 bytes)'],
-  ] as const)('localizes compact image references in the generic card', (translate, expected) => {
+  ] as const)('localizes compact image references in the generic card', async (translate, expected) => {
     const attachment = { attachmentId: brandString<AttachmentId>('sha256:image'), mediaType: 'image/png' as const, width: 8, height: 4, bytes: 64 }
     const block = result({ content: [{ type: 'text', text: 'before\n' }, { type: 'image', attachment }] })
-    const view = render(<GenericToolCard {...props('run_code', block)} t={translate} />)
-    fireEvent.click(view.getByRole('button'))
+    const view = await mountCard('run_code', block, { t: translate })
+    click(disclosure(view.container, false))
+    await settle()
     expect(view.container.textContent).toContain(expected)
-    expect(view.container.querySelector('[class*="output"]')?.textContent ?? view.container.textContent).not.toContain('before\n\nsha256:')
+    expect(view.container.textContent).not.toContain('before\n\nsha256:')
   })
 
   it.each([
@@ -642,98 +688,87 @@ describe('GenericToolCard', () => {
     '{"type":"image","attachment":{"attachmentId":"image","width":8,"height":4,"bytes":0}}',
     '{"type":"image","attachment":{"attachmentId":"image","name":12,"width":8,"height":4,"bytes":64}}',
     '{"type":"image","attachment":{"width":8,"height":4,"bytes":64}}',
-  ])('renders malformed image references as JSON: %s', (json) => {
+  ])('renders malformed image references as JSON: %s', async (json) => {
     const content = JSON.parse(`[${json}]`) as ToolResultNode['content']
-    const view = render(<GenericToolCard {...props('run_code', result({ content }))} />)
-    fireEvent.click(view.getByRole('button'))
+    const view = await mountCard('run_code', result({ content }))
+    click(disclosure(view.container, false))
+    await settle()
     expect(view.container.textContent).toContain(JSON.stringify(content[0], null, 2))
   })
 
-  it('renders the classified variant row from the frozen slice', () => {
-    const view = render(<GenericToolCard {...props('bash', result())}
-      getFileTriggerProps={() => ({})} />)
-    expect(view.getByText('运行命令')).toBeTruthy()
-    expect(view.getByText('List files')).toBeTruthy()
+  it('renders the classified variant row from the frozen slice', async () => {
+    const view = await mountCard('bash', result())
+    expect(findText(view.container, '运行命令')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeTruthy()
     expect(view.container.querySelector('[data-variant="bash"]')).not.toBeNull()
   })
 
   it.each([
     'bash', 'read', 'grep', 'write', 'run_code', 'unknown_tool',
-  ] as const)('keeps the %s business family artwork on failure', (toolName) => {
+  ] as const)('keeps the %s business family artwork on failure', async (toolName) => {
     const failed = result({
       call: { name: toolName, argsRaw: '{}' },
       content: [{ type: 'text', text: 'failed' }],
       isError: true,
     })
-    const view = render(<GenericToolCard {...props(toolName, failed)}
-      getFileTriggerProps={() => ({})} />)
-    const root = view.container.querySelector(`[data-tool="${toolName}"]`)!
-    expect(root.querySelector('[data-disclosure-row] > :first-child svg')).not.toBeNull()
-    expect(root.querySelector('[data-state]')).toBeNull()
+    const view = await mountCard(toolName, failed)
+    const root = view.container.querySelector(`[data-tool="${toolName}"]`)
+    expect(root).not.toBeNull()
+    expect(root?.querySelector('[data-disclosure-row] > :first-child svg')).not.toBeNull()
+    expect(root?.getAttribute('data-state')).toBe('error')
   })
 
-  it('unknown tools land on the others variant titled Tool call', () => {
-    const view = render(
-      <GenericToolCard {...props('custom_tool', running({ name: 'custom_tool', argsRaw: '{"note":"x"}' }))}
-        getFileTriggerProps={() => ({})} />,
-    )
-    expect(view.getByText('工具调用')).toBeTruthy()
+  it('unknown tools land on the others variant titled Tool call', async () => {
+    const view = await mountCard('custom_tool', running({ name: 'custom_tool', argsRaw: '{"note":"x"}' }))
+    expect(findText(view.container, '工具调用')).toBeTruthy()
     expect(view.container.querySelector('[data-variant="others"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="running"]')).not.toBeNull()
   })
 
-  it('renders edit with its dedicated title, icon variant, and path summary', () => {
-    const view = render(
-      <GenericToolCard {...props('edit', running({
-        name: 'edit',
-        argsRaw: '{"file_path":"src/x.ts","old_string":"before","new_string":"after"}',
-      }))}
-      getFileTriggerProps={() => ({})} />,
-    )
-    expect(view.getByText('编辑')).toBeTruthy()
-    expect(view.getByText('src/x.ts')).toBeTruthy()
+  it('renders edit with its dedicated title, icon variant, and path summary', async () => {
+    const view = await mountCard('edit', running({
+      name: 'edit',
+      argsRaw: '{"file_path":"src/x.ts","old_string":"before","new_string":"after"}',
+    }))
+    expect(findText(view.container, '编辑')).toBeTruthy()
+    expect(findText(view.container, 'src/x.ts')).toBeTruthy()
     expect(view.container.querySelector('[data-variant="edit"]')).not.toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
   })
 
-  it('renders write with its dedicated title, icon variant, and path summary', () => {
-    const view = render(
-      <GenericToolCard {...props('write', running({
-        name: 'write',
-        argsRaw: '{"file_path":"src/x.ts","content":"hello"}',
-      }))}
-      getFileTriggerProps={() => ({})} />,
-    )
-    expect(view.getByText('写入')).toBeTruthy()
-    expect(view.getByText('src/x.ts')).toBeTruthy()
+  it('renders write with its dedicated title, icon variant, and path summary', async () => {
+    const view = await mountCard('write', running({
+      name: 'write',
+      argsRaw: '{"file_path":"src/x.ts","content":"hello"}',
+    }))
+    expect(findText(view.container, '写入')).toBeTruthy()
+    expect(findText(view.container, 'src/x.ts')).toBeTruthy()
     expect(view.container.querySelector('[data-variant="write"]')).not.toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
   })
 
-  it('passes the owner inspect callback through to the expanded row pill', () => {
+  it('passes the owner inspect callback through to the expanded row pill', async () => {
     const inspect = vi.fn()
-    const view = render(<GenericToolCard {...props('bash', result())} inspect={inspect}
-      getFileTriggerProps={() => ({})} />)
-    fireEvent.click(view.getByRole('button', { name: /运行命令/ }))
-    fireEvent.click(view.getByText('查看'))
+    const view = await mountCard('bash', result(), { inspect })
+    click(disclosure(view.container, false))
+    await settle()
+    click(button(view.container, '查看'))
     expect(inspect).toHaveBeenCalledTimes(1)
   })
 
-  it('file-path summary click reaches openFile; bash summary does not', () => {
+  it('file-path summary click reaches openFile; bash summary does not', async () => {
     const file = props('read', result({ call: { name: 'read', argsRaw: '{"path":"src/x.ts"}' } }))
-    const fileView = render(<GenericToolCard {...file}
-      getFileTriggerProps={() => ({})} />)
-    fireEvent.click(fileView.getByText('src/x.ts'))
+    const fileView = await mountCard('read', file.block, { openFile: file.openFile })
+    click(findText(fileView.container, 'src/x.ts'))
     expect(file.openFile).toHaveBeenCalledWith('src/x.ts')
 
     const bash = props('bash', result())
-    const bashView = render(<GenericToolCard {...bash}
-      getFileTriggerProps={() => ({})} />)
-    fireEvent.click(bashView.getByText('List files'))
+    const bashView = await mountCard('bash', bash.block, { openFile: bash.openFile })
+    click(findText(bashView.container, 'List files'))
     expect(bash.openFile).not.toHaveBeenCalled()
   })
 
-  it('renders a nested Auto denial as one localized OUT line without formatting its input', () => {
+  it('renders a nested Auto denial as one localized OUT line without formatting its input', async () => {
     const stringify = vi.spyOn(JSON, 'stringify')
     const denied = result({
       parentCallId: 'outer',
@@ -742,17 +777,17 @@ describe('GenericToolCard', () => {
       isError: true,
       error: { name: 'AutoReviewDeniedError', code: 'AUTO_REVIEW_DENIED', reason: '  scope\r\nwas not authorized  ' },
     })
-    const view = render(<GenericToolCard {...props('mystery', denied)}
-      getFileTriggerProps={() => ({})} />)
-    expect(view.getByText('Auto review 已拒绝')).toBeTruthy()
-    fireEvent.click(view.getByRole('button'))
-    expect(view.getByText('工具未执行。原因：scope was not authorized')).toBeTruthy()
-    expect(view.queryByText('输入')).toBeNull()
-    expect(view.getAllByText('输出')).toHaveLength(1)
+    const view = await mountCard('mystery', denied)
+    expect(findText(view.container, 'Auto review 已拒绝')).toBeTruthy()
+    click(disclosure(view.container, false))
+    await settle()
+    expect(findText(view.container, '工具未执行。原因：scope was not authorized')).toBeTruthy()
+    expect(findText(view.container, '输入')).toBeUndefined()
+    expect(allText(view.container, '输出')).toHaveLength(1)
     expect(stringify.mock.calls.some(([value]) => (
       typeof value === 'object' && value !== null && 'path' in value
     ))).toBe(false)
-    expect(view.queryByText('Tool execution rejected by user')).toBeNull()
-    expect(view.queryByText(/"path"/)).toBeNull()
+    expect(findText(view.container, 'Tool execution rejected by user')).toBeUndefined()
+    expect(view.container.textContent).not.toContain('"path"')
   })
 })

@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 /** Recorded detail cards, conservative fallback, and standard row interactions. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { en } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { detailsCardModel, todosDetail } from '../src/client/tool/models/details-card-model.ts'
-import { DetailsRow, detailsToolview } from '../src/client/tool/toolviews/details-row.tsx'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { DetailsRow, detailsToolview } from '../src/client/tool/toolviews/details-row.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { ToolDetails } from '../src/client/tool/components/ToolDetails.tsx'
+import { ToolDetails } from '../src/client/tool/components/ToolDetails.ts'
+import { button, click, disclosure, findText, keydown, mountView, squash } from './native.ts'
 
 const t = makeTranslate(en, commonEn)
 const goal = { id: 'goal-1', revision: 2, objective: 'Ship compact cards', phase: 'active', roundsStarted: 2, maxGoalRounds: 8 }
@@ -27,7 +25,23 @@ function result(name: string, value: unknown, args = '{}'): ToolResultNode {
   return { kind: 'tool-result', seq: 10, time: 2000, callTime: 1000, callId: 'c1', name, args: PartialArguments.fromText(args), call: { name, argsRaw: args }, content: [{ type: 'text', text: JSON.stringify(value) }], isError: false, subCalls: [] }
 }
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
+
+type RowBlock = Parameters<typeof DetailsRow>[0]['block']
+
+async function mountRow(toolName: string, block: RowBlock, inspect?: () => void) {
+  const props = {
+    callId: 'c1', toolName,
+    ...('kind' in block ? { phase: 'result' as const } : { phase: block.phase }),
+    block, openFile: vi.fn(), inspect, t,
+  }
+  const mount = await mountComponent(DetailsRow as never, props as never)
+  mounts.push(mount)
+  return mount
+}
 
 describe('detailsCardModel', () => {
   it('reads the recorded goal phase and activation, including blockers and absence', () => {
@@ -153,44 +167,50 @@ describe('todosDetail', () => {
 })
 
 describe('DetailsRow', () => {
-  it('expands a Session message acceptance receipt and retains Inspect', () => {
+  it('expands a Session message acceptance receipt and retains Inspect', async () => {
     const inspect = vi.fn()
     const args = JSON.stringify({ session_id: 'session-recipient', message: 'Please review the result.' })
     const block = result('session_send_message', { message_id: 'accepted-message' }, args)
-    render(<DetailsRow {...{ useDisclosure, toolName: 'session_send_message', block, inspect, t } as Parameters<typeof DetailsRow>[0]} />)
-    const header = screen.getByRole('button', { expanded: false })
+    const view = await mountRow('session_send_message', block, inspect)
+    const header = disclosure(view.container, false)!
     expect(header.textContent).toContain('Send message')
     expect(header.textContent).toContain('session-recipient · Accepted')
-    expect(screen.queryByText('accepted-message')).toBeNull()
-    fireEvent.keyDown(header, { key: 'Enter' })
-    expect(screen.getByText('accepted-message')).toBeTruthy()
-    expect(screen.getByText('Please review the result.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    expect(findText(view.container, 'accepted-message')).toBeUndefined()
+    keydown(header, 'Enter')
+    await settle()
+    expect(findText(view.container, 'accepted-message')).toBeTruthy()
+    expect(findText(view.container, 'Please review the result.')).toBeTruthy()
+    click(button(view.container, 'Inspect'))
     expect(inspect).toHaveBeenCalledOnce()
   })
 
-  it('shows the full agent description above its name without a disclosure', () => {
+  it('shows the full agent description above its name without a disclosure', async () => {
     const description = 'Verify every construction bound. '.repeat(20)
     const block = { ...result('list_agents', null), content: [{ type: 'text' as const, text: `reviewer/checker [running] — ${description}` }] }
     const model = detailsCardModel(block, t, 'en')!
-    render(<ToolDetails model={model} t={t} />)
-    const name = screen.getByText('reviewer/checker')
-    const title = screen.getByText(description.trim())
-    expect(title.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('listitem').textContent).toBe(`${description}Runningreviewer/checker`)
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByRole('listitem').querySelector('svg')).toBeNull()
+    const mount = await mountView('ToolDetailsHarness', (h, p: { model: unknown }) =>
+      ToolDetails(h, p.model as never, false, t, undefined), { model })
+    mounts.push(mount)
+    const name = findText(mount.container, 'reviewer/checker')
+    const title = findText(mount.container, description.trim())
+    expect(title).toBeTruthy()
+    expect(name).toBeTruthy()
+    expect(title!.compareDocumentPosition(name!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(squash(mount.container.querySelector('[class*="_item_"]')?.textContent)).toBe(`${description.trim()} Runningreviewer/checker`)
+    expect(mount.container.querySelector('button')).toBeNull()
+    expect(mount.container.querySelector('[class*="_item_"]')?.querySelector('svg')).toBeNull()
   })
 
-  it('expands fields with the keyboard and keeps Inspect available', () => {
+  it('expands fields with the keyboard and keeps Inspect available', async () => {
     const inspect = vi.fn()
-    render(<DetailsRow {...{ useDisclosure, toolName: 'get_goal', block: result('get_goal', { goal, activation: 'armed' }), inspect, t } as Parameters<typeof DetailsRow>[0]} />)
-    expect(screen.queryByText('Rounds')).toBeNull()
-    fireEvent.keyDown(screen.getByRole('button', { expanded: false }), { key: 'Enter' })
-    expect(screen.getByText('Rounds')).toBeTruthy()
-    expect(screen.getByText('2 / 8')).toBeTruthy()
-    expect(screen.queryByText('Output')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    const view = await mountRow('get_goal', result('get_goal', { goal, activation: 'armed' }), inspect)
+    expect(findText(view.container, 'Rounds')).toBeUndefined()
+    keydown(disclosure(view.container, false), 'Enter')
+    await settle()
+    expect(findText(view.container, 'Rounds')).toBeTruthy()
+    expect(findText(view.container, '2 / 8')).toBeTruthy()
+    expect(findText(view.container, 'Output')).toBeUndefined()
+    click(button(view.container, 'Inspect'))
     expect(inspect).toHaveBeenCalledOnce()
   })
 
@@ -199,49 +219,46 @@ describe('DetailsRow', () => {
     ['subagent_fork', 'Fork subagent'],
     ['list_subagent_models', 'List models'],
     ['session_send_message', 'Send message'],
-  ])('%s uses the two-person icon and its own title', (name, title) => {
+  ])('%s uses the two-person icon and its own title', async (name, title) => {
     const inspect = vi.fn()
-    const expectedIcon = render(<IconUsersOutlineRegular size={14} />).container.querySelector('svg')!.outerHTML
-    const props = { useDisclosure, toolName: name, block: result(name, { timedOut: true }), inspect, t } as Parameters<typeof DetailsRow>[0]
-    const view = render(<DetailsRow {...props} />)
-    expect(screen.getByText(title)).toBeTruthy()
-    expect(view.container.querySelector('svg')?.outerHTML).toBe(expectedIcon)
+    const view = await mountRow(name, result(name, { timedOut: true }), inspect)
+    expect(findText(view.container, title)).toBeTruthy()
+    expect(view.container.querySelector('svg')?.getAttribute('data-icon')).toBe('dsw-icon-users-outline-regular')
   })
 
-  it.each([[false, 'Wait ended'], [true, 'Wait timed out']] as const)('shows one settled wait label with the team icon (%s)', (timedOut, label) => {
+  it.each([[false, 'Wait ended'], [true, 'Wait timed out']] as const)('shows one settled wait label with the team icon (%s)', async (timedOut, label) => {
     const inspect = vi.fn()
-    const expectedIcon = render(<IconUsersOutlineRegular size={14} />).container.querySelector('svg')!.outerHTML
-    const view = render(<DetailsRow {...{ useDisclosure, toolName: 'wait_agent', block: result('wait_agent', { timedOut }), inspect, t } as Parameters<typeof DetailsRow>[0]} />)
-    const header = screen.getByRole('button', { expanded: false })
+    const view = await mountRow('wait_agent', result('wait_agent', { timedOut }), inspect)
+    const header = disclosure(view.container, false)!
     expect(header.textContent).toBe(label)
-    expect(view.container.querySelector('svg')?.outerHTML).toBe(expectedIcon)
-    fireEvent.click(header)
-    expect(screen.getByRole('button', { expanded: true }).textContent).toBe(label)
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    expect(view.container.querySelector('svg')?.getAttribute('data-icon')).toBe('dsw-icon-users-outline-regular')
+    click(header)
+    await settle()
+    expect(disclosure(view.container, true)?.textContent).toBe(label)
+    click(button(view.container, 'Inspect'))
     expect(inspect).toHaveBeenCalledOnce()
   })
 
-  it('shows a running wait without appending its timeout arguments', () => {
+  it('shows a running wait without appending its timeout arguments', async () => {
     const block = { phase: 'start' as const, args: PartialArguments.fromText('{"timeout_ms":30000}'), callId: 'wait', name: 'wait_agent', argsRaw: '{"timeout_ms":30000}', turn: 1, step: 1, time: 1000, subCalls: [] }
-    render(<DetailsRow {...{ useDisclosure, toolName: 'wait_agent', block, t } as Parameters<typeof DetailsRow>[0]} />)
-    const header = screen.getByRole('button', { expanded: false })
-    expect(header.textContent).toBe('Waiting for messages…')
+    const view = await mountRow('wait_agent', block)
+    const header = view.container.querySelector('[data-disclosure-row]')!
+    expect(header.textContent).toContain('Waiting for messages…')
+    expect(header.textContent).not.toContain('30000')
   })
 
   it.each([
     ['cordis_inspect_list', {}, { providers: [] }],
     ['cordis_inspect_query', { platform: 'host', provider: 'Service', method: 'listService' }, { provider: 'Service', method: 'listService', data: {} }],
-  ] as const)('keeps the %s title and details for the unified tool', (legacyName, query, value) => {
+  ] as const)('keeps the %s title and details for the unified tool', async (legacyName, query, value) => {
     const legacy = result(legacyName, value, JSON.stringify(query))
     const current = result('cordis_inspect', value, JSON.stringify(legacyName === 'cordis_inspect_list' ? {} : { query }))
     expect(detailsCardModel(current, t, 'en')).toEqual(detailsCardModel(legacy, t, 'en'))
-    const oldView = render(
-      <DetailsRow {...{ useDisclosure, toolName: legacyName, block: legacy, t } as Parameters<typeof DetailsRow>[0]} />,
-    )
-    const title = screen.getByRole('button', { expanded: false }).textContent
-    oldView.unmount()
-    render(<DetailsRow {...{ useDisclosure, toolName: 'cordis_inspect', block: current, t } as Parameters<typeof DetailsRow>[0]} />)
-    expect(screen.getByRole('button', { expanded: false }).textContent).toBe(title)
+    const oldView = await mountRow(legacyName, legacy)
+    const title = oldView.container.querySelector('[data-disclosure-row]')?.textContent
+    await oldView.dispose()
+    const newView = await mountRow('cordis_inspect', current)
+    expect(newView.container.querySelector('[data-disclosure-row]')?.textContent).toBe(title)
   })
 
   it('registers the supported tool names through the scoped keyed slot', () => {

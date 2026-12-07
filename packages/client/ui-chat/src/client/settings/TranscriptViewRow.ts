@@ -10,7 +10,11 @@ import { COLLAPSE_TIMINGS, FOLDED_REPLIES, type CollapseTiming, type FoldedRepli
 import { PreferenceRow } from './PreferenceRow.ts'
 
 export interface TranscriptViewRowInjected {
-  sources: { transcriptView: SnapshotStore<TranscriptViewMode>; collapseTiming: SnapshotStore<CollapseTiming>; foldedReplies: SnapshotStore<FoldedReplies> }
+  sources: {
+    transcriptView: SnapshotStore<TranscriptViewMode>
+    collapseTiming: SnapshotStore<CollapseTiming>
+    foldedReplies: SnapshotStore<FoldedReplies>
+  }
   setTranscriptView: (mode: TranscriptViewMode) => void
   setCollapseTiming: (timing: CollapseTiming) => void
   setFoldedReplies: (replies: FoldedReplies) => void
@@ -32,24 +36,24 @@ export const TranscriptViewRow = Html.component({
   },
 }).make({
   init: () => null, update: $ => $.model,
-  view: h => [
-    PreferenceRow(h, { key: 'transcript', props: {
+  view: h => h.div.style({ display: 'contents' }).children(
+    h.span.style({ display: 'contents' }).children(PreferenceRow(h, { key: 'transcript', props: {
       title: h.props.t('settings.transcript.title'), description: h.props.t('settings.transcript.description'),
       value: h.reads.mode, selectedLabel: h.props.t(LABELS[h.reads.mode]),
       options: TRANSCRIPT_VIEW_MODES.map(id => ({ id, label: h.props.t(LABELS[id]) })),
-      onSelect: value => h.props.setTranscriptView(value as TranscriptViewMode),
-    } }),
-    PreferenceRow(h, { key: 'collapse', props: {
+      onSelect: (value) =>{  h.props.setTranscriptView(value as TranscriptViewMode) },
+    } })),
+    h.span.style({ display: 'contents' }).children(PreferenceRow(h, { key: 'collapse', props: {
       title: h.props.t('settings.collapse.title'), description: h.props.t('settings.collapse.description'),
       value: h.reads.timing, selectedLabel: h.props.t(COLLAPSE_LABELS[h.reads.timing]),
       options: COLLAPSE_TIMINGS.map(id => ({ id, label: h.props.t(COLLAPSE_LABELS[id]) })),
-      onSelect: value => h.props.setCollapseTiming(value as CollapseTiming),
-    } }),
-    h.reads.mode === 'verbose' ? null : PreferenceRow(h, { key: 'replies', props: {
+      onSelect: (value) =>{  h.props.setCollapseTiming(value as CollapseTiming) },
+    } })),
+    h.reads.mode === 'verbose' ? undefined : h.span.style({ display: 'contents' }).children(PreferenceRow(h, { key: 'replies', props: {
       title: h.props.t('settings.foldedReplies.title'), description: h.props.t('settings.foldedReplies.description'),
       value: h.reads.replies, selectedLabel: h.props.t(FOLDED_REPLY_LABELS[h.reads.replies]),
       options: FOLDED_REPLIES.map(id => ({ id, label: h.props.t(FOLDED_REPLY_LABELS[id]) })),
-      onSelect: value => h.props.setFoldedReplies(value as FoldedReplies),
-    } }),
-  ],
+      onSelect: (value) =>{  h.props.setFoldedReplies(value as FoldedReplies) },
+    } })),
+  ),
 })

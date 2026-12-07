@@ -207,7 +207,7 @@ describe('product icon set', () => {
   })
 
   it('size and className props land on the root svg', async () => {
-    const { container } = (await renderNativeIcon(IconSendOutlineRegular, { size: 20, className: "x" }))
+    const { container } = (await renderNativeIcon(IconSendOutlineRegular, { size: 20, className: 'x' }))
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('20')
     expect(svg.getAttribute('height')).toBe('20')

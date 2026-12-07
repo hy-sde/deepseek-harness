@@ -59,13 +59,13 @@ The plugin provides the root-scoped `conversation.images.content` Factory. Its o
 
 | File | Role |
 |---|---|
-| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | Ordered image/file rail + drop overlay assembly |
+| [`src/client/ComposerAttachments.ts`](src/client/ComposerAttachments.ts) | Ordered image/file rail + drop overlay assembly |
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | Document drag-and-drop listeners installed by each mounted attachment view's effect |
-| [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | Horizontal attachment overflow, wheel translation, edge arrows |
-| [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | Per-message gallery + lightbox assembly |
-| [`src/MessageImage.tsx`](src/MessageImage.tsx) | Single image sizing, load/retry, click-to-open; local submission-echo previews render their object URL directly |
+| [`src/AttachmentRail.ts`](src/AttachmentRail.ts) | Horizontal attachment overflow, wheel translation, edge arrows |
+| [`src/client/MessageImages.ts`](src/client/MessageImages.ts) | Per-message gallery + lightbox assembly |
+| [`src/MessageImage.ts`](src/MessageImage.ts) | Single image sizing, load/retry, click-to-open; local submission-echo previews render their object URL directly |
 | [`ImageLightbox`](../ui-primitives/src/ImageLightbox.tsx) | Document-level modal preview over the shared mask |
-| [`src/DropOverlay.tsx`](src/DropOverlay.tsx) | Pointer-inert drag invitation portal |
+| [`src/DropOverlay.ts`](src/DropOverlay.ts) | Pointer-inert drag invitation portal |
 
 </details>
 

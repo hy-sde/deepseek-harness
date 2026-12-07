@@ -1,6 +1,7 @@
 /** Chat-owned approval detail resolving a correlated running Tool command. */
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import { atomRead, shallowEqual } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -37,12 +38,15 @@ const RunningCalls = atomRead('chat/approval/running-calls', (snapshot: ChatSnap
 
 export const ApprovalCommand = Html.component({
   name: 'ApprovalCommand',
-  props: componentProps<PropsRuntime<'conversation.approval.detail'>>(),
+  props: componentProps<PropsRuntime<'conversation.approval.detail'> & PropsRenderSlots<never>>(),
   model: Schema.Null,
   message: Schema.Never,
   reads: { calls: { owner: RunningCalls, select: (_model, props) => props.sources.chat } },
 }).make({
   init: () => null,
   update: $ => $.model,
-  view: h => commandOf(h.reads.calls.find(call => call.callId === h.props.callId)) ?? null,
+  view: (h) => {
+    const command = commandOf(h.reads.calls.find(call => call.callId === h.props.callId))
+    return command === undefined ? h.span.attr('hidden', '') : h.span.style({ display: 'contents' }).children(command)
+  },
 })

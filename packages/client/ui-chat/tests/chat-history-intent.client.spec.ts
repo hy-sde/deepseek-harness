@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
-import { ChatNavigation, type ChatNavigationInput } from '../src/client/chat/use-chat-navigation.ts'
-import { ChatReading } from '../src/client/chat/use-chat-reading.ts'
-import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
-import { ScrollFollow } from '../src/client/chat/use-scroll-follow.ts'
+import { ChatNavigation, type ChatNavigationInput } from '../src/client/chat/chat-navigation.ts'
+import { ChatReading } from '../src/client/chat/chat-reading.ts'
+import { ChatViewport } from '../src/client/chat/chat-viewport.ts'
+import { ScrollFollow } from '../src/client/chat/scroll-follow.ts'
 
 function fixture() {
   const viewport = new ChatViewport()

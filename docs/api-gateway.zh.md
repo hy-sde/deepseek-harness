@@ -81,7 +81,7 @@ await agentCtx.remote.goals.create({ objective: 'ship it' })
 
 Client 应用只装配 `@deepseek-ai/dsh-api-remotes`。该包以运行时值导入被选业务包的 `/remote` 子路径，通过 `ctx.remote.$mount()` 挂载贡献，同时重新导出相同文件中的声明合并。增加一个 Host Remote 包是 Client 组合所有者的显式选择；业务组件不需要分别加载 Typert Gateway 或业务包的 Remote JS。
 
-`api-remotes` 装配与 `ctx.remote` 约定不依赖 React；任何 Client 装配能看到的 Host 方法都只限于生成时选择的 Remote 方法。
+`api-remotes` 装配与 `ctx.remote` 约定不依赖 UI 框架；任何 Client 装配能看到的 Host 方法都只限于生成时选择的 Remote 方法。
 
 ## 组件职责
 

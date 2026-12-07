@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
-import { ScrollFollow, scrollMetrics } from '../src/client/chat/use-scroll-follow.ts'
+import { ChatViewport } from '../src/client/chat/chat-viewport.ts'
+import { ScrollFollow, scrollMetrics } from '../src/client/chat/scroll-follow.ts'
 
 function fixture() {
   const column = document.createElement('div')

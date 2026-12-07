@@ -1,48 +1,37 @@
 /**
- * Shared harness for the body specs: a real store instance, a real face over a
- * scripted paged read, a scripted `useResource`, and the owner props a tab
- * record carries.
- *
- * The framework's standard kit is replaced by the few members these components
- * read, behind one documented cast, so the specs exercise the components and
- * not the slot runtime.
+ * Shared native harness for the body specs: a real store instance, a real
+ * paged-read face, live source atoms, and composed props for one tab record.
  */
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-import { onTestFinished, vi } from 'vitest'
+import { vi, onTestFinished } from 'vitest'
+import type { Mock } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ResourceRegistry } from '../../resources/src/client/resources.ts'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
-import type { Mock } from 'vitest'
-import { act } from '@testing-library/react'
-import { createElement, useSyncExternalStore } from 'react'
+import { SnapshotAtoms, createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceFileStat, WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
-import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
-import { textFace } from '../src/client/face.ts'
-import type { TextInjected } from '../src/client/face.ts'
+import type { SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TextPreviewProps } from '../src/client/document/TextPreview.ts'
+import { textFace } from '../src/client/document/face.ts'
+import type { TextInjected } from '../src/client/document/face.ts'
 import type { DocumentFileBytes, ReadDocumentBytes, ReadWorkspaceFilePage, SessionFile } from '../src/client/rpc.ts'
 import { createTextStore } from '../src/client/store.ts'
 import type { TextStore } from '../src/client/store.ts'
-import type { DocumentPreviewProps } from '../src/client/document/contract.ts'
-import { TextBody } from '../src/client/text/TextBody.tsx'
+import type { DocumentPreviewProps } from '../src/client/contract/document.ts'
+import { TextBody } from '../src/client/text/TextBody.ts'
 import { textBodyDefinition } from '../src/client/text/index.ts'
+import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
-
-type BodySlot = PropsRenderSlots<'sidebar.right.tab.document'>['renderSlot']
+import type { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
 
 export function createResources(): ResourceRegistry {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   return new ResourceRegistry(ctx)
-}
-
-/** Preserve the body-slot callback used by component fixtures. */
-export function documentSlots(body: BodySlot): TextPreviewProps['renderSlot'] {
-  return (name: string, owner: unknown, options?: unknown) => name === 'sidebar.right.tab.document'
-    ? body(name, owner as Parameters<BodySlot>[1], options as Parameters<BodySlot>[2])
-    : null
 }
 
 export const TAB_ID = 'tab-1' as TabId
@@ -55,7 +44,7 @@ export const ADDRESS = 'dsh-resource://file/session/s-1/work/notes.md'
 /** What the address names, as the face receives it. */
 export const FILE: SessionFile = { sessionId: SESSION, path: PATH }
 
-/** One page the Host would return: the lines joined without a terminator, and their count. */
+/** One page the Host would return. */
 export function page(offset: number, lines: readonly string[], eof: boolean, version = 'v1'): RemoteResult<WorkspaceFileText> {
   return { ok: true, value: { absolutePath: ABSOLUTE_PATH, version, offset, text: lines.join('\n'), lines: lines.length, eof, bytes: 100 } }
 }
@@ -65,126 +54,135 @@ export function failure(code: string, details: Record<string, unknown> = {}): Re
   return { ok: false, error: { code, message: 'boom', details } as unknown as RemoteFailure }
 }
 
-/** The `file` resource's metadata: live, or failed beside the last live value. */
-function meta(
-  version: string | undefined, failure: RemoteFailure | undefined,
-): ResourceSnapshot<WorkspaceFileStat> {
+/** Key-echoing translate that also shows its parameters. */
+export function t(key: string, params?: Record<string, unknown>): string {
+  return params === undefined ? key : `${key}(${Object.entries(params).map(([k, v]) => `${k}=${String(v)}`).join(',')})`
+}
+
+/** Flush native rendering, commands, and settled reads. */
+export async function settle(ms = 30): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<undefined>()
+  setTimeout(() => { resolve(undefined) }, ms)
+  await promise
+}
+
+/** What one tab record's harness hands a spec. */
+export interface Harness {
+  instance: TextStore['create'] extends (...args: never[]) => infer R ? R : never
+  face: TextInjected
+  read: Mock<ReadWorkspaceFilePage>
+  bytes: Mock<ReadDocumentBytes>
+  controller: AbortController
+  file: WorkspaceFileStat | undefined
+  tabInfoSource: HostObservable<SidebarRightTabInfo | undefined>
+  definitionsSource: HostObservable<readonly DocumentPreviewDefinition[]>
+  setTabInfo(info: SidebarRightTabInfo | undefined): void
+  setDefinitions(definitions: readonly DocumentPreviewDefinition[]): void
+  props(overrides?: Partial<PropsInput>): TextPreviewProps
+  script(offset: number, result: RemoteResult<WorkspaceFileText>): void
+  setVersion(version: string | undefined): void
+  setFailure(failure: RemoteFailure | undefined): void
+}
+
+interface PropsInput {
+  navigation: { params?: unknown; revision: number }
+  contentId: string
+  title: string
+  definitions: readonly DocumentPreviewDefinition[]
+  renderSlot: TextPreviewProps['renderSlot']
+  renderFactorySlot: TextPreviewProps['renderFactorySlot']
+}
+
+function meta(version: string | undefined, failure: RemoteFailure | undefined): ResourceSnapshot<WorkspaceFileStat> {
   const value = version === undefined ? undefined : { absolutePath: ABSOLUTE_PATH, version, bytes: 100 }
   return failure === undefined
     ? { status: version === undefined ? 'loading' : 'live', value, failure: undefined }
     : { status: 'failed', value, failure }
 }
 
-/** Test-local selector hook over a framework-neutral store instance. */
-function hookOf<T>(inst: { subscribe: (fn: () => void) => () => void; getSnapshot: () => T }) {
-  return function useSelector<S>(sel: (s: T) => S): S {
-    return sel(useSyncExternalStore(inst.subscribe, inst.getSnapshot))
-  }
-}
-
-/** Key-echoing translate that also shows its parameters. */
-export function t(key: string, params?: Record<string, unknown>): string {
-  return params === undefined ? key : `${key}(${Object.entries(params).map(([k, v]) => `${k}=${String(v)}`).join(',')})`
-}
-
-/** Flush page reads that resolved since the last render, then React's work. */
-export async function settle(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
-
-/** What one tab record's harness hands a spec. Named so the helper's declaration stays portable. */
-export interface Harness {
-  /** The live store instance both components read. */
-  instance: ReturnType<TextStore['create']>
-  /** The face bound to the scripted read. */
-  face: TextInjected
-  /** The scripted paged read. */
-  read: Mock<ReadWorkspaceFilePage>
-  /** The complete byte reader. */
-  bytes: Mock<ReadDocumentBytes>
-  /** The tab record's lifetime. */
-  controller: AbortController
-  /** Current file metadata. */
-  readonly file: WorkspaceFileStat | undefined
-  /** The scripted `useResource`. */
-  useResource: Mock<() => ResourceSnapshot<WorkspaceFileStat>>
-  /** Composed props for one navigation state. */
-  props: (navigation?: { params?: unknown; revision: number }) => TextPreviewProps
-  /** Script what one offset resolves to from now on. */
-  script(offset: number, result: RemoteResult<WorkspaceFileText>): void
-  /** Publish another metadata version without acknowledging any tab's content. */
-  setVersion(version: string | undefined): void
-  /** Script the next render's `useResource` as failed with `failure`, or live again with `undefined`. */
-  setFailure(failure: RemoteFailure | undefined): void
-}
-
 /**
  * One tab record's harness.
  * @param script - the page each offset resolves to; an unscripted offset fails `not-found`.
  * @param tabId - owning tab record.
- * @returns the store, the scripted faces, and a props builder.
+ * @returns the store, scripted faces, live sources, and a props builder.
  */
 export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> = {}, tabId = TAB_ID): Harness {
   const instance = createTextStore().create()
+  const atoms = new SnapshotAtoms()
+  const mirror = createSnapshotStore(instance.getSnapshot(), { flush: 'sync' })
+  const unsubscribeMirror = instance.subscribe(() => { mirror.set(instance.getSnapshot()) })
+  onTestFinished(unsubscribeMirror)
   const pages: Record<number, RemoteResult<WorkspaceFileText>> = { ...script }
   const read = vi.fn<ReadWorkspaceFilePage>((_session, _path, offset) =>
     Promise.resolve(pages[offset] ?? failure('workspace-file/not-found', { path: PATH })))
   const bytes = vi.fn<ReadDocumentBytes>()
   const face = textFace(read, bytes, createResources())(SESSION, instance.actions)
-  const current = { version: 'v1' as string | undefined, failure: undefined as RemoteFailure | undefined, snapshot: meta('v1', undefined) }
-  const refresh = (): void => { current.snapshot = meta(current.version, current.failure) }
-  const useResource = vi.fn<() => ResourceSnapshot<WorkspaceFileStat>>(() => current.snapshot)
+  const current = { version: 'v1' as string | undefined, failure: undefined as RemoteFailure | undefined }
+  const metaSource = createSnapshotStore(meta(current.version, undefined))
+  const refresh = (): void => { metaSource.set(meta(current.version, current.failure)) }
   const controller = new AbortController()
   onTestFinished(() => { controller.abort() })
   const tabActions = { bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), openTab: vi.fn(), close: vi.fn(), replace: vi.fn() }
   const definitions = [textBodyDefinition(() => t('viewer.text'))]
-  // The document slot renders the plain body; other positions mark their input.
-  const renderSlot: TextPreviewProps['renderSlot'] = (key: string, owner: unknown, opts?: { hookContext?: unknown }) =>
+  const tabInfoSource = createSnapshotStore<SidebarRightTabInfo | undefined>(undefined)
+  const definitionsSource = createSnapshotStore<readonly DocumentPreviewDefinition[]>(definitions)
+  const info = (navigation: { params?: unknown; revision: number }, contentId: string, title: string): SidebarRightTabInfo => ({
+    sidebar: { expanded: true, fullscreen: false },
+    panel: { id: 'pane-1' as never, isFloating: false },
+    tab: {
+      id: tabId, kind: 'text', contentId, title, visible: true,
+      navigation: { address: contentId, params: navigation.params, revision: navigation.revision } as never,
+      signal: controller.signal,
+      actions: tabActions as never,
+    },
+  })
+  tabInfoSource.set(info({ revision: 1 }, ADDRESS, 'notes.md'))
+  const defaultSlot: TextPreviewProps['renderSlot'] = (h, key, owner) =>
     key === 'sidebar.right.tab.document'
-      ? createElement(TextBody, {
-        ...owner as object, useTabInfo: opts?.hookContext, sessionId: SESSION, useResource,
-      } as DocumentPreviewProps)
-      : key === 'sidebar.right.tab.document.action' ? null : createElement('div', {
-        'data-slot': key,
-        'data-slot-path': (owner as { absolutePath: string }).absolutePath,
-      })
-  const props = (navigation: { params?: unknown; revision: number } = { revision: 1 }) => ({
-    useTabInfo: () => ({
-      sidebar: { expanded: true, fullscreen: false },
-      panel: { id: 'pane-1', isFloating: false },
-      tab: {
-        id: tabId, kind: 'text', contentId: ADDRESS, title: 'notes.md', visible: true,
-        navigation: { address: ADDRESS, params: navigation.params, revision: navigation.revision },
-        signal: controller.signal,
-        actions: tabActions,
+      ? h.div.attr('data-body', '').children(TextBody(h, { props: { ...owner as DocumentPreviewProps } }))
+      : key === 'sidebar.right.tab.document.action'
+        ? null
+        : h.div.attr('data-slot', key).attr('data-slot-path', (owner as { absolutePath?: string }).absolutePath ?? '')
+  const props = (overrides: Partial<PropsInput> = {}): TextPreviewProps => {
+    const navigation = overrides.navigation ?? { revision: 1 }
+    const contentId = overrides.contentId ?? ADDRESS
+    const title = overrides.title ?? 'notes.md'
+    tabInfoSource.set(info(navigation, contentId, title))
+    definitionsSource.set(overrides.definitions ?? definitions)
+    const resource = (_address: string) => atoms.of(metaSource)
+    return {
+      sessionId: SESSION,
+      sources: {
+        tabInfo: atoms.of(tabInfoSource),
+        documentPreviews: atoms.of(definitionsSource),
       },
-    }),
-    sessionId: SESSION,
-    useResource,
-    useContextMenu: contextMenuHook(),
-    useStore: hookOf(instance),
-    actions: instance.actions,
-    loadPage: face.loadPage,
-    reloadPages: face.reloadPages,
-    prepareRenderer: face.prepareRenderer, loadAll: face.loadAll,
-    reloadAll: face.reloadAll,
-    addResource: face.addResource, setResources: face.setResources,
-    useDocumentPreviews: () => definitions,
-    renderSlot,
-    renderFactorySlot: (key: string) => createElement('div', { 'data-navigator-factory': key }),
-    t,
-  }) as TextPreviewProps
+      keyedSources: { resource, tabInfo: () => atoms.of(tabInfoSource) } as never,
+      store: atoms.of(mirror),
+      actions: instance.actions,
+      loadPage: face.loadPage,
+      reloadPages: face.reloadPages,
+      prepareRenderer: face.prepareRenderer,
+      loadAll: face.loadAll,
+      reloadAll: face.reloadAll,
+      addResource: face.addResource,
+      setResources: face.setResources,
+      renderSlot: overrides.renderSlot ?? defaultSlot,
+      renderFactorySlot: overrides.renderFactorySlot ?? ((h: Html.H<never>, name: string) => h.div.attr('data-navigator-factory', name)),
+      contextMenuPart: _target => builder => builder,
+      t,
+    } as TextPreviewProps
+  }
   return {
     instance,
     face,
     read,
     bytes,
     controller,
-    get file() { return current.snapshot.value },
-    useResource,
+    get file() { return metaSource.getSnapshot().value },
+    tabInfoSource,
+    definitionsSource,
+    setTabInfo(value) { tabInfoSource.set(value) },
+    setDefinitions(value) { definitionsSource.set(value) },
     props,
     script(offset, result) { pages[offset] = result },
     setVersion(version) { current.version = version; refresh() },
@@ -196,3 +194,8 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
 export function byteResult(data = new Uint8Array([0, 1, 255])): RemoteResult<DocumentFileBytes> {
   return { ok: true, value: { absolutePath: '/host/notes', version: 'v1', offset: 0, eof: true, bytes: data.byteLength, data } }
 }
+
+/** The body-slot owner shape used by markers in fixtures. */
+export type BodyOwner = Parameters<PropsRenderSlots<'sidebar.right.tab.document'>['renderSlot']>[2]
+
+export type { View }

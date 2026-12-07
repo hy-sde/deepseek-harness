@@ -18,12 +18,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (settings/credentials invalidations ride the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import { ModelsSection } from './ModelsSection.tsx'
-import type { ModelsSectionInjected } from './ModelsSection.tsx'
-import { DeepSeekOnboardingDialog } from './DeepSeekOnboardingDialog.tsx'
-import type { DeepSeekOnboardingInjected } from './DeepSeekOnboardingDialog.tsx'
-import { WelcomeNotice } from './WelcomeNotice.tsx'
-import type { WelcomeNoticeInjected } from './WelcomeNotice.tsx'
+import { ModelsSection } from './ModelsSection.ts'
+import type { ModelsSectionInjected } from './ModelsSection.ts'
+import { DeepSeekOnboardingDialog } from './DeepSeekOnboardingDialog.ts'
+import type { DeepSeekOnboardingInjected } from './DeepSeekOnboardingDialog.ts'
+import { WelcomeNotice } from './WelcomeNotice.ts'
+import type { WelcomeNoticeInjected } from './WelcomeNotice.ts'
 import { WelcomeNoticeStore } from './welcome-store.ts'
 import { ModelsSettingsStore } from './store.ts'
 import { createModelsOperations } from './operations.ts'
@@ -32,7 +32,7 @@ import { en, ja, es, fr, de, ru, pt, zh, type ModelsKey } from './locales.ts'
 import { WELCOME_NOTICE_SETTINGS_NAMESPACE } from '../onboarding-copy.ts'
 import type { ModelsConfig } from '../types.ts'
 
-export type { ModelsSectionInjected, ModelsSectionProps } from './ModelsSection.tsx'
+export type { ModelsSectionInjected, ModelsSectionProps } from './ModelsSection.ts'
 export type { ModelsFooterOwnerProps, ProviderCardExtrasOwnerProps } from './slot-contract.ts'
 export type { ModelsKey } from './locales.ts'
 
@@ -100,7 +100,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const t = ctx.locale.bind(NS) as ModelsSectionInjected['t']
   const injected = (): ModelsSectionInjected => ({
     controller,
-    hooks: { snapshot: controller.store },
+    sources: { snapshot: controller.store },
     operations,
     schema,
     t,
@@ -108,7 +108,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const deepSeekOnboardingInjected = (): DeepSeekOnboardingInjected => ({
     track: (name, attributes) => ctx.get('productAnalytics')?.track(name, attributes),
     controller,
-    hooks: { models: controller.store, automatic },
+    sources: { models: controller.store, automatic },
     operations,
     schema,
     t,
@@ -116,7 +116,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const welcomeController = new WelcomeNoticeStore(ctx.configForms.get<Record<string, unknown>>(WELCOME_NOTICE_SETTINGS_NAMESPACE))
   const welcomeInjected = (): WelcomeNoticeInjected => ({
     controller: welcomeController,
-    hooks: { welcome: welcomeController.store },
+    sources: { welcome: welcomeController.store },
     t,
   })
 

@@ -1,5 +1,6 @@
 /** Card bodies registered by action kind for the shared card frame. */
-import { createElement, type ComponentType, type ReactNode } from 'react'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostObservable, LocaleNamespaceMap, Translate, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -7,11 +8,39 @@ import type {
   ActionCardDecision, ActionCardFields, ActionCardProposal, ActionCardResult,
 } from '@deepseek-ai/dsh-action-cards/types'
 
+/** A native component called from another component's view with exactly these props. */
+export type ActionCardViewComponent<Props extends object> =
+  <Msg>(h: Html.H<Msg>, options: { readonly props: Props }) => View.Input<Msg>
+
 /** Props of the frame's folded text, which bodies reuse for their own long fields. */
 export interface FoldedTextProps {
   readonly text: string
   readonly expandLabel: string
   readonly collapseLabel: string
+}
+
+/** Frame-owned title and folded brief, placed by the body's layout. */
+export interface ActionCardSummaryProps {
+  readonly title: string
+  readonly brief: string
+  readonly expandLabel: string
+  readonly collapseLabel: string
+}
+
+/** Localized copy of the frame's dismiss-only fallback. */
+export interface ActionCardFallbackLabels {
+  readonly dismiss: string
+  readonly dismissed: string
+  readonly transport: string
+  readonly unavailable: string
+}
+
+/** Title, brief and Not now for a card whose body declines `details`. */
+export interface ActionCardFallbackProps {
+  readonly summary: ActionCardSummaryProps
+  readonly decision: ActionCardDecision | undefined
+  readonly act: (verb: string, payload?: ActionCardFields) => Promise<ActionCardResult | undefined>
+  readonly labels: ActionCardFallbackLabels
 }
 
 /** Everything a kind's body receives from the shared frame. */
@@ -22,11 +51,14 @@ export interface ActionCardBodyProps<N extends Extract<keyof LocaleNamespaceMap,
   readonly decision: ActionCardDecision | undefined
   readonly sessionId: SessionId
   /** Title and folded brief rendered by the frame; the body places them in its layout. */
-  readonly summary: ReactNode
-  /** The frame's title, folded brief and Not now, which the body renders instead of its layout when its schema rejects `details`. */
-  readonly fallback: ReactNode
+  readonly summary: ActionCardSummaryProps
+  /** Frame-owned summary component, for a layout that places both together. */
+  readonly Summary: ActionCardViewComponent<ActionCardSummaryProps>
+  /** The frame's dismiss-only body, rendered instead when the kind's schema rejects `details`. */
+  readonly fallback: ActionCardFallbackProps
+  readonly Fallback: ActionCardViewComponent<ActionCardFallbackProps>
   /** The frame's width-weighted text fold. */
-  readonly Folded: ComponentType<FoldedTextProps>
+  readonly Folded: ActionCardViewComponent<FoldedTextProps>
   /**
    * Send one user action for this card.
    * @param verb - `dismiss` or one of the kind's Host verbs.
@@ -44,8 +76,8 @@ export interface ActionCardDescriptor<N extends Extract<keyof LocaleNamespaceMap
   readonly action: string
   /** Locale namespace the body's copy belongs to. */
   readonly locale: N
-  /** Kind-owned header, controls, status and footer. */
-  readonly Body: ComponentType<ActionCardBodyProps<N>>
+  /** Kind-owned native header, controls, status and footer. */
+  readonly Body: ActionCardViewComponent<ActionCardBodyProps<N>>
 }
 
 /** Frame-supplied body props before the kind's translator is bound. */
@@ -56,11 +88,12 @@ export interface RegisteredBody {
   readonly locale: string
   /**
    * Render the body.
+   * @param h - the frame view's native helper.
    * @param props - frame-supplied props.
    * @param t - translator bound to {@link locale}.
-   * @returns the body element.
+   * @returns the body content.
    */
-  readonly render: (props: ActionCardFrameProps, t: Translate) => ReactNode
+  readonly render: <Msg>(h: Html.H<Msg>, props: ActionCardFrameProps, t: Translate) => View.Input<Msg, never>
 }
 
 /** Card bodies by action; the frame renders a dismiss-only fallback for an action without one. */
@@ -88,7 +121,10 @@ export class ActionCardRegistry {
    */
   register<N extends Extract<keyof LocaleNamespaceMap, string>>(descriptor: ActionCardDescriptor<N>): () => void {
     const { action, locale, Body } = descriptor
-    const body: RegisteredBody = { locale, render: (props, t) => createElement(Body, { ...props, t }) }
+    const body: RegisteredBody = {
+      locale,
+      render: (h, props, t) => Body(h, { props: { ...props, t: t } }),
+    }
     const dispose = this.ctx.effect(() => {
       if (this.bodies.has(action)) throw new Error(`action-cards: a body for "${action}" is already registered`)
       this.publish(new Map([...this.bodies, [action, body]]))

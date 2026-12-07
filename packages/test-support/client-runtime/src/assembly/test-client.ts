@@ -14,7 +14,6 @@ import {
 import { assertEntriesActive, bootClient } from '@deepseek-ai/dsh-client-web/src/boot-client.ts'
 import { mountClient } from '@deepseek-ai/dsh-client-web/src/mount.ts'
 import type { RemoteMock } from '@deepseek-ai/dsh-remote-mock'
-import { act } from '@testing-library/react'
 import { createInProcessModules, loadPluginModules } from './modules.ts'
 import { assertPlan, graphFromRoster, type AssemblyPlan } from './roster.ts'
 import { REMOTES_PACKAGE, remoteNamespacesOf, remoteProxiesPlugin } from './remote-proxies.ts'
@@ -156,13 +155,10 @@ function resolveMountPoint(mount: boolean | HTMLElement | undefined): MountPoint
   return { element: mount, owned: false }
 }
 
-/** Run `fn` inside React `act` when a DOM exists; plain await otherwise. */
+/** Run `fn`, then drain the native renderer's microtask flush chain. */
 async function settle(fn: () => Promise<void>): Promise<void> {
-  if (typeof document === 'undefined') {
-    await fn()
-    return
-  }
-  await act(async () => { await fn() })
+  await fn()
+  for (let turn = 0; turn < 16; turn++) await Promise.resolve()
 }
 
 async function awaitConnected(ctx: Context, mock: RemoteMock, timeoutMs: number): Promise<void> {
@@ -182,7 +178,7 @@ async function awaitConnected(ctx: Context, mock: RemoteMock, timeoutMs: number)
       if (state.getSnapshot() !== 'connected') return
       clearTimeout(timer)
       unsubscribe()
-      resolve()
+      resolve(undefined)
     })
   })
 }
@@ -302,7 +298,7 @@ export class TestClient {
     return connectionOf(this.ctx)
   }
 
-  /** Flush pending React work and microtasks inside `act` (plain microtask flush without a DOM). */
+  /** Flush pending native render work and microtasks. */
   async flush(): Promise<void> {
     await settle(() => Promise.resolve())
   }

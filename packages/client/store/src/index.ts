@@ -21,7 +21,7 @@ import { attachPersistence, devFreeze } from './persist.ts'
 
 export { type EffectStoreHandle, type EffectStoreInstance, defineEffectStore } from './effect/store.component.ts'
 export type { PersistenceSource } from './persist.ts'
-export { SnapshotAtoms, atomRead } from './atoms.ts'
+export { SnapshotAtoms, atomRead, propsFamily } from './atoms.ts'
 
 // Store contract types are ui-slots authority; re-exported beside the engine
 // so store consumers get one import path.

@@ -6,7 +6,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   OpenInAppToast,
   type OpenInAppToastProps, type OpenInAppToastState,
-} from '../src/client/open-toast.tsx'
+} from '../src/client/open-toast.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from '../src/client/locales.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -34,7 +34,7 @@ describe('open-in-app toast source', () => {
     vi.resetModules()
     vi.stubGlobal('navigator', { userAgent, platform, maxTouchPoints })
     vi.stubGlobal('innerWidth', width)
-    const { createOpenInAppToastSource } = await import('../src/client/open-toast.tsx')
+    const { createOpenInAppToastSource } = await import('../src/client/open-toast.ts')
     const source = createOpenInAppToastSource()
     const listener = vi.fn()
     const stop = source.hooks.toast.subscribe(listener)

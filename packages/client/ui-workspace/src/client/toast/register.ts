@@ -1,9 +1,8 @@
 /** Business-owned mappings into the keyed Workspace Toast slot. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RowToastActions, WorkspaceViewStoreHandle } from '../contract/slots.ts'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../contract/toast.ts'
-import { ArchiveToastEntry, ToastEntry, WorkspaceToast } from './Toast.tsx'
+import { ArchiveToastEntry, ToastEntry, WorkspaceToast } from './Toast.ts'
 
 /** Register notice presentations with their business-owned display fields and actions.
  * @param ctx - Workspace plugin context.
@@ -26,44 +25,44 @@ export function registerToasts(
       inject: (): ToastDisplayInjected<'readingFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.readingFailed'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'readingFailed'>>)
+    }, ToastEntry as never)
 
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'sessionIdCopied', locale: 'workspace',
       inject: (): ToastDisplayInjected<'sessionIdCopied'> => ({
         display: (_notice, t) => ({ text: t('toast.sessionIdCopied'), tone: 'success' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdCopied'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'sessionIdCopyFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'sessionIdCopyFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.sessionIdCopyFailed'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdCopyFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'pinFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'pinFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.pinFailed'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'pinFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'unpinFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'unpinFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.unpinFailed'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'unpinFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'archivedNotOpenable', locale: 'workspace',
       inject: (): ToastDisplayInjected<'archivedNotOpenable'> => ({
         display: (_notice, t) => ({ text: t('toast.archivedNotOpenable'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'archivedNotOpenable'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'defaultWorkspaceFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'defaultWorkspaceFailed'> => ({
         display: (_notice, t) => ({ text: t('defaultWorkspace.failed'), tone: 'warning' }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'defaultWorkspaceFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'shortcutForkFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'shortcutForkFailed'> => ({
@@ -71,13 +70,13 @@ export function registerToasts(
           text: t(notice.reason === 'unavailable' ? 'shortcut.noCompletedTurn' : 'shortcut.forkFailed'), tone: 'plain',
         }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'shortcutForkFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'createFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'createFailed'> => ({
         display: (notice, t) => ({ text: t('toast.createFailed', { message: notice.message }), tone: 'warning', holdMs: 6000 }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'createFailed'>>)
+    }, ToastEntry as never)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'forkRequiresOpen', locale: 'workspace',
       inject: (): ToastDisplayInjected<'forkRequiresOpen'> => ({
@@ -86,7 +85,7 @@ export function registerToasts(
           actions: [{ label: t('toast.openForkSource'), onClick: () => { dismiss(); actions.openForkSource(notice.sessionId) } }],
         }),
       }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'forkRequiresOpen'>>)
+    }, ToastEntry as never)
     for (const key of ['archived', 'stoppedAndArchived'] as const) {
       yield ctx.slots.register({
         name: 'workspace.toast', key, locale: 'workspace', store: viewStore,
@@ -97,7 +96,7 @@ export function registerToasts(
           }),
           filterAction: archiveFilterAction,
         }),
-      }, ArchiveToastEntry)
+      }, ArchiveToastEntry as never)
     }
   })
 }

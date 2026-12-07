@@ -10,9 +10,7 @@ import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from '../props.ts'
-import { Tag } from '../Tag.tsx'
-import css from './fields.module.css'
-import { IconInfoOutlineRegular } from '../icons/index.ts'
+import { settingsSecretField, settingsValueField } from './view.ts'
 
 /** What every settings field control needs regardless of its value type. */
 export interface SettingsFieldProps {
@@ -80,66 +78,11 @@ export const SettingsValueField = Html.component({
   update: ($, message) => message._tag === 'ToggleHelp'
     ? $.evolve({ helpOpen: !$.model.helpOpen })
     : $.model,
-  view: (h, model) => {
-    const props = h.props
-    const helpId = `${props.id}-help`
-    const messageId = `${props.id}-message`
-    const hasMessage = props.invalid || props.hint !== undefined
-    const helpOpen = model.helpOpen
-    const description = [
-      hasMessage ? messageId : '',
-      props.help !== undefined && helpOpen ? helpId : '',
-    ].filter(Boolean).join(' ')
-    return h.div.class(css.field).key(props.id).children(
-      h.div.class(css.head).children(
-        h.div.class(css.labelGroup).children(
-          h.label.class(css.label).attr('for', props.id).children(props.label),
-          props.help !== undefined && h.button
-            .class(css.helpButton)
-            .attr('type', 'button')
-            .attr('aria-label', props.help.label)
-            .attr('aria-expanded', helpOpen ? 'true' : 'false')
-            .attr('aria-controls', helpId)
-            .on('click', { _tag: 'ToggleHelp' })
-            .children(IconInfoOutlineRegular(h, { props: { size: 12 } })),
-        ),
-        props.overridden && h.span.class(css.badges).children(
-          Tag(h, { tone: 'neutral', className: css.badge }).children(props.overriddenLabel),
-          h.button
-            .class(css.reset)
-            .attr('type', 'button')
-            .prop('disabled', props.disabled)
-            .on('click', () => { props.onReset() })
-            .children(props.resetLabel),
-        ),
-      ),
-      h.input
-        .class(css.input)
-        .attr('id', props.id)
-        .attr('type', 'text')
-        .attr('inputmode', props.numeric === true ? 'numeric' : undefined)
-        .attr('aria-invalid', props.invalid ? 'true' : undefined)
-        .attr('aria-describedby', description || undefined)
-        .value(props.text)
-        .attr('placeholder', props.placeholder ?? '')
-        .prop('disabled', props.disabled)
-        .on('input', ({ value }: { readonly value: string }) => { props.onEdit(value) }),
-      hasMessage
-        ? h.p.class(props.invalid ? css.invalid : css.hint).key(messageId).attr('id', messageId)
-          .children(props.invalid ? props.invalidLabel : props.hint)
-        : false,
-      props.help !== undefined && helpOpen
-        ? h.div.class(css.help).key(helpId).attr('id', helpId)
-          .attr('role', 'region')
-          .attr('aria-label', props.help.label)
-          .children(
-            typeof props.help.content === 'function'
-              ? (props.help.content as (h: never) => unknown)(h as never) as never
-              : props.help.content,
-          )
-        : false,
-    )
-  },
+  view: (h, model) => settingsValueField(h, {
+    ...h.props,
+    helpOpen: model.helpOpen,
+    onToggleHelp: () => ValueFieldMessage.ToggleHelp(),
+  }),
 })
 
 /**
@@ -152,28 +95,9 @@ export const SettingsSecretField = Html.component({
   name: 'SettingsSecretField',
   props: componentProps<SettingsSecretFieldProps>(),
   model: Schema.Struct({}),
-  message: UiSchema.TaggedEnum({ Change: { value: Schema.String } }),
+  message: Schema.Never,
 }).make({
   init: () => ({}),
-  update: ($, _message) => $.model,
-  view: h => {
-    const props = h.props
-    return h.div.class(css.field).key(props.id).children(
-      h.div.class(css.head).children(
-        h.label.class(css.label).attr('for', props.id).children(props.label),
-        h.span.class(css.badges).children(
-          Tag(h, { tone: props.configured ? 'neutral' : 'quiet' }).children(props.stateLabel),
-        ),
-      ),
-      h.input
-        .class(css.input)
-        .attr('id', props.id)
-        .attr('type', 'password')
-        .attr('autocomplete', 'new-password')
-        .value(props.text)
-        .prop('disabled', props.disabled)
-        .on('input', ({ value }: { readonly value: string }) => { props.onEdit(value) }),
-      h.p.class(css.hint).children(props.hint),
-    )
-  },
+  update: $ => $.model,
+  view: h => settingsSecretField(h, h.props),
 })

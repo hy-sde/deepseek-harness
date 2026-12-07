@@ -58,9 +58,10 @@
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-host-webserver": "workspace:*",
-    "react": "^18.2.0",
     "clsx": "^2.0.0",
-    "@deepseek-ai/dsh-settings": "workspace:*"
+    "@deepseek-ai/dsh-settings": "workspace:*",
+    "effect": "4.1.6",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [
     "locale/*.json",

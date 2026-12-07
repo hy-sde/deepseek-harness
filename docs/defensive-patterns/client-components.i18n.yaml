@@ -3,47 +3,47 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/defensive-patterns/client-components.md
 /client-component-rules:
-  en: a6e8a87976040c04
-  zh: 08b59ad3c14fe250
-/client-component-rules/state-arrives-through-injection:
-  en: 112232a703ce472d
-  zh: cf42bda22d8e4da4
-/client-component-rules/props-carry-data-and-callbacks-not-react-nodes:
-  en: 253f05568dd7e26f
-  zh: fa12565ff5afb8bd
-/client-component-rules/a-slot-registration-is-a-stable-function-component:
-  en: 784d3a4bba02f8a4
-  zh: 0ccfcc1a504b135c
+  en: e47f2654342c2e90
+  zh: 45202535407adc04
+/client-component-rules/state-arrives-through-derived-props:
+  en: f68ce034b7e17114
+  zh: 72c43730c4b63f7c
+/client-component-rules/props-carry-data-and-callbacks-not-views-or-nodes:
+  en: abdafa26e6dea7c8
+  zh: b5bdf1f4cfd5b75c
+/client-component-rules/a-slot-registration-is-a-stable-component-definition:
+  en: 8a3cdfbda955356f
+  zh: 3f4e5e200962adcb
 /client-component-rules/components-never-receive-a-cordis-context:
-  en: 8bb102b178615c03
-  zh: 93cb177a578a1373
+  en: dcd8c53a8988f3c5
+  zh: e9d5df5bc62f0d34
 /client-component-rules/context-comes-from-the-current-scope:
-  en: 652ec94d13ee51c9
-  zh: b47c39e96c53cfac
-/client-component-rules/resource-consumers-go-through-useresource:
-  en: 6650c772df96f935
-  zh: 57fc0a564caf62a8
+  en: 5c5115e9fdc4ab0b
+  zh: 3bb0ee26d7f3386f
+/client-component-rules/resource-consumers-go-through-keyedsources-resource:
+  en: 626276780f6448dd
+  zh: e703eb740f84d490
 /client-component-rules/store-usage-is-narrow-and-explicit:
-  en: 697b2e81a862e3bf
-  zh: 13cf31bef332a601
+  en: b716d8974e7fca35
+  zh: c78b0d4edea59782
 /client-component-rules/identity-and-initial-state-are-deliberate:
-  en: a34c30b8f7c415d4
-  zh: cbd0c0cf0c0db57c
-/client-component-rules/uselayouteffect-is-not-a-default:
-  en: f53f17846a8a89b2
-  zh: 94d205c4d85f1de9
-/client-component-rules/effects-never-push-render-derived-data-to-a-parent:
-  en: 580441bd6cce9ee9
-  zh: a5f093d8e7dec2ee
+  en: 58018b60e91555a5
+  zh: 211c971641455a46
+/client-component-rules/mounts-and-subscriptions-are-not-state-synchronizers:
+  en: a6cb23c95fb2a1aa
+  zh: dd2ce35f86188179
+/client-component-rules/a-component-does-not-publish-render-derived-data-upward:
+  en: 6c6063fe5d1d7d47
+  zh: 7e3ac31092febc00
 /client-component-rules/build-and-style-follow-their-owners:
-  en: 10cf740d4a8bb15f
-  zh: 01a3265f58dee3a1
+  en: 6078cbc58c4190c6
+  zh: 2f4aa5c0fe2aef12
 /client-component-rules/selectors-match-through-a-class-or-attribute-not-not-empty-or-has:
   en: f37261ef34a9d593
-  zh: 83d9735801f6bb3d
+  zh: 06e77705cfdd07e2
 /client-component-rules/a-key-states-what-it-identifies:
-  en: 1d6f9bdc2b267fef
-  zh: cf4d579ca877c422
+  en: ea82b28ba7f5b5f5
+  zh: 94e85775a0724e23
 /client-component-rules/each-shared-layer-keeps-its-own-isolation-level:
-  en: 3faec81a6a7c9fdd
-  zh: aa512c089b5f9afc
+  en: 65ece1cbd88ce03c
+  zh: e3a07bfee9663a3e

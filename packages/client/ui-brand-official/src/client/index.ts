@@ -3,8 +3,8 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { PixelWhale } from './home-whale/PixelWhale.tsx'
-import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
+import { PixelWhale } from './home-whale/PixelWhale.ts'
+import { OfficialBrandMark, OfficialBrandName } from './Brand.ts'
 
 /** Required service: the UI slot registry. */
 export const inject = ['slots']

@@ -416,7 +416,7 @@ export interface PluginManagerFace {
   resolveText: (text: LocalizedText) => string
   /** Resolve a configuration form by the Host entry id. */
   configForm: ConfigForms['get']
-  hooks: {
+  sources: {
     /** Shared accepted configuration values. */
     configurations: SettingsDescribeFace
     /** Tab snapshot bound by the renderer as usePluginManager. */
@@ -753,7 +753,7 @@ export class PluginManagerController {
     const details = this.details
     return {
       resolveText,
-      hooks: {
+      sources: {
         pluginManager: this.store, configLedger, pluginTabs, configurations: this.ctx.configForms.describe(),
         bundleDetails: details.store, locale: this.ctx.locale,
       },
@@ -1094,7 +1094,7 @@ export class PluginManagerController {
     } finally {
       // Hold the spinner to its minimum so a fast read does not flash it, then settle.
       const remaining = REFRESH_SPINNER_MIN_MS - (Date.now() - startedAt)
-      if (remaining > 0) await new Promise<void>((resolve) => { setTimeout(resolve, remaining) })
+      if (remaining > 0) await new Promise<void>((resolve) => { setTimeout(() => { resolve(undefined) }, remaining) })
       this.settleRefresh()
     }
   }

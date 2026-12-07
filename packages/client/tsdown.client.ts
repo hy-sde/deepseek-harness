@@ -1145,7 +1145,11 @@ function clientConfig(
         isolation.sourcePath(source, mapPath)
         return browserSourcePath(source, mapPath)
       },
-      banner: chunk => `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${chunk.isEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}factory: (require) => {`,
+      banner: chunk => {
+        const staticChunks = chunk.imports.filter(fileName => /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/.test(fileName) && fileName !== chunk.fileName)
+        const chunks = staticChunks.length === 0 ? '' : `chunks: ${JSON.stringify(staticChunks)}, `
+        return `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${chunk.isEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}${chunks}factory: (require) => {`
+      },
       postBanner: (chunk) => {
         const prefix = clientBanner?.(chunk.fileName)
         return prefix === undefined ? '' : `${prefix}\n`

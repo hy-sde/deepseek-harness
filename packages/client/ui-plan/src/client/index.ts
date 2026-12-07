@@ -17,14 +17,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import { extractMarkdownPlainText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { PlanCards, PlanReviewOpen, type PlanCardsInjected, type PlanOpenInjected, type PlanReviewOpenInjected } from './PlanCard.tsx'
-import { PlanPreview, PlanTitle } from './PlanPreview.tsx'
+import { PlanCards, PlanReviewOpen, type PlanCardsInjected, type PlanOpenInjected, type PlanReviewOpenInjected } from './PlanCard.ts'
+import { PlanPreview, PlanTitle } from './PlanPreview.ts'
 import { planDefinition } from './plan-definition.ts'
 import { planResourceProvider } from './plan-resource.ts'
 import { planAddress, parsePlanAddress } from './plan.ts'
 import { isReviewPreviewAddress, reviewPreviewAddress } from './review-preview.ts'
 import { createPlanReviewStore } from './review-store.ts'
-import { PlanChip } from './PlanModeControl.tsx'
+import { PlanChip } from './PlanModeControl.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type PlanKey } from './locales.ts'
 
 export type { PlanKey } from './locales.ts'
@@ -84,7 +84,7 @@ export function apply(ctx: ClientContext): void {
       const chat = ctx.uiConversation.binding(binding).target('chat')
       return {
         ...open(sessionId),
-        keyedHooks: {
+        keyedSources: {
           plans: (turn) => {
             const snapshot = chat.getSnapshot()
             if (snapshot === undefined) throw new Error('ui-plan: Chat target is unavailable')
@@ -103,7 +103,7 @@ export function apply(ctx: ClientContext): void {
           params: { planReview: { markdown: review.plan, title: extractMarkdownPlainText(review.plan, { mode: 'first-line' }) } },
         })
       },
-      hooks: { sidebarMounted: ctx.sidebarRight.mounted },
+      sources: { sidebarMounted: ctx.sidebarRight.mounted },
     }),
   }, PlanReviewOpen))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({

@@ -31,7 +31,7 @@ import { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   FileReference, FolderReference, type FileReferenceInjected, type PathPresenceInjected,
-} from './FileReference.tsx'
+} from './FileReference.ts'
 import { createPathPresence, type MentionSessionId } from './path-presence.ts'
 import { fileReferenceRule, folderReferenceRule, mentionPath } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
@@ -70,7 +70,7 @@ export function apply(ctx: ClientContext): void {
   const presence = createPathPresence((sessionId, path, signal) => ctx.remote.workspaceFiles.stat(sessionId, path, signal))
   ctx.effect(() => () => { presence.dispose() }, 'ui-reference: mention path stats')
   const presenceFor = (sessionId: MentionSessionId): PathPresenceInjected => ({
-    keyedHooks: { pathPresence: path => presence.source(sessionId, path) },
+    keyedSources: { pathPresence: path => presence.source(sessionId, path) },
   })
   ctx.uiConversation.userText.register(fileReferenceRule)
   ctx.uiConversation.userText.register(folderReferenceRule)

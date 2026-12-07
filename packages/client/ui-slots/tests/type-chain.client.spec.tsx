@@ -3,7 +3,7 @@
 // key-set containment, store share matching, inject face completeness — plus
 // the full positive chain. Bodies with @ts-expect-error sites never run.
 import { describe, expect, it } from 'vitest'
-import type { ReactNode } from 'react'
+import type { View } from '@effect/ui'
 import type {
   BoundActions, DefineStore, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
   PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotComponent, SlotHookFactory,
@@ -122,29 +122,29 @@ const CONTEXT_INJECT: ContextInjected = {
 }
 
 // Component fixtures (never rendered; the register call sites are the test).
-declare function Frame(props: FrameProps): ReactNode
-declare function Conv(props: ConvProps): ReactNode
-declare function Details(props: PropsRuntime<'chain.conv'> & PropsStore<ChatHandle>): ReactNode
-declare function Tool(props: PropsRuntime<'chain.tools'>): ReactNode
-declare function Over(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side' | 'chain.conv'>): ReactNode
-declare function NoDecl(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side'>): ReactNode
-declare function Blind(props: PropsRuntime<'chain.frame'>): ReactNode
-declare function WrongStore(props: PropsRuntime<'chain.conv'> & PropsStore<ReturnType<typeof createPanelStore>>): ReactNode
-declare function Needs(props: PropsRuntime<'chain.conv'> & { send: (t: string) => void }): ReactNode
-declare function ContextOwner(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.context'>): ReactNode
-declare function ContextReader(props: ContextProps): ReactNode
-declare function Takeover(props: PropsRuntime<'chain.takeover'> & { matched: Item }): ReactNode
-declare function WideTakeover(props: PropsRuntime<'chain.takeover'> & { matched: Item | string }): ReactNode
-declare function NarrowTakeover(props: PropsRuntime<'chain.takeover'> & { matched: { kind: 'q'; id: string; extra: number } }): ReactNode
-declare function FactoryBody(props: FactoryComponentPropsOf<'chain.factory'>): ReactNode
-declare function FactoryViews(props: FactoryLocalComponentPropsOf<'chain.factory', 'views'>): ReactNode
+declare function Frame(props: FrameProps): View.Content<never>
+declare function Conv(props: ConvProps): View.Content<never>
+declare function Details(props: PropsRuntime<'chain.conv'> & PropsStore<ChatHandle>): View.Content<never>
+declare function Tool(props: PropsRuntime<'chain.tools'>): View.Content<never>
+declare function Over(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side' | 'chain.conv'>): View.Content<never>
+declare function NoDecl(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side'>): View.Content<never>
+declare function Blind(props: PropsRuntime<'chain.frame'>): View.Content<never>
+declare function WrongStore(props: PropsRuntime<'chain.conv'> & PropsStore<ReturnType<typeof createPanelStore>>): View.Content<never>
+declare function Needs(props: PropsRuntime<'chain.conv'> & { send: (t: string) => void }): View.Content<never>
+declare function ContextOwner(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.context'>): View.Content<never>
+declare function ContextReader(props: ContextProps): View.Content<never>
+declare function Takeover(props: PropsRuntime<'chain.takeover'> & { matched: Item }): View.Content<never>
+declare function WideTakeover(props: PropsRuntime<'chain.takeover'> & { matched: Item | string }): View.Content<never>
+declare function NarrowTakeover(props: PropsRuntime<'chain.takeover'> & { matched: { kind: 'q'; id: string; extra: number } }): View.Content<never>
+declare function FactoryBody(props: FactoryComponentPropsOf<'chain.factory'>): View.Content<never>
+declare function FactoryViews(props: FactoryLocalComponentPropsOf<'chain.factory', 'views'>): View.Content<never>
 declare function NarrowFactoryViews(
   props: FactoryLocalComponentPropsOf<'chain.factory', 'views'> & { missing: boolean },
-): ReactNode
-declare function OverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.overlap'>): ReactNode
-declare function LocalOverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.local-overlap'>): ReactNode
-declare function BadChildFactory(props: FactoryComponentPropsOf<'chain.factory.bad-child'>): ReactNode
-declare function FactoryStoreBody(props: FactoryComponentPropsOf<'chain.factory.factory-store'>): ReactNode
+): View.Content<never>
+declare function OverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.overlap'>): View.Content<never>
+declare function LocalOverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.local-overlap'>): View.Content<never>
+declare function BadChildFactory(props: FactoryComponentPropsOf<'chain.factory.bad-child'>): View.Content<never>
+declare function FactoryStoreBody(props: FactoryComponentPropsOf<'chain.factory.factory-store'>): View.Content<never>
 
 describe('terminal-design type chain', () => {
   it('holds the positive chain and the compile-time negatives', () => {

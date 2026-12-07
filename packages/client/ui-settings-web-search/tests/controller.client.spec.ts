@@ -64,7 +64,7 @@ function bench(options: { accept?: boolean; configured?: boolean; ctx?: never } 
     { web: web.scope, messages: messages.scope, api: api.scope }, options.ctx ?? credentials.ctx,
   )
   const face = controller.inject()
-  return { web, messages, api, credentials, controller, face, state: () => face.hooks.webSearchCard.getSnapshot() }
+  return { web, messages, api, credentials, controller, face, state: () => face.sources.webSearchCard.getSnapshot() }
 }
 
 /** Serve all three sections, with the shipped selection unless one is given. */
@@ -140,7 +140,7 @@ describe('WebSearchCardController credential', () => {
     const b = bench({ configured: false })
     const pending = Promise.withResolvers<Awaited<ReturnType<typeof b.credentials.describe>>>()
     const publish = vi.fn()
-    const off = b.face.hooks.webSearchCard.subscribe(publish)
+    const off = b.face.sources.webSearchCard.subscribe(publish)
     try {
       await Promise.resolve()
       b.credentials.describe.mockImplementationOnce(() => pending.promise)

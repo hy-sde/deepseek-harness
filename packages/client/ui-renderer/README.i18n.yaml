@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-renderer/README.md
 /:
-  en: 06bd9d926c743736
-  zh: 39acdcb577fd8c6d
+  en: 8ac072316be286ac
+  zh: 6ed0e66c767638ec
 /deepseek-ai-dsh-client-ui-renderer:
   en: 9ec624489bbbdf7e
   zh: 076b6a71841ea0cf
 /deepseek-ai-dsh-client-ui-renderer/summary:
-  en: 768c1efa81efd574
-  zh: a31f2d5adb135011
+  en: 7b746cad6e8d5e22
+  zh: 28e05e37275f90bf
 /deepseek-ai-dsh-client-ui-renderer/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,23 +21,23 @@
   en: 13592591674b1ea5
   zh: 98e08161f91d431e
 /deepseek-ai-dsh-client-ui-renderer/use-this-package/for-business-plugins:
-  en: 15a2bfee2c0bd051
-  zh: 0c5b336fc5afbbc6
+  en: 420d49c44ec9699c
+  zh: 144e459463174e62
 /deepseek-ai-dsh-client-ui-renderer/understand-the-implementation:
-  en: 0de0a8ad857b93f6
-  zh: 98a0fae2d6606a7d
+  en: ecc3e3fe263237e1
+  zh: 66e38aa19311748a
 /deepseek-ai-dsh-client-ui-renderer/understand-the-implementation/activation-and-mount:
   en: 8d68befc3eca9412
   zh: 6f4346b9184776f9
 /deepseek-ai-dsh-client-ui-renderer/understand-the-implementation/slot-bindings:
-  en: 3d908a6a59e7577a
-  zh: 666d0bcf8c15ccd7
+  en: d0705c5c38b9a9b8
+  zh: 9162bbb162a8ee02
 /deepseek-ai-dsh-client-ui-renderer/understand-the-implementation/identity:
-  en: 2a349d500ead79cb
-  zh: ac49c8b1d73dcd6c
+  en: 58eedb62f1d1048c
+  zh: 85f8cce72f6825bf
 /deepseek-ai-dsh-client-ui-renderer/further-exploration:
-  en: 9c13fe9139ad4add
-  zh: 137924a6c57edfd4
+  en: 8b7d8c0b582495d8
+  zh: ec492917691c0dfb
 /deepseek-ai-dsh-client-ui-renderer/model-experience:
   en: ca4e29db08d34e6d
   zh: de6ec680414b1d54

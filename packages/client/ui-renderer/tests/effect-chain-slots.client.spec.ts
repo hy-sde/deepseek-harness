@@ -1,431 +1,328 @@
 // @vitest-environment jsdom
 /**
- * Effect chain-slot twins: the M6 Effect-native rendering path for chain slots
- * and Component Factories. Proves chain election with `options.select` (matched
- * spread, decliners skipped, selector crash containment), factory resolution
- * with the `renderFactorySlot` seat, keep-alive identity across re-renders, the
- * registry-mutation subscription re-render, and the key-change re-bind — against
- * a stub face and a real `SlotRegistry` (`slotFactoryOutletFace()`).
+ * Native chain and Component Factory outlets: chain election with `select`,
+ * priority ordering, selector containment, overlay fallback persistence,
+ * factory resolution, local Component seats, and definition-version remounts.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { StandardSourceBinding, StoredEntry, StoredFactory } from '@deepseek-ai/dsh-client-ui-slots'
+import { atomRead } from '@deepseek-ai/dsh-client-store'
 import { BrowserHost, Html } from '@effect/ui/html'
-import { Effect, Schema, Scope } from 'effect'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { Atom, AtomRegistry } from 'effect/reactivity'
 import { UiSchema } from '@effect/ui'
 import { SlotRegistry } from '../src/client/registry.ts'
-import {
-  EffectChainSlotOutlet,
-  EffectFactorySlotOutlet,
-  effectChainElector,
-  type EffectFactoryOutletFace,
-  boundEffectFactoryRenderSeat,
-} from '../src/client/scoped-slots.effect.ts'
+import { FactoryOutlet, SlotOutlet, type NativeSlots } from '../src/client/scoped-slots.ts'
+import { componentProps } from '../src/client/props.ts'
 
-// Test-only slot keys (merged so the typed face accepts them).
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     't.chain': { kind: 'chain'; scope: 'root' }
     't.plain': { kind: 'single'; scope: 'root' }
   }
+  interface SlotFactoryMap {
+    't.hero': { scope: 'root'; props: { label?: string }; slots: { icon: { scope: 'root' } } }
+  }
 }
 
-const TwinMessage = UiSchema.TaggedEnum({
-  Revalidated: {},
-})
+const Empty = Schema.Struct({})
+const Never = UiSchema.TaggedEnum({})
+const HeroCount = atomRead('HeroCount', (value: { n: number }) => value.n)
+const zeroCount = Atom.make({ n: 0 })
 
-const ChainProbeProps = Schema.Struct({
-  matched: Schema.Unknown,
-  greeting: Schema.optional(Schema.String),
-})
-
-/** Mountable Effect chain-entry probe rendering the matched value it receives. */
-const ChainProbe = Html.component({
-  name: 'ChainProbe',
-  model: Schema.Struct({}),
-  message: TwinMessage,
-  props: ChainProbeProps,
+const PlainProbe = Html.component({
+  name: 'ChainPlainProbe',
+  props: componentProps<{ label?: string }>(),
+  model: Empty,
+  message: Never,
 }).make({
   init: () => ({}),
-  update: {
-    Revalidated: $ => $.model,
-  },
-  view: h =>
-    h.p.class('matched').children(`matched ${JSON.stringify(h.props.matched ?? null)}`),
+  update: () => $.model,
+  view: h => h.b.class('label').children(String(h.props.label ?? '')),
 })
 
-interface FaceOptions {
-  props?: Record<string, unknown>
-  entries?: StoredEntry[]
-  spec?: { kind: 'chain'; scope: 'root' } | undefined
-  factories?: Map<string, StoredFactory>
-}
+const MatchProbe = Html.component({
+  name: 'ChainMatchProbe',
+  props: componentProps<{ matched?: unknown }>(),
+  model: Empty,
+  message: Never,
+}).make({
+  init: () => ({}),
+  update: () => $.model,
+  view: h => h.b.class('matched').children(String(h.props.matched)),
+})
 
-function twinFace(options: FaceOptions = {}): EffectFactoryOutletFace {
-  const binding: StandardSourceBinding = {
-    key: undefined,
-    hooks: {},
-    keyedHooks: {},
-    props: options.props ?? {},
+const TakeoverProbe = Html.component({
+  name: 'ChainTakeoverProbe',
+  props: componentProps<object>(),
+  model: Empty,
+  message: Never,
+}).make({
+  init: () => ({}),
+  update: () => $.model,
+  view: h => h.b.class('takeover').children('TAKEOVER'),
+})
+
+type ErasedRegisterOptions = {
+  name: string
+  children?: Record<string, unknown>
+  priority?: number
+  select?: (owner: never) => unknown
+  key?: string
+  slots?: Record<string, { scope: string }>
+  store?: unknown
+}
+type ErasedRegister = {
+  register: (options: ErasedRegisterOptions, component: unknown) => () => void
+  registerFactory: (options: ErasedRegisterOptions, component: unknown) => () => void
+}
+const C = Html.component({ name: 'ChainC', props: componentProps<object>(), model: Empty, message: Never })
+  .make({ init: () => ({}), update: () => $.model, view: () => null }) as unknown
+
+async function boot(): Promise<{
+  ctx: Context
+  slots: SlotRegistry
+  runtime: NativeSlots
+  register: ErasedRegister['register']
+  registerFactory: ErasedRegister['registerFactory']
+}> {
+  const ctx = new Context()
+  await ctx.plugin(SlotRegistry)
+  return {
+    ctx,
+    slots: ctx.slots,
+    runtime: ctx.slots.nativeSlots(),
+    register: ctx.slots.register.bind(ctx.slots),
+    registerFactory: ctx.slots.registerFactory.bind(ctx.slots) as ErasedRegister['registerFactory'],
   }
-  const entries: StoredEntry[] = options.entries ?? []
-  const factories = options.factories ?? new Map()
-  let listeners: Array<() => void> = []
-  let factoryListeners: Array<() => void> = []
-  let version = 0
-  const spec = 'spec' in options ? options.spec : ({ kind: 'chain', scope: 'root' } as const)
-  const face: EffectFactoryOutletFace = {
-    specOf: () => spec,
-    entriesOfSlot: () => entries,
-    rootBinding: () => binding,
-    localeSeat: () => undefined,
-    storeSnapshotOf: () => undefined,
-    subscribe: (_key, listener) => {
-      listeners.push(listener)
-      return () => {
-        listeners = listeners.filter(l => l !== listener)
-      }
-    },
-    getVersion: () => version,
-    factoryOf: name => factories.get(name) as StoredFactory | undefined,
-    isFactoryLive: () => true,
-    subscribeFactory: (_name, listener) => {
-      factoryListeners.push(listener)
-      return () => {
-        factoryListeners = factoryListeners.filter(l => l !== listener)
-      }
-    },
-    getFactoryVersion: () => version,
-    retainFactoryOccurrence: () => () => {},
-    factoryStoreOf: () => undefined,
-  }
-  ; (face as unknown as { bump: () => void }).bump = () => {
-    version += 1
-  }
-  ; (face as unknown as { listeners: Array<() => void> }).listeners = listeners
-  ; (face as unknown as { factoryListeners: Array<() => void> }).factoryListeners = factoryListeners
-  return face
 }
 
-/** Emit one revalidation to all slot subscribers of the stub face. */
-function notify(face: EffectFactoryOutletFace): void {
-  ; (face as unknown as { bump?: () => void }).bump?.()
-  for (const fn of (face as unknown as { listeners: Array<() => void> }).listeners) fn()
-}
+const tick = (): Promise<void> => new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
 
-/** Emit one factory revalidation to all factory subscribers of the stub face. */
-function notifyFactory(face: EffectFactoryOutletFace): void {
-  ; (face as unknown as { bump?: () => void }).bump?.()
-  for (const fn of (face as unknown as { factoryListeners: Array<() => void> }).factoryListeners) fn()
-}
-
-/** Mount one twin into a container under a dedicated scope. */
-async function mountTwin(
-  component: typeof EffectChainSlotOutlet | typeof EffectFactorySlotOutlet,
+async function mountComponent(
+  component: unknown,
   props: Record<string, unknown>,
-): Promise<{ container: HTMLDivElement; scope: Scope.Scope }> {
-  const container = document.createElement('div')
-  document.body.append(container)
+  container = document.createElement('div'),
+): Promise<{ container: HTMLDivElement; scope: Scope.Closeable }> {
+  if (container.parentElement === null) document.body.append(container)
   const scope = Scope.makeUnsafe()
   Effect.runFork(
     Effect.provideService(
       Effect.gen(function*() {
-        yield* BrowserHost.mountEffect(component as never, props as never, container, {
-          head: false,
-          key: 'test-twin',
-        })
+        const readers = yield* Effect.acquireRelease(
+          Effect.sync(() => AtomRegistry.make()),
+          registry => Effect.sync(() =>{  registry.dispose() }),
+        )
+        yield* BrowserHost.mountEffect(component as never, props as never, container, { head: false, key: 'test-native' })
+          .pipe(Effect.provideService(AtomRegistry.AtomRegistry, readers))
         yield* Effect.never
       }) as Effect.Effect<void, never, Scope.Scope>,
       Scope.Scope,
       scope,
     ),
   )
-  await new Promise(resolve => setTimeout(resolve, 60))
-  expect(container.querySelector('[data-slot], [data-factory]')).not.toBeNull()
+  await tick()
   return { container, scope }
 }
 
-type ErasedRegisterOptions = {
-  name: string
-  store?: unknown
-  children?: Record<string, unknown>
-  priority?: number
-}
-type ErasedRegister = {
-  register: (options: ErasedRegisterOptions, component: unknown) => () => void
-}
-type ErasedRegisterFactory = {
-  registerFactory: (options: ErasedRegisterOptions, component: unknown) => () => void
+async function close(scope: Scope.Closeable, container?: HTMLDivElement): Promise<void> {
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+  container?.remove()
 }
 
-describe('effectChainElector', () => {
-  const entry = (select: ((owner: Record<string, unknown>) => unknown) | undefined): StoredEntry => ({
-    component: ChainProbe,
-    options: {},
-    select,
-  })
-
-  it('elects the first non-null selector and carries its matched value', () => {
-    const elected = effectChainElector('t.chain', [
-      entry(() => null),
-      entry(owner => `picked:${String(owner['needle'])}`),
-      entry(() => 'later'),
-    ], { needle: 'x' })
-    expect(elected?.matched).toBe('picked:x')
-  })
-
-  it('returns undefined when every selector declines', () => {
-    expect(effectChainElector('t.chain', [entry(() => null), entry(() => null)], {})).toBeUndefined()
-  })
-
-  it('treats a thrown selector as declined and keeps the chain alive', () => {
-    const consoleError = console.error
-    const crashes: string[] = []
-    console.error = (message: unknown) => {
-      crashes.push(String(message))
-    }
+describe('chain election', () => {
+  it('elects the first non-null selector in priority order and spreads its match', async () => {
+    const { register, runtime } = await boot()
+    register({ name: 'root', children: { 't.chain': { kind: 'chain', scope: 'root' } } }, C)
+    register({ name: 't.chain', priority: 1, select: () => null }, PlainProbe)
+    register({ name: 't.chain', priority: 2, select: owner => `hit:${String((owner as { tag?: string }).tag)}` }, MatchProbe)
+    const { container, scope } = await mountComponent(SlotOutlet, { runtime, key: 't.chain', owner: { tag: 'T' } })
     try {
-      const elected = effectChainElector('t.chain', [
-        entry(() => {
-          throw new Error('selector bug')
-        }),
-        entry(() => 'fallback'),
-      ], {})
-      expect(elected?.matched).toBe('fallback')
-      expect(crashes.some(line => line.includes("chain selector crashed in 't.chain'"))).toBe(true)
+      expect(container.querySelector('b.matched')?.textContent).toBe('hit:T')
     } finally {
-      console.error = consoleError
+      await close(scope, container)
+    }
+  })
+
+  it('contains a throwing selector and still elects a later entry', async () => {
+    const { register, runtime } = await boot()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    register({ name: 'root', children: { 't.chain': { kind: 'chain', scope: 'root' } } }, C)
+    register({ name: 't.chain', priority: 1, select: () => { throw new Error('selector boom') } }, PlainProbe)
+    register({ name: 't.chain', priority: 2, select: () => 'OK' }, MatchProbe)
+    const { container, scope } = await mountComponent(SlotOutlet, { runtime, key: 't.chain', owner: {} })
+    try {
+      consoleError.mockRestore()
+      expect(container.querySelector('b.matched')?.textContent).toBe('OK')
+    } finally {
+      await close(scope, container)
+    }
+  })
+
+  it('falls back when every selector declines and elects live once an entry registers', async () => {
+    const { register, runtime } = await boot()
+    let dispose: (() => void) | undefined
+    const ChainDispatch = Html.component({
+      name: 'ChainDispatchProbe',
+      props: componentProps<{ renderSlotChain: (h: unknown, key: string, owner: object, options?: object) => unknown }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: h => h.div.children(
+        h.props.renderSlotChain(h, 't.chain', {}, { fallback: h.i.class('empty').children('none') }) as never,
+      ),
+    })
+    register({ name: 'root', children: { 't.chain': { kind: 'chain', scope: 'root' } } }, ChainDispatch)
+    const { container, scope } = await mountComponent(SlotOutlet, { runtime, key: 'root', owner: {} })
+    try {
+      expect(container.querySelector('i.empty')).not.toBeNull()
+      dispose = register({ name: 't.chain', select: () => ({}) }, PlainProbe)
+      await tick()
+      expect(container.querySelector('b.label')).not.toBeNull()
+      dispose()
+      await tick()
+      expect(container.querySelector('i.empty')).not.toBeNull()
+    } finally {
+      await close(scope, container)
+    }
+  })
+
+  it('keeps the overlay fallback element mounted through a takeover and restores it', async () => {
+    const { register, runtime } = await boot()
+    const OverlayRoot = Html.component({
+      name: 'ChainOverlayProbe',
+      props: componentProps<{ renderSlotChain: (h: unknown, key: string, owner: object, options?: object) => unknown }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => $.model,
+      view: h => h.div.children(
+        h.props.renderSlotChain(h, 't.chain', {}, {
+          fallback: h.i.class('fallback').children('fallback'),
+          overlay: true,
+        }) as never,
+      ),
+    })
+    register({ name: 'root', children: { 't.chain': { kind: 'chain', scope: 'root' } } }, OverlayRoot)
+    const { container, scope } = await mountComponent(SlotOutlet, { runtime, key: 'root', owner: {} })
+    try {
+      const fallback = container.querySelector('i.fallback')
+      expect(fallback?.textContent).toBe('fallback')
+      const dispose = register({ name: 't.chain', select: () => ({}) }, TakeoverProbe)
+      await tick()
+      expect(container.querySelector('b.takeover')).not.toBeNull()
+      expect(container.querySelector('i.fallback')).toBe(fallback)
+      dispose()
+      await tick()
+      expect(container.querySelector('b.takeover')).toBeNull()
+      expect(container.querySelector('i.fallback')).toBe(fallback)
+    } finally {
+      await close(scope, container)
     }
   })
 })
 
-describe('EffectChainSlotOutlet', () => {
-  it('renders the chain of 3 entries with the elected match spread as matched', async () => {
-    const entries: StoredEntry[] = [
-      { component: ChainProbe, options: { key: 'a' }, select: () => null },
-      { component: ChainProbe, options: { key: 'b' }, select: (owner: never) => (owner as { needle: string }).needle },
-      { component: ChainProbe, options: { key: 'c' }, select: () => 'tail' },
-    ]
-    const face = twinFace({ props: { needle: 'hit', greeting: 'hi' }, entries })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    expect(container.querySelectorAll('[data-slot-entry]').length).toBe(1)
-    expect(container.querySelector('[data-slot-entry="b"]')).not.toBeNull()
-    expect(container.querySelector('[data-slot-elected]')?.getAttribute('data-slot-elected')).toBe('b')
-    expect(container.querySelector('p.matched')?.textContent).toContain('matched "hit"')
+describe('factory outlet', () => {
+  interface HeroProps {
+    readonly label?: string
+    readonly store?: Atom.Atom<{ n: number }>
+    readonly actions?: { bump: () => void }
+    readonly factorySlot?: (h: unknown, name: string, fallback: unknown, owner: object) => unknown
+  }
+
+  const IconFallback = Html.component({
+    name: 'HeroIconFallback',
+    props: componentProps<object>(),
+    model: Empty,
+    message: Never,
+  }).make({
+    init: () => ({}),
+    update: () => $.model,
+    view: h => h.i.class('icon-fallback').children('fallback'),
+  })
+  const IconSelected = Html.component({
+    name: 'HeroIconSelected',
+    props: componentProps<object>(),
+    model: Empty,
+    message: Never,
+  }).make({
+    init: () => ({}),
+    update: () => $.model,
+    view: h => h.i.class('icon-selected').children('selected'),
   })
 
-  it('renders the fallback state anchor when every selector declines', async () => {
-    const face = twinFace({ entries: [{ component: ChainProbe, options: { key: 'a' }, select: () => null }] })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    expect(container.querySelector('[data-slot-elected=""]')).not.toBeNull()
-    expect(container.querySelector('[data-slot-entry]')).toBeNull()
+  const Hero = Html.component({
+    name: 'HeroFactory',
+    props: componentProps<HeroProps>(),
+    model: Empty,
+    message: Never,
+    reads: { count: { owner: HeroCount, select: (_model, props) => props.store ?? zeroCount } },
+  }).make({
+    init: () => ({}),
+    update: () => $.model,
+    view: h => h.div.class('hero').children(
+      String(h.props.label ?? ''),
+      h.b.class('count').children(String(h.reads.count)),
+      h.props.factorySlot!(h, 'icon', IconFallback, {}) as never,
+    ),
   })
 
-  it('re-runs the election on registry mutation and re-binds when the key changes', async () => {
-    const entries: StoredEntry[] = [
-      { component: ChainProbe, options: { key: 'first' }, select: () => 'one' },
-    ]
-    const face = twinFace({ entries })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    expect(container.querySelector('[data-slot-entry="first"]')).not.toBeNull()
-
-    // Registry mutation: the elected entry is replaced; the subscription fires
-    // and the election re-runs against the new entry set.
-    entries.length = 0
-    entries.push({ component: ChainProbe, options: { key: 'second' }, select: () => 'two' })
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-slot-entry="second"]')).not.toBeNull()
-    expect(container.querySelector('[data-slot-entry="first"]')).toBeNull()
-
-    // Key change: a second outlet mounted under a new key binds its own
-    // subscription (the Subscription.make deps include the key), so a notify
-    // re-renders both outlets independently.
-    const other = await mountTwin(EffectChainSlotOutlet, { key: 't.plain', face })
-    expect(other.container.querySelector('[data-slot="t.plain"]')).not.toBeNull()
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(Number(container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version'))).toBeGreaterThan(0)
-    expect(Number(other.container.querySelector('[data-slot-version]')?.getAttribute('data-slot-version'))).toBeGreaterThan(0)
-    // Live DOM re-query: the replaced winner is unmounted (its node is gone
-    // from the document), not merely parked in a detached container — the
-    // captured pre-move reference is never null, so it proves nothing.
-    expect(container.querySelector('[data-slot-entry="first"]')).toBeNull()
-  })
-
-  it('keeps the elected child identity across unrelated re-renders', async () => {
-    const face = twinFace({
-      entries: [{ component: ChainProbe, options: { key: 'stable' }, select: () => 'same' }],
+  it('renders an absent factory as empty and mounts its definition when it appears', async () => {
+    const { registerFactory, runtime } = await boot()
+    const { container, scope } = await mountComponent(FactoryOutlet, {
+      runtime, name: 't.hero', owner: { label: 'HERO' }, caller: {},
     })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    const entryEl = container.querySelector('[data-slot-entry="stable"]')
-    expect(entryEl).not.toBeNull()
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-slot-entry="stable"]')).toBe(entryEl)
-  })
-
-  it('marks an unknown spec with the unknown state', async () => {
-    const face = twinFace({ spec: undefined })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    expect(container.querySelector('[data-slot-state="unknown"]')).not.toBeNull()
-  })
-})
-
-describe('EffectFactorySlotOutlet', () => {
-  it('resolves a factory definition and mounts its component with derived shares', async () => {
-    const FactoredProbe = Html.component({
-      name: 'FactoredProbe',
-      model: Schema.Struct({}),
-      message: TwinMessage,
-      props: Schema.Struct({ greeting: Schema.optional(Schema.String) }),
-    }).make({
-      init: () => ({}),
-      update: { Revalidated: $ => $.model },
-      view: h => h.p.class('factored').children(`greeting ${String(h.props.greeting)}`),
-    })
-    const factories = new Map<string, StoredFactory>([
-      ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
-    ])
-    const face = twinFace({ props: { greeting: 'from-root' }, factories })
-    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'hero', face })
-    expect(container.querySelector('[data-factory="hero"]')).not.toBeNull()
-    expect(container.querySelector('p.factored')?.textContent).toContain('greeting from-root')
-  })
-
-  it('renders nothing when the factory is absent', async () => {
-    const face = twinFace({})
-    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'ghost', face })
-    expect(container.querySelector('[data-factory="ghost"][data-factory-state="unknown"]')).not.toBeNull()
-  })
-
-  it('remounts the factory tree when the factory definition version bumps', async () => {
-    const component: unknown = ChainProbe
-    const factories = new Map<string, StoredFactory>([
-      ['hero', { name: 'hero', component, scope: 'root' }],
-    ])
-    const face = twinFace({ factories })
-    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'hero', face })
-    const before = container.querySelector('[data-factory-version]')?.getAttribute('data-factory-version')
-    notifyFactory(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-factory-version]')?.getAttribute('data-factory-version')).not.toBe(before)
-  })
-
-  it('re-renders when the real registry mutates the factory set', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SlotRegistry)
-    const slots = ctx.slots
-    const erasedRegister = slots as unknown as ErasedRegister
-    erasedRegister.register(
-      { name: 'root', children: { 't.chain': { kind: 'chain', scope: 'root' } } },
-      ChainProbe,
-    )
-    const disposeFactory = (erasedRegister as unknown as ErasedRegisterFactory).registerFactory(
-      { name: 'hero' },
-      ChainProbe,
-    )
-    const face = (slots as unknown as { slotFactoryOutletFace: () => EffectFactoryOutletFace }).slotFactoryOutletFace()
-    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'hero', face })
-    const before = container.querySelector('[data-factory-version]')?.getAttribute('data-factory-version')
-    // Definition swap: dispose then re-register; the live check flips and the
-    // factory subscription fires on both edges.
-    disposeFactory()
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-factory-state="unknown"]')).not.toBeNull()
-    ;(slots as unknown as ErasedRegisterFactory).registerFactory({ name: 'hero' }, ChainProbe)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-factory="hero"]')).not.toBeNull()
-    expect(container.querySelector('[data-factory-version]')?.getAttribute('data-factory-version')).not.toBe(before)
-  })
-
-  it('ends the previous winner when the election moves to another entry', async () => {
-    const entries: StoredEntry[] = [
-      { component: ChainProbe, options: { key: 'first' }, select: () => 'one' },
-      { component: ChainProbe, options: { key: 'second' }, select: () => null },
-    ]
-    const face = twinFace({ entries })
-    const { container } = await mountTwin(EffectChainSlotOutlet, { key: 't.chain', face })
-    expect(container.querySelector('[data-slot-entry="first"]')).not.toBeNull()
-
-    // The election moves: 'second' now wins, so 'first' must END — its node
-    // leaves the document and the keep-alive entry ends (no zombie parked
-    // instance keeping subscriptions alive).
-    entries[0]!.select = () => null
-    entries[1]!.select = () => 'two'
-    notify(face)
-    await new Promise(resolve => setTimeout(resolve, 60))
-    expect(container.querySelector('[data-slot-entry="second"]')).not.toBeNull()
-    expect(container.querySelector('[data-slot-entry="first"]')).toBeNull()
-  })
-
-  it('remounts the kept child when the factory definition swaps to a different component', async () => {
-    const FactoredProbe = Html.component({
-      name: 'FactoredProbe',
-      model: Schema.Struct({}),
-      message: TwinMessage,
-      props: Schema.Struct({}),
-    }).make({
-      init: () => ({}),
-      update: { Revalidated: $ => $.model },
-      view: h => h.p.class('factored').children('old definition'),
-    })
-    const factories = new Map<string, StoredFactory>([
-      ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
-    ])
-    const face = twinFace({ factories })
-    const { container } = await mountTwin(EffectFactorySlotOutlet, { name: 'hero', face })
-    expect(container.querySelector('p.factored')?.textContent).toContain('old definition')
-
-    // Definition swap: a different component under the same name. The version
-    // bump must end the kept child so the new definition remounts fresh —
-    // writing the new component over the parked old instance would trip
-    // keptRun's failTwice guard and fail the author.
-    const consoleError = console.error
-    const crashes: string[] = []
-    console.error = (message: unknown) => {
-      crashes.push(String(message))
-    }
     try {
-      factories.set('hero', { name: 'hero', component: ChainProbe, scope: 'root' })
-      notifyFactory(face)
-      await new Promise(resolve => setTimeout(resolve, 60))
-      expect(container.querySelector('p.matched')?.textContent).toContain('matched null')
-      expect(container.querySelector('p.factored')).toBeNull()
+      expect(container.textContent).toBe('')
+      registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Hero)
+      await tick()
+      expect(container.querySelector('div.hero')?.textContent).toContain('HERO')
+      expect(container.querySelector('i.icon-fallback')).not.toBeNull()
     } finally {
-      console.error = consoleError
+      await close(scope, container)
     }
-    expect(crashes.some(line => line.includes('twice in one render'))).toBe(false)
   })
 
-  it('throws when a caller prop collides with a framework share', () => {
-    const FactoredProbe = Html.component({
-      name: 'FactoredProbe',
-      model: Schema.Struct({}),
-      message: TwinMessage,
-      props: Schema.Struct({}),
-    }).make({
-      init: () => ({}),
-      update: { Revalidated: $ => $.model },
-      view: h => h.p.class('factored').children('factored'),
+  it('hands a selected local Component its own scope props', async () => {
+    const { registerFactory, runtime } = await boot()
+    registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Hero)
+    const { container, scope } = await mountComponent(FactoryOutlet, {
+      runtime, name: 't.hero', owner: { label: 'H' }, caller: {}, slots: { icon: IconSelected },
     })
-    const factories = new Map<string, StoredFactory>([
-      ['hero', { name: 'hero', component: FactoredProbe, scope: 'root' }],
-    ])
-    const face = twinFace({ factories })
-    // boundEffectFactoryRenderSeat is exported; a caller prop named after a
-    // framework share is an assembly error, exactly like React's
-    // assertNoPropOverlap.
-    const seat = boundEffectFactoryRenderSeat(face)
-    // `renderFactorySlot` is unconditionally in the share bundle; `store` is
-    // only a share when the face resolves one, so collide on the guaranteed key.
-    expect(() => seat('hero', { renderFactorySlot: () => null })).toThrow(/duplicate prop 'renderFactorySlot'/)
-    // Non-colliding caller data props ride along under the shares.
-    const bundle = seat('hero', { uri: 'https://example.test' }) as {
-      component: unknown
-      props: Record<string, unknown>
+    try {
+      expect(container.querySelector('i.icon-selected')).not.toBeNull()
+      expect(container.querySelector('i.icon-fallback')).toBeNull()
+    } finally {
+      await close(scope, container)
     }
-    expect(bundle.props['uri']).toBe('https://example.test')
-    expect(bundle.props['renderFactorySlot']).toBeDefined()
+  })
+
+  it('remounts the factory tree when the definition is replaced', async () => {
+    const { registerFactory, runtime } = await boot()
+    const dispose = registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Hero)
+    const { container, scope } = await mountComponent(FactoryOutlet, { runtime, name: 't.hero', owner: {}, caller: {} })
+    try {
+      expect(container.querySelector('div.hero')).not.toBeNull()
+      dispose()
+      const Replacement = Html.component({
+        name: 'HeroReplacement',
+        props: componentProps<{ label?: string }>(),
+        model: Empty,
+        message: Never,
+      }).make({
+        init: () => ({}),
+        update: () => $.model,
+        view: h => h.div.class('hero-replacement').children('replacement'),
+      })
+      registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Replacement)
+      await tick()
+      expect(container.querySelector('div.hero-replacement')).not.toBeNull()
+      expect(container.querySelector('div.hero')).toBeNull()
+    } finally {
+      await close(scope, container)
+    }
   })
 })

@@ -29,8 +29,8 @@ export interface AgentLoopCardState extends SettingsFormShell {
 
 /** The registration-side face the agent-loop page's slot entry injects. */
 export interface AgentLoopCardFace extends SettingsFormActions {
-  hooks: {
-    /** Page snapshot bound by the renderer as useAgentLoopCard. */
+  sources: {
+    /** Page snapshot bound by the renderer as the `agentLoopCard` source atom. */
     agentLoopCard: SnapshotStore<AgentLoopCardState>
   }
 }
@@ -55,7 +55,7 @@ export class AgentLoopCardController {
    * @returns the page's snapshot and its form actions.
    */
   inject(): AgentLoopCardFace {
-    return { hooks: { agentLoopCard: this.store }, ...this.form.actions() }
+    return { sources: { agentLoopCard: this.store }, ...this.form.actions() }
   }
   /** Release accepted-value subscriptions. */
   dispose(): void { this.form.dispose() }

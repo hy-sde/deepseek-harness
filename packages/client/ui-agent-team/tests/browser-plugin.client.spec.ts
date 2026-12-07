@@ -2,12 +2,12 @@ import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
-import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from '../src/client/TeamModeToggle.tsx'
+import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from '../src/client/TeamModeToggle.ts'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { TeamBoard, TeamProgress } from '../src/client/TeamBoard.tsx'
-import { TeamCommandRow } from '../src/client/TeamCommandRow.tsx'
-import { TeamDisableConfirmation, type TeamDisableConfirmationInjected } from '../src/client/TeamDisableConfirmation.tsx'
+import { TeamBoard, TeamProgress } from '../src/client/TeamBoard.ts'
+import { TeamCommandRow } from '../src/client/TeamCommandRow.ts'
+import { TeamDisableConfirmation, type TeamDisableConfirmationInjected } from '../src/client/TeamDisableConfirmation.ts'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -108,7 +108,7 @@ describe('task-board browser plugin', () => {
     const overlayEntry = () => b.ctx.slots.entries('shell.overlay').find(candidate => candidate.component === TeamDisableConfirmation)
     const overlayValue: object = overlayEntry()!.inject!()
     const overlay = overlayValue as TeamDisableConfirmationInjected
-    const request = overlay.hooks.disableRequest
+    const request = overlay.sources.disableRequest
     expect(request.getSnapshot()).toBeNull()
     const beforeConfirmation = setEnabled.mock.calls.length
     mode.requestDisableConfirmation()

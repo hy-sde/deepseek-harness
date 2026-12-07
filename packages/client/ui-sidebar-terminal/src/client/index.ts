@@ -11,12 +11,12 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import { PluginArtworkTerminal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { TerminalGuide, type TerminalGuideInjected } from './TerminalGuide.tsx'
-import { LazyTerminalBody } from './LazyTerminalBody.tsx'
-import { TerminalTitle } from './TerminalTitle.tsx'
-import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from './AgentTerminalOpener.tsx'
-// import { TerminalRecovery, type TerminalRecoveryInjected } from './TerminalRecovery.tsx'
-// import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.tsx'
+import { TerminalGuide, type TerminalGuideInjected } from './TerminalGuide.ts'
+import { LazyTerminalBody } from './LazyTerminalBody.ts'
+import { TerminalTitle } from './TerminalTitle.ts'
+import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from './AgentTerminalOpener.ts'
+// import { TerminalRecovery, type TerminalRecoveryInjected } from './TerminalRecovery.ts'
+// import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.ts'
 import type { TerminalBodyInjected, TerminalInjected } from './face.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -78,27 +78,27 @@ export function apply(ctx: Context): void {
   }), 'ui-sidebar-terminal.close')
   const inject = (sessionId: SessionId): TerminalInjected => ({
     view: key => view(sessionId, key),
-    keyedHooks: { terminal: key => view(sessionId, key).state },
+    keyedSources: { terminal: key => view(sessionId, key).state },
   })
-  const theme: TerminalBodyInjected['hooks']['theme'] = {
+  const theme: TerminalBodyInjected['sources']['theme'] = {
     getSnapshot: () => ctx.theme.getTheme(),
     subscribe: listener => ctx.on('theme/change', listener),
   }
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.guide.entry', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.entry', key: id, locale: namespace,
-    inject: (sessionId): TerminalGuideInjected => ({
-      hooks: { shortcuts: ctx.shortcuts.catalog },
+    inject: (sessionId: SessionId): TerminalGuideInjected => ({
+      sources: { shortcuts: ctx.shortcuts.catalog },
       loadShells: signal => ctx.webTerminals.launchShells(sessionId, signal),
       selectShell: (path) => { ctx.webTerminals.selectShell(path) },
     }),
-  }, TerminalGuide)), 'ui-sidebar-terminal.guide')
+  }, TerminalGuide as never)), 'ui-sidebar-terminal.guide')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab', key: id, locale: namespace,
-      inject: (sessionId): TerminalBodyInjected => ({ ...inject(sessionId), hooks: { theme } }),
-    }, LazyTerminalBody,
+      inject: (sessionId: SessionId): TerminalBodyInjected => ({ ...inject(sessionId), sources: { theme } }),
+    }, LazyTerminalBody as never,
   )), 'ui-sidebar-terminal.body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
-    { name: 'sidebar.right.pane.tab.title', key: id, locale: namespace, inject }, TerminalTitle,
+    { name: 'sidebar.right.pane.tab.title', key: id, locale: namespace, inject }, TerminalTitle as never,
   )), 'ui-sidebar-terminal.title')
   const openAgentTerminals = (sessionId: SessionId, terminals: readonly WebTerminalInfo[]): void => {
     for (const info of terminals) {
@@ -140,7 +140,7 @@ export function apply(ctx: Context): void {
       }
       return watch
     },
-  }, AgentTerminalOpener)), 'ui-sidebar-terminal.agent-terminals')
+  }, AgentTerminalOpener as never)), 'ui-sidebar-terminal.agent-terminals')
   // ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
   //   name: 'conversation.session.header.actions', id, locale: namespace,
   //   inject: (sessionId): TerminalRecoveryInjected => ({

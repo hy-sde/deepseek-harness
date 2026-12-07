@@ -79,7 +79,7 @@ await agentCtx.remote.goals.create({ objective: 'ship it' })
 
 Client applications assemble only `@deepseek-ai/dsh-api-remotes`. That package imports the `/remote` subpaths of selected business packages as runtime values, mounts their contributions through `ctx.remote.$mount()`, and re-exports the declaration merges from the same files. Adding a Host Remote package is an explicit choice by the Client composition owner; business components do not need to load the Typert Gateway or the business package's Remote JS separately.
 
-The `api-remotes` assembly and the `ctx.remote` contract are React-independent; the Host methods visible to any Client assembly are limited to the Remote methods selected at generation time.
+The `api-remotes` assembly and the `ctx.remote` contract are framework-neutral; the Host methods visible to any Client assembly are limited to the Remote methods selected at generation time.
 
 ## Component responsibilities
 

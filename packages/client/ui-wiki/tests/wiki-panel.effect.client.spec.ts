@@ -37,11 +37,11 @@ const LABELS: Partial<Record<WikiKey, string>> = {
 }
 
 const t = ((key: WikiKey, params?: Record<string, string | number>) => {
-  const label = LABELS[key] ?? (key as string)
+  const label = LABELS[key] ?? (key)
   return params === undefined
     ? label
     : label.replace(/\{(\w+)\}/g, (hit, name: string) =>
-      String(params[name as keyof typeof params] ?? hit))
+      String(params[name] ?? hit))
 }) as unknown as TranslateNS<'wiki'>
 
 const state: WikiPanelEffectState = {
@@ -103,12 +103,12 @@ async function mount(
         scope,
       ),
     )
-    setTimeout(resolve, 80)
+    setTimeout(() => { resolve(undefined) }, 80)
   })
   // Poll briefly: the mount fiber settles asynchronously, and cold module
   // initialization can push first paint past a fixed one-shot wait.
   for (let i = 0; i < 50 && container.firstElementChild === null; i++) {
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
   }
   const root = container.firstElementChild
   if (root === null) {
@@ -117,7 +117,7 @@ async function mount(
   // The root element's EnsurePages mount fires asynchronously after the first
   // paint; let it land here so each test starts with a settled call log and
   // asserts only its own interactions.
-  await new Promise(resolve => setTimeout(resolve, 60))
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 60))
   const settledCalls = [...calls]
   while (calls[0] === 'ensurePages') calls.shift()
   settledEnsureCalls[key] = settledCalls.filter(entry => entry === 'ensurePages').length
@@ -167,7 +167,7 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
     const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
     setValue.call(input, '  Notes  ')
     input!.dispatchEvent(new window.Event('input', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     input!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(calls).toEqual(['create:Notes'])
   })
@@ -210,13 +210,13 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
     // Double-click opens the inline editor; typing then ⌘⏎ saves through the store.
     const body = root.querySelector(`.${cssBlock.row!.split(' ')[0]!} > .${cssBlock.line!.split(' ')[0]!} .${cssBlock.content!.split(' ')[0]!}`)
     body!.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 30))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 30))
     const editor = root.querySelector<HTMLTextAreaElement>(`.${cssBlock.editor!.split(' ')[0]!}`)
     expect(editor).not.toBeNull()
     const setEditorValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!
     setEditorValue.call(editor, 'first edited')
     editor!.dispatchEvent(new window.Event('input', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     editor!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
     expect(calls).toEqual(['save:11:first edited'])
   })

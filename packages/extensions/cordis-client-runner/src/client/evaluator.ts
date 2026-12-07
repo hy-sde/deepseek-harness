@@ -7,7 +7,11 @@
  * reaches the model through the load report.
  */
 
-import * as React from 'react'
+import * as Effect from 'effect/Effect'
+import * as Schema from 'effect/Schema'
+import * as Html from '@effect/ui/html'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CordisDynamicPluginId } from '@deepseek-ai/dsh-api-remotes/client'
 
 /** A mountable plugin as the closure must return it (FUNCTION or OBJECT form). */
@@ -30,8 +34,8 @@ export interface DynamicCordisClosureEnv {
 
 const TIMER_REDIRECT
   = 'browser timer globals are unavailable in dynamic packages. Declare inject: [\'timer\'] on the returned plugin, '
-    + 'query Client Service.listService for the exact API, and close over that plugin ctx. In React, create timers '
-    + 'from an event handler or React.useEffect and return callback-form disposers from the effect cleanup.'
+    + 'query Client Service.listService for the exact API, and close over that plugin ctx. Create timers from an event '
+    + 'handler, or from a Mount/Command Effect owned by your component, and return callback-form disposers.'
 
 /**
  * Where each withheld browser global sends the author instead. One home for two
@@ -48,7 +52,7 @@ export const DYNAMIC_CLIENT_REDIRECTS: Readonly<Record<string, string>> = {
   fetch:
     'network belongs to the HOST half: register a handler there with harness.handle(method, fn) and call it here via host.call(method, args).',
   require:
-    'modules cannot be imported here. React arrives as the `React` closure symbol; everything else goes through ctx services or host.call.',
+    'modules cannot be imported here. The native UI authoring surface arrives as the `ui` closure symbol; everything else goes through ctx services or host.call.',
 }
 
 /** Callable teaching traps shadowing the ambient globals the closure must not reach. */
@@ -125,6 +129,28 @@ function errorText(arg: unknown): string {
   }
 }
 
+/** Native Effect UI symbols a browser half authors components with. */
+export interface DynamicCordisUiSurface {
+  /** Component definition and builder vocabulary. */
+  readonly Html: typeof Html
+  /** Effect Schema constructors for props, model, and message declarations. */
+  readonly Schema: typeof Schema
+  /** Effect runtime used by Commands and Mounts. */
+  readonly Effect: typeof Effect
+  /** Opaque typed-object props capability for slot components. */
+  readonly componentProps: typeof componentProps
+  /** Native design-system components and icons. */
+  readonly primitives: typeof primitives
+}
+
+const UI_AUTHORING_SURFACE: DynamicCordisUiSurface = {
+  Html,
+  Schema,
+  Effect,
+  componentProps,
+  primitives,
+}
+
 /** Tagged write-through console; error lines additionally copy into the load report. */
 function taggedConsole(pluginId: CordisDynamicPluginId, noteError: (message: string) => void): Console {
   const tag = `[cordis:${pluginId}]`
@@ -170,7 +196,7 @@ export async function evaluateClientHalf(
   styles: DynamicCordisStyles,
 ): Promise<DynamicCordisEvaluatedPlugin | ((ctx: unknown) => unknown)> {
   const traps = closureTraps()
-  const parameters = ['React', 'console', 'styles', 'host', 'harness', ...Object.keys(traps), 'process', 'Buffer']
+  const parameters = ['ui', 'console', 'styles', 'host', 'harness', ...Object.keys(traps), 'process', 'Buffer']
   let closure: (...args: unknown[]) => Promise<unknown>
   try {
     // The wrapper mirrors the host precheck exactly, so line offsets match.
@@ -185,7 +211,7 @@ export async function evaluateClientHalf(
     // line/caret teaching; browsers give only the message.
     throw new Error(
       `client half failed to parse in this browser: ${error.message}\n`
-      + 'The browser half is plain JavaScript (no JSX, no TypeScript); build elements with React.createElement.',
+      + 'The browser half is plain JavaScript (no JSX, no TypeScript); build views with ui.Html.component and the h builders it hands your view.',
     )
   }
   const host = {
@@ -199,7 +225,7 @@ export async function evaluateClientHalf(
     call: (method: string, args: unknown = null): Promise<unknown> => env.invoke(method, args),
   }
   const returned = await closure(
-    React,
+    UI_AUTHORING_SURFACE,
     taggedConsole(pluginId, (message) => { env.noteError(message) }),
     styles,
     host,

@@ -513,7 +513,7 @@ describe('SubagentRuntime.listDescendants', () => {
 describe('SubagentRuntime live phase enrichment', () => {
   it('reports a resident child while its turn is parked on the model call', async () => {
     let releaseTurn: () => void = () => undefined
-    const gate = new Promise<undefined>((resolve) => { releaseTurn = () => resolve(undefined) })
+    const gate = new Promise<undefined>((resolve) => { releaseTurn = () =>{  resolve(undefined) } })
     const { ctx, parent } = await setup([], { adapter: new GatedAdapter([{ chunks: textResponse('held work'), gate }]) })
     const started = await ctx.subagents.startActivation({
       delivery: 'caller',
@@ -562,7 +562,7 @@ describe('SubagentRuntime live phase enrichment', () => {
 
   it('reports a settling child with its closing scope during drain', async () => {
     let releaseTurn: () => void = () => undefined
-    const gate = new Promise<undefined>((resolve) => { releaseTurn = () => resolve(undefined) })
+    const gate = new Promise<undefined>((resolve) => { releaseTurn = () =>{  resolve(undefined) } })
     const { ctx, parent } = await setup([], { adapter: new GatedAdapter([{ chunks: textResponse('held work'), gate }]) })
     const started = await ctx.subagents.startActivation({
       delivery: 'caller',

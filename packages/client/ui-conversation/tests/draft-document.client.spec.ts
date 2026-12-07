@@ -11,9 +11,9 @@ import type {
 } from '../src/client/contract/input.ts'
 import { parseStoredDraft, resolveDraftInput, snapshotDraft } from '../src/client/draft.ts'
 import { scanTextRefs } from '../src/client/input/decorations.ts'
-import { ReferenceChipNode } from '../src/client/input/editor/chip-node.tsx'
-import { CommandChipNode } from '../src/client/input/editor/command-chip-node.tsx'
-import { QuoteNode } from '../src/client/input/editor/QuoteNode.tsx'
+import { ReferenceChipNode } from '../src/client/input/editor/chip-node.ts'
+import { CommandChipNode } from '../src/client/input/editor/command-chip-node.ts'
+import { QuoteNode } from '../src/client/input/editor/QuoteNode.ts'
 import { $selectDetectSpan } from '../src/client/input/editor/span-map.ts'
 import { TextRefNode } from '../src/client/input/editor/text-ref.ts'
 import { SessionInputShell, type SessionInputDeps } from '../src/client/input/facade.ts'
@@ -82,8 +82,8 @@ function triggerProvider(lexicon: InputTriggerController['lexicon']): InputTrigg
     arbitrate: () => 'pass',
     onSpace: () => false,
     serializeReference: (_source, ref) => Promise.resolve(ref),
-    adjudicate: () => Promise.resolve(undefined),
-    resolveClaim: () => Promise.resolve(undefined),
+    adjudicate: () => Promise.resolve(),
+    resolveClaim: () => Promise.resolve(),
     openReference: () => false,
     toggleSource: () => {},
   }
@@ -352,7 +352,7 @@ describe('draft documents in the input shell', () => {
       expect(shell.actions.insertText(' now', shell.actions.captureInsertion())).toBe(true)
       resolution.resolve(goalClaim())
     } },
-    { name: 'no source claims the token', settle: (_shell, resolution) => { resolution.resolve(undefined) } },
+    { name: 'no source claims the token', settle: (_shell, resolution) => { resolution.resolve() } },
     { name: 'catalog warmup fails', settle: (_shell, resolution) => { resolution.reject(new Error('catalog unavailable')) } },
   ])('keeps the literal command token when $name', async ({ settle }) => {
     const resolution = Promise.withResolvers<CommandClaim | undefined>()
@@ -590,7 +590,7 @@ describe('draft documents in the input shell', () => {
       expect(shell.draftSnapshot).toEqual(draft)
     } finally {
       shell.dispose()
-      adjudication.resolve(undefined)
+      adjudication.resolve()
       await adjudication.promise.catch(() => undefined)
     }
   })

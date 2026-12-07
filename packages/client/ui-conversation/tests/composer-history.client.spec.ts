@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
-import { fireEvent } from '@testing-library/react'
+import { keyDown } from './native-harness.ts'
 import {
   $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, CLEAR_HISTORY_COMMAND, createEditor, KEY_ARROW_UP_COMMAND,
   UNDO_COMMAND,
@@ -60,7 +60,7 @@ function triggers(claim: CommandClaim): InputTriggerController {
     arbitrate: () => 'pass',
     onSpace: () => false,
     serializeReference: (_source, ref) => Promise.resolve(ref),
-    adjudicate: () => Promise.resolve(undefined),
+    adjudicate: () => Promise.resolve(),
     resolveClaim: () => Promise.resolve(claim),
     openReference: () => false,
     toggleSource: () => {},
@@ -253,7 +253,7 @@ describe('loaded prompt recall', () => {
       canSubmit: () => true, submit: () => {}, intakeFiles: () => {}, pasteText: () => {},
     }))
     window.getSelection()?.collapse(root.firstElementChild ?? root, 0)
-    expect(fireEvent.keyDown(root, { key: 'ArrowUp' })).toBe(false)
+    expect(keyDown(root, { key: 'ArrowUp' })).toBe(false)
     await setImmediate()
     expect(shell.snapshot.draft).toBe('sent')
   })
@@ -311,7 +311,7 @@ describe('history arrow routing', () => {
       window.getSelection()?.collapse(text ?? block, offset)
     }
     const key = (name: 'ArrowUp' | 'ArrowDown', init: KeyboardEventInit = {}): boolean =>
-      fireEvent.keyDown(root, { key: name, ...init })
+      keyDown(root, { key: name, ...init })
     return { root, recallHistory, arbitrate, caret, key }
   }
 
@@ -421,7 +421,7 @@ describe('history arrow routing', () => {
         },
       }))
       window.getSelection()?.collapse(root.firstElementChild ?? root, 0)
-      expect(fireEvent.keyDown(root, { key: 'ArrowUp' })).toBe(true)
+      expect(keyDown(root, { key: 'ArrowUp' })).toBe(true)
       expect(recallHistory).toHaveBeenCalledTimes(recalls ? 1 : 0)
     },
   )

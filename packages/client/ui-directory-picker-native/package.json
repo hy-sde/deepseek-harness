@@ -51,7 +51,9 @@
     "@testing-library/react": "^16.3.3",
     "@deepseek-ai/cordis": "workspace:~",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "effect": "4.1.6",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [
     "locale/*.json",

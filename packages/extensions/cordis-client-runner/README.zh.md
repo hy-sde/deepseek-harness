@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ### 页面会做什么
 
-浏览器半用纯 JavaScript 编写——无 JSX、无 TypeScript、不能 import 模块——并作为一个 async 函数运行。它拿到一组固定的名字——`React`、`console`、`styles` 与 `host`——而 `fetch`、`setTimeout` 这类浏览器全局不可用。返回的插件只能使用生命周期动词，以及它自己在 `inject` 里声明的服务。从已装载半调用 `host.call(method, args)` 会到达它自己的 host 半。React 渲染已装载半时发生的崩溃会上报 host，点名槽位、崩溃是否已把条目摘掉，以及写给作者的 message。
+浏览器半用纯 JavaScript 编写——无 JSX、无 TypeScript、不能 import 模块——并作为一个 async 函数运行。它拿到一组固定的名字——`ui`、`console`、`styles` 与 `host`——而 `fetch`、`setTimeout` 这类浏览器全局不可用。`ui` 是原生 Effect UI 创作面：`ui.Html.component({ name, props?, model, message, reads? }).make({ init, update, view })`、用于这些声明的 `ui.Schema`、用于不透明槽位 props 的 `ui.componentProps()`、用于 Mount 与 Command 的 `ui.Effect`，以及设计系统组件的 `ui.primitives`。返回的插件只能使用生命周期动词，以及它自己在 `inject` 里声明的服务；它通过 `ctx.slots` 贡献原生组件，每个组件收到作用域的 `sources`/`keyedSources` Atom，而不是 Hook 座位。从已装载半调用 `host.call(method, args)` 会到达它自己的 host 半。Client 渲染已装载半时发生的崩溃会上报 host，点名槽位、崩溃是否已把条目摘掉，以及写给作者的 message。
 
 ### 运行界面提供什么
 
@@ -113,7 +113,7 @@ Host steering 追加到会话历史；本包不改写更早的消息。
 
 #### 模型看到的内容
 
-React 可能在加载成功后失败。Client 报告其拥有的每个 entry 失败，包括 slot、消息及 entry 是否已移除。Host 保留最新失败并向所属会话发送 steering；页面也显示本地失败。
+已装载的浏览器半可能在加载成功后失败。Client 报告其拥有的每个 entry 失败，包括 slot、消息及 entry 是否已移除。Host 保留最新失败并向所属会话发送 steering；页面也显示本地失败。
 
 #### Token 影响
 

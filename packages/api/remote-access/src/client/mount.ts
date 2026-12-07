@@ -125,7 +125,7 @@ export async function mountAccess(
   const state = new ClientAccessState(initial)
   new ClientRemoteAccessService(ctx, state)
   ctx.slots.provideRoot({
-    keyedHooks: { remoteAccess: action => state.global(action) },
+    keyedSources: { remoteAccess: (action: string) => state.global(action) },
   } satisfies RootStandardSourceContribution)
   const unmount = await ctx.remote.$mount(contribution)
   const follow = ctx.inject(['remote.remoteAccess'], (remoteCtx) => {

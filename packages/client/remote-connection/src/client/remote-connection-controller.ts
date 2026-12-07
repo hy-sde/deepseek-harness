@@ -32,7 +32,7 @@ export interface RemoteConnectionFace {
   /** Refresh deployment availability and any retained invitation's state. */
   reload: () => void
   /** Shared state source bound by the renderer to useRemoteConnection for every panel. */
-  hooks: { remoteConnection: SnapshotStore<RemoteConnectionState> }
+  sources: { remoteConnection: SnapshotStore<RemoteConnectionState> }
 }
 
 /** Owns current invitation polling and ignores superseded replies. */
@@ -60,7 +60,7 @@ export class RemoteConnectionController {
       create: () => { void this.create() },
       cancel: () => { void this.cancel() },
       reload: () => { void this.load() },
-      hooks: { remoteConnection: this.store },
+      sources: { remoteConnection: this.store },
     }
   }
 

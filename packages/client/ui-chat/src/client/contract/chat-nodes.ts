@@ -61,6 +61,18 @@ export interface ManualCompactionChatData {
   readonly compaction: CompactionSummaryNode | null
 }
 
+/** Automatic compaction progress without a committed summary; terminal states never animate. */
+export type CompactionProgress = {
+  readonly kind: 'compaction-progress'
+} & (
+  | { readonly status: 'running' }
+  | { readonly status: 'interrupted' }
+  | { readonly status: 'ended'; readonly error?: string }
+)
+
+/** Automatic compaction progress or its committed checkpoint. */
+export type CompactionChatData = CompactionSummaryNode | CompactionProgress
+
 /** One durable retry chain rendered as a single row. */
 export interface RetryChatData {
   readonly attempts: readonly ModelRetryNode[]

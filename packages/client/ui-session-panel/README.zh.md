@@ -97,12 +97,12 @@ kind: "package-reference"
 | [`src/client/slots.ts`](src/client/slots.ts) | Slot 声明与组件 props |
 | [`src/client/visibility.ts`](src/client/visibility.ts) | 呈现方式、共享可见性状态、停靠探针与每个会话的停靠空间 |
 | [`src/client/sections.ts`](src/client/sections.ts) | 分栏名单投影、用户保存的顺序（「环境」固定第一），以及改变它的移动操作 |
-| [`src/client/SessionPanel.tsx`](src/client/SessionPanel.tsx) | 面板、停靠探针、分栏标题及其拖动排序，以及 Esc 处理 |
-| [`src/client/SessionPanelToggle.tsx`](src/client/SessionPanelToggle.tsx) | 标题栏开关及其角标 |
+| [`./src/client/SessionPanel.ts`](./src/client/SessionPanel.ts) | 面板、停靠探针、分栏标题及其拖动排序，以及 Esc 处理 |
+| [`./src/client/SessionPanelToggle.ts`](./src/client/SessionPanelToggle.ts) | 标题栏开关及其角标 |
 | [`src/client/SessionPanel.module.css`](src/client/SessionPanel.module.css) | 面板的几何、停靠探针、向正文申请位置的规则，以及带标记的行的样式规则 |
-| [`src/client/ProjectRow.tsx`](src/client/ProjectRow.tsx) | 工作目录行 |
-| [`src/client/PanelFold.tsx`](src/client/PanelFold.tsx) | 被收起列表的收起控件，以 Component Factory 提供 |
-| [`src/client/PanelDetails.tsx`](src/client/PanelDetails.tsx) | 行的悬停卡片里的详情，以 Component Factory 提供 |
+| [`./src/client/ProjectRow.ts`](./src/client/ProjectRow.ts) | 工作目录行 |
+| [`./src/client/PanelFold.ts`](./src/client/PanelFold.ts) | 被收起列表的收起控件，以 Component Factory 提供 |
+| [`./src/client/PanelDetails.ts`](./src/client/PanelDetails.ts) | 行的悬停卡片里的详情，以 Component Factory 提供 |
 
 </details>
 

@@ -49,6 +49,6 @@ Status: implemented
 ## 验证
 
 - `session.client.spec.ts`：不合法开窗基线 → `openState = 'error'` 且 `gateway/internal`（原先：卡在 `loading`）；永不产出的首帧配合 `openTimeoutMs: 25` → 错误“did not settle within 25ms”；`reopen()` 在失败打开后落地新窗口。
-- `chat-view.client.spec.tsx`：错误状态渲染重试按钮，点击调用 `retryOpen`。
+- `chat-leaves-native.client.spec.ts`：错误状态渲染重试按钮，点击调用 `retryOpen`。
 - `apply-inject.client.spec.tsx`：`injected.retryOpen()` 调用 `session.reopen()`。
 - 既有套件（`reference-ownership`、`assistant-stream`、`conversation-registry` 及完整 session spec）全部通过；完整客户端类型检查（`tsc -b tsconfig.client.json`）与 oxlint 干净。

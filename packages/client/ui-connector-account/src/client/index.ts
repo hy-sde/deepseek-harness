@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import {
   ConnectorAccountActivationEntry, ConnectorAccountBadgeEntry, ConnectorAccountSectionEntry, ConnectorAccountToastEntry,
-} from './components.tsx'
+} from './components.ts'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { BrowserAccounts } from './state.ts'
 import type { ConnectorAccountFace } from './types.ts'
@@ -49,7 +49,7 @@ export function apply(ctx: Context): void {
   const browser = new BrowserAccounts(ctx, remote)
   ctx.effect(() => async () => { await browser.dispose() }, 'connector-account: stream')
   const face: ConnectorAccountFace = {
-    hooks: { connectorAccounts: browser.state },
+    sources: { connectorAccounts: browser.state },
     start: (key, operation) => remote.start(key, operation),
     cancel: (key, id) => remote.cancel(key, id),
     resolveText: text => ctx.locale.resolveText(text),

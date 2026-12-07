@@ -8,13 +8,13 @@ import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 export interface TerminalInjected {
   /** @param key - sidebar occurrence key. @returns its terminal commands. */
   readonly view: (key: string) => TerminalView
-  readonly keyedHooks: { readonly terminal: (key: string) => HostObservable<TerminalViewState> }
+  readonly keyedSources: { readonly terminal: (key: string) => HostObservable<TerminalViewState> }
 }
 
 
 /** The terminal screen follows the resolved application theme through a framework hook. */
 export interface TerminalBodyInjected extends TerminalInjected {
-  readonly hooks: { readonly theme: HostObservable<ThemeSnapshot> }
+  readonly sources: { readonly theme: HostObservable<ThemeSnapshot> }
 }
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {

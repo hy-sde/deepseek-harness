@@ -19,16 +19,24 @@ export interface RiskConfirmationProps {
   confirmLabel: string
   acknowledged: boolean
   disabled?: boolean | undefined
-  onAcknowledgedChange: (acknowledged: boolean) => void
-  onCancel: () => void
-  onConfirm: () => void
+  onAcknowledgedChange?: ((acknowledged: boolean) => void) | undefined
+  onCancel?: (() => void) | undefined
+  onConfirm?: (() => void) | undefined
+}
+
+/** Owner messages for the confirmation's three interactions; each returns the parent's message. */
+export interface RiskConfirmationActions<Msg> {
+  readonly Acknowledged?: ((acknowledged: boolean) => Msg | undefined) | undefined
+  readonly Cancel?: (() => Msg | undefined) | undefined
+  readonly Confirm?: (() => Msg | undefined) | undefined
 }
 
 /**
  * Render one in-page confirmation whose primary action is unavailable until
  * the caller-controlled acknowledgement is checked.
  * @param h - The owning component's native HTML helper.
- * @param props - Copy, acknowledgement state, and the three caller actions.
+ * @param props - Copy, acknowledgement state, and optional caller actions.
+ * @param actions - Optional message-returning handlers, preferred over the callbacks.
  * @returns The modal element with acknowledgement body and action footer.
  */
 export function RiskConfirmation<Msg>(
@@ -47,6 +55,7 @@ export function RiskConfirmation<Msg>(
     onCancel,
     onConfirm,
   }: RiskConfirmationProps,
+  actions: RiskConfirmationActions<Msg> = {},
 ): View.Content<Msg> {
   return Modal(h, {
     props: {
@@ -67,21 +76,24 @@ export function RiskConfirmation<Msg>(
           modalAutofocus: true,
           label: acknowledgeLabel,
         }).on('change', ({ checked }) => {
-          onAcknowledgedChange(checked)
+          if (actions.Acknowledged !== undefined) return actions.Acknowledged(checked)
+          onAcknowledgedChange?.(checked)
           return undefined
         }),
       ],
       footer: [
         Button(h, { variant: 'outline', className: css.modalAction })
           .on('click', () => {
-            onCancel()
+            if (actions.Cancel !== undefined) return actions.Cancel()
+            onCancel?.()
             return undefined
           })
           .children(cancelLabel),
         Button(h, { variant: 'primary', className: css.confirmAction })
           .prop('disabled', disabled || !acknowledged)
           .on('click', () => {
-            onConfirm()
+            if (actions.Confirm !== undefined) return actions.Confirm()
+            onConfirm?.()
             return undefined
           })
           .children(confirmLabel),

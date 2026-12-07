@@ -1,5 +1,5 @@
 ---
-description: "浏览器 UI 渲染器：普通 Slot 与可复用 Component Factory 的 React 绑定、ctx.uiRenderer 与组装后的 dsh Web 应用根。"
+description: "浏览器 UI 渲染器：原生 Effect slot outlet、ctx.effectRenderer 挂载面，以及组装后的 dsh Web 应用根。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-renderer` 在客户端插件名册稳定后挂载组装完成的 dsh Web GUI。应用框架使用 Effect UI；React slot 后代通过普通 React outlet 接收注入回调、绑定的 selector 钩子及已授权的子 slot 渲染函数。业务插件通过类型化 props 获取会话与 Workspace 数据，无需自行接线订阅。Web 启动内核拥有加载页交接与文档样式。
+`dsh-client-ui-renderer` 在客户端插件名册稳定后挂载组装完成的 dsh Web GUI。应用框架与每个 slot entry 都使用 Effect UI；组件通过类型化的 `sources` 与 `keyedSources` props 接收运行时 source 对应的原生 atom，以及已授权的子 slot 渲染函数，无需自行接线订阅。Web 启动内核拥有加载页交接与文档样式。
 
 ## 目录
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 对业务插件
 
-业务插件注册普通 Slot entry 或可复用 Component Factory；渲染器在渲染位置把运行时的会话与 Workspace observable source 绑定为 selector 钩子。插件通过推导出的 Component props 收到标准 scope props——它绝不导入渲染器，也不触碰 React 内部机制。每个由 renderer 创建的 Component 都能渲染 Factory occurrence，Factory 也能暴露由调用方选择的局部 Component，而无需在包之间共享实现值。
+业务插件注册普通 Slot entry 或可复用 Component Factory；渲染器在渲染位置把运行时的会话与 Workspace observable source 暴露为 atom。插件通过推导出的 Component props 收到标准 scope props——它绝不导入渲染器，也不触碰框架内部机制。每个由 renderer 创建的 Component 都能渲染 Factory occurrence，Factory 也能暴露由调用方选择的局部 Component，而无需在包之间共享实现值。
 
 -----
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-本包实现一条边界：对象层（运行时，无 React）拥有业务状态；这里是 ctx 到 React 集成唯一发生的位置——slot 渲染器、`SessionProvider` 与 `useSyncExternalStore` 适配器。
+本包实现一条边界：对象层（运行时，与框架无关）拥有业务状态；这里是 ctx 到 Effect 集成唯一发生的位置——原生 slot 运行时、`EffectRenderer` 挂载面与 locale seat。
 
 ### 激活与挂载
 
@@ -53,13 +53,13 @@ kind: "package-reference"
 
 ### Slot 绑定
 
-`createSlotRenderer` 把 slot 注册表连接到 React：普通 entry list 与 Factory definition 成为响应式 source，每个 outlet 或 occurrence 经已安装的渲染器渲染。业务插件通过带类型的 `hooks` 传递裸 observable source；渲染器经 uSES 适配器在渲染位置完成绑定。Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，渲染期记录保持弱引用，幂等 effect 仅强引用 mounted occurrences，同时在 effect replay 期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方 registration，每个边界随自身 scope incarnation 重置。
+原生运行时（`NativeSlots`）把注册表的裸 source 按渲染器实例适配为 atom，并解析每个 slot 的 entry、标准 source、inject 分区、locale 与 store seat。业务插件通过带类型的 `sources` 与 `keyedSources` 传递裸 observable source；outlet 在渲染位置把它们绑定为 atom。Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，occurrence 订阅仅强引用 mounted occurrences，并在重渲染期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方。
 
-Effect 应用框架通过普通 React provider 与 outlet 挂载 React slot 后代。这些后代与 React 挂载的 entry 一样接收注入回调、绑定钩子、store action 和已授权的子 slot 渲染函数；嵌套 slot 注册保持实时更新。原生 Effect entry 继续使用 Effect 挂载路径。每个 slot 使用一种组件运行时；React 挂载的后代 slot 包含 React entry。
+`SlotOutlet`、`FactoryOutlet` 以及 chain 与 hoc 路径把每个 entry 渲染为原生 Effect 子节点，包括已授权的 `renderSlot`、`renderSlotChain`、`renderFactorySlot` 与 `SessionArea` seat。嵌套 slot 注册通过注册表版本订阅保持实时更新，entry 失败由 outlet 错误通道隔离。
 
 ### 身份
 
-React、React DOM、Cordis、ui-slots 与 ui-primitives 通过 Web 外壳的静态模块表保持同一浏览器身份；本包则以动态客户端 bundle 的形式加载。
+Cordis、ui-slots 与 ui-primitives 通过 Web 外壳的静态模块表保持同一浏览器身份；本包则以动态客户端 bundle 的形式加载。
 
 </details>
 
@@ -70,9 +70,9 @@ React、React DOM、Cordis、ui-slots 与 ui-primitives 通过 Web 外壳的静�
 
 以下页面覆盖周边机制与组合模型。
 
-- [ui-slots](../ui-slots/README.zh.md)——本渲染器绑定到 React 的 slot 注册表纯核心。
+- [ui-slots](../ui-slots/README.zh.md)——本渲染器以原生方式实现的 slot 注册表纯核心。
 - [web](../web/README.zh.md)——加载名册并调用 `mount` 的外壳。
-- [ui-session](../ui-session/README.zh.md)——提供本渲染器所绑定标准会话 source 与钩子的适配器。
+- [ui-session](../ui-session/README.zh.md)——声明本渲染器以 atom 形式交付的标准会话 source 的适配器。
 - [Web 客户端架构](../../../docs/subsystems/web-client.zh.md)——加载链、对象层与分层红线。
 - [slot 系统标准](../../../.agents/notes/implemented/architecture/2026-07-22-slot-type-chain-implementation.zh.md)——权威组合模型。
 - [Component Factory](../../../.agents/notes/implemented/architecture/2026-09-10-component-factories-and-local-slots.zh.md)——可复用 definitions、局部 Component 选择与 occurrence 生命周期。

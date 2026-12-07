@@ -1,5 +1,5 @@
 import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { SessionMenu } from './session-actions/SessionMenu.tsx'
+import { SessionMenu } from './session-actions/SessionMenu.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
  * Workspace plugin, browser half. Two registrations: WorkspaceBrowser fills
@@ -25,12 +25,11 @@ import type { WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
-  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
+  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the Controller service merges.
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
@@ -53,15 +52,15 @@ import {
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
-import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
-import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { WorkspaceBrowser } from './rows/WorkspaceBrowser.ts'
+import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.ts'
 import { derive } from './session-actions/derived.ts'
-import { registerSessionMenus } from './session-actions/context-menus.tsx'
-import { PinSessionRowButton } from './session-actions/PinSession.tsx'
-import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
-import { RowActionToast } from './session-actions/RowActionToast.tsx'
+import { registerSessionMenus } from './session-actions/context-menus.ts'
+import { PinSessionRowButton } from './session-actions/PinSession.ts'
+import { SessionRenameDialog } from './session-actions/RenameSession.ts'
+import { RowActionToast } from './session-actions/RowActionToast.ts'
 import { registerToasts } from './toast/register.ts'
-import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
+import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
@@ -106,13 +105,6 @@ declare module '@deepseek-ai/cordis' {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface GlobalStandardProps {
-    /** Selector hook over the pure Workspace Controller snapshot. */
-    useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>
-    /** Whether the current Peer may call `action` on one Workspace resource. */
-    useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean
-  }
-
   interface LocaleNamespaceMap {
     /** The workspace browsing region and pick/create flow copy. */
     workspace: WorkspaceKey
@@ -168,8 +160,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
   )
   ctx.slots.provideRoot({
-    hooks: { workspaces: workspaces.list },
-    keyedHooks: {
+    sources: { workspaces: workspaces.list },
+    keyedSources: {
       workspaceAccess: (workspaceId, action) => action === undefined
         ? undefined
         : ctx.remoteAccess.source('workspace', workspaceId, action),
@@ -227,7 +219,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     if (!result.ok) throw new Error(result.error.message)
   }
   const pinInjected = (): PinSessionInjected => ({
-    hooks: { pinned: pinnedSet, archived: archivedSet },
+    sources: { pinned: pinnedSet, archived: archivedSet },
     // Pin failures surface as a notice: nothing else on the surface moves, so
     // a silent failure would read as a dead action.
     pinSession: (sessionId) => {
@@ -246,14 +238,14 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const archiveNotice = async (sessionId: SessionId, kind: 'archived' | 'stoppedAndArchived'): Promise<void> => {
     let message: ArchiveNotice | undefined
     try {
-      message = await ctx.waterfall('workspace/archive-notice', sessionId, () => Promise.resolve(undefined))
+      message = await ctx.waterfall('workspace/archive-notice', sessionId, () => Promise.resolve())
     } catch (error) {
       console.warn('session archive notice unavailable:', error)
     }
     notify({ kind, sessionId, ...message === undefined ? {} : { message: message.text, tone: message.tone } })
   }
   const archiveInjected = (): ArchiveSessionInjected => ({
-    hooks: { archived: archivedSet },
+    sources: { archived: archivedSet },
     // Archive preserves the log and the account position, so a quiet Session
     // needs no confirmation; the notice offers undo and the archived filter.
     // The Host's refusal for running work is the one case that asks first:
@@ -274,7 +266,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession,
     (reason) => { notify({ kind: 'shortcutForkFailed', reason }) }, markSession)
   const archiveConfirmInjected = (): SessionArchiveConfirmInjected => ({
-    hooks: { archiveRequest },
+    sources: { archiveRequest },
     settleSessionArchive: () => { archiveRequest.set(null) },
     stopAndArchiveSession: async (sessionId) => {
       await uiWorkspace.archiveSession(sessionId, { stopActivity: true })
@@ -301,7 +293,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   const renameInjected = (): RenameSessionInjected => ({ requestSessionRename })
   const renameDialogInjected = (): SessionRenameDialogInjected => ({
-    hooks: { renameRequest },
+    sources: { renameRequest },
     settleSessionRename: shortcutControls.closeRename,
     renameSession,
   })
@@ -317,8 +309,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
   }
   registerToasts(ctx, viewStore, toastActions)
-  const rowToastInjected = (): Pick<RowToastInjected, 'hooks' | 'dismissToast'> => ({
-    hooks: { toast: rowToast },
+  const rowToastInjected = (): Pick<RowToastInjected, 'sources' | 'dismissToast'> => ({
+    sources: { toast: rowToast },
     dismissToast: () => { rowToast.set(null) },
   })
   const workspaceActionRequest = createSnapshotStore<WorkspaceActionRequest | null>(null)
@@ -334,7 +326,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       'workspace.archive': IconArchiveOutlineRegular, 'workspace.unarchive': IconUnarchiveOutlineRegular,
       'workspace.fork': IconBranchOutlineRegular, 'workspace.copy': IconCopyOutlineRegular,
       'workspace.markRead': IconMailReadOutlineRegular, 'workspace.markUnread': IconMailUnreadOutlineRegular,
-    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)
+    })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon as never)
   })
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.rename', target: 'workspace', order: 100,
@@ -368,12 +360,12 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
-    hooks: { workspaceActionRequest, contextMenuTarget: ctx.contextMenus.active, directoryFlow: browserFlowSource, hostInfo,
+    sources: { workspaceActionRequest, contextMenuTarget: ctx.contextMenus.active, directoryFlow: browserFlowSource, hostInfo,
       workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
-    hooks: { directoryFlow },
+    sources: { directoryFlow },
   })
   // Each registration declares its owned children in the same call; slot
   // injection follows both the owner and declaration HMR lifetimes.
@@ -391,35 +383,35 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       inject: browserInjected,
       locale: NS,
     },
-    WorkspaceBrowser,
+    WorkspaceBrowser as never,
   ))
   ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
     name: 'contextMenu.content', key: 'session',
     children: { 'sidebar.workspaces.session.menu.item': {
-      kind: 'list', scope: 'root', inject: { hooks: { menuOpenState: menuOpenStateFactory, shortcuts: ctx.shortcuts.catalog } },
+      kind: 'list', scope: 'root', inject: { sources: { menuOpenState: menuOpenStateFactory, shortcuts: ctx.shortcuts.catalog } },
     } },
-  }, SessionMenu))
+  }, SessionMenu as never))
   registerSessionMenus(ctx, {
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
     markSession,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
-    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
-    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
+    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton as never)
+    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton as never)
   })
   // The surfaces the actions raise live in the frame-wide layer: they must
   // outlive the row menu the action sat in.
   ctx.slots.inject('shell.overlay', function* () {
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-rename', locale: NS, inject: renameDialogInjected,
-    }, SessionRenameDialog)
+    }, SessionRenameDialog as never)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
-    }, SessionArchiveConfirmDialog)
+    }, SessionArchiveConfirmDialog as never)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },
-    }, RowActionToast)
+    }, RowActionToast as never)
   })
   ctx.slots.inject('conversation.hero.workspace', () => ctx.slots.register(
     {
@@ -428,7 +420,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       inject: pickerInjected(pickerFlowSource),
       locale: NS,
     },
-    WorkspacePicker,
+    WorkspacePicker as never,
   ))
   // The reusable picker depends on no other declaration, so the definition
   // and its directory-flow hole live for this plugin's lifetime.

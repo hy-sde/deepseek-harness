@@ -8,8 +8,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-action-cards/remote'
-import { ACTION_CARD_FENCE, ActionCardTail, HiddenCardBlock, type TailInjected } from './Card.tsx'
-import { SettingsRow, type CardSettings, type SettingsRowInjected } from './SettingsRow.tsx'
+import { ACTION_CARD_FENCE, ActionCardTail, HiddenCardBlock, type TailInjected } from './Card.ts'
+import { SettingsRow, type CardSettings, type SettingsRowInjected } from './SettingsRow.ts'
 import { ActionCardRegistry } from './registry.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type ActionCardKey } from './locales.ts'
 
@@ -43,7 +43,7 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.turnTail', id: '@deepseek-ai/dsh-client-ui-action-cards', locale: 'actionCards',
     inject: (sessionId: SessionId): TailInjected => ({
       sessionId,
-      hooks: { bodies: registry.source },
+      sources: { bodies: registry.source },
       bind: locale => ctx.locale.bind(locale),
       act: async (cardId, verb, payload) => {
         const result = await ctx.remote.actionCards.act(sessionId, cardId, verb, payload)
@@ -58,6 +58,6 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.configForms.whileServed([SETTINGS_NAMESPACE], () => ctx.slots.inject('settings.general.item', () =>
     ctx.slots.register({
       name: 'settings.general.item', id: 'action-cards', order: 40, locale: 'actionCards',
-      inject: (): SettingsRowInjected => ({ hooks: { cardSettings: form }, setEnabled: enabled => form.set('enabled', enabled) }),
+      inject: (): SettingsRowInjected => ({ sources: { cardSettings: form }, setEnabled: enabled => form.set('enabled', enabled) }),
     }, SettingsRow))), 'action-cards: settings row')
 }

@@ -25,11 +25,11 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: the forwarded events' own declaration (`$on`'s key face resolves
 // through the owning package's client-safe types subpath).
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
-import { PluginManagerPage } from './PluginManagerPage.tsx'
+import { PluginManagerPage } from './PluginManagerPage.ts'
 import { createPluginHeaderRef } from './header-scroll.ts'
-import { PluginRefreshToast, type PluginRefreshToastFace } from './PluginRefreshToast.tsx'
-import { PluginsPanelIcon } from './PluginsPanelIcon.tsx'
-import { PluginsSettingsLink, type PluginsSettingsLinkInjected } from './PluginsSettingsLink.tsx'
+import { PluginRefreshToast, type PluginRefreshToastFace } from './PluginRefreshToast.ts'
+import { PluginsPanelIcon } from './PluginsPanelIcon.ts'
+import { PluginsSettingsLink, type PluginsSettingsLinkInjected } from './PluginsSettingsLink.ts'
 import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
@@ -63,7 +63,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export type { PluginManagerPageProps } from './PluginManagerPage.tsx'
+export type { PluginManagerPageProps } from './PluginManagerPage.ts'
 export type { ConfigLedger, OfficialItem, SettingsSectionItem } from './config-ledger.ts'
 export type { PluginManagerFace } from './manager-store.ts'
 export type { PluginManagerLocaleKey } from './locales.ts'
@@ -125,7 +125,7 @@ export function apply(ctx: ClientContext): void {
     yield ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'plugin-manager.refresh-toast', locale: NS,
       inject: (): PluginRefreshToastFace => ({
-        hooks: { pluginManager: face.hooks.pluginManager },
+        sources: { pluginManager: face.sources.pluginManager },
         dismissNotice: face.dismissNotice,
       }),
     }, PluginRefreshToast))
@@ -140,7 +140,7 @@ export function apply(ctx: ClientContext): void {
         inject: () => ({
           ...face,
           createHeaderRef: createPluginHeaderRef,
-          hooks: { ...face.hooks, clientSync: ctx.modules.entries.state },
+          sources: { ...face.sources, clientSync: ctx.modules.entries.state },
           retryClient: () => { void ctx.modules.entries.retry().catch((error: unknown) => { ctx.logger.error(error) }) },
         }),
         children: {

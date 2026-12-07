@@ -11,16 +11,16 @@ import { menuTargetKey } from './target-key.ts'
 import { MenuRegistry } from './registry.ts'
 import { createMenuStore } from './store.ts'
 import { dictionaries } from './locales.ts'
-import { MenuOverlay } from './View.tsx'
-import { ContextMenuButton } from './Button.tsx'
-import type { ContextMenuButtonInjected } from './Button.tsx'
+import { MenuOverlay } from './View.ts'
+import { ContextMenuButton } from './Button.ts'
+import type { ContextMenuButtonInjected } from './Button.ts'
 import type { ContextMenuButtonProps } from './types.ts'
 import { isContextMenuTrigger } from './external-trigger.ts'
-import type { ContextMenus, MenuResolution, ContextMenuTarget, ContextMenuIcon, MenuPoint, UseContextMenu } from './types.ts'
-import { createContextMenuBindings } from './trigger.ts'
+import type { ContextMenuPartFactory, ContextMenus, MenuResolution, ContextMenuTarget, ContextMenuIcon, MenuPoint } from './types.ts'
+import { createContextMenuPart } from './trigger.ts'
 
 export type { ContextMenus, ContextMenuTarget, ContextMenuTargetMap, MenuPoint, MenuAction, MenuActionView, MenuContribution, MenuResolution } from './types.ts'
-export type { ContextMenuBindings, ContextMenuTriggerProps, UseContextMenu } from './types.ts'
+export type { ContextMenuPart, ContextMenuPartFactory } from './types.ts'
 export type { ContextMenuIcon, ContextMenuButtonProps } from './types.ts'
 export { createMenuStore } from './store.ts'
 
@@ -29,8 +29,8 @@ declare module '@deepseek-ai/cordis' {
 }
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface GlobalStandardProps {
-    /** Menu bindings for explicit objects, available in every Slot scope. */
-    useContextMenu: UseContextMenu
+    /** Gesture decorator binding an explicit object to the caller's own anchor, available in every Slot scope. */
+    contextMenuPart?: ContextMenuPartFactory
   }
   interface SlotFactoryMap {
     /** Ellipsis button hidden only while its target kind has no registered contributions. */
@@ -120,7 +120,7 @@ export function apply(ctx: Context, config: SyncedConfig<ContextMenuConfig>): vo
     const occurrence = { resolution, unsubscribe: resolution.source.subscribe(publish), target, point }
     active = occurrence
     const delay = new Promise<void>((resolve) => {
-      finishOpening = resolve; openingTimer = setTimeout(resolve, MENU_TRANSITION_MS.prepare)
+      finishOpening = resolve; openingTimer = setTimeout(() => { resolve(undefined) }, MENU_TRANSITION_MS.prepare)
     })
     void Promise.all([resolution.ready, delay]).then(() => {
       if (active !== occurrence) return
@@ -134,7 +134,7 @@ export function apply(ctx: Context, config: SyncedConfig<ContextMenuConfig>): vo
   ctx.slots.registerFactory({
     name: 'contextMenu.button', scope: 'root',
     inject: () => ({
-      hooks: { opener, registeredKinds: registry.registeredKinds },
+      sources: { opener, registeredKinds: registry.registeredKinds },
       toggle: (button: string, target: ContextMenuTarget, point: MenuPoint) => {
         if (disposed) return
         if (opener.getSnapshot() === button) { close(); return }
@@ -142,8 +142,8 @@ export function apply(ctx: Context, config: SyncedConfig<ContextMenuConfig>): vo
       },
     }),
   }, ContextMenuButton)
-  const bindings = createContextMenuBindings((target, point) => { contextMenus.open(target, point) }, () => !disposed)
-  ctx.slots.provideRoot({ props: { useContextMenu: () => bindings } })
+  const contextMenuPart = createContextMenuPart((target, point) => { contextMenus.open(target, point) }, () => !disposed)
+  ctx.slots.provideRoot({ props: { contextMenuPart } })
   ctx.effect(() => {
     const outside = (event: PointerEvent): void => {
       if (event.button === 2 || (event.target instanceof Node && isContextMenuTrigger(event.target))
@@ -172,10 +172,10 @@ export function apply(ctx: Context, config: SyncedConfig<ContextMenuConfig>): vo
       'contextMenu.content': { kind: 'keyed', scope: 'root' },
       'contextMenu.icon': { kind: 'keyed', scope: 'root', inline: true },
     },
-    inject: () => ({ hooks: { catalog: ctx.shortcuts.catalog }, close, returnFocus: () => returnFocus, select: (id: string) => {
+    inject: () => ({ sources: { catalog: ctx.shortcuts.catalog }, close, returnFocus: () => returnFocus, select: (id: string) => {
       const selected = active?.resolution
       active?.unsubscribe(); active = undefined
       targetSource.set(null); opener.set(null); dismiss(false)
       selected?.select(id); selected?.dispose() } }),
-  }, MenuOverlay))
+  }, MenuOverlay as never))
 }

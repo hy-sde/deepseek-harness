@@ -1,152 +1,25 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { allowAllAccess } from '@deepseek-ai/dsh-client-test-runtime'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import type { QuestionCardSnapshot } from '../src/client/contract/slots.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import {
   createWaterfallRequest, PendingQuestion, planReviewOf, type QuestionComposerProps, type QuestionWait,
 } from '../src/client/contract/slots.ts'
 import { createQuestionDraftStore } from '../src/client/draft-store.ts'
-import { QuestionComposer } from '../src/client/QuestionComposer.tsx'
+import { QuestionComposer } from '../src/client/QuestionComposer.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 
-// Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
-const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
-
-afterEach(cleanup)
-
+afterEach(() => { document.body.replaceChildren() })
 
 const SID = 's1' as SessionId
 
 const seatOver = (dict: Record<string, string>, common: Record<string, string>): QuestionComposerProps['t'] =>
   (key => dict[key] ?? common[key] ?? key)
-
-type SessionState = Parameters<Parameters<QuestionComposerProps['useSession']>[0]>[0]
-type ConversationState = Parameters<Parameters<QuestionComposerProps['useConversation']>[0]>[0]
-type ChatState = Parameters<Parameters<QuestionComposerProps['useChat']>[0]>[0]
-type TrajectoryState = Parameters<Parameters<QuestionComposerProps['useTrajectory']>[0]>[0]
-type InputState = Parameters<Parameters<QuestionComposerProps['useInput']>[0]>[0]
-type AttentionState = Parameters<Parameters<QuestionComposerProps['useSessionStatus']>[0]>[0]
-
-const sessionState: SessionState = {
-  sessionId: SID,
-  pendingSubmissions: [],
-  running: false,
-  subagent: null,
-  removed: false,
-  openState: 'open',
-  openError: null,
-  hasMore: false,
-  loadingOlder: false, historyLoadStatus: 'idle', historyWasPartial: false,
-  promptError: null,
-  blank: false,
-  lastAgentError: null,
-  promptAttempted: false,
-  awaitingFirstTurn: false,
-}
-const sessionList = {
-  ids: [SID],
-  byId: { [SID]: { id: SID, displayTitle: 'Session', running: false, retainedBy: {}, blank: false, updatedAt: 0 } },
-  phase: 'ready' as const,
-  projectionsBySession: {},
-}
-const attentionState: AttentionState = new Map()
-const workspaceState = {
-  items: [],
-  archivedSessionIds: [],
-  pinnedSessionIds: [],
-  state: 'idle' as const,
-  phase: 'ready' as const,
-  error: null,
-}
-const conversationState: ConversationState = {
-  views: { get: () => undefined, grouped: () => undefined },
-  activeTargets: new Set(),
-}
-const emptyKeys: readonly string[] = []
-const emptyNodeSource = { getSnapshot: () => undefined, subscribe: () => () => {} }
-const chatState: ChatState = {
-  order: emptyKeys,
-  nodes: {
-    get: () => undefined,
-    source: () => emptyNodeSource,
-    bottomSource: () => ({ getSnapshot: () => false, subscribe: () => () => {} }),
-    turnDataSource: () => { throw new Error('unused') },
-    processSource: () => emptyNodeSource,
-    values: () => [],
-  },
-  locations: { getTurn: () => emptyKeys, getStep: () => emptyKeys },
-  navigation: { items: () => [] },
-  timeline: { turnOrder: [], turns: new Map() },
-  legacy: {
-    nodes: [],
-    turnTimings: new Map(),
-    turnEnds: new Map(),
-    partial: null,
-    runningCalls: [],
-  },
-}
-const trajectoryState: TrajectoryState = {
-  eventNodes: [],
-  eventLocations: new Map(),
-  requests: [],
-  callSchemas: new Map(),
-  partial: null,
-  runningCalls: [],
-}
-const inputState: InputState = {
-  draft: '',
-  attachmentIds: [],
-  draftRev: 0,
-  phase: 'plain',
-  occurrences: [],
-  queue: [],
-}
-
-const questionDraftStore = createQuestionDraftStore().create(SID)
-
-/** Framework standard-kit stubs: the panel consumes only the locale seat. */
-const kit: Omit<QuestionComposerProps, 'matched'> = {
-  useQuestionCard: () => { throw new Error('plan review does not read question card state') },
-  renderSlot: () => null,
-  SessionProvider: ({ children }) => children,
-  sessionId: SID,
-  session: undefined,
-  pendingInteraction: undefined,
-  useSession: selector => selector(sessionState),
-  useSessions: selector => selector(sessionList),
-  usePanelInfo, useResource,
-  useSessionStatus: selector => selector(attentionState),
-  useSessionRetainInfo: () => undefined,
-  useWorkspaces: selector => selector(workspaceState),
-  ...allowAllAccess,
-  useContextMenu: contextMenuHook(),
-  useConversation: selector => selector(conversationState),
-  useChat: selector => selector(chatState),
-  useTrajectory: selector => selector(trajectoryState),
-  useProjection: (() => undefined),
-  useInput: selector => selector(inputState),
-  inputActions: {
-    insertQuote: () => false,
-    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
-    insertText: () => false,
-    setDraft: () => { throw new Error('unused') },
-    persistDraft: () => { throw new Error('unused') },
-    addAttachments: () => { throw new Error('unused') },
-    removeAttachment: () => { throw new Error('unused') },
-    pruneAttachments: () => { throw new Error('unused') },
-    submit: () => { throw new Error('unused') },
-  },
-  useStore: selector => selector(questionDraftStore.getSnapshot()),
-  actions: questionDraftStore.actions,
-  t: seatOver(zh, commonZh),
-}
 
 const PLAN = '# Ship the picker\n\n- read the store\n- render the rows\n'
 
@@ -228,78 +101,176 @@ describe('planReviewOf', () => {
   })
 })
 
+describe('planReviewOf', () => {
+  it('narrows a plan-review request to its decision, options included', () => {
+    expect(planReviewOf(questions())).toEqual({
+      id: 'plan-review',
+      question: 'Approve this plan and leave plan mode?',
+      plan: PLAN,
+      approve: { label: 'Approve', description: 'Leave plan mode; the plan is carried out from the next step.' },
+      decline: { label: 'Keep planning', description: 'Stay in plan mode; feedback goes back to the model.' },
+    })
+  })
+
+  it('retains the logged invocation so the review can reopen its exact plan', () => {
+    const question = questions()[0]!
+    const callId = 'plan-call' as ToolCallId
+    const review = planReviewOf([{
+      ...question,
+      intent: { kind: 'plan-review', approve: 'Approve', callId },
+    }])
+    expect(review).toEqual({ ...planReviewOf([question]), callId })
+  })
+
+  it('leaves the decline absent when the asker offered approve alone', () => {
+    const [question] = questions()
+    const review = planReviewOf([{ ...question as object, options: [{ label: 'Approve' }] } as never])
+    expect(review?.approve).toEqual({ label: 'Approve' })
+    expect(review === undefined ? true : 'decline' in review).toBe(false)
+  })
+
+  it.each([
+    ['a batch of more than one question', () => [...questions(), ...questions()]],
+    ['no intent at all', () => [{ ...questions()[0] as object, intent: undefined }]],
+    ['an intent without the plan as detail', () => [{ ...questions()[0] as object, detail: undefined }]],
+    ['an intent whose approve names no option', () => [{
+      ...questions()[0] as object, intent: { kind: 'plan-review', approve: 'Ship it' },
+    }]],
+    ['an intent with no options at all', () => [{ ...questions()[0] as object, options: undefined }]],
+    // Two buttons cannot send a third label or a combination, and the generic
+    // flow can: an intent never costs the user a reachable answer.
+    ['a third option the card could not offer', () => [{
+      ...questions()[0] as object,
+      options: [{ label: 'Approve' }, { label: 'Keep planning' }, { label: 'Start over' }],
+    }]],
+    ['a multi-select decision', () => [{ ...questions()[0] as object, multiSelect: true }]],
+  ])('declines %s, leaving the request to the generic flow', (_case, build) => {
+    expect(planReviewOf(build() as never)).toBeUndefined()
+  })
+
+  it('declines an empty batch, which the generic flow reports as such', () => {
+    expect(planReviewOf([])).toBeUndefined()
+  })
+})
+
 describe('PlanReviewPanel', () => {
-  it('passes distinct pending request identities to the preview action for unlogged reviews', () => {
+  const card = createSnapshotStore<QuestionCardSnapshot | undefined>(undefined)
+  const draftStore = createQuestionDraftStore().create(SID)
+
+  async function mountComposer(matched: QuestionWait, renderSlot?: (h: unknown, key: string, owner: object) => unknown, t?: QuestionComposerProps['t']) {
+    return mountComponent(QuestionComposer as never, {
+      matched,
+      store: draftStore,
+      keyedSources: { questionCard: () => card },
+      renderSlot: renderSlot ?? ((h: { span: { style(value: object): { children(): unknown } } }) => h.span.style({ display: 'contents' }).children()),
+      t: t ?? seatOver(zh, commonZh),
+    } as never)
+  }
+
+  function button(container: ParentNode, name: string): HTMLButtonElement | undefined {
+    return [...container.querySelectorAll<HTMLButtonElement>('button')].find(candidate =>
+      candidate.getAttribute('aria-label') === name || candidate.textContent === name)
+  }
+
+  function hasText(container: ParentNode, text: string): boolean {
+    return [...container.querySelectorAll('*')].some(node => node.textContent === text)
+  }
+
+  it('passes distinct pending request identities to the preview action for unlogged reviews', async () => {
     const rendered = vi.fn<(key: string, owner: unknown) => void>()
-    const renderSlot: QuestionComposerProps['renderSlot'] = (key, owner) => { rendered(key, owner); return null }
+    const renderSlot = (h: unknown, key: string, owner: object) => {
+      rendered(key, owner)
+      return (h as { span: { style(value: object): { children(): unknown } } }).span.style({ display: 'contents' }).children()
+    }
     const first = wait()
     const second = wait()
-    const view = render(<QuestionComposer matched={first.carrier} {...kit} renderSlot={renderSlot} />)
+    const mount = await mountComposer(first.carrier, renderSlot)
     expect(rendered).toHaveBeenLastCalledWith('conversation.plan-review.actions', {
       review: planReviewOf(first.carrier.questions), requestKey: first.carrier.key,
     })
-    view.rerender(<QuestionComposer matched={second.carrier} {...kit} renderSlot={renderSlot} />)
+    mount.setProps({
+      matched: second.carrier,
+      store: draftStore,
+      keyedSources: { questionCard: () => card },
+      renderSlot,
+      t: seatOver(zh, commonZh),
+    } as never)
+    await settle()
     expect(rendered).toHaveBeenLastCalledWith('conversation.plan-review.actions', {
       review: planReviewOf(second.carrier.questions), requestKey: second.carrier.key,
     })
     expect(first.carrier.key).not.toBe(second.carrier.key)
     expect(first.answer).not.toHaveBeenCalled()
     expect(second.answer).not.toHaveBeenCalled()
+    await mount.dispose()
   })
-  it('shows the plan title and summary above two review actions', () => {
+
+  it('shows the plan title and summary above two review actions', async () => {
     const { carrier } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    expect(document.querySelector('[data-plan-review-key]')?.getAttribute('data-plan-review-key')).toBe(carrier.key)
-    expect(screen.getByText(zh['plan.header'])).toBeTruthy()
-    expect(document.querySelector('[data-plan-review-key] [data-state="warning"]')).not.toBeNull()
-    expect(screen.getByRole('heading', { name: 'Ship the picker' })).toBeTruthy()
-    expect(screen.getByText('read the store')).toBeTruthy()
-    expect(screen.getAllByRole('button')).toHaveLength(2)
-    expect(screen.queryByText('render the rows')).toBeNull()
-    expect(document.querySelector('[data-plan-review-scroll]')).toBeNull()
-    // The question text stays as the card's accessible name rather than a title
-    // that reads like a test item.
-    expect(screen.getByLabelText('Approve this plan and leave plan mode?')).toBeTruthy()
-    // No pager, no numbered options, no skip, no custom answer.
-    expect(screen.queryByText('1 / 1')).toBeNull()
-    expect(screen.queryByRole('radio')).toBeNull()
-    expect(screen.queryByText(zh['action.skip'])).toBeNull()
-    expect(screen.queryByRole('textbox')).toBeNull()
+    const mount = await mountComposer(carrier)
+    expect(mount.container.querySelector('[data-plan-review-key]')?.getAttribute('data-plan-review-key')).toBe(carrier.key)
+    expect(hasText(mount.container, zh['plan.header'])).toBe(true)
+    expect(mount.container.querySelector('[data-plan-review-key] [data-state="warning"]')).not.toBeNull()
+    expect(mount.container.querySelector('h3')?.textContent).toBe('Ship the picker')
+    expect(hasText(mount.container, 'read the store')).toBe(true)
+    expect(mount.container.querySelectorAll('button')).toHaveLength(2)
+    expect(hasText(mount.container, 'render the rows')).toBe(false)
+    expect(mount.container.querySelector('[data-plan-review-scroll]')).toBeNull()
+    expect(mount.container.querySelector('[aria-label="Approve this plan and leave plan mode?"]')).toBeTruthy()
+    expect(hasText(mount.container, '1 / 1')).toBe(false)
+    expect(mount.container.querySelector('[role="radio"]')).toBeNull()
+    expect(hasText(mount.container, zh['action.skip'])).toBe(false)
+    expect(mount.container.querySelector('[role="textbox"]')).toBeNull()
+    await mount.dispose()
   })
 
-  it('extracts a plain summary and keeps a heading-only plan compact', () => {
+  it('extracts a plain summary and keeps a heading-only plan compact', async () => {
     const question = questions()[0]!
     const detail = '# **Release** plan\n\nReview the [changes](https://example.com) before **shipping**.\n\n## Steps\n- Build'
     const { carrier } = wait([{ ...question, detail }])
-    const view = render(<QuestionComposer matched={carrier} {...kit} />)
-    expect(screen.getByRole('heading', { name: 'Release plan' })).toBeTruthy()
-    expect(screen.getByText('Review the changes before shipping.')).toBeTruthy()
-    expect(screen.queryByRole('link')).toBeNull()
+    const mount = await mountComposer(carrier)
+    expect(mount.container.querySelector('h3')?.textContent).toBe('Release plan')
+    expect(hasText(mount.container, 'Review the changes before shipping.')).toBe(true)
+    expect(mount.container.querySelector('a')).toBeNull()
     const onlyTitle = wait([{ ...question, detail: '# Plan without a summary' }])
-    view.rerender(<QuestionComposer matched={onlyTitle.carrier} {...kit} />)
-    expect(screen.getByRole('heading', { name: 'Plan without a summary' })).toBeTruthy()
-    expect(document.querySelector('[data-plan-review-key] p')).toBeNull()
+    mount.setProps({
+      matched: onlyTitle.carrier, store: draftStore, keyedSources: { questionCard: () => card },
+      renderSlot: () => null, t: seatOver(zh, commonZh),
+    } as never)
+    await settle()
+    expect(mount.container.querySelector('h3')?.textContent).toBe('Plan without a summary')
+    expect(mount.container.querySelector('[data-plan-review-key] p')).toBeNull()
     const paragraph = wait([{ ...question, detail: 'A single paragraph plan.' }])
-    view.rerender(<QuestionComposer matched={paragraph.carrier} {...kit} />)
-    expect(screen.getAllByText('A single paragraph plan.')).toHaveLength(1)
+    mount.setProps({
+      matched: paragraph.carrier, store: draftStore, keyedSources: { questionCard: () => card },
+      renderSlot: () => null, t: seatOver(zh, commonZh),
+    } as never)
+    await settle()
+    const matches = [...mount.container.querySelectorAll('*')].filter(node => node.children.length === 0 && node.textContent === 'A single paragraph plan.')
+    expect(matches).toHaveLength(1)
+    await mount.dispose()
   })
 
-  it('answers with the asker\'s approve label and keeps its description as the tooltip', () => {
+  it('answers with the asker\'s approve label and keeps its description as the tooltip', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    const approve = screen.getByRole('button', { name: zh['plan.approve'] })
+    const response = Promise.withResolvers<boolean>()
+    answer.mockReturnValue(response.promise)
+    const mount = await mountComposer(carrier)
+    const approve = button(mount.container, zh['plan.approve'])!
     expect(approve.getAttribute('title')).toBe('Leave plan mode; the plan is carried out from the next step.')
-    fireEvent.click(approve)
+    approve.click()
+    await settle()
     expect(answer).toHaveBeenCalledWith(decision('Approve'))
-    expect(document.querySelector('[data-plan-review-key] [data-state="ongoing"]')).not.toBeNull()
-    expect(document.querySelector('[data-plan-review-key] section')?.getAttribute('aria-busy')).toBe('true')
-    // One-shot: every action locks until the host's resolved frame lands.
-    expect(approve.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: zh['plan.discuss'] }).hasAttribute('disabled')).toBe(true)
-    fireEvent.click(approve)
+    expect(mount.container.querySelector('[data-plan-review-key] [data-state="ongoing"]')).not.toBeNull()
+    expect(mount.container.querySelector('[data-plan-review-key] section')?.getAttribute('aria-busy')).toBe('true')
+    expect(button(mount.container, zh['plan.approve'])!.hasAttribute('disabled')).toBe(true)
+    expect(button(mount.container, zh['plan.discuss'])!.hasAttribute('disabled')).toBe(true)
+    button(mount.container, zh['plan.approve'])!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
     expect(answer).toHaveBeenCalledTimes(1)
+    response.resolve(true)
+    await settle()
+    await mount.dispose()
   })
 
   it('hides a continued plan decision after steering its reply', async () => {
@@ -309,12 +280,12 @@ describe('PlanReviewPanel', () => {
     carrier.attachRpc({ answer })
     carrier.attachSeat({ hide })
     carrier.setState('continued')
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.approve'] }))
+    const mount = await mountComposer(carrier)
+    button(mount.container, zh['plan.approve'])!.click()
     await vi.waitFor(() => { expect(hide).toHaveBeenCalledOnce() })
-    expect(screen.getByRole('button', { name: zh['plan.approve'] }).hasAttribute('disabled')).toBe(false)
+    expect(button(mount.container, zh['plan.approve'])!.hasAttribute('disabled')).toBe(false)
     expect(answer).toHaveBeenCalledOnce()
+    await mount.dispose()
   })
 
   it('reports a sent plan reply when hiding its panel fails', async () => {
@@ -323,75 +294,72 @@ describe('PlanReviewPanel', () => {
     carrier.attachRpc({ answer })
     carrier.attachSeat({ hide: () => { throw new Error('hide failed') } })
     carrier.setState('continued')
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.approve'] }))
-    expect(await screen.findByText(zh['status.sent'])).toBeTruthy()
+    const mount = await mountComposer(carrier)
+    button(mount.container, zh['plan.approve'])!.click()
+    await vi.waitFor(() => { expect(hasText(mount.container, zh['status.sent'])).toBe(true) })
     expect(answer).toHaveBeenCalledOnce()
+    await mount.dispose()
   })
 
-
-  it('dismisses the request so the composer returns for a plain message', () => {
+  it('dismisses the request so the composer returns for a plain message', async () => {
     const { carrier, cancel, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.discuss'] }))
-    expect(cancel).toHaveBeenCalledWith()
+    const mount = await mountComposer(carrier)
+    button(mount.container, zh['plan.discuss'])!.click()
+    await vi.waitFor(() => { expect(cancel).toHaveBeenCalledWith() })
     expect(answer).not.toHaveBeenCalled()
+    await mount.dispose()
   })
 
-  it('omits the tooltip for an option carrying no description', () => {
+  it('omits the tooltip for an option carrying no description', async () => {
     const { carrier } = wait([{
       ...questions()[0] as object,
       options: [{ label: 'Approve' }, { label: 'Keep planning' }],
     }] as never)
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    expect(screen.getByRole('button', { name: zh['plan.approve'] }).hasAttribute('title')).toBe(false)
+    const mount = await mountComposer(carrier)
+    expect(button(mount.container, zh['plan.approve'])!.hasAttribute('title')).toBe(false)
+    await mount.dispose()
   })
 
-  it('hides the decline action when the asker offered approve alone', () => {
+  it('hides the decline action when the asker offered approve alone', async () => {
     const { carrier } = wait([{
       ...questions()[0] as object, options: [{ label: 'Approve' }],
     }] as never)
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    expect(screen.queryByRole('button', { name: zh['plan.decline'] })).toBeNull()
-    expect(screen.getByRole('button', { name: zh['plan.approve'] })).toBeTruthy()
+    const mount = await mountComposer(carrier)
+    expect(button(mount.container, zh['plan.decline'])).toBeUndefined()
+    expect(button(mount.container, zh['plan.approve'])).toBeTruthy()
+    await mount.dispose()
   })
 
   it('re-arms the actions and says why when the decision does not land', async () => {
     const { carrier, answer } = wait()
     answer.mockRejectedValue(new Error('question response rejected: not-pending'))
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.approve'] }))
-    const failure = await screen.findByText('question response rejected: not-pending')
-    expect(failure.getAttribute('role')).toBe('status')
-    // Re-armed for the retry: a lost click must not leave a dead card.
-    expect(screen.getByRole('button', { name: zh['plan.approve'] }).hasAttribute('disabled')).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.approve'] }))
-    expect(answer).toHaveBeenCalledTimes(2)
+    const mount = await mountComposer(carrier)
+    button(mount.container, zh['plan.approve'])!.click()
+    await vi.waitFor(() => { expect(hasText(mount.container, 'question response rejected: not-pending')).toBe(true) })
+    const failure = [...mount.container.querySelectorAll('*')].find(node => node.textContent === 'question response rejected: not-pending')!
+    expect(failure.closest('[role="status"]')).not.toBeNull()
+    expect(button(mount.container, zh['plan.approve'])!.hasAttribute('disabled')).toBe(false)
+    button(mount.container, zh['plan.approve'])!.click()
+    await vi.waitFor(() => { expect(answer).toHaveBeenCalledTimes(2) })
+    await mount.dispose()
   })
 
   it('reports a non-Error transport failure as its stringified value', async () => {
-    // A non-Error rejection is the case under test: a carrier can reject with
-    // anything, and the panel must still show the user something.
     const { carrier, cancel } = wait()
     cancel.mockRejectedValue('socket gone')
-    render(<QuestionComposer matched={carrier} {...kit} />)
-
-    fireEvent.click(screen.getByRole('button', { name: zh['plan.discuss'] }))
-    expect(await screen.findByText('socket gone')).toBeTruthy()
+    const mount = await mountComposer(carrier)
+    button(mount.container, zh['plan.discuss'])!.click()
+    await vi.waitFor(() => { expect(hasText(mount.container, 'socket gone')).toBe(true) })
+    await mount.dispose()
   })
 
-  it('carries the same decision surface in English', () => {
+  it('carries the same decision surface in English', async () => {
     const { carrier } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} t={seatOver(en, commonEn)} />)
-
-    expect(screen.getByText('Plan review')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Refuse' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Request changes' })).toBeTruthy()
+    const mount = await mountComposer(carrier, undefined, seatOver(en, commonEn))
+    expect(hasText(mount.container, 'Plan review')).toBe(true)
+    expect(button(mount.container, 'Approve')).toBeTruthy()
+    expect(button(mount.container, 'Refuse')).toBeUndefined()
+    expect(button(mount.container, 'Request changes')).toBeTruthy()
+    await mount.dispose()
   })
 })

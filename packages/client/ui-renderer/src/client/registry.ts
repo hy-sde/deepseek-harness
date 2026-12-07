@@ -16,16 +16,16 @@
  * redundancy. */
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
-import { SlotCore, StaleAuthorizationError, standardHookPropName } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore, StaleAuthorizationError } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  HostObservable, LiveCompositionNode, LocaleFace, OwnerOf, RegisterFactory, SlotEntryDef, SlotMap, SlotRenderer, SlotRendererHost,
+  HostObservable, KeyedStandardSource, LiveCompositionNode, LocaleFace, RegisterFactory, SlotEntryDef, SlotMap, SlotRendererHost,
   RootStandardSourceContribution, ScopedStandardSourceBinding, SlotScope, SlotScopeAdapter, SlotSpec,
   StandardSourceBinding, StoredFactory,
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotAssemblyError } from './errors.ts'
-import type { EffectFactoryOutletFace, EffectOutletFace } from './scoped-slots.effect.ts'
-import { mountReactSlot } from './scoped-slots.tsx'
+import { NativeSlots } from './scoped-slots.ts'
+import type { SlotOutletFace } from './effect-outlet.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -150,15 +150,15 @@ export class SlotRegistry extends Service {
   private readonly _factoryStores = new Map<StoredFactory, FactoryStoreAxis>()
   /** Latest live Context generation for each scoped store key. */
   private readonly _storeScopeOwners = new Map<string, Context>()
-  private _renderer: SlotRenderer | undefined
+  private _native: NativeSlots | undefined
   private _locale: LocaleFace | undefined
   private _host: SlotRendererHost | undefined
   private readonly _rootContributions: RootStandardSourceContribution[] = []
   private readonly _rootListeners = new Set<() => void>()
   private _rootBinding: StandardSourceBinding = {
     key: undefined,
-    hooks: {},
-    keyedHooks: {},
+    sources: {},
+    keyedSources: {},
     props: {},
   }
   private readonly _rootSource = {
@@ -297,22 +297,6 @@ export class SlotRegistry extends Service {
   }
 
   /**
-   * Install the shell's renderer (ui-renderer's createSlotRenderer product).
-   * Boot-once: a second install throws. Runs through the caller's ctx.effect,
-   * so shell fiber unload uninstalls the renderer.
-   * @param renderer - the outlet machinery implementing SlotRenderer.
-   */
-  install(renderer: SlotRenderer): void {
-    if (this._renderer !== undefined) throw new Error('slot renderer already installed (install() is boot-once)')
-    this.ctx.effect(() => {
-      this._renderer = renderer
-      return () => {
-        if (this._renderer === renderer) this._renderer = undefined
-      }
-    }, 'slots.install()')
-  }
-
-  /**
    * Install the locale face backing the `t` standard seat (the locale
    * plugin's product; same boot-once discipline as the renderer install).
    * Runs through the caller's ctx.effect, so the installing fiber's unload
@@ -398,79 +382,32 @@ export class SlotRegistry extends Service {
   }
 
   /**
-   * The single ctx-level render entry: the shell renders 'root'; every other
-   * key renders inside components through the props renderSlot face. All
-   * three guards are fail-loud boot-order checks, no fallback.
-   * @param key - must be 'root' (runtime-enforced for dynamically composed callers).
-   * @param owner - owner share for the root entry (the shell supplies {}).
-   * @returns the rendered root tree.
+   * The renderer-owned {@link NativeSlots} runtime, created once per registry
+   * over the same host face the mount path reads.
+   * @returns the native composition runtime.
    */
-  renderSlot<K extends keyof SlotMap & string>(key: K, owner: OwnerOf<K>): ReturnType<SlotRenderer['renderRoot']> {
-    // Widened: in this package's own program SlotMap holds only 'root', which
-    // would fold the guard to constant-false; the check exists for plain-JS
-    // and cross-program callers where K is wider.
-    if ((key as string) !== 'root') {
-      throw new Error(`ctx-level renderSlot only renders 'root' (got "${key}"); child slots render through the component props face`)
-    }
-    if (this._renderer === undefined) {
-      throw new Error("slot renderer not installed — boot must call ctx.slots.install(createSlotRenderer()) before rendering 'root'")
-    }
-    if (this._core.entries('root').length === 0) {
-      throw new Error("'root' has no registration — a layout entry must register into 'root' before the shell renders it")
-    }
-    return this._renderer.renderRoot(this.hostFace(), owner)
+  nativeSlots(): NativeSlots {
+    this._native ??= new NativeSlots(this.hostFace())
+    return this._native
   }
 
   /**
-   * Effect slot-outlet face ({@link EffectOutletFace}) over this registry: the
-   * same winning-entry resolution the React outlets read (`entriesOfSlot`),
-   * plus spec lookup, subscription, and version pairing for the outlet's
-   * keep-alive identity discipline.
-   * @returns the outlet face for the Effect slot-outlet component.
+   * Native slot face ({@link SlotOutletFace}) over this registry: the renderer
+   * runtime plus the current root standard-source binding.
+   * @returns the face feature assemblies build their render seats from.
    */
-  slotOutletFace(): EffectOutletFace {
-    // Widened like renderSlot above: this program's SlotMap holds only 'root',
-    // but the face serves cross-program keys where K is wider.
-    const wide = (key: string) => key as keyof SlotMap & string
+  slotOutletFace(): SlotOutletFace {
     return {
-      mountReactSlot: (container, key, entryKey) => mountReactSlot(this.hostFace(), container, key, entryKey),
-      specOf: key => this.spec(wide(key)),
-      entriesOfSlot: key => this.entriesOfSlot(wide(key)),
+      runtime: this.nativeSlots(),
       rootBinding: () => this._rootBinding,
-      localeSeat: ns => this._locale?.bind(ns),
-      storeSnapshotOf: (entry) => {
-        if (entry.store === undefined) return undefined
-        return this.resolveStore(entry.store as EngineStoreHandle, undefined)
-      },
-      subscribe: (key, listener) => this.subscribe(wide(key), listener),
-      getVersion: key => this.getVersion(wide(key)),
-    }
-  }
-  /**
-   * Effect factory/chain outlet face ({@link EffectFactoryOutletFace}) over
-   * this registry: the M3 outlet face plus the factory seams the React host
-   * face carries — definition lookup, live check, factory-version
-   * subscription, occurrence retention, and per-occurrence store resolution.
-   * @returns the outlet face for the Effect chain/factory twin components.
-   */
-  slotFactoryOutletFace(): EffectFactoryOutletFace {
-    return {
-      ...this.slotOutletFace(),
-      factoryOf: name => this._core.factory(name),
-      isFactoryLive: definition => this._core.isFactoryLive(definition),
-      subscribeFactory: (name, fn) => this._core.subscribeFactory(name, fn),
-      getFactoryVersion: name => this._core.factoryVersion(name),
-      retainFactoryOccurrence: (definition, occurrence) => this.retainFactoryOccurrence(definition, occurrence),
-      factoryStoreOf: (definition, scopeBinding, occurrence) =>
-        this.resolveFactoryStore(definition, scopeBinding as ScopedStandardSourceBinding | undefined, occurrence),
     }
   }
 
   /**
    * Erased host face for the Effect mount path ({@link EffectRenderer}): the
-   * same entries, root binding, locale seat, and store resolution the React
-   * renderer reads, projected without React values, plus the registration-
-   * change subscription the Effect path parks pending mounts on.
+   * entries, root binding, locale seat, and store resolution the native
+   * runtime reads, plus the registration-change subscription pending mounts
+   * park on.
    * @returns the host face for effect-renderer mounts.
    */
   effectHostFace() {
@@ -664,15 +601,17 @@ export class SlotRegistry extends Service {
   /** Validate and atomically publish the current root contribution roster. */
   private rebuildRootBinding(): void {
     const sources: Record<string, HostObservable<unknown>> = {}
-    const keyedSources: Record<string, import('@deepseek-ai/dsh-client-ui-slots').KeyedStandardSource> = {}
+    const keyedSources: Record<string, KeyedStandardSource> = {}
     const props: Record<string, unknown> = {}
+    const finalSources = new Set<string>()
+    const finalKeyedSources = new Set<string>()
     const finalProps = new Set<string>()
     for (const contribution of this._rootContributions) {
-      copyUnique('hook', sources, contribution.hooks, finalProps, standardHookPropName)
-      copyUnique('keyed hook', keyedSources, contribution.keyedHooks, finalProps, standardHookPropName)
-      copyUnique('prop', props, contribution.props, finalProps, name => name)
+      copyUnique('source', sources, contribution.sources, finalSources)
+      copyUnique('keyed source', keyedSources, contribution.keyedSources, finalKeyedSources)
+      copyUnique('prop', props, contribution.props, finalProps)
     }
-    this._rootBinding = { key: undefined, hooks, keyedHooks, props }
+    this._rootBinding = { key: undefined, sources, keyedSources, props }
     for (const listener of [...this._rootListeners]) {
       try {
         listener()
@@ -812,16 +751,12 @@ function copyUnique<T>(
   kind: string,
   target: Record<string, T>,
   values: Readonly<Record<string, T>> | undefined,
-  finalProps: Set<string>,
-  propNameOf: (name: string) => string,
+  names: Set<string>,
 ): void {
   if (values === undefined) return
   for (const [name, value] of Object.entries(values)) {
-    const propName = propNameOf(name)
-    if (finalProps.has(propName)) {
-      throw new Error(`duplicate root standard ${kind} '${name}' at prop '${propName}'`)
-    }
-    finalProps.add(propName)
+    if (names.has(name)) throw new Error(`duplicate root standard ${kind} '${name}'`)
+    names.add(name)
     target[name] = value
   }
 }

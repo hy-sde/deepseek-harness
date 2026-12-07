@@ -34,7 +34,7 @@ export const ConfigField = Html.component({
     }
     return $.model
   },
-  view: h => {
+  view: (h) => {
     const props = h.props
     const id = h.id('field')
     return h.div.class(css.field).children(
@@ -48,11 +48,11 @@ export const ConfigField = Html.component({
           h.option.attr('value', '').children(props.labels.inherited),
           ...props.choices.map(choice => h.option.key(choice).attr('value', choice).children(choice)),
         ) : props.secret ? h.input.attr('id', id).attr('type', 'password').attr('autocomplete', 'new-password')
-          .value(props.value).prop('disabled', props.disabled).attr('aria-invalid', props.invalid ? 'true' : 'false')
-          .on('input', ({ value }) => ({ _tag: 'Change', value }))
-          : h.textarea.attr('id', id).value(props.value).prop('disabled', props.disabled)
-            .attr('aria-invalid', props.invalid ? 'true' : 'false').attr('rows', String(Math.min(8, Math.max(1, props.value.split('\n').length))))
-            .on('input', ({ value }) => ({ _tag: 'Change', value })),
+        .value(props.value).prop('disabled', props.disabled).attr('aria-invalid', props.invalid ? 'true' : 'false')
+        .on('input', ({ value }) => ({ _tag: 'Change', value }))
+        : h.textarea.attr('id', id).value(props.value).prop('disabled', props.disabled)
+          .attr('aria-invalid', props.invalid ? 'true' : 'false').attr('rows', String(Math.min(8, Math.max(1, props.value.split('\n').length))))
+          .on('input', ({ value }) => ({ _tag: 'Change', value })),
       props.invalid ? h.p.attr('role', 'status').children(props.labels.invalid) : undefined,
     )
   },

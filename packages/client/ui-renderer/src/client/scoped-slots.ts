@@ -1,10 +1,10 @@
 /** Native live composition. The registry owns authority; each mounted reader owns its atoms and effects. */
 import { Component, Subscription, UiAtom, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Equal, Hash, Schema, Stream } from 'effect'
 import { Atom } from 'effect/reactivity'
 import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
-import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives/props'
+import { componentProps } from './props.ts'
 import {
   SlotOwnershipError, StaleAuthorizationError,
   type ChainRenderOpts, type HocRenderOpts, type HostObservable, type KeyedStandardSource,
@@ -21,7 +21,7 @@ interface Request {
   readonly runtime: NativeSlots
   readonly key: string
   readonly owner: object
-  readonly options?: Options
+  readonly options?: Options | undefined
   readonly inherited?: ScopeSource | undefined
 }
 interface Selection {
@@ -49,7 +49,6 @@ interface FactorySelection {
   readonly revision: number
 }
 const absent = Atom.make<undefined>(undefined)
-const emptyBinding: StandardSourceBinding = { key: undefined, sources: {}, keyedSources: {}, props: {} }
 
 /** Renderer-instance adaptation and authority caches. No business snapshot is mirrored. */
 export class NativeSlots {
@@ -60,28 +59,10 @@ export class NativeSlots {
   private readonly keyed = new WeakMap<KeyedStandardSource, (key: string, member?: string) => Atom.Atom<unknown>>()
   private readonly injections = new WeakMap<Authority, WeakMap<object, Props>>()
   private readonly rootInjections = new WeakMap<Authority, Props>()
-  private readonly selections = Atom.family((request: Request) => Atom.readable(get => {
-    const host = this.host
-    get(this.atoms.of(host.scopeRevision))
-    get(this.atoms.of(this.version(request.key)))
-    const root = get(this.atoms.of(host.root))
-    const spec = host.specOf(request.key)
-    const inherited = request.inherited ?? host.scope('session')?.current
-    const binding = spec?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
-    const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
-    return { spec, entries: host.entriesOfSlot(request.key), root, binding, inherited, revision } satisfies Selection
-  }))
-  private readonly factorySelections = Atom.family((request: FactoryRequest) => Atom.readable(get => {
-    const host = this.host
-    get(this.atoms.of(host.scopeRevision))
-    get(this.atoms.of(this.factoryVersion(request.name)))
-    const root = get(this.atoms.of(host.root))
-    const definition = host.factoryOf(request.name)
-    const inherited = request.inherited ?? host.scope('session')?.current
-    const binding = definition?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
-    const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
-    return { definition, root, binding, inherited, revision } satisfies FactorySelection
-  }))
+  private readonly selectionAtoms = new Map<string, Atom.Atom<Selection>>()
+  private readonly selectionRequests = new Map<string, Request>()
+  private readonly factoryAtoms = new Map<string, Atom.Atom<FactorySelection>>()
+  private readonly factoryRequests = new Map<string, FactoryRequest>()
   private readonly versions = new Map<string, HostObservable<number>>()
   private readonly factoryVersions = new Map<string, HostObservable<number>>()
   constructor(readonly host: SlotRendererHost) {}
@@ -90,8 +71,48 @@ export class NativeSlots {
     if (id === undefined) { id = String(this.nextIdentity++); this.identities.set(value, id) }
     return id
   }
-  selection(request: Request): Atom.Atom<Selection> { return this.selections(request) }
-  factorySelection(request: FactoryRequest): Atom.Atom<FactorySelection> { return this.factorySelections(request) }
+  selection(request: Request): Atom.Atom<Selection> {
+    const signature = `${request.key}\u0000${request.options?.entryKey ?? ''}`
+    this.selectionRequests.set(signature, request)
+    let atom = this.selectionAtoms.get(signature)
+    if (atom === undefined) {
+      atom = Atom.readable((get) => {
+        const current = this.selectionRequests.get(signature) as Request
+        const host = this.host
+        get(this.atoms.of(host.scopeRevision))
+        get(this.atoms.of(this.version(current.key)))
+        const root = get(this.atoms.of(host.root))
+        const spec = host.specOf(current.key)
+        const inherited = current.inherited ?? host.scope('session')?.current
+        const binding = spec?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
+        const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
+        return { spec, entries: host.entriesOfSlot(current.key), root, binding, inherited, revision } satisfies Selection
+      })
+      this.selectionAtoms.set(signature, atom)
+    }
+    return atom
+  }
+  factorySelection(request: FactoryRequest): Atom.Atom<FactorySelection> {
+    const signature = request.name
+    this.factoryRequests.set(signature, request)
+    let atom = this.factoryAtoms.get(signature)
+    if (atom === undefined) {
+      atom = Atom.readable((get) => {
+        const current = this.factoryRequests.get(signature) as FactoryRequest
+        const host = this.host
+        get(this.atoms.of(host.scopeRevision))
+        get(this.atoms.of(this.factoryVersion(current.name)))
+        const root = get(this.atoms.of(host.root))
+        const definition = host.factoryOf(current.name)
+        const inherited = current.inherited ?? host.scope('session')?.current
+        const binding = definition?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
+        const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
+        return { definition, root, binding, inherited, revision } satisfies FactorySelection
+      })
+      this.factoryAtoms.set(signature, atom)
+    }
+    return atom
+  }
   private version(key: string): HostObservable<number> {
     let source = this.versions.get(key)
     if (source === undefined) {
@@ -123,7 +144,7 @@ export class NativeSlots {
       }
       keyedSources[name] = read
     }
-    bound = { ...binding.props, sources, keyedSources }
+    bound = identityEqual({ ...binding.props, sources: identityEqual(sources), keyedSources: identityEqual(keyedSources) })
     this.fixed.set(binding, bound)
     return bound
   }
@@ -157,30 +178,37 @@ export class NativeSlots {
     if ((spec.kind === 'chain') !== chain) throw new SlotOwnershipError(`slot '${key}' requires ${spec.kind === 'chain' ? 'renderSlotChain' : 'renderSlot'}`)
   }
   capabilities(authority: Authority, inherited: ScopeSource | undefined): Props {
+    // oxlint-disable-next-line typescript/no-this-alias -- capability closures capture the renderer instance
     const runtime = this
     return {
       renderSlot: <Msg>(h: Html.H<Msg>, key: string, owner: object, options?: Options) => {
         runtime.authorize(authority, key, false)
-        return SlotOutlet(h, { key: `slot:${key}:${options?.entryKey ?? options?.only ?? ''}`, props: { runtime, key, owner, options, inherited } })
+        return SlotOutlet(h, { key: `slot:${key}:${options?.entryKey ?? options?.only ?? ''}`, props: identityEqual({ runtime, key, owner: identityValue(owner), options: options === undefined ? undefined : identityValue(options), inherited }) })
       },
       renderSlotChain: <Msg>(h: Html.H<Msg>, key: string, owner: object, options?: Options) => {
         runtime.authorize(authority, key, true)
-        return SlotOutlet(h, { key: `chain:${key}`, props: { runtime, key, owner, options, inherited } })
+        return SlotOutlet(h, { key: `chain:${key}`, props: identityEqual({ runtime, key, owner: identityValue(owner), options: options === undefined ? undefined : identityValue(options), inherited }) })
       },
-      renderFactorySlot: <Msg>(h: Html.H<Msg>, name: string, owner: object, options?: { key?: string; slots?: Record<string, Component.Any>; fallback?: View.Content<never> }) => {
+      renderFactorySlot: <Msg>(
+        h: Html.H<Msg>, name: string, owner: object,
+        options?: { key?: string; slots?: Record<string, Component.Any>; fallback?: View.Content<never> },
+      ) => {
         if (!runtime.live(authority)) throw new StaleAuthorizationError(`renderFactorySlot('${name}') from a disposed registration`)
-        return FactoryOutlet(h, { key: options?.key ?? `factory:${name}`, props: { runtime, name, owner, caller: authority, inherited, slots: options?.slots, fallback: options?.fallback } })
+        return FactoryOutlet(h, { key: options?.key ?? `factory:${name}`, props: identityEqual({ runtime, name, owner: identityValue(owner), caller: authority, inherited, slots: options?.slots === undefined ? undefined : identityValue(options.slots), fallback: options?.fallback === undefined ? undefined : identityValue(options.fallback) }) })
       },
       SessionArea: <Msg>(h: Html.H<Msg>, area: SessionAreaProps<keyof SlotMap & string, object>) => {
         if (!runtime.live(authority)) throw new StaleAuthorizationError('SessionArea from a disposed registration')
         const adapter = runtime.host.scope('session')
         if (adapter?.renderArea === undefined) throw new Error('SessionArea requires a session scope adapter')
         const source = Object.hasOwn(area, 'session') ? adapter.bindingSource(area.session) : inherited ?? adapter.current
-        return SessionAreaOutlet(h, { props: { runtime, authority, area, source } })
+        return SessionAreaOutlet(h, { props: identityEqual({ runtime, authority, area: identityValue(area), source }) })
       },
     }
   }
-  kit(authority: Authority, scope: SlotScope, root: StandardSourceBinding, binding: StandardSourceBinding | undefined, inherited: ScopeSource | undefined, occurrence?: object): Props {
+  kit(
+    authority: Authority, scope: SlotScope, root: StandardSourceBinding,
+    binding: StandardSourceBinding | undefined, inherited: ScopeSource | undefined, occurrence?: object,
+  ): Props {
     if (scope !== 'root' && binding === undefined) throw new Error(`${scope} slot requires a scope adapter`)
     const scoped = binding?.key === undefined ? undefined : binding as ScopedStandardSourceBinding
     const store = scope !== 'root' && scoped === undefined ? undefined : 'name' in authority
@@ -202,20 +230,127 @@ export class NativeSlots {
     if (face === undefined) return {}
     const { sources = {}, keyedSources = {}, ...plain } = face
     const resolved: Record<string, HostObservable<unknown>> = {}
-    for (const [name, definition] of Object.entries(sources as Record<string, HostObservable<unknown> | ((standard: Props, context: unknown) => HostObservable<unknown>)>)) {
+    const sourceEntries = Object.entries(
+      sources as Record<string, HostObservable<unknown> | ((standard: Props, context: unknown) => HostObservable<unknown>)>,
+    )
+    for (const [name, definition] of sourceEntries) {
       resolved[name] = typeof definition === 'function' ? definition(standard, context) : definition
     }
     return merge(plain, this.bind({ key: undefined, sources: resolved, keyedSources: keyedSources as StandardSourceBinding['keyedSources'], props: {} }))
   }
 }
 function merge(...parts: Props[]): Props {
-  const result = Object.assign({}, ...parts) as Props
-  result.sources = Object.assign({}, ...parts.map(part => part.sources))
-  result.keyedSources = Object.assign({}, ...parts.map(part => part.keyedSources))
+  const result = identityEqual(Object.assign({}, ...parts) as Props)
+  result.sources = identityEqual(Object.assign({}, ...parts.map(part => part.sources)))
+  result.keyedSources = identityEqual(Object.assign({}, ...parts.map(part => part.keyedSources)))
   return result
 }
-const SelectionRead = UiAtom.family(Atom.family((request: Request) => request.runtime.selection(request)), { name: 'SlotSelection' })
-const FactoryRead = UiAtom.family(Atom.family((request: FactoryRequest) => request.runtime.factorySelection(request)), { name: 'FactorySelection' })
+
+/**
+ * Give a renderer-built props record reference equality, so the renderer's
+ * structural patch comparison stops at its identity instead of walking atoms,
+ * callbacks and runtime objects.
+ * @param value - fresh props record or one of its object compartments.
+ * @returns the same record, now equal only to itself.
+ */
+const identityHashes = new WeakMap<object, number>()
+let identityHashSeq = 0
+
+/**
+ * Mark one renderer-built record as equal only to itself.
+ *
+ * Both protocols are required: `Equal` stops structural comparison, and `Hash`
+ * keeps Effect from hashing the record before it consults that equality — the
+ * hash would walk atoms, callbacks and runtime graphs that contain cycles.
+ * Neither marker is enumerable, so neither becomes a compared prop key.
+ * @param value - record built for one render.
+ * @returns the same record.
+ */
+export function identityEqual<T extends object>(value: T): T {
+  if (Equal.symbol in value) return value
+  let hash = identityHashes.get(value)
+  if (hash === undefined) {
+    hash = ++identityHashSeq
+    identityHashes.set(value, hash)
+  }
+  Object.defineProperty(value, Equal.symbol, { value: (other: unknown) => value === other, enumerable: false })
+  Object.defineProperty(value, Hash.symbol, { value: () => hash, enumerable: false })
+  return value
+}
+
+/**
+ * Give an owner-supplied value reference equality without adding a visible key.
+ * Renderer prop equality descends into plain records; a mark on the value stops
+ * that descent where a callback, runtime or view content graph would cycle.
+ * @param value - owner data embedded in renderer props.
+ * @returns the same value, now equal only to itself.
+ */
+export function identityValue<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value
+  if (Equal.symbol in value) return value
+  let hash = identityHashes.get(value)
+  if (hash === undefined) {
+    hash = ++identityHashSeq
+    identityHashes.set(value, hash)
+  }
+  Object.defineProperty(value, Equal.symbol, { value: (other: unknown) => value === other, enumerable: false })
+  Object.defineProperty(value, Hash.symbol, { value: () => hash, enumerable: false })
+  return value
+}
+/**
+ * Families key their members by what identifies a logical read, never by a
+ * fresh props object: a per-render props identity would mint a new atom every
+ * render and keep the reader invalidating itself. Each token carries only a
+ * cheap id; the request it stands for lives in a WeakMap.
+ */
+const requestTokens = new WeakMap<object, Request | FactoryRequest | AreaRequest>()
+const tokenCaches = new WeakMap<NativeSlots, Map<string, { readonly id: string }>>()
+let tokenSeq = 0
+function requestToken(request: Request | FactoryRequest | AreaRequest, signature: string): { readonly id: string } {
+  let cache = tokenCaches.get(request.runtime)
+  if (cache === undefined) {
+    cache = new Map()
+    tokenCaches.set(request.runtime, cache)
+  }
+  let token = cache.get(signature)
+  if (token === undefined) {
+    token = { id: `${++tokenSeq}:${signature}` }
+    cache.set(signature, token)
+  }
+  requestTokens.set(token, request)
+  return token
+}
+const runtimeIds = new WeakMap<object, number>()
+function runtimeId(runtime: object): number {
+  let id = runtimeIds.get(runtime)
+  if (id === undefined) { id = ++tokenSeq; runtimeIds.set(runtime, id) }
+  return id
+}
+const sourceIds = new WeakMap<object, number>()
+function sourceId(source: object): number {
+  let id = sourceIds.get(source)
+  if (id === undefined) {
+    id = ++tokenSeq
+    sourceIds.set(source, id)
+  }
+  return id
+}
+const slotToken = (request: Request): { readonly id: string } =>
+  requestToken(request, `slot:${request.key}:${request.options?.entryKey ?? ''}`)
+const factoryToken = (request: FactoryRequest): { readonly id: string } =>
+  requestToken(request, `factory:${request.name}`)
+const areaBindingToken = (request: AreaRequest): { readonly id: string } =>
+  requestToken(request, `area:${runtimeId(request.runtime)}:${sourceId(request.source)}`)
+const areaRootToken = (request: AreaRequest): { readonly id: string } =>
+  requestToken(request, `root:${runtimeId(request.runtime)}`)
+const SelectionRead = UiAtom.family((token: { readonly id: string }) => {
+  const request = requestTokens.get(token) as Request
+  return request.runtime.selection(request)
+}, { name: 'SlotSelection' })
+const FactoryRead = UiAtom.family((token: { readonly id: string }) => {
+  const request = requestTokens.get(token) as FactoryRequest
+  return request.runtime.factorySelection(request)
+}, { name: 'FactorySelection' })
 const Message = UiSchema.TaggedEnum({
   BindingChanged: { binding: Schema.Unknown },
   Failed: { entry: Schema.Unknown, error: Schema.Unknown },
@@ -232,7 +367,13 @@ function adopt(previous: Incarnation, binding: StandardSourceBinding | undefined
 export const SlotOutlet = Html.component({
   name: '@dsh/ui-renderer/slot-outlet', props: componentProps<Request>(),
   model: componentProps<Incarnation>(), message: Message,
-  reads: { selection: { owner: SelectionRead, select: (_model, props) => props, onChange: selection => Message.BindingChanged({ binding: selection.binding }) } },
+  reads: {
+    selection: {
+      owner: SelectionRead,
+      select: (_model, props) => slotToken(props),
+      onChange: selection => Message.BindingChanged({ binding: selection.binding }),
+    },
+  },
 }).make({
   init: () => ({ adopted: undefined, epoch: 0 }),
   update: {
@@ -249,7 +390,7 @@ export const SlotOutlet = Html.component({
     const selection = h.reads.selection
     const { spec, binding } = selection
     const tag = spec?.inline === true ? 'span' : 'div'
-    const fallback = options.fallback ?? null
+    const fallback = options.fallback ?? h.text('')
     if (spec === undefined) return h.el(tag).attr('data-slot', request.key).children(fallback)
     if (spec.kind === 'chain' && options.fallbackOnly === true) return h.el(tag).children(fallback)
     if (spec.scope === 'session' && binding?.key === undefined) return h.el(tag).attr('data-slot', request.key)
@@ -270,7 +411,7 @@ export const SlotOutlet = Html.component({
     }
     let matched: unknown
     if (spec.kind === 'chain') {
-      entries = entries.filter(entry => {
+      entries = entries.filter((entry) => {
         if (matched !== undefined) return false
         try {
           const result = (entry.select as (owner: object) => unknown)(request.owner)
@@ -285,17 +426,28 @@ export const SlotOutlet = Html.component({
     }
     const standard = runtime.standard(selection.root, spec.scope === 'root' ? undefined : binding)
     const common = runtime.common(spec, standard, options.hookContext)
+    // The election stores its result in a wrapper so `undefined` can mean "no
+    // entry claimed the chain"; the child receives the selector's own value.
+    const matchedValue = matched === undefined ? undefined : (matched as { readonly value: unknown }).value
     const render = (entry: StoredEntry, children?: View.Content<never>): View.Content<typeof Message.Type> => {
       const key = `${runtime.id(entry)}:${spec.scope === 'root' ? 'root' : spec.scope === 'session-maybe' ? model.epoch : binding?.key + ':' + (identity(binding) === undefined ? '' : runtime.id(identity(binding) as object))}`
       return EntryOutlet(h, {
-        key, props: { request, selection, entry, common, ...(matched === undefined ? {} : { matched: (matched as { value: unknown }).value }), children },
+        key,
+        props: identityEqual({
+          request: identityValue(request),
+          selection: identityValue(selection),
+          entry: identityValue(entry),
+          common: identityValue(common),
+          ...(matched === undefined ? {} : { matched: identityValue(matchedValue) }),
+          ...(children === undefined ? {} : { children: identityValue(children) }),
+        }),
         onFailure: failure => Message.Failed({ entry, error: failure }),
         fallback: () => h.el(tag).attr('data-slot-error', request.key),
       }) as View.Content<typeof Message.Type>
     }
-    let body: View.Content<typeof Message.Type>
+    let body: View.Input<typeof Message.Type>
     if (spec.kind === 'hoc') {
-      body = options.children ?? null
+      body = options.children ?? h.text('')
       for (const entry of [...entries].reverse()) body = render(entry, body as View.Content<never>)
     } else body = entries.length === 0 ? fallback : entries.map(entry => render(entry))
     if (spec.kind === 'chain' && options.overlay === true) {
@@ -325,7 +477,7 @@ const EntryOutlet = Html.component({
     request.runtime.host.reportEntryError(request.key, entry, message.error, { abdicate: selection.spec?.kind !== 'chain' && selection.spec?.kind !== 'hoc' })
     return $.model
   } },
-  view: h => {
+  view: (h) => {
     const { request, entry, selection, common } = h.props
     const props = merge(request.runtime.kit(entry, selection.spec?.scope ?? 'root', selection.root, selection.binding, selection.inherited), common, request.owner as Props)
     if (selection.spec?.kind === 'chain') props.matched = h.props.matched
@@ -333,23 +485,40 @@ const EntryOutlet = Html.component({
     return (entry.component as Component.Any)(h, { props, onFailure: error => ({ _tag: 'Failed' as const, error }) }) as View.Content<never>
   },
 })
-const FactoryMessage = UiSchema.TaggedEnum({ BindingChanged: { binding: Schema.Unknown }, Failed: { error: Schema.Unknown, registration: Schema.Unknown } })
+const FactoryMessage = UiSchema.TaggedEnum({
+  BindingChanged: { binding: Schema.Unknown },
+  Failed: { error: Schema.Unknown, registration: Schema.Unknown },
+})
 export const FactoryOutlet = Html.component({
   name: '@dsh/ui-renderer/factory', props: componentProps<FactoryRequest>(),
   model: componentProps<Incarnation & { readonly occurrence: object }>(), message: FactoryMessage,
-  reads: { selection: { owner: FactoryRead, select: (_model, props) => props, onChange: selection => FactoryMessage.BindingChanged({ binding: selection.binding }) } },
+  reads: {
+    selection: {
+      owner: FactoryRead,
+      select: (_model, props) => factoryToken(props),
+      onChange: selection => FactoryMessage.BindingChanged({ binding: selection.binding }),
+    },
+  },
 }).make({
   init: () => ({ adopted: undefined, epoch: 0, occurrence: {} }),
   update: {
-    BindingChanged: ($, message) => $.set({ ...adopt($.model, message.binding as StandardSourceBinding | undefined), occurrence: $.model.occurrence }),
-    Failed: ($, message) => { $.props.runtime.host.reportFactoryError($.props.name, message.registration as Authority, message.error); return $.model },
+    BindingChanged: ($, message) => $.set({
+      ...adopt($.model, message.binding as StandardSourceBinding | undefined),
+      occurrence: $.model.occurrence,
+    }),
+    Failed: ($, message) => {
+      $.props.runtime.host.reportFactoryError($.props.name, message.registration as Authority, message.error)
+      return $.model
+    },
   },
-  subscriptions: $ => {
-    const definition = $.reads.selection.definition
+  subscriptions: ($) => {
+    const definition = $.props.runtime.host.factoryOf($.props.name)
     if (definition === undefined) return []
-    return [Subscription.make('factory-occurrence', { definition, occurrence: $.model.occurrence }, ({ definition, occurrence }) =>
+    const runtime = $.props.runtime
+    const occurrence = $.model.occurrence
+    return [Subscription.make('factory-occurrence', [runtime.id(definition), runtime.id(occurrence)], () =>
       Stream.fromEffect(Effect.acquireRelease(
-        Effect.sync(() => $.props.runtime.host.retainFactoryOccurrence(definition, occurrence)),
+        Effect.sync(() => runtime.host.retainFactoryOccurrence(definition, occurrence)),
         release => Effect.sync(release),
       ).pipe(Effect.andThen(Effect.never), Effect.scoped)),
     )]
@@ -359,20 +528,23 @@ export const FactoryOutlet = Html.component({
     const { runtime } = request
     const selection = h.reads.selection
     const { definition, binding } = selection
-    if (definition === undefined) return request.fallback ?? null
-    if (definition.scope === 'session' && binding?.key === undefined) return null
+    if (definition === undefined) return request.fallback ?? h.text('')
+    if (definition.scope === 'session' && binding?.key === undefined) return h.text('')
     const kit = runtime.kit(definition, definition.scope, selection.root, binding, selection.inherited, model.occurrence)
     const factorySlot = <Msg>(localH: Html.H<Msg>, name: string, fallback: Component.Any, owner: object): View.Content<Msg> => {
       if (!runtime.host.isFactoryLive(definition)) throw new StaleAuthorizationError('factorySlot from a disposed Factory')
       const local = definition.slots?.[name]
       if (local === undefined) throw new SlotOwnershipError(`Factory '${definition.name}' does not declare local slot '${name}'`)
-      if (local.scope === 'session' && binding?.key === undefined) return null
+      if (local.scope === 'session' && binding?.key === undefined) return localH.text('')
       const selected = request.slots?.[name] ?? fallback
       const props = merge(kit, runtime.standard(selection.root, local.scope === 'root' ? undefined : binding), owner as Props)
       return selected(localH, {
         key: `${name}:${runtime.id(selected)}:${local.scope === 'root' ? 'root' : model.epoch}`,
         props,
-        onFailure: error => FactoryMessage.Failed({ error, registration: request.slots?.[name] === undefined ? definition : request.caller }) as never,
+        onFailure: error => FactoryMessage.Failed({
+          error,
+          registration: request.slots?.[name] === undefined ? definition : request.caller,
+        }) as never,
       }) as View.Content<Msg>
     }
     const key = `${runtime.id(definition)}:${definition.scope === 'root' ? 'root' : definition.scope === 'session-maybe' ? model.epoch : binding?.key + ':' + runtime.id(identity(binding) as object)}`
@@ -389,21 +561,31 @@ interface AreaRequest {
   readonly area: SessionAreaProps<keyof SlotMap & string, object>
   readonly source: ScopeSource
 }
-const AreaRead = UiAtom.family(Atom.family((request: AreaRequest) => request.runtime.atoms.of(request.source)), { name: 'SessionArea' })
-const RootRead = UiAtom.family(Atom.family((request: AreaRequest) => request.runtime.atoms.of(request.runtime.host.root)), { name: 'SessionAreaRoot' })
+const AreaRead = UiAtom.family((token: { readonly id: string }) => {
+  const request = requestTokens.get(token) as AreaRequest
+  return request.runtime.atoms.of(request.source)
+}, { name: 'SessionArea' })
+const RootRead = UiAtom.family((token: { readonly id: string }) => {
+  const request = requestTokens.get(token) as AreaRequest
+  return request.runtime.atoms.of(request.runtime.host.root)
+}, { name: 'SessionAreaRoot' })
 const SessionAreaOutlet = Html.component({
   name: '@dsh/ui-renderer/session-area', props: componentProps<AreaRequest>(), model: Schema.Null, message: Schema.Never,
-  reads: { binding: { owner: AreaRead, select: (_model, props) => props }, root: { owner: RootRead, select: (_model, props) => props } },
+  reads: {
+    binding: { owner: AreaRead, select: (_model, props) => areaBindingToken(props) },
+    root: { owner: RootRead, select: (_model, props) => areaRootToken(props) },
+  },
 }).make({
   init: () => null,
-  view: h => {
+  update: () => null,
+  view: (h) => {
     const { runtime, authority, area, source } = h.props
     const adapter = runtime.host.scope('session')
     if (adapter?.renderArea === undefined) throw new Error('SessionArea requires a session scope adapter')
     const props = merge(area.owner as Props, runtime.standard(h.reads.root, h.reads.binding), runtime.capabilities(authority, source))
     return adapter.renderArea(h, h.reads.binding, {
       children: bodyH => area.children(bodyH, props as Parameters<typeof area.children>[1]),
-      ...(area.empty === undefined ? {} : { empty: <Msg>(bodyH: Html.H<Msg>) => area.empty?.(bodyH, area.owner) ?? null }),
+      ...(area.empty === undefined ? {} : { empty: <Msg>(bodyH: Html.H<Msg>) => area.empty?.(bodyH, area.owner) ?? bodyH.text('') }),
     })
   },
 })

@@ -1,11 +1,11 @@
 /** Excel registration remains independent of the Office conversion service. */
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate } from './helpers.ts'
 import { binaryDocumentPath, DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { EXCEL_DEFAULTS } from '../src/defaults.ts'
 import { apply } from '../src/client/excel/index.ts'
-import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.tsx'
+import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/excel/locales.ts'
 
 it('registers complete binary reads and removes the slot and locale on disposal', async () => {

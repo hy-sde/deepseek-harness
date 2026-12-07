@@ -173,7 +173,7 @@ describe('ui-permission browser plugin', () => {
     const row = b.permissionRow()!
     expect(row.options).toEqual({ id: 'permission', order: -20 })
     const injected = row.inject?.() as PermissionRowInjected | undefined
-    expect(injected?.hooks.permission).toBeDefined()
+    expect(injected?.sources.permission).toBeDefined()
     expect(typeof injected?.load).toBe('function')
     expect(typeof injected?.select).toBe('function')
     await injected!.load()
@@ -182,7 +182,7 @@ describe('ui-permission browser plugin', () => {
     const injectSelect = select.inject as unknown as (sessionId: SessionId) => PermissionSelectInjected
     b.values.set(sid('s1'), { currentValue: 'workspace-write' })
     const selectInjected = injectSelect(sid('s1'))
-    expect(selectInjected?.hooks.permissionCatalog.getSnapshot().value).toEqual(CATALOG)
+    expect(selectInjected?.sources.permissionCatalog.getSnapshot().value).toEqual(CATALOG)
     await expect(selectInjected.select('auto')).resolves.toBe(true)
     expect(b.commands).toEqual(['/permission auto'])
     expect(b.catalogCalls()).toBe(1)

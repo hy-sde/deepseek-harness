@@ -48,7 +48,7 @@ describe('ShellCardController', () => {
     })
     const face = controller.inject()
 
-    expect(face.hooks.shellCard.getSnapshot()).toMatchObject({
+    expect(face.sources.shellCard.getSnapshot()).toMatchObject({
       available: true,
       writable: true,
       dirty: false,
@@ -58,13 +58,13 @@ describe('ShellCardController', () => {
 
     face.edit('timeoutMs', '9000')
     face.edit('maxOutputBytes', '1024')
-    expect(face.hooks.shellCard.getSnapshot().dirty).toBe(true)
+    expect(face.sources.shellCard.getSnapshot().dirty).toBe(true)
 
     face.save()
     await vi.waitFor(() => { expect(host.mutate).toHaveBeenCalledTimes(1) })
 
     expect(host.mutate.mock.calls.map(([ops]) => ops)).toEqual([[['timeoutMs', 9_000], ['maxOutputBytes', 1_024]].map(([field, value]) => ({ op: 'set', path: [field], value }))])
-    expect(face.hooks.shellCard.getSnapshot().dirty).toBe(false)
+    expect(face.sources.shellCard.getSnapshot().dirty).toBe(false)
   })
 
   it('stages a reset and applies it on save', async () => {
@@ -81,12 +81,12 @@ describe('ShellCardController', () => {
     const face = controller.inject()
 
     face.resetField('timeoutMs')
-    expect(face.hooks.shellCard.getSnapshot().timeoutMs.text).toBe('60000')
+    expect(face.sources.shellCard.getSnapshot().timeoutMs.text).toBe('60000')
 
     face.save()
     await vi.waitFor(() => { expect(host.mutate).toHaveBeenCalledWith([{ op: 'unset', path: ['timeoutMs'] }], undefined) })
 
-    expect(face.hooks.shellCard.getSnapshot()).toMatchObject({
+    expect(face.sources.shellCard.getSnapshot()).toMatchObject({
       dirty: false,
       timeoutMs: { text: '60000', overridden: false },
     })
@@ -101,7 +101,7 @@ describe('ShellCardController', () => {
     face.edit('timeoutMs', '9000')
     face.discard()
 
-    expect(face.hooks.shellCard.getSnapshot().timeoutMs.text).toBe('5000')
+    expect(face.sources.shellCard.getSnapshot().timeoutMs.text).toBe('5000')
     expect(host.set).not.toHaveBeenCalled()
   })
 })

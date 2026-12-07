@@ -181,7 +181,7 @@ export interface BrowserMountRequest {
 
 /** Plain Slot callbacks and a framework-bound state source, not a desktop protocol. */
 export interface BrowserInjected {
-  readonly keyedHooks: {
+  readonly keyedSources: {
     readonly browserState: (key: string) => HostObservable<BrowserControllerState> | undefined
   }
   /** @param request - committed tab and container. @returns ends physical attachment without closing the tab. */
@@ -221,7 +221,7 @@ export function createBrowserControllers(actions: BoundActions<BrowserStore>, cr
   }>()
   const controller = (id: TabId): BrowserController | undefined => controllers.get(id)?.controller
   return {
-    keyedHooks: { browserState: key => controller(key as TabId) },
+    keyedSources: { browserState: key => controller(key as TabId) },
     mount(request) {
       const { tabId, signal } = request
       if (signal.aborted) return () => {}

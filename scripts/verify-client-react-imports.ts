@@ -1,9 +1,8 @@
 /**
  * Fail when new React imports appear under the client source tree
  * (packages/client package src directories, packages/client/web/src, and
- * apps/web/src). The Effect UI migration
- * (docs/effect-ui-migration/MIGRATION-MAP.md) removes React from the client
- * tree; this gate keeps the tree from backsliding between waves.
+ * apps/web/src). This gate keeps the React-free client tree from backsliding
+ * while remaining twins port.
  *
  * Baseline: scripts/react-import-baseline.json (per-file import-line counts at
  * the close-out start; regenerate only when a wave intentionally moves it —

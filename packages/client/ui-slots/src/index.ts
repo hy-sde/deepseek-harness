@@ -259,15 +259,15 @@ export type ScopeStandardProps<S extends SlotScope> =
   (S extends 'session' ? SessionStandardProps
     : S extends 'session-maybe' ? SessionMaybeStandardProps
       : object) & GlobalStandardProps & {
-    readonly sources: SourceAtoms<GlobalStandardSources & (
+        readonly sources: SourceAtoms<GlobalStandardSources & (
       S extends 'session' ? SessionStandardSources
         : S extends 'session-maybe' ? SessionMaybeStandardSources : object
     )>
-    readonly keyedSources: GlobalStandardKeyedSources & (
+        readonly keyedSources: GlobalStandardKeyedSources & (
       S extends 'session' ? SessionStandardKeyedSources
         : S extends 'session-maybe' ? SessionMaybeStandardKeyedSources : object
     )
-  }
+      }
 
 /**
  * Runtime props share for a slot key: owner share (parent's renderSlot call
@@ -642,16 +642,20 @@ type RuntimeFactorySlots<F extends keyof SlotFactoryMap & string> = {
   [N in FactoryLocalNameOf<F>]: { scope: FactoryLocalDefOf<F, N>['scope'] }
 }
 
-type FactoryInjectCollisionKeys<F extends keyof SlotFactoryMap & string> = Extract<
-  keyof InjectFace<FactoryInjectOf<F>>,
-  keyof (
-    FactoryRenderPropsOf<F>
-    & PropsStore<FactoryStoreOf<F>>
-    & PropsLocale<FactoryLocaleOf<F>>
-    & PropsRenderFactories
-    & ScopeStandardProps<FactoryDefOf<F>['scope']>
-    & { factorySlot: FactorySlot<F> }
-  )
+type FactoryInjectCollisionKeys<F extends keyof SlotFactoryMap & string> = Exclude<
+  Extract<
+    keyof InjectFace<FactoryInjectOf<F>>,
+    keyof (
+      FactoryRenderPropsOf<F>
+      & PropsStore<FactoryStoreOf<F>>
+      & PropsLocale<FactoryLocaleOf<F>>
+      & PropsRenderFactories
+      & ScopeStandardProps<FactoryDefOf<F>['scope']>
+      & { factorySlot: FactorySlot<F> }
+    )
+  >,
+  // Inject faces may add source compartments alongside the scope's own, like SlotInjectFace.
+  'sources' | 'keyedSources'
 >
 
 type FactoryInputCollisionKeys<F extends keyof SlotFactoryMap & string> = Extract<
@@ -671,9 +675,13 @@ type FactoryLocalCollisionKeys<F extends keyof SlotFactoryMap & string> = {
 }[FactoryLocalNameOf<F>]
 
 type FactoryRegistrationLocalScopeCollisionKeys<F extends keyof SlotFactoryMap & string> = {
-  [N in FactoryLocalNameOf<F>]: Extract<
-    keyof FactoryRegistrationPropsOf<F>,
-    keyof ScopeStandardProps<FactoryLocalDefOf<F, N>['scope']>
+  [N in FactoryLocalNameOf<F>]: Exclude<
+    Extract<
+      keyof FactoryRegistrationPropsOf<F>,
+      keyof ScopeStandardProps<FactoryLocalDefOf<F, N>['scope']>
+    >,
+    // The framework rebinds these per scope; registration props do not own them.
+    'sources' | 'keyedSources'
   >
 }[FactoryLocalNameOf<F>]
 
@@ -1099,7 +1107,7 @@ export class SlotCore {
       }
       this.releaseChildren(definition.children)
     }
-  }) as RegisterFactory
+  })
 
   /**
    * Read one registered Factory definition.
@@ -1182,7 +1190,7 @@ export class SlotCore {
     H extends StoreDecl | undefined = undefined,
     M = never,
     N extends (keyof LocaleNamespaceMap & string) | undefined = undefined,
-    C extends SlotComponent<never> = SlotComponent<never>,
+    C extends SlotComponent<object> = SlotComponent<object>,
   >(
     options: BaseOptions<K, EntryKey, D, H, M, N> & { inject?: undefined },
     component: C
@@ -1210,7 +1218,7 @@ export class SlotCore {
     H extends StoreDecl | undefined = undefined,
     M = never,
     N extends (keyof LocaleNamespaceMap & string) | undefined = undefined,
-    C extends SlotComponent<never> = SlotComponent<never>,
+    C extends SlotComponent<object> = SlotComponent<object>,
   >(
     options: BaseOptions<K, EntryKey, D, H, M, N> & { inject: (...args: InjectParams<K, H>) => I },
     component: C

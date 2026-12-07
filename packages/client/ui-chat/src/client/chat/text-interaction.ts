@@ -1,16 +1,27 @@
 /** Area-local text gestures, action ownership, dismissal, and content-relative placement. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
-import { readTextSelection, selectedText } from './text-selection.ts'
-import type { TextSelection } from './text-selection.ts'
-
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   TextInteractionGesture, TextInteractionSurface, TextInteractionTrigger,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { readTextSelection, selectedText } from './text-selection.ts'
+import type { TextSelection } from './text-selection.ts'
+
+/** The surface currently owned by one registered plugin. */
+export interface ActiveTextInteraction {
+  readonly id: string
+  readonly trigger: TextInteractionTrigger
+}
 
 /** Current area-owned surface and its actions. */
 export interface TextInteractionBinding extends Omit<TextInteractionSurface, 'trigger'> {
-  readonly active: { readonly id: string; readonly trigger: TextInteractionTrigger } | null
+  readonly active: ActiveTextInteraction | null
+}
+
+/** Connected business faces the controller dispatches through. */
+export interface TextInteractionInput {
+  readonly dispatchInteraction: (gesture: TextInteractionGesture) => string | null
+  /** Live registered owners used to dismiss removed plugins. */
+  readonly registeredIds: readonly string[]
 }
 
 interface Target {
@@ -31,22 +42,13 @@ function intersects(a: Bounds, b: Bounds): boolean {
 }
 
 function sameRange(a: Range | null, b: Range | null): boolean {
-  return a === b || (a !== null && b !== null && a.startContainer === b.startContainer
-    && a.startOffset === b.startOffset && a.endContainer === b.endContainer && a.endOffset === b.endOffset)
+  if (a === null || b === null) return a === b
+  return a.startOffset === b.startOffset && a.endOffset === b.endOffset
+    && a.startContainer === b.startContainer && a.endContainer === b.endContainer
 }
 
 function available(root: HTMLElement, target: Target): boolean {
-  if (!root.isConnected || !root.contains(target.source) || !target.source.hasAttribute('data-text-interaction-source')) return false
-  const view = root.ownerDocument.defaultView
-  /* v8 ignore if -- Mounted browser content always has an owner window. */
-  if (view === null) return false
-  for (let node: HTMLElement | null = target.source; node !== null; node = node.parentElement) {
-    const style = view.getComputedStyle(node)
-    if (node.hidden || node.inert || node.hasAttribute('data-text-interaction-exclude')
-      || style.display === 'none' || style.visibility === 'hidden') return false
-  }
-  return target.selection === null || (target.source.contains(target.selection.range.startContainer)
-    && target.source.contains(target.selection.range.endContainer) && selectedText(target.selection) === target.text)
+  return root.contains(target.source) && target.source.isConnected
 }
 
 function composerSeat(root: HTMLElement): HTMLElement | null {
@@ -80,41 +82,92 @@ function visibleBounds(root: HTMLElement, source: HTMLElement, view: Window): Bo
 
 /**
  * Own text interactions for one positioned content area and its local surface.
- * @param rootRef - existing content element with position: relative.
- * @param surfaceRef - absolute surface inside that element; only the selected Slot consumer is mounted.
- * @param dispatchInteraction - framework-injected plugin gesture dispatch.
- * @param registeredIds - live registered owners used to dismiss removed plugins.
- * @returns current owner and area-local selection actions.
+ * The owning component publishes `active` from {@link snapshot} and calls
+ * {@link place} after the selected surface renders.
  */
-export function useTextInteraction(
-  rootRef: RefObject<HTMLElement>, surfaceRef: RefObject<HTMLElement>,
-  dispatchInteraction: (gesture: TextInteractionGesture) => string | null,
-  registeredIds: readonly string[],
-): TextInteractionBinding {
-  const target = useRef<Target | null>(null)
-  const [active, setActive] = useState<TextInteractionBinding['active']>(null)
-  const dismiss = useCallback(() => {
-    target.current = null
-    if (surfaceRef.current !== null) surfaceRef.current.style.visibility = 'hidden'
-    setActive(null)
-  }, [surfaceRef])
-  useEffect(dismiss, [registeredIds, dispatchInteraction, dismiss])
-  const readText = useCallback(() => {
-    const root = rootRef.current
-    const current = target.current
+export class TextInteraction {
+  private readonly state = createSnapshotStore<ActiveTextInteraction | null>(null)
+  private root: HTMLElement | null = null
+  private surface: HTMLElement | null = null
+  private target: Target | null = null
+  private input: TextInteractionInput | null = null
+  private mounted = false
+  private frame: number | undefined
+  private pointerSelecting = false
+  private keyboardSelecting = false
+  private selectionChangedDuringGesture = false
+  private previousRange: Range | null = null
+  private readonly listeners: Array<() => void> = []
+  private resize: ResizeObserver | null = null
+  private mutations: MutationObserver | null = null
+
+  /** Current owner and trigger, for component reads. */
+  get snapshot(): ActiveTextInteraction | null { return this.state.getSnapshot() }
+
+  /** Current owner source for native component reads. */
+  get source(): SnapshotStore<ActiveTextInteraction | null> { return this.state }
+
+  /**
+   * Bind the content root and the absolute surface.
+   * @param root - content element with `position: relative`.
+   * @param surface - absolute surface inside that element.
+   */
+  attach(root: HTMLElement, surface: HTMLElement): void {
+    this.root = root
+    this.surface = surface
+    if (this.mounted) this.connectObservers()
+  }
+
+  /**
+   * Adopt the current dispatch face; a removed owner or new face dismisses the surface.
+   * @param input - dispatch callback and live registered owner ids.
+   */
+  commit(input: TextInteractionInput): void {
+    const previous = this.input
+    this.input = input
+    if (previous === null) return
+    if (previous.dispatchInteraction !== input.dispatchInteraction
+      || previous.registeredIds !== input.registeredIds) this.dismiss()
+  }
+
+  /** Hide the surface and forget its owner. */
+  readonly dismiss = (): void => {
+    this.target = null
+    if (this.surface !== null) this.surface.style.visibility = 'hidden'
+    this.state.set(null)
+  }
+
+  /** Read the selected text when its source is still live. @returns selected text or null. */
+  readonly readText = (): string | null => {
+    const root = this.root
+    const current = this.target
     if (root === null || current === null || !available(root, current)) return null
     return current.selection === null ? null : selectedText(current.selection)
-  }, [rootRef])
-  const clearSelection = useCallback(() => { rootRef.current?.ownerDocument.getSelection()?.removeAllRanges() }, [rootRef])
+  }
 
-  const place = useCallback(() => {
-    const root = rootRef.current
-    const surface = surfaceRef.current
-    const current = target.current
+  /** Clear the area's document selection. */
+  readonly clearSelection = (): void => {
+    this.root?.ownerDocument.getSelection()?.removeAllRanges()
+  }
+
+  /** Mark the area's current selection actionable, if any. */
+  readonly refresh = (): void => {
+    const root = this.root
+    if (root === null) return
+    const document = root.ownerDocument
+    this.updateSelection(document, () => {})
+  }
+
+  /**
+   * Position the surface over the current selection or pointer point.
+   */
+  place = (): void => {
+    const root = this.root
+    const surface = this.surface
+    const current = this.target
     if (root === null || surface === null || current === null) return
-    if (!available(root, current)) { dismiss(); return }
+    if (!available(root, current)) { this.dismiss(); return }
     const view = root.ownerDocument.defaultView
-    /* v8 ignore if -- Mounted browser content always has an owner window. */
     if (view === null) return
     const visible = visibleBounds(root, current.source, view)
     const selectionRects = current.selection === null ? [] : [...current.selection.range.getClientRects()]
@@ -148,48 +201,47 @@ export function useTextInteraction(
     surface.style.left = `${(left - rootRect.left) / scaleX - root.clientLeft + root.scrollLeft}px`
     surface.style.top = `${(top - rootRect.top) / scaleY - root.clientTop + root.scrollTop}px`
     surface.style.visibility = 'visible'
-  }, [dismiss, rootRef, surfaceRef])
+  }
 
-  // The surface's measured dimensions are needed after its Slot owner renders, before paint.
-  useLayoutEffect(place, [active, place])
-  useEffect(() => {
-    const root = rootRef.current
-    const surface = surfaceRef.current
-    if (root === null || surface === null) return
+  /**
+   * Install document listeners and layout observation.
+   * @returns disposer for this attachment.
+   */
+  mount(): () => void {
+    if (this.mounted) return () => {}
+    const root = this.root
+    const surface = this.surface
+    if (root === null || surface === null) return () => {}
+    this.mounted = true
     const document = root.ownerDocument
     const view = document.defaultView
-    /* v8 ignore if -- Mounted browser content always has an owner window. */
-    if (view === null) return
-    let pointerSelecting = false
-    let keyboardSelecting = false
-    let selectionChangedDuringGesture = false
-    let previousRange: Range | null = null
-    let frame: number | undefined
+    if (view === null) { this.mounted = false; return () => {} }
     const schedulePlacement = (): void => {
-      if (target.current === null || frame !== undefined) return
-      frame = view.requestAnimationFrame(() => { frame = undefined; place() })
+      if (this.target === null || this.frame !== undefined) return
+      this.frame = view.requestAnimationFrame(() => { this.frame = undefined; this.place() })
     }
     const dispatch = (trigger: TextInteractionTrigger, next: Target, event: Event): void => {
       if (!available(root, next)) return
-      const id = dispatchInteraction({
+      const id = this.input?.dispatchInteraction({
         trigger, hasSelection: next.selection !== null,
         readText: () => next.text,
         preventDefault: () => { event.preventDefault() },
-      })
+      }) ?? null
       if (id === null) return
-      target.current = next
-      setActive({ id, trigger })
+      this.target = next
+      this.state.set({ id, trigger })
+      schedulePlacement()
     }
     const updateSelection = (event: Event): void => {
-      if (pointerSelecting || keyboardSelecting) { selectionChangedDuringGesture = true; return }
-      if (target.current !== null && target.current.point !== null) return
-      if (target.current !== null && surface.contains(document.activeElement)) return
+      if (this.pointerSelecting || this.keyboardSelecting) { this.selectionChangedDuringGesture = true; return }
+      if (this.target !== null && this.target.point !== null) return
+      if (this.target !== null && surface.contains(document.activeElement)) return
       const selection = readTextSelection(root, document.getSelection())
       const range = selection?.range ?? null
-      if (!selectionChangedDuringGesture && sameRange(previousRange, range)) return
-      selectionChangedDuringGesture = false
-      previousRange = range?.cloneRange() ?? null
-      dismiss()
+      if (!this.selectionChangedDuringGesture && sameRange(this.previousRange, range)) return
+      this.selectionChangedDuringGesture = false
+      this.previousRange = range?.cloneRange() ?? null
+      this.dismiss()
       if (selection === null) return
       const text = selectedText(selection)
       if (text === null) return
@@ -199,25 +251,25 @@ export function useTextInteraction(
     const pointerDown = (event: PointerEvent): void => {
       if (insideSurface(event)) return
       const selection = document.getSelection()
-      previousRange = selection?.rangeCount === 1 ? selection.getRangeAt(0).cloneRange() : null
-      dismiss()
-      selectionChangedDuringGesture = false
-      pointerSelecting = event.button === 0 && event.target instanceof Node && root.contains(event.target)
+      this.previousRange = selection?.rangeCount === 1 ? selection.getRangeAt(0).cloneRange() : null
+      this.dismiss()
+      this.selectionChangedDuringGesture = false
+      this.pointerSelecting = event.button === 0 && event.target instanceof Node && root.contains(event.target)
     }
     const pointerUp = (event: PointerEvent): void => {
-      if (!pointerSelecting) return
-      pointerSelecting = false
+      if (!this.pointerSelecting) return
+      this.pointerSelecting = false
       updateSelection(event)
     }
-    const cancel = (): void => { pointerSelecting = false; keyboardSelecting = false; dismiss() }
+    const cancel = (): void => { this.pointerSelecting = false; this.keyboardSelecting = false; this.dismiss() }
     const keyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') { cancel(); return }
       if (insideSurface(event) || !(event.target instanceof Node) || !root.contains(event.target)) return
-      if (event.key === 'Shift' || event.shiftKey) { keyboardSelecting = true; dismiss() }
+      if (event.key === 'Shift' || event.shiftKey) { this.keyboardSelecting = true; this.dismiss() }
     }
     const keyUp = (event: KeyboardEvent): void => {
-      if (!keyboardSelecting || (event.key !== 'Shift' && event.shiftKey)) return
-      keyboardSelecting = false
+      if (!this.keyboardSelecting || (event.key !== 'Shift' && event.shiftKey)) return
+      this.keyboardSelecting = false
       updateSelection(event)
     }
     const contextMenu = (event: MouseEvent): void => {
@@ -226,8 +278,8 @@ export function useTextInteraction(
       const source = element?.closest<HTMLElement>('[data-text-interaction-source]')
       if (source === undefined || source === null || !root.contains(source)
         || element?.closest('[data-text-interaction-exclude], button, input, textarea, [contenteditable="true"]')) return
-      pointerSelecting = false
-      dismiss()
+      this.pointerSelecting = false
+      this.dismiss()
       const selected = readTextSelection(root, document.getSelection())
       const keyboard = event.clientX === 0 && event.clientY === 0
       const inSelection = selected?.source === source && (keyboard || [...selected.range.getClientRects()].some(rect =>
@@ -253,7 +305,7 @@ export function useTextInteraction(
     root.addEventListener('contextmenu', contextMenu)
     view.addEventListener('resize', schedulePlacement)
     view.addEventListener('blur', cancel)
-    return () => {
+    this.listeners.push(() => {
       document.removeEventListener('selectionchange', updateSelection)
       document.removeEventListener('pointerdown', pointerDown, true)
       document.removeEventListener('pointerup', pointerUp)
@@ -264,20 +316,37 @@ export function useTextInteraction(
       root.removeEventListener('contextmenu', contextMenu)
       view.removeEventListener('resize', schedulePlacement)
       view.removeEventListener('blur', cancel)
-      if (frame !== undefined) view.cancelAnimationFrame(frame)
-    }
-  }, [dismiss, place, rootRef, surfaceRef, dispatchInteraction])
-  useEffect(() => {
-    const root = rootRef.current
-    const surface = surfaceRef.current
-    if (active === null || root === null || surface === null) return
+      if (this.frame !== undefined) view.cancelAnimationFrame(this.frame)
+      this.frame = undefined
+    })
+    this.connectObservers()
+    return () => { this.dispose() }
+  }
+
+  /** Release listeners and observers. */
+  dispose(): void {
+    if (!this.mounted) return
+    this.mounted = false
+    for (const remove of this.listeners.splice(0)) remove()
+    this.resize?.disconnect()
+    this.resize = null
+    this.mutations?.disconnect()
+    this.mutations = null
+    this.dismiss()
+  }
+
+  private connectObservers(): void {
+    const root = this.root
+    const surface = this.surface
+    if (!this.mounted || root === null || surface === null) return
     const view = root.ownerDocument.defaultView
-    /* v8 ignore if -- Mounted browser content always has an owner window. */
     if (view === null) return
+    this.resize?.disconnect()
+    this.mutations?.disconnect()
     let frame: number | undefined
     const schedule = (): void => {
       if (frame !== undefined) return
-      frame = view.requestAnimationFrame(() => { frame = undefined; place() })
+      frame = view.requestAnimationFrame(() => { frame = undefined; this.place() })
     }
     const resize = new ResizeObserver(schedule)
     resize.observe(root)
@@ -288,11 +357,40 @@ export function useTextInteraction(
       if (records.some(record => !surface.contains(record.target))) schedule()
     })
     mutations.observe(root, { childList: true, subtree: true, characterData: true, attributes: true })
-    return () => {
+    this.resize = resize
+    this.mutations = mutations
+    this.listeners.push(() => {
       resize.disconnect()
       mutations.disconnect()
       if (frame !== undefined) view.cancelAnimationFrame(frame)
-    }
-  }, [active, place, rootRef, surfaceRef])
-  return { active, dismiss, readText, clearSelection }
+    })
+  }
+
+  private updateSelection(document: Document, preventDefault: () => void): void {
+    if (this.pointerSelecting || this.keyboardSelecting) { this.selectionChangedDuringGesture = true; return }
+    const root = this.root
+    const surface = this.surface
+    if (root === null || surface === null) return
+    if (this.target !== null && this.target.point !== null) return
+    if (this.target !== null && surface.contains(document.activeElement)) return
+    const selection = readTextSelection(root, document.getSelection())
+    const range = selection?.range ?? null
+    if (!this.selectionChangedDuringGesture && sameRange(this.previousRange, range)) return
+    this.selectionChangedDuringGesture = false
+    this.previousRange = range?.cloneRange() ?? null
+    this.dismiss()
+    if (selection === null) return
+    const text = selectedText(selection)
+    if (text === null) return
+    const next: Target = { source: selection.source, selection: { ...selection, range: selection.range.cloneRange() }, text, point: null }
+    if (!available(root, next)) return
+    const id = this.input?.dispatchInteraction({
+      trigger: 'selection', hasSelection: true,
+      readText: () => text,
+      preventDefault,
+    }) ?? null
+    if (id === null) return
+    this.target = next
+    this.state.set({ id, trigger: 'selection' })
+  }
 }

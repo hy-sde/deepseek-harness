@@ -14,7 +14,7 @@ import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
-import type { JobsRunningIndicatorInjected, JobsSectionInjected } from '../src/client/JobsSection.tsx'
+import type { JobsRunningIndicatorInjected, JobsSectionInjected } from '../src/client/JobsSection.ts'
 import { apply as applyNode } from '../src/index.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
 

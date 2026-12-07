@@ -47,7 +47,7 @@ export const StateDot = Html.component({
 }).make({
   init: () => ({}),
   update: $ => $.model,
-  view: h => {
+  view: (h) => {
     const { state, size, className, appearance = 'dot' } = h.props
     const edge = size ?? (state === 'ongoing' ? 14 : 10)
     if (state === 'ongoing') {

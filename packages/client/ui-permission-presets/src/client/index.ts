@@ -36,10 +36,10 @@ import type { CommandUiContract, SelectOption } from '@deepseek-ai/dsh-client-ui
 import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { PermissionCatalogDirectory } from './catalog.ts'
-import { PermissionSelect } from './PermissionSelect.tsx'
-import type { PermissionSelectInjected } from './PermissionSelect.tsx'
-import { PermissionRow } from './PermissionRow.tsx'
-import type { PermissionRowInjected } from './PermissionRow.tsx'
+import { PermissionSelect } from './PermissionSelect.ts'
+import type { PermissionSelectInjected } from './PermissionSelect.ts'
+import { PermissionRow } from './PermissionRow.ts'
+import type { PermissionRowInjected } from './PermissionRow.ts'
 import {
   accessEn, accessJa, accessEs, accessFr, accessDe, accessRu, accessPt, accessZh, en, ja, es, fr, de, ru, pt, PERMISSION_ACCESS_NS, zh,
 } from './locales.ts'
@@ -48,9 +48,9 @@ import {
 } from './presentation.ts'
 import { PermissionPresetSettingsController } from './settings-store.ts'
 
-export type { PermissionRowInjected, PermissionRowProps } from './PermissionRow.tsx'
+export type { PermissionRowInjected, PermissionRowProps } from './PermissionRow.ts'
 export type { PermissionCatalogState } from './catalog.ts'
-export type { PermissionSelectInjected, PermissionSelectProps } from './PermissionSelect.tsx'
+export type { PermissionSelectInjected, PermissionSelectProps } from './PermissionSelect.ts'
 export type {
   PermissionDefaultOption, PermissionSettingsState,
 } from './settings-store.ts'
@@ -159,7 +159,7 @@ export function apply(ctx: ClientContext): void {
   const load = (): Promise<void> => controller.load()
   const select = (preset: string): Promise<void> => controller.select(preset)
   const injected = (): PermissionRowInjected => ({
-    hooks: { permission: controller.store },
+    sources: { permission: controller.store },
     load,
     select,
   })
@@ -178,7 +178,7 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.input.permission',
     locale: PERMISSION_ACCESS_NS,
     inject: (sessionId: SessionId): PermissionSelectInjected => ({
-      hooks: { permissionCatalog: catalog.store },
+      sources: { permissionCatalog: catalog.store },
       select: preset => submit(sessionId, preset),
     }),
   }, PermissionSelect))

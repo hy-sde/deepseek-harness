@@ -74,8 +74,8 @@ interface HostOptions {
 function host(options: HostOptions = {}): EffectHostFace {
   const binding: StandardSourceBinding = {
     key: undefined,
-    hooks: {},
-    keyedHooks: {},
+    sources: {},
+    keyedSources: {},
     props: options.props ?? {},
   }
   const entry: StoredEntry = { component: Counter, options: {} }
@@ -92,7 +92,7 @@ async function mountCounter(renderer: EffectRenderer, key = 't.effect'): Promise
   const container = document.createElement('div')
   document.body.append(container)
   const mount = renderer.mount(key, container)
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
   expect(mount.model()).toBeDefined()
   return container
 }
@@ -103,13 +103,13 @@ describe('EffectRenderer', () => {
     document.body.append(container)
     const renderer = new EffectRenderer(host())
     const mount = renderer.mount('t.effect', container)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
     mount.send(CounterMessage.ClickedIncrement())
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 1')
     mount.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')).toBeNull()
   })
 
@@ -122,7 +122,7 @@ describe('EffectRenderer', () => {
     expect(container.querySelector('p.props')?.textContent).toContain('greeting hello')
     expect(container.querySelector('p.props')?.textContent).toContain('snapshot {"selection":"a"}')
     renderer.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')).toBeNull()
   })
 
@@ -132,7 +132,7 @@ describe('EffectRenderer', () => {
     document.body.append(container)
     const renderer = new EffectRenderer(host({ locale: t }))
     const mount = renderer.mount('t.effect', container)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(mount.model()).toBeDefined()
     mount.dispose()
   })
@@ -150,10 +150,9 @@ describe('EffectRenderer', () => {
         },
       },
     })
-    // Runtime-erased registration: SlotRegistry.register is typed against the
-    // React SlotComponent face, but stores the component value verbatim; the
-    // Effect mount path reads it unchanged. The declared children table makes
-    // the 't.effect.store' cell legitimate.
+    // Runtime-erased registration: register stores the component value
+    // verbatim and the mount path reads it unchanged. The declared children
+    // table makes the 't.effect.store' cell legitimate.
     type ErasedRegister = (options: { name: string; store?: unknown; children?: Record<string, unknown> }, component: unknown) => () => void
     // Method-call form keeps the cordis proxy's `this` intact: extracting the
     // function first detaches it from the service and loses the context.
@@ -172,10 +171,10 @@ describe('EffectRenderer', () => {
     document.body.append(container)
     const renderer = new EffectRenderer(host())
     const first = renderer.mount('t.effect', container)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(() => renderer.mount('t.effect', container)).toThrow(/already has a live mount/)
     first.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     const second = renderer.mount('t.effect', container)
     second.dispose()
   })
@@ -222,14 +221,14 @@ describe('EffectRenderer', () => {
     // Registration arrives: the callback-ref completes the parked mount.
     face.entries = () => [{ component: Counter, options: {} }]
     for (const notify of [...listeners]) notify()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
     expect(mount.model()).toBeDefined()
     mount.send(CounterMessage.ClickedIncrement())
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 1')
     mount.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')).toBeNull()
     expect(listeners).toHaveLength(0)
   })
@@ -255,7 +254,7 @@ describe('EffectRenderer', () => {
     mount.dispose()
     face.entries = () => [{ component: Counter, options: {} }]
     notify?.()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')).toBeNull()
     expect(renderer.hasEntry('t.effect')).toBe(true)
     expect(mount.model()).toBeUndefined()
@@ -288,11 +287,11 @@ describe('EffectRenderer', () => {
 
     face.entries = () => [{ component: Counter, options: {} }]
     for (const notify of [...listeners]) notify()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
     expect(mount.model()).toBeDefined()
     mount.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')).toBeNull()
   })
 
@@ -316,7 +315,7 @@ describe('EffectRenderer', () => {
     const stale = renderer.mount('t.effect', container)
     face.entries = () => [{ component: Counter, options: {} }]
     for (const notify of [...listeners]) notify()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(stale.model()).toBeDefined()
 
     // The mount fiber dies on its own (component crash): the record drops so
@@ -325,23 +324,23 @@ describe('EffectRenderer', () => {
     const record = renderer.mountRecord('t.effect')
     expect(record).toBeDefined()
     ;(record as { fiber: { interruptUnsafe(): void } }).fiber.interruptUnsafe()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(renderer.hasEntry('t.effect')).toBe(true)
 
     const fresh = renderer.mount('t.effect', container)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
     expect(fresh.model()).toBeDefined()
 
     // Dispose through the stale (pending-era) handle: the identity guard makes
     // it a no-op on the remount's record — the fresh mount stays live.
     stale.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(container.querySelector('button.count')?.textContent).toContain('Count 0')
     expect(fresh.model()).toBeDefined()
 
     fresh.dispose()
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
 
   })
 

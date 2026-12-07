@@ -45,20 +45,20 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ScheduleId, ScheduleCatalogEntry, ScheduleDeleteResult } from '@deepseek-ai/dsh-schedule/client'
 import { createCatalogSource, type CatalogDeleteOutcome } from './catalog-source.ts'
 import { createClearEnded } from './clear-ended.ts'
-import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
+import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.ts'
 import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './definition.ts'
-import { ScheduleCatalogAction } from './ScheduleCatalogAction.tsx'
-import { ScheduleTurnCard, type ScheduleTurnCardInjected } from './ScheduleTurnCard.tsx'
+import { ScheduleCatalogAction } from './ScheduleCatalogAction.ts'
+import { ScheduleTurnCard, type ScheduleTurnCardInjected } from './ScheduleTurnCard.ts'
 import { scheduleTurnDefinition } from './schedule-turn.ts'
-import { ScheduleTaskTab, type ScheduleTaskBindingInjected, type ScheduleTaskCatalogInjected, type ScheduleTaskTabInjected } from './ScheduleTaskTab.tsx'
-import { ScheduleTaskTabTitle } from './ScheduleTaskTabTitle.tsx'
-import { SessionScheduleHover } from './SessionScheduleHover.tsx'
-import { SessionScheduleMark } from './SessionScheduleMark.tsx'
+import { ScheduleTaskTab, type ScheduleTaskTabInjected } from './ScheduleTaskTab.ts'
+import { ScheduleTaskTabTitle, type ScheduleTaskTabTitleInjected } from './ScheduleTaskTabTitle.ts'
+import { SessionScheduleHover } from './SessionScheduleHover.ts'
+import { SessionScheduleMark } from './SessionScheduleMark.ts'
 import { TaskTabBindings } from './task-tab-bindings.ts'
 import { createEditorStore } from './editor-store.ts'
-import { TaskManagerPage, type TaskManagerInjected } from './TaskManagerPage.tsx'
-import type { TaskDetailInjected } from './TaskDetail.tsx'
-import { TaskManagerIcon } from './TaskManagerIcon.tsx'
+import { TaskManagerPage, type TaskManagerInjected } from './TaskManagerPage.ts'
+import type { TaskDetailInjected } from './TaskDetail.ts'
+import { TaskManagerIcon } from './TaskManagerIcon.ts'
 import { sessionLinkState } from './session-link.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type ScheduleCatalogKey } from './locales.ts'
 import { en as managerEn, ja as managerJa, es as managerEs, fr as managerFr, de as managerDe, ru as managerRu, pt as managerPt, zh as managerZh, type TaskManagerKey } from './task-manager-locales.ts'
@@ -145,7 +145,7 @@ export function apply(ctx: ClientContext): void {
       }
     yield ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'schedule.delete-toast', locale: MANAGER_NS,
-      inject: () => ({ hooks: deleteToast.hooks, dismiss: deleteToast.dismiss }),
+      inject: () => ({ sources: deleteToast.hooks, dismiss: deleteToast.dismiss }),
     }, ScheduleDeleteToast))
     // The Host answered, so this readback must not join a read that was sent
     // before it: naming every request seen so far makes the source issue a new
@@ -167,8 +167,7 @@ export function apply(ctx: ClientContext): void {
       removeInactive: () => ctx.remote.schedule.deleteInactive(),
       refresh,
     })
-    const detail: TaskDetailInjected & ScheduleTaskCatalogInjected = {
-      hooks: manager.hooks,
+    const detail: TaskDetailInjected = {
       onDelete: reportedDelete(manager.onDelete),
       onRetry: manager.onRetry,
       loadHistory: request => ctx.remote.schedule.history(request),
@@ -207,13 +206,24 @@ export function apply(ctx: ClientContext): void {
       key: SCHEDULE_TASK_ID,
       locale: MANAGER_NS,
       store: createEditorStore(),
-      inject: (): ScheduleTaskTabInjected => ({ ...detail, taskBindings }),
+      inject: (): ScheduleTaskTabInjected => ({
+        ...detail,
+        sources: {
+          catalog: manager.hooks.catalog,
+          sessions: ctx.sessions.list,
+          workspaces: ctx.workspaces.list,
+        },
+        taskBindings,
+      }),
     }, ScheduleTaskTab))
     yield ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
       name: 'sidebar.right.pane.tab.title',
       key: SCHEDULE_TASK_ID,
       locale: MANAGER_NS,
-      inject: (): ScheduleTaskCatalogInjected & ScheduleTaskBindingInjected => ({ hooks: detail.hooks, taskBindings }),
+      inject: (): ScheduleTaskTabTitleInjected => ({
+        sources: { catalog: manager.hooks.catalog },
+        taskBindings,
+      }),
     }, ScheduleTaskTabTitle))
     // New and every recommendation open a new conversation with a request in its
     // composer, appended to the draft of a reused blank conversation.
@@ -227,6 +237,11 @@ export function apply(ctx: ClientContext): void {
       store: createEditorStore(),
       inject: (): TaskManagerInjected => ({
         ...detail,
+        sources: {
+          catalog: manager.hooks.catalog,
+          sessions: ctx.sessions.list,
+          workspaces: ctx.workspaces.list,
+        },
         onNewTask: () => { startWithPrompt(t('host.createPrompt')) },
         onUseRecommendation: startWithPrompt,
         onClearEnded: async () => {
@@ -256,7 +271,7 @@ export function apply(ctx: ClientContext): void {
       order: 20,
       locale: MANAGER_NS,
       inject: (sessionId: SessionId): ScheduleTurnCardInjected => ({
-        hooks: { catalog: manager.hooks.catalog },
+        sources: { catalog: manager.hooks.catalog },
         onRetry: manager.onRetry,
         openTaskDetail: (id) => {
           ctx.sidebarRight.openTab(SCHEDULE_TASK_KIND, { params: { sessionId, id } })
@@ -273,7 +288,7 @@ export function apply(ctx: ClientContext): void {
         order: -5,
         locale: NS,
         inject: sessionId => ({
-          hooks: manager.hooks,
+          sources: { catalog: manager.hooks.catalog },
           onRetry: manager.onRetry,
           onDelete: detail.onDelete,
           openTaskDetail: (id: ScheduleId) => {
@@ -287,14 +302,14 @@ export function apply(ctx: ClientContext): void {
       id: 'schedule-mark',
       order: 10,
       locale: NS,
-      inject: () => ({ hooks: { catalog: manager.hooks.catalog } }),
+      inject: () => ({ sources: { catalog: manager.hooks.catalog } }),
     }, SessionScheduleMark))
     yield ctx.slots.inject('sidebar.session.row.hover', () => ctx.slots.register({
       name: 'sidebar.session.row.hover',
       id: 'schedule-tasks',
       order: 10,
       locale: NS,
-      inject: () => ({ hooks: { catalog: manager.hooks.catalog } }),
+      inject: () => ({ sources: { catalog: manager.hooks.catalog } }),
     }, SessionScheduleHover))
   })
 }

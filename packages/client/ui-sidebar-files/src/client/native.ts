@@ -19,5 +19,8 @@ export const Drawn = Mount.make('Files.Drawn', { args: { key: Schema.String, reg
 }))
 
 export function lifetime(name: string, keys: readonly (string | number | boolean | null)[], acquire: () => () => void) {
-  return Subscription.make(name, keys, () => Stream.scoped(Effect.acquireRelease(Effect.sync(acquire), release => Effect.sync(release))).pipe(Stream.drain))
+  return Subscription.make(name, keys, () => Stream.fromEffect(
+    Effect.acquireRelease(Effect.sync(acquire), release => Effect.sync(release))
+      .pipe(Effect.andThen(Effect.never), Effect.scoped),
+  ))
 }

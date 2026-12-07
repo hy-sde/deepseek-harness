@@ -18,7 +18,7 @@ const artworks = {
 
 describe('plugin artwork', () => {
   it.each(Object.entries(artworks))('%s renders its 36-viewBox svg honoring size and className', async (_name, Artwork) => {
-    const { container } = (await renderNativeIcon(Artwork, { size: 30, className: "deco" }))
+    const { container } = (await renderNativeIcon(Artwork, { size: 30, className: 'deco' }))
     const svg = container.querySelector('svg')
     expect(svg?.getAttribute('viewBox')).toBe('0 0 36 36')
     expect(svg?.getAttribute('width')).toBe('30')

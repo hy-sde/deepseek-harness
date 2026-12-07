@@ -1,6 +1,7 @@
 /** Registers the sidebar shell and global panel navigation. */
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createPanels } from './panels-store.ts'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -10,24 +11,20 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the Session root standard-props merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { SidebarPanelMetadata, SidebarRootInjected, SidebarSectionInjected } from './contract/slots.ts'
+import type { SidebarPanelMetadata, SidebarRootInjected } from './contract/slots.ts'
 import { createPanelPins } from './panel-pins.ts'
-import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
-import { SidebarRoot } from './SidebarRoot.tsx'
+import { HeaderLeadingControls } from './HeaderLeadingControls.ts'
+import { SidebarRoot } from './SidebarRoot.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type SidebarKey } from './locales.ts'
 
 export type {
   SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps, SidebarFooterActionOwnerProps,
   SidebarPanelActionEntry, SidebarPanelActionsOwnerProps, SidebarPanelIconOwnerProps, SidebarPanelMetadata,
-  SidebarRootComponentProps, SidebarRootInjected, SectionScroller, SidebarSectionHookContext,
-  SidebarSectionInjected, SidebarSectionOwnerProps, SidebarSessionActionOwnerProps, UseSectionScroller,
+  SidebarRootComponentProps, SidebarRootInjected, SectionScroller,
+  SidebarSectionOwnerProps, SidebarSessionActionOwnerProps,
 } from './contract/slots.ts'
 export type { SidebarKey } from './locales.ts'
 
-/** The section occupant receives the scroller hook from each render's hookContext. */
-const SIDEBAR_SECTION_INJECT: SidebarSectionInjected = {
-  hooks: { sectionScroller: (_standard, { useSectionScroller }) => useSectionScroller },
-}
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -44,7 +41,7 @@ interface WorkspaceNavigation {
 }
 
 /** Services required by the sidebar plugin. */
-export const inject = ['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts']
+export const inject = ['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts', 'remoteAccess']
 
 /** Registers the sidebar shell and its service callbacks.
  * @param ctx - Client root context.
@@ -74,6 +71,12 @@ export function apply(ctx: ClientContext): void {
     subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
   }
 
+  // The global-resource access answer for starting a Session, kept current by the guarded effect.
+  const canStartSession = createSnapshotStore(false)
+  ctx.remoteAccess.whenAccess('session/create', () => {
+    canStartSession.set(true)
+    return () => { canStartSession.set(false) }
+  })
   const injectProps = (): SidebarRootInjected => ({
     // The shell's New Session button rides the Workspace UI's shared action
     // (current Session Workspace, then recent Workspace).
@@ -82,7 +85,10 @@ export function apply(ctx: ClientContext): void {
     selectPanel: (id) => { ctx.layout.selectPanel(id) },
     setPinned: panelPins.setPinned,
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
-    hooks: { panels: panels.panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions },
+    sources: {
+      panels: panels.panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions,
+      panelInfo: ctx.layout.panelInfo, canStartSession,
+    },
   })
   ctx.slots.inject('sidebar', function* () {
     yield ctx.slots.register({
@@ -95,7 +101,7 @@ export function apply(ctx: ClientContext): void {
         'sidebar.panellist': { kind: 'list', scope: 'root' },
         'sidebar.panellist.trailing': { kind: 'list', scope: 'root', inline: true },
         'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
-        'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SIDEBAR_SECTION_INJECT },
+        'sidebar.workspaces': { kind: 'single', scope: 'root' },
         'sidebar.settings': { kind: 'single', scope: 'root' },
         'sidebar.footer.action': { kind: 'list', scope: 'root' },
         'sidebar.session.action': { kind: 'hoc', scope: 'root' },

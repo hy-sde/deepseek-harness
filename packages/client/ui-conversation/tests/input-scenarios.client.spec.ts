@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+/** Composer intake and notice surfaces: attachment limits, file picker, prompt-error toast. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { InputState } from '../src/client/contract/input.ts'
+import type { ComposerKeyboard } from '../src/client/contract/draft-editor.ts'
+import { en } from '../src/client/locales.ts'
+import { InputBar } from '../src/client/input/InputBar.ts'
+import { mountNative, settle, type NativeMount } from './native-harness.ts'
+
+const t = makeTranslate(en)
+const SID = 's1' as SessionId
+const INPUT: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+const mounts: NativeMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0)) await mount.dispose()
+  document.body.replaceChildren()
+})
+
+function session(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {
+  return {
+    sessionId: SID, running: false, removed: false, openState: 'open', openError: null,
+    hasMore: false, loadingOlder: false, historyLoadStatus: 'idle', historyWasPartial: false,
+    promptError: null, blank: false, subagent: null, pendingSubmissions: [],
+    lastAgentError: null, promptAttempted: true, awaitingFirstTurn: false,
+    ...overrides,
+  }
+}
+
+async function bench(options: {
+  readonly session?: SessionSnapshot
+  readonly imageLimits?: unknown
+  readonly addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
+  readonly showToast?: unknown
+} = {}) {
+  const atoms = new SnapshotAtoms()
+  const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
+  const addFiles = options.addFiles ?? vi.fn(() => null)
+  const keyboard: ComposerKeyboard = {
+    editor: null as never, snapshot: INPUT, submit: vi.fn(), steerQueue: vi.fn(), paste: vi.fn(),
+    caretSpan: () => ({ start: 0, end: 0 }), arbitrate: () => 'pass', space: () => false,
+    dismissPopup: vi.fn(), recallHistory: () => false, bindFilePicker: () => () => {},
+  }
+  const mounted = await mountNative(InputBar, {
+    sessionId: SID, variant: 'composer', occurrence: 'main',
+    sources: {
+      session: constant(options.session ?? session()), input: constant(INPUT), notices: constant(null),
+      busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
+    },
+    keyedSources: {
+      projection: (key: string) => constant(key === 'inbox' ? { 'next-turn': [], 'next-step': [] }
+        : key === 'imageLimits' ? options.imageLimits : key === 'conversationContinuation' ? null : undefined),
+      access: () => constant(true),
+    },
+    store: undefined, actions: {}, keyboard, addFiles, removeAttachment: vi.fn(),
+    resolveDraftAttachments: () => [], retryFileUpload: vi.fn(), toggleCommandMenu: vi.fn(),
+    stop: vi.fn(), retry: vi.fn(),
+    inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
+    registerFileIntake: () => () => {},
+    renderSlot: (h: never, key: string) => h.span.attr('data-slot', key),
+    renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+    t,
+  })
+  mounts.push(mounted)
+  return { mount: mounted, addFiles }
+}
+
+function pick(mount: NativeMount, ...files: File[]): void {
+  const input = mount.container.querySelector<HTMLInputElement>('[data-composer-file-input]')!
+  Object.defineProperty(input, 'files', { value: files, configurable: true })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+describe('composer intake scenarios', () => {
+  it('picked files reach the owner intake once', async () => {
+    const addFiles = vi.fn(() => null)
+    const b = await bench({ addFiles })
+    pick(b.mount, new File(['x'], 'a.txt', { type: 'text/plain' }))
+    await settle()
+    expect(addFiles).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a batch that exceeds the image count limit without calling intake', async () => {
+    const addFiles = vi.fn(() => null)
+    const b = await bench({
+      addFiles,
+      imageLimits: { maxImagesPerMessage: 1, maxImageBytes: 1_000_000, maxMessageImageBytes: 2_000_000, mediaTypes: ['image/png'] },
+    })
+    pick(b.mount, new File(['a'], 'a.png', { type: 'image/png' }), new File(['b'], 'b.png', { type: 'image/png' }))
+    await settle()
+    expect(addFiles).not.toHaveBeenCalled()
+    expect(b.mount.container.querySelector('[role="alert"]')!.textContent).toContain(t('image.tooMany', { count: 1 }))
+  })
+
+  it('runs the command menu from the tool row', async () => {
+    const toggleCommandMenu = vi.fn()
+    const atoms = new SnapshotAtoms()
+    const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
+    const mounted = await mountNative(InputBar, {
+      sessionId: SID, variant: 'composer', occurrence: 'main',
+      sources: {
+        session: constant(session()), input: constant(INPUT), notices: constant(null),
+        busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant('command'),
+      },
+      keyedSources: {
+        projection: (key: string) => constant(key === 'inbox' ? { 'next-turn': [], 'next-step': [] } : key === 'conversationContinuation' ? null : undefined),
+        access: () => constant(true),
+      },
+      store: undefined, actions: {},
+      keyboard: {
+        editor: null as never, snapshot: INPUT, submit: vi.fn(), steerQueue: vi.fn(), paste: vi.fn(),
+        caretSpan: () => ({ start: 0, end: 0 }), arbitrate: () => 'pass', space: () => false,
+        dismissPopup: vi.fn(), recallHistory: () => false, bindFilePicker: () => () => {},
+      },
+      addFiles: vi.fn(() => null), removeAttachment: vi.fn(), resolveDraftAttachments: () => [], retryFileUpload: vi.fn(),
+      toggleCommandMenu, stop: vi.fn(), retry: vi.fn(),
+      inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
+      registerFileIntake: () => () => {},
+      renderSlot: (h: never, key: string) => h.span.attr('data-slot', key),
+      renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+      t,
+    })
+    mounts.push(mounted)
+    const command = mounted.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.commands')}"]`)!
+    expect(command.getAttribute('aria-expanded')).toBe('true')
+    command.click()
+    await settle()
+    expect(toggleCommandMenu).toHaveBeenCalled()
+  })
+
+  it('announces a prompt failure as a transient alert', async () => {
+    const b = await bench({ session: session({
+      promptError: { op: 'send', error: { code: 'session/writer-held', message: 'Writer held' } as never },
+    }) })
+    await settle()
+    const alert = b.mount.container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain(t('error.sessionInUse'))
+  })
+})

@@ -1,11 +1,11 @@
 /** Replay-stable view models for Cordis lifecycle Tool calls. */
 
-import type { StartedToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {
   CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, CordisDynamicRunMode,
 } from './events.ts'
 
-type Block = StartedToolCallViewProps['block']
+type Block = ToolCallViewProps['block']
 
 /** Lifecycle of the tool call itself. */
 export type CordisToolState = 'running' | 'ok' | 'error' | 'stopped'
@@ -94,7 +94,7 @@ function metaObject(block: Block): Record<string, unknown> | null {
  */
 export function cordisDefineCard(block: Block): CordisDefineCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : block.argsRaw) ?? ''
+  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
   const args = parseArgs(argsRaw)
   const code = args === null ? null : objectAt(args, 'code')
   const state = stateOf(block)
@@ -121,7 +121,7 @@ export function cordisDefineCard(block: Block): CordisDefineCard {
  */
 export function cordisRunCard(block: Block): CordisRunCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : block.argsRaw) ?? ''
+  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
   const args = parseArgs(argsRaw)
   const meta = metaObject(block)
   const state = stateOf(block)
@@ -148,7 +148,7 @@ export function cordisRunCard(block: Block): CordisRunCard {
  */
 export function cordisActionCard(block: Block): CordisActionCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : block.argsRaw) ?? ''
+  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
   const args = parseArgs(argsRaw)
   const state = stateOf(block)
   const output = settled ? resultText(block) : null

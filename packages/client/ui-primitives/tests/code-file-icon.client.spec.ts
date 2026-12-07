@@ -85,8 +85,8 @@ describe('code-file classification', () => {
     expect(classifyFileType('lib/main.dart', { files: { 'pubspec.yaml': 'name: demo' } })).toBe('dart')
     expect(classifyFileType('lib/main.dart', flutter)).toBe('flutter')
 
-    const view = (await renderNativeIcon(FileTypeIcon, { path: "lib/main.dart", context: flutter }))
-    const explicit = (await renderNativeIcon(FileTypeIcon, { kind: "flutter" }))
+    const view = (await renderNativeIcon(FileTypeIcon, { path: 'lib/main.dart', context: flutter }))
+    const explicit = (await renderNativeIcon(FileTypeIcon, { kind: 'flutter' }))
     expect(normalizeCodeIconIds(view.container.innerHTML))
       .toBe(normalizeCodeIconIds(explicit.container.innerHTML))
   })
@@ -158,7 +158,7 @@ describe('full-color code-file artwork', () => {
   })
 
   it('uses instance-safe gradient ids and forwards sizing classes', async () => {
-    const { container } = (await renderNativeIcons(h => [FileTypeIcon(h, { key: 'instance-0', props: { kind: "elixir" } }), FileTypeIcon(h, { key: 'instance-1', props: { kind: "elixir" } })]))
+    const { container } = (await renderNativeIcons(h => [FileTypeIcon(h, { key: 'instance-0', props: { kind: 'elixir' } }), FileTypeIcon(h, { key: 'instance-1', props: { kind: 'elixir' } })]))
     const ids = [...container.querySelectorAll('[id]')].map(element => element.id)
     expect(ids.length).toBeGreaterThan(2)
     expect(new Set(ids).size).toBe(ids.length)
@@ -170,7 +170,7 @@ describe('full-color code-file artwork', () => {
     expect(references.length).toBeGreaterThan(0)
     for (const reference of references) expect(ids).toContain(reference)
 
-    const sized = (await renderNativeIcon(FileTypeIcon, { path: "file.ts", size: 16, className: "x" }))
+    const sized = (await renderNativeIcon(FileTypeIcon, { path: 'file.ts', size: 16, className: 'x' }))
     const svg = sized.container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('16')
     expect(svg.getAttribute('height')).toBe('16')

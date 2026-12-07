@@ -3,6 +3,7 @@ import type {
   CompactionSummaryNode, ConversationMatch, ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-compaction/types'
+import type { CompactionProgress } from '../contract/chat-nodes.ts'
 import { chatNode, contextLocation } from './common.ts'
 import { compactSource, compactSummary, updateCompactionState } from './command.ts'
 
@@ -12,15 +13,6 @@ declare module '../contract/chat-nodes.ts' {
     compaction: CompactionSummaryNode | CompactionProgress
   }
 }
-
-/** Progress without a committed summary; terminal states never animate. */
-export type CompactionProgress = {
-  readonly kind: 'compaction-progress'
-} & (
-  | { readonly status: 'running' }
-  | { readonly status: 'interrupted' }
-  | { readonly status: 'ended'; readonly error?: string }
-)
 
 interface CompactionState {
   readonly ended?: ConversationMatch

@@ -117,7 +117,7 @@ export const WebBlock = Html.component({
       const href = safeHref(url)
       return href === undefined ? h.span.class(linkClass ?? false).children(label)
         : h.a.class(linkClass ?? false).attr('href', href).attr('target', '_blank').attr('rel', 'noopener noreferrer').children(
-          LinkIconMedium(h, { props: { kind: 'url', href, className: css.linkIcon } }), label,
+          LinkIconMedium(h, { key: 'link-icon', props: { kind: 'url', href, className: css.linkIcon } }), label,
         )
     }
     if (props.kind === 'fetch') return h.div.class(css.block, css.fetch, className ?? false).attr('data-web', 'fetch').children(

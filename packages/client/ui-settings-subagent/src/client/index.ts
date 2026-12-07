@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the ctx.remote Context merge and the forwarded-event key face.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { SubagentCard } from './SubagentCard.tsx'
+import { SubagentCard } from './SubagentCard.ts'
 import { subagentCardFace } from './subagent-card-controller.ts'
 import { SubagentLimitsCardController } from './subagent-limits-card-controller.ts'
 import {
@@ -25,7 +25,7 @@ import {
 } from './subagent-model-selection-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type SubagentSettingsLocaleKey } from './locales.ts'
 
-export type { SubagentCardProps } from './SubagentCard.tsx'
+export type { SubagentCardProps } from './SubagentCard.ts'
 export type { SubagentCardFace } from './subagent-card-controller.ts'
 export type { SubagentLimitsCardFace, SubagentLimitsCardState, SubagentLimitsSettings } from './subagent-limits-card-controller.ts'
 export type {

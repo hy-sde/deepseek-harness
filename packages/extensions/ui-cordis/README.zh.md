@@ -60,10 +60,10 @@ kind: "package-reference"
 | 文件 | 职责 |
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | 插件入口：slot 注册和 inventory 连接 |
-| [`src/client/CordisPanel.tsx`](src/client/CordisPanel.tsx) | 全局面板及其运行控件 |
-| [`src/client/CordisDefineRow.tsx`](src/client/CordisDefineRow.tsx) | 只读的 `cordis_define` 卡片 |
-| [`src/client/CordisRunRow.tsx`](src/client/CordisRunRow.tsx) | `cordis_run` 卡片及其业务视图席位 |
-| [`src/client/CordisActionRow.tsx`](src/client/CordisActionRow.tsx) | `cordis_stop`／`cordis_undefine` 行 |
+| [`./src/client/CordisPanel.ts`](./src/client/CordisPanel.ts) | 全局面板及其运行控件 |
+| [`./src/client/CordisDefineRow.ts`](./src/client/CordisDefineRow.ts) | 只读的 `cordis_define` 卡片 |
+| [`./src/client/CordisRunRow.ts`](./src/client/CordisRunRow.ts) | `cordis_run` 卡片及其业务视图席位 |
+| [`./src/client/CordisActionRow.ts`](./src/client/CordisActionRow.ts) | `cordis_stop`／`cordis_undefine` 行 |
 | [`src/client/card-model.ts`](src/client/card-model.ts) | 从冻结 call/result 切片派生的可回放视图模型 |
 | [`src/client/inventory.ts`](src/client/inventory.ts) | 单飞清单读取及其重连处理 |
 | [`src/client/status.ts`](src/client/status.ts) | 基于清单与本页 live set 的可见状态读数 |

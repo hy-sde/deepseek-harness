@@ -26,7 +26,7 @@ import { mergeRegister } from '@lexical/utils'
 import type { ArbitrateKey, ArbitrateOutcome } from '../../contract/draft-editor.ts'
 import { clipboardFiles } from '../file-intake.ts'
 import { $composerLayout, $detectOffsetOfPoint } from './projection.ts'
-import { $isQuoteNode } from './QuoteNode.tsx'
+import { $isQuoteNode } from './QuoteNode.ts'
 
 /** The bar-supplied behavior behind each intercepted gesture. */
 export interface ComposerKeymapHandlers {

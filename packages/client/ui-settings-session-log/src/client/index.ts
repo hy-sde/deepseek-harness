@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
-import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
+import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -29,7 +29,7 @@ export function apply(ctx: Context): void {
   const form = ctx.configForms.get<UploadSettings>(namespace)
   const preference = new UploadPreference(form)
   const face = (): UploadInjected => ({
-    hooks: { upload: form, mutation: preference.state },
+    sources: { upload: form, mutation: preference.state },
     setEnabled: enabled => preference.setEnabled(enabled),
     dismiss: () => { preference.dismiss() },
   })

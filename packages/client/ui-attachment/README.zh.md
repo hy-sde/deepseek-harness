@@ -59,13 +59,13 @@ Trajectory 附件行使用 48px 方形缩略图，完整缩放图片而不裁剪
 
 | 文件 | 职责 |
 |---|---|
-| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | 有序图片／文件栏＋拖放遮罩的组装 |
+| [`src/client/ComposerAttachments.ts`](src/client/ComposerAttachments.ts) | 有序图片／文件栏＋拖放遮罩的组装 |
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | 每个已挂载附件视图的 effect 安装的 document 拖放监听 |
-| [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | 附件横向溢出、滚轮转换、边缘箭头 |
-| [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | 每消息画廊＋灯箱的组装 |
-| [`src/MessageImage.tsx`](src/MessageImage.tsx) | 单图尺寸、加载／重试、点击打开；本地提交回显预览直接显示其 object URL |
+| [`src/AttachmentRail.ts`](src/AttachmentRail.ts) | 附件横向溢出、滚轮转换、边缘箭头 |
+| [`src/client/MessageImages.ts`](src/client/MessageImages.ts) | 每消息画廊＋灯箱的组装 |
+| [`src/MessageImage.ts`](src/MessageImage.ts) | 单图尺寸、加载／重试、点击打开；本地提交回显预览直接显示其 object URL |
 | [`ImageLightbox`](../ui-primitives/src/ImageLightbox.tsx) | 铺在共享遮罩上的文档级模态预览 |
-| [`src/DropOverlay.tsx`](src/DropOverlay.tsx) | 不接收指针事件的拖放提示 portal |
+| [`src/DropOverlay.ts`](src/DropOverlay.ts) | 不接收指针事件的拖放提示 portal |
 
 </details>
 

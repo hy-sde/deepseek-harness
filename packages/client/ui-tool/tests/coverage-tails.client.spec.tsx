@@ -1,25 +1,27 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { cleanup, render } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { ToolRow } from '../src/client/tool/components/ToolRow.tsx'
-import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { ToolRow } from '../src/client/tool/components/ToolRow.ts'
+import { BashRow } from '../src/client/tool/toolviews/bash-sample.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { allText, findText, mountView } from './native.ts'
 
 type BashRowProps = Parameters<typeof BashRow>[0]
 
 const t: GenericToolCardProps['t'] = makeTranslate(zh, commonZh)
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 const SID = 'root-1' as SessionId
 
@@ -36,24 +38,43 @@ function listStore() {
 
 function bashProps(block: StartedToolCall | ToolResultNode): BashRowProps {
   return {
-    useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    sessionId: SID, useSessions: bindSnapshotSelector(listStore()),
+    callId: 'c1', toolName: 'bash',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+    openFile: vi.fn(),
+    sources: { sessions: listStore() },
+    sessionId: SID,
     t,
-  } as BashRowProps
+  } as unknown as BashRowProps
+}
+
+async function mountBash(block: StartedToolCall | ToolResultNode) {
+  const mount = await mountComponent(BashRow as never, bashProps(block) as never)
+  mounts.push(mount)
+  return mount
+}
+
+async function mountGeneric(props: GenericToolCardProps) {
+  const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
+  mounts.push(mount as never)
+  return mount
 }
 
 describe('Tool presentation tails', () => {
-  it('ToolRow stopped state retains the business icon and shows a warning summary', () => {
-    const view = render(
-      <ToolRow useDisclosure={useDisclosure} t={t} variant="bash" icon={<i data-testid="icon" />}
-        title="Bash" summary="s" state="stopped" />,
-    )
-    expect(view.queryByTestId('icon')).not.toBeNull()
-    const summary = view.getByText('s')
-    expect(summary.parentElement?.className).toContain('stoppedSummary')
+  it('ToolRow stopped state retains the business icon and shows a warning summary', async () => {
+    const props = {
+      t, variant: 'bash' as const, title: 'Bash', summary: 's', state: 'stopped' as const,
+    }
+    const mount = await mountView('ToolRowHarness', (h, _props: object) => ToolRow(h, {
+      props: { ...props, icon: h.i.attr('data-testid', 'icon') },
+    }), {})
+    mounts.push(mount)
+    expect(mount.container.querySelector('[data-testid="icon"]')).not.toBeNull()
+    const summary = findText(mount.container, 's')
+    expect(summary).toBeTruthy()
+    expect(summary?.closest('[class*="_stoppedSummary_"]')).not.toBeNull()
   })
 
-  it('a settled others-variant row renders the sparkle icon in the leading slot', () => {
+  it('a settled others-variant row renders the sparkle icon in the leading slot', async () => {
     const settled: ToolResultNode = {
       kind: 'tool-result', seq: 2, time: 2_000, callId: 'c5',
       name: 'todo_write', args: PartialArguments.fromText('{"note":"x"}'),
@@ -61,18 +82,16 @@ describe('Tool presentation tails', () => {
       callTime: 1_000,
       content: [], isError: false, subCalls: [],
     }
-    const props: GenericToolCardProps = {
-      getFileTriggerProps: () => ({}),
+    const mount = await mountGeneric({
+      getFileTriggerProps: () => (builder: unknown) => builder,
       loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-      useDisclosure, callId: 'c5', toolName: 'todo_write', phase: 'result' as const, block: settled, openFile: vi.fn(), t,
-    }
-    const view = render(<GenericToolCard {...props}
-      getFileTriggerProps={() => ({})} />)
-    expect(view.container.querySelector('[data-variant="others"] svg')).not.toBeNull()
-    expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
+      callId: 'c5', toolName: 'todo_write', phase: 'result' as const, block: settled, openFile: vi.fn(), t,
+    })
+    expect(mount.container.querySelector('[data-variant="others"] svg')).not.toBeNull()
+    expect(mount.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
-  it('BashRow summarizes the description without a row click target', () => {
+  it('BashRow summarizes the description without a row click target', async () => {
     const settled: ToolResultNode = {
       kind: 'tool-result', seq: 3, time: 3_000, callId: 'c1',
       name: 'bash', args: PartialArguments.fromText('{"command":"make build","description":"Build"}'),
@@ -80,14 +99,14 @@ describe('Tool presentation tails', () => {
       callTime: 2_000,
       content: [], isError: false, subCalls: [],
     }
-    const view = render(<BashRow {...bashProps(settled)} />)
-    const row = view.container.querySelector('[data-sample="bash"]')!
+    const mount = await mountBash(settled)
+    const row = mount.container.querySelector('[data-sample="bash"]')!
     expect(row.textContent).toContain('运行命令')
     expect(row.textContent).toContain('Build')
     expect(row.getAttribute('data-clickable')).toBeNull()
   })
 
-  it('BashRow retains its business icon for failed and stopped states', () => {
+  it('BashRow retains its business icon for failed and stopped states', async () => {
     const running: StartedToolCall = {
       phase: 'start' as const, args: PartialArguments.fromText('{"command":"ls","description":"List"}'), callId: 'c1', name: 'bash', argsRaw: '{"command":"ls","description":"List"}',
       turn: 1, step: 1, time: 1_000, subCalls: [],
@@ -104,25 +123,25 @@ describe('Tool presentation tails', () => {
       error: { name: 'E', code: 'interrupted' },
     }
 
-    const runningView = render(<BashRow {...bashProps(running)} />)
+    const runningView = await mountBash(running)
     expect(runningView.container.querySelector('[data-state="running"]')).not.toBeNull()
-    expect(runningView.getByText('运行命令')).toBeTruthy()
-    expect(runningView.getByText('List')).toBeTruthy()
-    runningView.unmount()
+    expect(findText(runningView.container, '运行命令')).toBeTruthy()
+    expect(findText(runningView.container, 'List')).toBeTruthy()
+    await runningView.dispose()
 
-    const errorView = render(<BashRow {...bashProps(errorResult)} />)
+    const errorView = await mountBash(errorResult)
     expect(errorView.container.querySelector('[data-sample="bash"]')).not.toBeNull()
     expect(errorView.container.querySelector('[data-state="error"]')).not.toBeNull()
     expect(errorView.container.querySelector('[data-state="error"] svg')).not.toBeNull()
-    expect(errorView.getByText('运行命令')).toBeTruthy()
+    expect(findText(errorView.container, '运行命令')).toBeTruthy()
     expect(errorView.container.querySelector('[class*="_errorSummary_"]')).not.toBeNull()
-    errorView.unmount()
+    await errorView.dispose()
 
-    const stoppedView = render(<BashRow {...bashProps(stoppedResult)} />)
+    const stoppedView = await mountBash(stoppedResult)
     expect(stoppedView.container.querySelector('[data-state="stopped"]')).not.toBeNull()
     expect(stoppedView.container.querySelector('[data-state="stopped"] svg')).not.toBeNull()
-    const stoppedSummary = stoppedView.getByRole('button').querySelector('[class*="_stoppedSummary_"]')
+    const stoppedSummary = stoppedView.container.querySelector('[role="button"] [class*="_stoppedSummary_"]')
     expect(stoppedSummary?.textContent).toBe('已停止')
-    expect(stoppedView.getAllByText('已停止')).toHaveLength(2)
+    expect(allText(stoppedView.container, '已停止').length).toBe(2)
   })
 })

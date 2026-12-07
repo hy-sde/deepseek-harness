@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { fireEvent } from '@testing-library/dom'
 import { installKeyboard, detectEnvironment } from '../src/client/dom.ts'
 import { ShortcutRegistry } from '../src/client/registry.ts'
 import type { ShortcutFixedInput } from '../src/client/types.ts'
@@ -26,6 +25,10 @@ function mount(runtime: 'desktop' | 'web' = 'web', platform: 'macos' | 'windows'
   const input = document.createElement('input'); document.body.append(input); input.focus()
   return { registry, input, run }
 }
+const composition = (input: HTMLElement, type: 'compositionstart' | 'compositionend') => {
+  input.dispatchEvent(new CompositionEvent(type, { bubbles: true }))
+}
+const blurWindow = () => { window.dispatchEvent(new Event('blur')) }
 const press = (target: EventTarget, extra: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true, cancelable: true, ...extra })
   target.dispatchEvent(event)
@@ -87,24 +90,24 @@ it('preserves an unbound Dead key and the following input', () => {
 
 it('keeps real composition, composition-ending input, legacy IME, AltGraph and accent input guarded for Option+Command+N', () => {
   const { input, newSession } = mountMacNewSession()
-  fireEvent.compositionStart(input)
+  composition(input, 'compositionstart')
   expect(press(input, optionCommandN).defaultPrevented).toBe(false)
-  fireEvent.compositionEnd(input)
+  composition(input, 'compositionend')
   expect(press(input, optionCommandN).defaultPrevented).toBe(false)
   for (const extra of [
     { isComposing: true },
     { keyCode: 229 },
     { metaKey: false }, { code: 'KeyE' }, { ctrlKey: true }, { shiftKey: true },
   ]) {
-    fireEvent.blur(window)
+    blurWindow()
     expect(press(input, { ...optionCommandN, ...extra }).defaultPrevented).toBe(false)
   }
-  fireEvent.blur(window)
+  blurWindow()
   const altGraph = new KeyboardEvent('keydown', { ...optionCommandN, bubbles: true, cancelable: true })
   vi.spyOn(altGraph, 'getModifierState').mockReturnValue(true)
   input.dispatchEvent(altGraph)
   expect(altGraph.defaultPrevented).toBe(false)
-  fireEvent.blur(window)
+  blurWindow()
   expect(press(input, { ...optionCommandN, metaKey: false }).defaultPrevented).toBe(false)
   expect(press(input, optionCommandN).defaultPrevented).toBe(false)
   expect(newSession).not.toHaveBeenCalled()
@@ -151,9 +154,9 @@ it('passes browser navigation/editing and local consumption; disposes the listen
 
 it('preserves composition, late closing keys, 229, AltGraph, and dead-key input', () => {
   const { input, run } = mount()
-  fireEvent.compositionStart(input)
+  composition(input, 'compositionstart')
   expect(press(input).defaultPrevented).toBe(false)
-  fireEvent.compositionEnd(input)
+  composition(input, 'compositionend')
   expect(press(input).defaultPrevented).toBe(false)
   expect(press(input, { isComposing: true }).defaultPrevented).toBe(false)
   // oxlint-disable-next-line typescript/no-deprecated -- Exercise legacy IME input.
@@ -164,16 +167,16 @@ it('preserves composition, late closing keys, 229, AltGraph, and dead-key input'
   input.dispatchEvent(event)
   expect(event.defaultPrevented).toBe(false)
   expect(run).not.toHaveBeenCalled()
-  fireEvent.keyUp(input)
+  input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }))
   expect(press(input).defaultPrevented).toBe(true)
 })
 
 it('accepts a shortcut after the composition-closing key is released inside a local control', () => {
   const { input, run } = mount()
-  fireEvent.compositionStart(input)
-  fireEvent.compositionEnd(input)
+  composition(input, 'compositionstart')
+  composition(input, 'compositionend')
   input.addEventListener('keyup', (event) => { event.stopPropagation() }, { once: true })
-  fireEvent.keyUp(input, { key: 'Enter', code: 'Enter' })
+  input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }))
   expect(press(input).defaultPrevented).toBe(true)
   expect(run).toHaveBeenCalledOnce()
 })
@@ -189,7 +192,7 @@ it('blocks background commands during dialogs and gives terminal input ownership
   expect(run).toHaveBeenCalledOnce()
   const terminal = document.createElement('div'); terminal.className = 'xterm'; terminal.append(input); document.body.append(terminal)
   expect(press(input).defaultPrevented).toBe(false)
-  fireEvent.blur(window)
+  blurWindow()
 })
 
 it('updates shortcut ownership when a mounted popup opens and closes', () => {

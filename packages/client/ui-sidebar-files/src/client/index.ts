@@ -16,15 +16,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { defineEffectStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { FILES_ID, FILES_KIND, filesDefinition } from './definition.tsx'
+import { FILES_ID, FILES_KIND, filesDefinition } from './definition.ts'
 import { canOpenOf, createList, createWatch, filesFace, type FilesInjected } from './face.ts'
 import { createSearch } from './search-workspace.ts'
-import { FileTree } from './FileTree.tsx'
-import { FileNavigator } from './FileNavigator.tsx'
-import { FilesBody } from './FilesBody.tsx'
-import { FilesTitle } from './FilesTitle.tsx'
+import { FileTree } from './FileTree.ts'
+import { FileNavigator } from './FileNavigator.ts'
+import { FilesBody } from './FilesBody.ts'
+import { FilesTitle } from './FilesTitle.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
-import { NavigatorToggle } from './NavigatorToggle.tsx'
+import { NavigatorToggle } from './NavigatorToggle.ts'
 import { createSearchPreferenceBook, SEARCH_PREFERENCES_KEY } from './search-preferences.ts'
 import { createFilesStore } from './store.ts'
 
@@ -34,11 +34,11 @@ export type { FilesInjected, ListWorkspaceDirectory, WorkspaceFilesListRemote } 
 export type { SearchWorkspace, WorkspaceFilesSearchRemote, WorkspaceSearchAnswer, WorkspaceSearchRequest } from './search-workspace.ts'
 export type { SearchMatch } from './search-tree.ts'
 export type { ExclusionRule, WorkspaceSearchPreferences } from './search-rules.ts'
-export type { FilesBodyProps } from './FilesBody.tsx'
+export type { FilesBodyProps } from './FilesBody.ts'
 // Also keeps the Factory declaration in this entry's emitted types, which an `import type {}` would not.
-export type { TreeEntry, TreeEntryMeta, TreeEntryKind, TreeDirectoryState, FileTreeInput } from './FileTree.tsx'
-export type { FileNavigatorInput } from './FileNavigator.tsx'
-export type { NavigatorToggleInput } from './NavigatorToggle.tsx'
+export type { TreeEntry, TreeEntryMeta, TreeEntryKind, TreeDirectoryState, FileTreeInput } from './FileTree.ts'
+export type { FileNavigatorInput } from './FileNavigator.ts'
+export type { NavigatorToggleInput } from './NavigatorToggle.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -188,10 +188,10 @@ export function apply(ctx: ClientContext): void {
       name: 'sidebar.right.pane.tab', key: FILES_ID, locale: NS, store, inject: injectFace,
       children: { 'sidebar.right.tab.files.actions': { kind: 'list', scope: 'session' } },
     },
-    FilesBody,
+    FilesBody as never,
   )), 'ui-sidebar-files: files tab body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab.title', key: FILES_ID },
-    FilesTitle,
+    FilesTitle as never,
   )), 'ui-sidebar-files: files tab title')
 }

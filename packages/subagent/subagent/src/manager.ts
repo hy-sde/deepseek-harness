@@ -1185,7 +1185,7 @@ export class SubagentManager {
       const wakeSettlement = (): void => { this.wake(activation) }
       if (activation.kind === 'local') {
         observeLocalFailure(activation, wakeSettlement)
-        const recordActivity = (): void => this.recordActivity(activation)
+        const recordActivity = (): void =>{  this.recordActivity(activation) }
         activation.handle.agent.ctx.on('agent/inbox/inserted', () => {
           wakeSettlement()
           recordActivity()

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-renderer",
-  "description": "Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root",
+  "description": "Browser UI renderer: native Effect slot outlets, the ctx.effectRenderer mount face, and the assembled application root",
   "version": "0.2.3-alpha.2",
   "publishConfig": {
     "access": "public"
@@ -43,13 +43,8 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-modules": "workspace:*",
-    "@types/use-sync-external-store": "^1.5.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "use-sync-external-store": "1.6.0",
     "effect": "4.1.6",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
     "@effect/ui-kit": "link:/Users/hui/Documents/github/ui/packages/ui-kit",

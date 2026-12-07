@@ -12,14 +12,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { InputTriggerService } from './service.ts'
 import type { MenuViewInjected } from './slots.ts'
-import { MenuView } from './MenuView.tsx'
+import { MenuView } from './MenuView.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type MenuKey } from './locales.ts'
 
 export { InputTriggerService } from './service.ts'
 export { InputTriggerController } from './controller.ts'
 export type { InputTriggerControllerDeps, SourceRoster } from './controller.ts'
 export type { MenuViewInjected } from './slots.ts'
-export type { MenuViewProps } from './MenuView.tsx'
+export type { MenuViewProps } from './MenuView.ts'
 export type { MenuKey } from './locales.ts'
 export type {
   ArbitrateKey, ArbitrateOutcome, BeginCommandRequest, CandidateRequest, ClientSessionContext,
@@ -74,8 +74,7 @@ export function apply(ctx: ClientContext): void {
         if (actx === undefined) throw new Error(`ui-input-trigger: session "${String(sessionId)}" resolved no scope`)
         const controller = inputTriggers.sessionOf(actx)
         return {
-          menu: controller.menu,
-          headers: controller.headers,
+          sources: { menu: controller.menu, headers: controller.headers },
           onPick: (source, index, action) => { controller.pick(source, index, action) },
           onCrumb: (source, index) => { controller.pickCrumb(source, index) },
           onHover: (source, index) => { controller.hover(source, index) },

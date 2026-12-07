@@ -136,8 +136,8 @@ export class TaskTabBindings {
    * Drop one page's entry when it recorded another kind or contentId.
    *
    * A read reports the mismatch without writing, so the page resolves its target
-   * in a render and drops the entry from an effect; a render React discards must
-   * not rewrite what it read.
+   * in a render and drops the entry from a mounted effect; a discarded render
+   * must not rewrite what it read.
    * @param sessionId - the Session holding the tab.
    * @param page - the layout record the stored entry has to match.
    */

@@ -3,7 +3,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { ISessions, SessionBinding, SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only service merge for ctx.slots.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
@@ -29,12 +29,10 @@ export interface SessionStatus {
 
 /** Current UI status indexed by Session identity. */
 export type SessionStatusSnapshot = ReadonlyMap<SessionId, SessionStatus>
-/** Selector hook over the unified Session UI status snapshot. */
-export type UseSessionStatus = SnapshotSelectorHook<SessionStatusSnapshot>
-
 declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface GlobalStandardProps {
-    useSessionStatus: UseSessionStatus
+  interface GlobalStandardSources {
+    /** Unified Session UI status snapshot. */
+    sessionStatus: SessionStatusSnapshot
   }
 }
 

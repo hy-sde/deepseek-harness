@@ -27,7 +27,7 @@ export type PermissionView = { [K in keyof PermissionData]: Query<PermissionData
 }
 /** Slot actions and the renderer-bound permission projection. */
 export interface PermissionFace {
-  hooks: { cuaPermissions: SnapshotStore<PermissionView> }
+  sources: { cuaPermissions: SnapshotStore<PermissionView> }
   refresh: () => void
   request: (permission: CuaSystemPermission) => void
   openSettings: (permission: CuaSystemPermission) => void
@@ -65,7 +65,7 @@ export class PermissionController {
    */
   face(): PermissionFace {
     return {
-      hooks: { cuaPermissions: this.state },
+      sources: { cuaPermissions: this.state },
       refresh: () => { this.enqueue() },
       request: (permission) => {
         this.enqueue(() => this.remote.requestPermission(permission, this.locale()), 'requested')

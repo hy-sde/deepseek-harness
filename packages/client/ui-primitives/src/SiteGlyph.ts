@@ -145,8 +145,8 @@ export function siteGlyph<Msg>(h: Html.H<Msg>, { href, size, className }: SiteGl
   return (
     // Simple Icons fill their 24-unit box edge to edge; the -2 inset leaves the
     // same ~8% margin the 20-unit ic_ds_* glyphs draw inside their own box.
-    h.svg.attrs({ "width": String(size), "height": String(size), "class": className, "viewBox": "-2 -2 28 28", "fill": "none", "xmlns": "http://www.w3.org/2000/svg", "aria-hidden": "true" }).children(
-      h.path.attrs({ "d": icon.path, "fill": "currentColor" })
+    h.svg.attrs({ 'width': String(size), 'height': String(size), 'class': className, 'viewBox': '-2 -2 28 28', 'fill': 'none', 'xmlns': 'http://www.w3.org/2000/svg', 'aria-hidden': 'true' }).children(
+      h.path.attrs({ 'd': icon.path, 'fill': 'currentColor' }),
     )
   )
 }

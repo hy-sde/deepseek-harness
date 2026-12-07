@@ -56,6 +56,7 @@ export function MenuRow<Msg, R = never>(h: Html.H<Msg>, props: MenuRowProps, opt
   return h.div.class(css.itemWrap).children(
     props.separatorBefore ? h.div.class(css.separator).attr('role', 'separator') : null,
     Tooltip(h, {
+      key: props.id ?? props.label,
       props: { label: props.disabledReason ?? '', disabled: !explained, side: 'bottom', delayMs: 500, maxWidth: 300 },
       view: tip => h.span.style({ display: 'contents' }).children(
         tip.trigger(decorated),

@@ -68,7 +68,9 @@
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
     "clsx": "^2.1.1",
     "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
-    "@deepseek-ai/dsh-util-text-search": "workspace:*"
+    "@deepseek-ai/dsh-util-text-search": "workspace:*",
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "effect": "4.1.6"
   },
   "files": [
     "locale/*.json",

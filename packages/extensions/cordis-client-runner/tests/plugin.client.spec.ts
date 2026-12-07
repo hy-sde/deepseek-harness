@@ -61,7 +61,7 @@ interface Bench {
   forward: (event: string, payload: object) => void
   /**
    * Report one entry crash the way the renderer's boundary does. Production calls
-   * this from ui-renderer's boundary through the render host; a test has no React
+   * this from ui-renderer's boundary through the render host; a test has no rendered tree
    * tree, so it stands in for that caller on the same core seam.
    */
   crash: (slot: string, entry: unknown, abdicate: boolean, error: unknown) => void
@@ -190,7 +190,7 @@ async function boot(ctx = new Context()): Promise<Bench> {
       core.reportEntryError(slot, entry, error, { abdicate })
     },
     dispose: async () => { await fiber.dispose() },
-    settle: async () => { await new Promise((resolve) => { setTimeout(resolve, 0) }) },
+    settle: async () => { await new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 0) }) },
   }
 }
 
@@ -342,7 +342,7 @@ describe('browser half', () => {
       pluginRunId: RUN,
       failure: {
         slot: 'root',
-        message: 'your entry in slot "root" crashed while React rendered it: Cannot read properties of undefined',
+        message: 'your entry in slot "root" crashed while the Client rendered it: Cannot read properties of undefined',
         stack: expect.any(String),
         abdicated: true,
       },

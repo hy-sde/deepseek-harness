@@ -1,9 +1,9 @@
 /** Register the personalized page card body and its localized copy. */
-import { createElement } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
+import type { ActionCardBodyProps, ActionCardViewComponent } from '@deepseek-ai/dsh-client-ui-action-cards/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-action-cards/client'
-import { PageCardBody } from './Card.tsx'
+import { PageCardBody } from './Card.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type RecommendationKey } from './locales.ts'
 import { createCreationInfoStore } from './info-store.ts'
 
@@ -21,8 +21,9 @@ export const inject = ['locale', 'actionCards']
 export function apply(ctx: Context): void {
   const infoDismissed = createCreationInfoStore()
   ctx.effect(() => ctx.locale.register('creationRecommendations', { en, zh, ja, es, fr, de, ru, pt }), 'creation-recommendations: locale')
+  const Body: ActionCardViewComponent<ActionCardBodyProps<'creationRecommendations'>> = (h, { props }) =>
+    PageCardBody(h, { props: { ...props, infoDismissed } })
   ctx.effect(() => ctx.actionCards.register({
-    action: 'create_personalized_page', locale: 'creationRecommendations',
-    Body: props => createElement(PageCardBody, { ...props, infoDismissed }),
+    action: 'create_personalized_page', locale: 'creationRecommendations', Body,
   }), 'creation-recommendations: card body')
 }

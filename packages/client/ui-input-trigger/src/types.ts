@@ -7,11 +7,10 @@
  * never a Cordis context or the mutable Session. RPC and service access go
  * through the provider plugin's own root context captured at registration.
  */
-import type { ComponentType } from 'react'
 import type {
   CommandClaim, PickOutcome, ReferenceInsert, TokenSpan,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { IconComponent } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 export type {
@@ -58,7 +57,7 @@ export interface InputTriggerCandidate {
   readonly label?: string
   readonly description?: string
   /** Reference glyph token, or an icon component from the shared icon set. */
-  readonly icon?: InputTriggerCandidateIcon | ComponentType<IconProps>
+  readonly icon?: InputTriggerCandidateIcon | IconComponent | undefined
   readonly hint?: string
   /** Optional visual heading shared by adjacent candidates; sectioned groups omit their source-title row. */
   readonly section?: string

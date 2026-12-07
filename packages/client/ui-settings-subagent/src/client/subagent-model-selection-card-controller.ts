@@ -52,8 +52,8 @@ export interface SubagentModelSelectionCardState extends SettingsFormShell {
 
 /** Registration-side face for the subagent model-selection card. */
 export interface SubagentModelSelectionCardFace {
-  hooks: {
-    /** Card snapshot bound by the renderer as useSubagentModelSelectionCard. */
+  sources: {
+    /** Card snapshot bound by the renderer as the `subagentModelSelectionCard` source atom. */
     subagentModelSelectionCard: SnapshotStore<SubagentModelSelectionCardState>
   }
   /** Stage the enabled state; enabling also loads the adapter directory. */
@@ -177,7 +177,7 @@ export class SubagentModelSelectionCardController {
    */
   inject(): SubagentModelSelectionCardFace {
     return {
-      hooks: { subagentModelSelectionCard: this.store },
+      sources: { subagentModelSelectionCard: this.store },
       toggleEnabled: () => { this.toggleEnabled() },
       toggleModel: (key) => { this.toggleModel(key) },
       retryCatalog: () => { void this.loadCatalog() },

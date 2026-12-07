@@ -16,8 +16,8 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { CommandUiRuntime } from './service.ts'
-import type { PopupSelectInjected } from './PopupSelectView.tsx'
-import { PopupSelectView } from './PopupSelectView.tsx'
+import type { PopupSelectInjected } from './PopupSelectView.ts'
+import { PopupSelectView } from './PopupSelectView.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type CommandKey } from './locales.ts'
 
 export { CommandUiRuntime } from './service.ts'
@@ -25,7 +25,7 @@ export { CommandDirectory } from './directory.ts'
 export type { CommandDescriptor, DirectoryStatus } from './directory.ts'
 export { filterOptions, PopupSelectController } from './popup.ts'
 export type { PopupSelectDeps, PopupSpec, PopupState, TokenSegment } from './popup.ts'
-export type { PopupSelectInjected, PopupSelectViewProps } from './PopupSelectView.tsx'
+export type { PopupSelectInjected, PopupSelectViewProps } from './PopupSelectView.ts'
 export type {
   ActionSpec, CommandContribution, CommandDecoration, CommandUiContract, CommandUiSpec, PopupSearchLabels, PopupSelectSpec,
   SelectConfirmation, SelectOption, SelectOptionGroup,
@@ -69,7 +69,8 @@ export function apply(ctx: ClientContext): void {
       inject: (sessionId): PopupSelectInjected => {
         const actx = sessions.scope(sessionId)
         if (actx === undefined) throw new Error(`ui-commands: session "${String(sessionId)}" resolved no scope`)
-        return { popup: command.popupFor(actx) }
+        const popup = command.popupFor(actx)
+        return { popup, sources: { popupState: popup.state } }
       },
     }, PopupSelectView))
   })

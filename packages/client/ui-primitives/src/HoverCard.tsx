@@ -17,8 +17,14 @@ export type HoverCardProps = {
   grouped?: boolean
   variant?: 'compact' | 'preview'
   widthAnchor?: () => HTMLElement | null
-} & ({ copyText: string; copyLabel: string; copiedLabel: string } | {
-  copyText?: undefined; copyLabel?: string; copiedLabel?: string
+} & ({
+  copyText: string
+  copyLabel: string
+  copiedLabel: string
+} | {
+  copyText?: undefined
+  copyLabel?: string
+  copiedLabel?: string
 })
 
 const Message = UiSchema.TaggedEnum({
@@ -36,7 +42,8 @@ const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor
   let current = initial
   let timer: number | undefined
   let fade: number | undefined
-  const window = el.ownerDocument.defaultView!
+  const window = el.ownerDocument.defaultView
+  if (window === null) throw new Error('HoverCard requires a window')
   const cancelDwell = () => { window.clearTimeout(timer); timer = undefined }
   const phase = (value: 'closed' | 'open' | 'closing') => {
     if (value === 'open' && (current.props.disabled || !el.isConnected || el.closest('[inert],[hidden]') !== null)) return
@@ -70,7 +77,8 @@ const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor
   }
   const blur = (event: FocusEvent) => {
     const target = event.relatedTarget
-    if (current.props.inline && !(target instanceof Node && (el.contains(target) || el.ownerDocument.getElementById(current.id)?.contains(target)))) close()
+    if (current.props.inline && !(target instanceof Node
+      && (el.contains(target) || el.ownerDocument.getElementById(current.id)?.contains(target)))) close()
   }
   const action = (event: Event) => {
     const kind = (event as CustomEvent<string>).detail
@@ -79,7 +87,7 @@ const TrackAnchor = Mount.makeStream('HoverCard.Anchor', { args: Args }, (anchor
     else if (kind === 'immediate') immediate()
     else close()
   }
-  const down = () => close()
+  const down = () =>{  close() }
   el.addEventListener('pointerenter', enter)
   el.addEventListener('pointerleave', leave)
   el.addEventListener('focusin', focus)
@@ -123,16 +131,18 @@ const TrackCard = Mount.makeStream('HoverCard.Popup', { args: Args }, (card: HTM
     let epoch = 0
     let timer: number | undefined
     const document = card.ownerDocument
-    const window = document.defaultView!
-    const anchor = document.querySelector<HTMLElement>(`[data-hover-card-anchor="${CSS.escape(initial.id)}"]`)!
+    const window = document.defaultView
+    if (window === null) throw new Error('HoverCard requires a window')
+    const anchor = document.querySelector<HTMLElement>(`[data-hover-card-anchor="${CSS.escape(initial.id)}"]`)
+    if (anchor === null) throw new Error('HoverCard anchor is missing')
     const parent = card.parentNode
     const sibling = card.nextSibling
     const portal = document.createElement('span')
-    portal.className = css.portal!
+    portal.className = css.portal ?? ''
     document.body.appendChild(portal)
     portal.appendChild(card)
     const bridge = document.createElement('span')
-    bridge.className = css.bridge!
+    bridge.className = css.bridge ?? ''
     bridge.dataset.hovercardBridge = ''
     bridge.setAttribute('aria-hidden', 'true')
     if (initial.props.inline) portal.insertBefore(bridge, card)
@@ -231,6 +241,7 @@ const TrackCard = Mount.makeStream('HoverCard.Popup', { args: Args }, (card: HTM
       current = next
       place()
     })).pipe(Effect.forkScoped)
+    yield* Effect.never
   }))
   return Stream.merge(tracking, Dismissal.trackDismissal(card, { reasons: ['escape-key'] }).pipe(Stream.map(() => {
     const anchor = card.ownerDocument.querySelector<HTMLElement>(`[data-hover-card-anchor="${CSS.escape(initial.id)}"]`)

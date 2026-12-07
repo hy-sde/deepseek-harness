@@ -79,7 +79,7 @@ export const Toast = Html.component({
     $.props.actions?.[message.index]?.onClick()
     return $.model
   },
-  view: h => {
+  view: (h) => {
     const { text, tone, anchor, holdMs = HOLD_MS, actions } = h.props
     return h.div.popover('manual', true).class(css.toast).attr('role', 'alert')
       .attr('data-dsh-toast', '')

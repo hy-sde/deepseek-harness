@@ -1,37 +1,33 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import {
+  makeTranslate, mountComponent, settle, type ComponentMount,
+} from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import {
   localizeTerminalCardModel, terminalCardModel, terminalFailed, terminalExitLabel,
 } from '../src/client/tool/models/terminal-card-model.ts'
-import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { BashRow } from '../src/client/tool/toolviews/bash-sample.ts'
 import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { button, click, findRaw, findText, keydown, mountView } from './native.ts'
 
 type BashRowProps = Parameters<typeof BashRow>[0]
 
 const t: GenericToolCardProps['t'] = makeTranslate(zh, commonZh)
 const enT: GenericToolCardProps['t'] = makeTranslate(en, commonEn)
 
-afterEach(cleanup)
-
-/**
- * Match an output line with its interior whitespace intact: the column
- * alignment this card exists to preserve is exactly what the default
- * whitespace-collapsing matcher would hide.
- */
-const RAW = { normalizer: (text: string) => text }
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+})
 
 /** The rendered card's run-state dot state, so a render site cannot silently drop it. */
 function runStateOf(container: HTMLElement): string | null {
@@ -379,75 +375,130 @@ describe('terminalCardModel', () => {
   })
 })
 
+type ShellBlock = StartedToolCall | ToolResultNode
+
+const listStore = () => createSnapshotStore<SessionListState>({
+  ids: [SID],
+  byId: { [SID]: { id: SID, displayTitle: 'r', running: false, retainedBy: {}, blank: false, updatedAt: 0 } },
+  phase: 'ready',
+  projectionsBySession: {},
+})
+
+const genericProps = (block: ShellBlock, toolName = 'bash', over: Partial<GenericToolCardProps> = {}): GenericToolCardProps => ({
+  getFileTriggerProps: () => (builder: unknown) => builder,
+  loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
+  callId: 'c1', toolName,
+  ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+  openFile: vi.fn(), t,
+  ...over,
+})
+
+const bashRowProps = (block: ShellBlock, over: Partial<BashRowProps> = {}): BashRowProps => ({
+  callId: 'c1', toolName: 'bash',
+  ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
+  openFile: vi.fn(),
+  sources: { sessions: listStore() },
+  sessionId: SID,
+  t,
+  ...over,
+} as unknown as BashRowProps)
+
+async function mountShell(
+  name: 'bash' | 'pwsh',
+  block: ShellBlock,
+  over: { inspect?: () => void } = {},
+): Promise<ComponentMount> {
+  const mount = name === 'bash'
+    ? await mountComponent(BashRow as never, { ...bashRowProps(block), ...over } as never)
+    : await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), genericProps(block, name, over))
+  mounts.push(mount)
+  return mount
+}
+
+async function setShellBlock(
+  mount: ComponentMount,
+  name: 'bash' | 'pwsh',
+  block: ShellBlock,
+  over: { inspect?: () => void } = {},
+): Promise<void> {
+  await mount.setProps((name === 'bash'
+    ? { ...bashRowProps(block), ...over }
+    : genericProps(block, name, over)) as never)
+  await settle()
+}
+
+const toggleShell = async (view: ComponentMount): Promise<void> => {
+  click(view.container.querySelector('[data-expandable]'))
+  await settle()
+}
+
+const shellRowElement = (view: ComponentMount, name: 'bash' | 'pwsh'): HTMLElement | null =>
+  name === 'bash'
+    ? view.container.querySelector('[data-sample="bash"]')
+    : view.container.querySelector('[data-disclosure-row][role="button"]')
+
+const flushPromises = async (): Promise<void> => {
+  for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
+}
+
 describe('chat row terminal body', () => {
-  const ownerProps = (block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-    getFileTriggerProps: () => ({}),
-    loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
-    useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), t,
-  })
-
-  /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = (view: { container: HTMLElement }) => {
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
-  }
-
-  it('the expanded body is the command output inside the row scroll container', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled())} />)
+  it('the expanded body is the command output inside the row scroll container', async () => {
+    const view = await mountShell('pwsh', settled())
     // Collapsed: the one-line summary row only, no output.
-    expect(view.getByText('List files')).toBeTruthy()
-    expect(view.queryByText(/a\.ts/)).toBeNull()
-    toggleRow(view)
-    expect(view.getByText('a.ts  b.ts', RAW)).toBeTruthy()
-    expect(view.getByText('ls -la')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeTruthy()
+    expect(view.container.textContent).not.toMatch(/a\.ts/)
+    await toggleShell(view)
+    expect(findRaw(view.container, 'a.ts  b.ts')).toBeTruthy()
+    expect(findText(view.container, 'ls -la')).toBeTruthy()
     // The args JSON body the generic path would have shown is gone.
-    expect(view.queryByText(/"command"/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"command"')
   })
 
-  it('a long output renders in full — the scroll container replaces the middle collapse', () => {
+  it('a long output renders in full — the scroll container replaces the middle collapse', async () => {
     const lines = Array.from({ length: 20 }, (_, i) => `line-${i}`)
-    const view = render(<GenericToolCard {...ownerProps(settled({
+    const view = await mountShell('pwsh', settled({
       content: [{ type: 'text', text: `${lines.join('\n')}\n` }],
-    }))} />)
-    toggleRow(view)
-    expect(view.getByText('line-5')).toBeTruthy()
-    expect(view.getByText('line-19')).toBeTruthy()
-    expect(view.queryByText(/其余/)).toBeNull()
+    }))
+    await toggleShell(view)
+    expect(findText(view.container, 'line-5')).toBeTruthy()
+    expect(findText(view.container, 'line-19')).toBeTruthy()
+    expect(view.container.textContent).not.toMatch(/其余/)
   })
 
-  it('renders a multi-line command as one prompt row per line', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('renders a multi-line command as one prompt row per line', async () => {
+    const view = await mountShell('pwsh', settled({
       call: { name: 'bash', argsRaw: shellArgs({ command: 'ls -la\necho done' }) },
-    }))} />)
-    toggleRow(view)
+    }))
+    await toggleShell(view)
     const rows = view.container.querySelectorAll('[class^="_promptLine_"]')
     expect([...rows].map(row => row.textContent)).toEqual(['$ls -la', '$echo done'])
     // Still one dot for the call, on the first row.
     expect(view.container.querySelectorAll('[data-terminal] [data-state]')).toHaveLength(1)
   })
 
-  it('the fallback row shows the call description', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('the fallback row shows the call description', async () => {
+    const view = await mountShell('pwsh', settled({
       call: { name: 'bash', argsRaw: shellArgs({ description: 'Terminal 3' }) },
-    }))} />)
-    expect(view.getByText('Terminal 3')).toBeTruthy()
-    expect(view.queryByText('List files')).toBeNull()
+    }))
+    expect(findText(view.container, 'Terminal 3')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeUndefined()
   })
 
-  it('keeps the call description visible once the terminal card is expanded', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('keeps the call description visible once the terminal card is expanded', async () => {
+    const view = await mountShell('pwsh', settled({
       call: { name: 'bash', argsRaw: shellArgs({ description: 'Terminal 3' }) },
-    }))} />)
-    expect(view.getByText('Terminal 3')).toBeTruthy()
-    toggleRow(view)
+    }))
+    expect(findText(view.container, 'Terminal 3')).toBeTruthy()
+    await toggleShell(view)
     expect(view.container.querySelector('[data-terminal]')).not.toBeNull()
-    expect(view.getByText('Terminal 3')).toBeTruthy()
+    expect(findText(view.container, 'Terminal 3')).toBeTruthy()
   })
 
-  it('a running terminal call expands to the prompt line with no output yet', () => {
-    const view = render(<GenericToolCard {...ownerProps(running())} />)
-    toggleRow(view)
-    expect(view.getByText('ls -la')).toBeTruthy()
-    expect(view.queryByText('复制')).toBeNull()
+  it('a running terminal call expands to the prompt line with no output yet', async () => {
+    const view = await mountShell('pwsh', running())
+    await toggleShell(view)
+    expect(findText(view.container, 'ls -la')).toBeTruthy()
+    expect(findText(view.container, '复制')).toBeUndefined()
     // The card states its own run state: a running command reads as running
     // even though it has no output yet to distinguish it from an empty settle.
     expect(runStateOf(view.container)).toBe('ongoing')
@@ -456,222 +507,212 @@ describe('chat row terminal body', () => {
   it.each([
     { locale: 'zh', translate: t, description: '终端 pty-3', command: '（发送输入）' },
     { locale: 'en', translate: enT, description: 'Terminal pty-3', command: '(send input)' },
-  ])('renders terminal_send copy through the $locale locale', ({ translate, description, command }) => {
+  ])('renders terminal_send copy through the $locale locale', async ({ translate, description, command }) => {
     const block = running({
       name: 'terminal_send',
       argsRaw: JSON.stringify({ sessionId: 'pty-3', text: '' }),
     })
-    const view = render(<GenericToolCard {...ownerProps(block)} toolName="terminal_send" t={translate} />)
-    expect(view.getByText(description)).toBeTruthy()
-    toggleRow(view)
-    expect(view.getByText(command)).toBeTruthy()
+    const view = await mountShell('pwsh', block, {})
+    await view.setProps(genericProps(block, 'terminal_send', { t: translate }) as never)
+    await settle()
+    expect(findText(view.container, description)).toBeTruthy()
+    await toggleShell(view)
+    expect(findText(view.container, command)).toBeTruthy()
   })
 
-  it('a background terminal_send keeps the args-JSON text body', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('a background terminal_send keeps the args-JSON text body', async () => {
+    const view = await mountShell('pwsh', settled({
       call: { name: 'terminal_send', argsRaw: JSON.stringify({ sessionId: 'pty-3', text: 'make', run_in_background: true }) },
-    }))} toolName="terminal_send" />)
-    toggleRow(view)
-    expect(view.getByText(/"sessionId"/)).toBeTruthy()
+    }), {})
+    await view.setProps(genericProps(settled({
+      call: { name: 'terminal_send', argsRaw: JSON.stringify({ sessionId: 'pty-3', text: 'make', run_in_background: true }) },
+    }), 'terminal_send') as never)
+    await settle()
+    await toggleShell(view)
+    expect(view.container.textContent).toContain('"sessionId"')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
   })
 
-  it('malformed empty args use the generic output body', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('malformed empty args use the generic output body', async () => {
+    const view = await mountShell('pwsh', settled({
       call: { name: 'bash', argsRaw: '' },
-    }))} />)
-    toggleRow(view)
+    }))
+    await toggleShell(view)
     expect(view.container.querySelector('[class*="_ioText_"]')?.textContent).toBe('a.ts  b.ts\nc.ts  d.ts\n')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
   })
 
-  it('a failing exit status surfaces as the collapsed row\'s error state', () => {
-    const view = render(<GenericToolCard {...ownerProps(settled({
+  it('a failing exit status surfaces as the collapsed row\'s error state', async () => {
+    const view = await mountShell('pwsh', settled({
       content: [{ type: 'text', text: 'boom\n[exit code: 2]' }],
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-state]')?.getAttribute('data-state')).toBe('error')
-    expect(view.getByText('退出码 2')).toBeTruthy()
-    expect(view.getByText('退出码 2').previousElementSibling?.textContent).toBe('List files')
+    expect(findText(view.container, '退出码 2')).toBeTruthy()
+    expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toMatch(/List files.*退出码 2/)
     expect(view.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
   })
 })
 
 describe('BashRow terminal card', () => {
-  const list = () => createSnapshotStore<SessionListState>({
-    ids: [SID],
-    byId: { [SID]: { id: SID, displayTitle: 'r', running: false, retainedBy: {}, blank: false, updatedAt: 0 } },
-    phase: 'ready',
-    projectionsBySession: {},
-  })
-
-  const rowProps = (block: StartedToolCall | ToolResultNode): BashRowProps => ({
-    useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
-    t,
-  } as BashRowProps)
-
-  it('collapses to the summary row; the whole row toggles the command output', () => {
-    const view = render(<BashRow {...rowProps(settled())} />)
-    expect(view.getByText('List files')).toBeTruthy()
-    expect(view.queryByText(/a\.ts/)).toBeNull()
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
-    expect(view.getByText('a.ts  b.ts', RAW)).toBeTruthy()
-    expect(view.getByText('复制')).toBeTruthy()
+  it('collapses to the summary row; the whole row toggles the command output', async () => {
+    const view = await mountShell('bash', settled())
+    expect(findText(view.container, 'List files')).toBeTruthy()
+    expect(view.container.textContent).not.toMatch(/a\.ts/)
+    await toggleShell(view)
+    expect(findRaw(view.container, 'a.ts  b.ts')).toBeTruthy()
+    expect(findText(view.container, '复制')).toBeTruthy()
     // Collapse back in place: the summary row returns, the card unmounts.
-    fireEvent.click(view.container.querySelector('[data-expandable]')!)
-    expect(view.queryByText(/a\.ts/)).toBeNull()
-    expect(view.getByText('List files')).toBeTruthy()
+    await toggleShell(view)
+    expect(view.container.textContent).not.toMatch(/a\.ts/)
+    expect(findText(view.container, 'List files')).toBeTruthy()
   })
 
-  it('expands a completed command that carries Host-accepted blank escalation fields', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('expands a completed command that carries Host-accepted blank escalation fields', async () => {
+    const view = await mountShell('bash', settled({
       call: { name: 'bash', argsRaw: shellArgs({ sandbox_permissions: 'danger-full-access', justification: '' }) },
-    }))} />)
-    fireEvent.click(view.getByRole('button'))
-    expect(view.getByText('a.ts  b.ts', RAW)).toBeTruthy()
+    }))
+    click(shellRowElement(view, 'bash'))
+    await settle()
+    expect(findRaw(view.container, 'a.ts  b.ts')).toBeTruthy()
   })
 
   // The row's running state and the card's run-state dot describe the same
   // command, so a running row whose card claimed 'done' would contradict itself.
-  it('agrees with the summary row about the run state', () => {
-    const runningView = render(<BashRow {...rowProps(running())} />)
+  it('agrees with the summary row about the run state', async () => {
+    const runningView = await mountShell('bash', running())
     expect(runningView.container.querySelector('[data-variant="bash"]')?.getAttribute('data-state')).toBe('running')
-    fireEvent.click(runningView.container.querySelector('[data-expandable]')!)
+    await toggleShell(runningView)
     expect(runStateOf(runningView.container)).toBe('ongoing')
-    cleanup()
-    const settledView = render(<BashRow {...rowProps(settled())} />)
+    const settledView = await mountShell('bash', settled())
     expect(settledView.container.querySelector('[data-variant="bash"]')?.getAttribute('data-state')).toBe('ok')
-    fireEvent.click(settledView.container.querySelector('[data-expandable]')!)
+    await toggleShell(settledView)
     expect(runStateOf(settledView.container)).toBe('done')
   })
 
-  it('a failing exit status surfaces as the collapsed row\'s error state', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('a failing exit status surfaces as the collapsed row\'s error state', async () => {
+    const view = await mountShell('bash', settled({
       content: [{ type: 'text', text: 'boom\n[exit code: 2]' }],
-    }))} />)
+    }))
     expect(view.container.querySelector('[data-variant="bash"]')?.getAttribute('data-state')).toBe('error')
     expect(view.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
-    expect(view.getByText('退出码 2')).toBeTruthy()
-    expect(view.getByText('List files')).toBeTruthy()
-    fireEvent.keyDown(view.getByRole('button'), { key: 'Enter' })
-    expect(view.getAllByText('退出码 2')).toHaveLength(2)
-    expect(view.getByText('boom', RAW)).toBeTruthy()
+    expect(findText(view.container, '退出码 2')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeTruthy()
+    keydown(shellRowElement(view, 'bash'), 'Enter')
+    await settle()
+    expect(view.container.textContent?.match(/退出码 2/g)?.length).toBe(2)
+    expect(findRaw(view.container, 'boom')).toBeTruthy()
   })
 
-  it('shows the call description as the terminal summary', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('shows the call description as the terminal summary', async () => {
+    const view = await mountShell('bash', settled({
       call: { name: 'bash', argsRaw: shellArgs({ description: 'Terminal 3' }) },
-    }))} />)
-    expect(view.getByText('Terminal 3')).toBeTruthy()
-    expect(view.queryByText('List files')).toBeNull()
+    }))
+    expect(findText(view.container, 'Terminal 3')).toBeTruthy()
+    expect(findText(view.container, 'List files')).toBeUndefined()
   })
 
-  it('expands a settled persistent shell through the generic input/output card', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('expands a settled persistent shell through the generic input/output card', async () => {
+    const view = await mountShell('bash', settled({
       call: { name: 'bash', argsRaw: JSON.stringify({ command: 'ls -la' }) },
-    }))} />)
-    const row = view.container.querySelector('[data-sample="bash"]')!
-    expect(view.getByText('ls -la')).toBeTruthy()
+    }))
+    const row = shellRowElement(view, 'bash')!
+    expect(findText(view.container, 'ls -la')).toBeTruthy()
     expect(row.getAttribute('role')).toBe('button')
     expect(row.getAttribute('aria-expanded')).toBe('false')
 
-    fireEvent.click(row)
+    click(row)
+    await settle()
 
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText('输入')).toBeTruthy()
-    expect(view.getByText('输出')).toBeTruthy()
-    expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
+    expect(findText(view.container, '输入')).toBeTruthy()
+    expect(findText(view.container, '输出')).toBeTruthy()
+    expect(view.container.textContent).toContain('"command": "ls -la"')
     expect(view.container.querySelector('[class*="_ioText_"][data-error]')).toBeNull()
     expect(view.container.querySelectorAll('[class*="_ioText_"]')[1]?.textContent)
       .toBe('a.ts  b.ts\nc.ts  d.ts\n')
   })
 
-  it('expands a spilled child result without a successful terminal indicator', () => {
+  it('expands a spilled child result without a successful terminal indicator', async () => {
     const output = 'failed\n[exit code: 7]\n\n(Omitted 50000 bytes. Full formatted result stored at: /spill/output.txt. Read the file.)'
-    const view = render(<BashRow {...rowProps(settled({
+    const view = await mountShell('bash', settled({
       parentCallId: 'parent', content: [{ type: 'text', text: output }],
-    }))} />)
-    const row = view.container.querySelector('[data-sample="bash"]')!
+    }))
+    const row = shellRowElement(view, 'bash')!
     expect(row.getAttribute('role')).toBe('button')
-    fireEvent.click(row)
+    click(row)
+    await settle()
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
     expect(view.container.querySelectorAll('[class*="_ioText_"]')[1]?.textContent).toBe(output)
   })
 
   it.each([
     ['bash', undefined], ['bash', 'dispatch-parent'], ['pwsh', undefined], ['pwsh', 'dispatch-parent'],
-  ] as const)('keeps the %s background command open after launch without reporting job status (parent: %s)', (name, parentCallId) => {
+  ] as const)('keeps the %s background command open after launch without reporting job status (parent: %s)', async (name, parentCallId) => {
     const command = `  node worker.mjs --trace=${'background-worker-'.repeat(24)}\n\tprintf "done"\n`
     const argsRaw = shellArgs({ command, description: 'Wait', workdir: '/workspace/app', run_in_background: true })
     const inspect = vi.fn()
     const parent = parentCallId === undefined ? {} : { parentCallId }
-    const renderRow = (block: StartedToolCall | ToolResultNode) => {
-      const props = { ...rowProps(block), toolName: name, inspect }
-      return name === 'bash' ? <BashRow {...props} /> : <GenericToolCard {...props}
-        getFileTriggerProps={() => ({})} />
-    }
-    const view = render(renderRow(running({ name, argsRaw, ...parent })))
-    const row = view.getByRole('button')
-    expect(view.getByText('Wait')).toBeTruthy()
+    const view = await mountShell(name, running({ name, argsRaw, ...parent }), { inspect })
+    const row = shellRowElement(view, name)!
+    expect(findText(view.container, 'Wait')).toBeTruthy()
     expect(row.getAttribute('aria-expanded')).toBe('false')
-    if (name === 'bash') fireEvent.keyDown(row, { key: 'Enter' })
-    else fireEvent.click(row)
+    if (name === 'bash') keydown(row, 'Enter')
+    else click(row)
+    await settle()
     const terminal = view.container.querySelector('[data-terminal]')
     const firstCommand = view.container.querySelector('[data-command-text]')
     expect(terminal).not.toBeNull()
     expect(runStateOf(view.container)).toBe('ongoing')
     expect([...view.container.querySelectorAll('[data-command-text]')].map(line => line.textContent))
       .toEqual(command.slice(0, -1).split('\n'))
-    expect(view.getByText('app')).toBeTruthy()
-    expect(view.queryByText('无输出')).toBeNull()
-    expect(view.queryByRole('button', { name: '复制' })).toBeNull()
+    expect(findText(view.container, 'app')).toBeTruthy()
+    expect(findText(view.container, '无输出')).toBeUndefined()
+    expect(button(view.container, '复制')).toBeUndefined()
 
     const acknowledgement = 'started background job job-1'
     const result = settled({ call: { name, argsRaw }, ...parent, meta: { cwd: '/workspace/app' },
       content: [{ type: 'text', text: acknowledgement }] })
-    view.rerender(renderRow(result))
+    await setShellBlock(view, name, result, { inspect })
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.container.querySelector('[data-terminal]')).toBe(terminal)
     expect(view.container.querySelector('[data-command-text]')).toBe(firstCommand)
     expect(view.container.querySelector('[data-terminal] [data-state], [data-running]')).toBeNull()
-    expect(view.queryByText('运行中')).toBeNull()
-    expect(view.queryByText('已完成')).toBeNull()
-    expect(view.queryByText('无输出')).toBeNull()
-    expect(view.queryByText(acknowledgement)).toBeNull()
-    expect(view.queryByRole('button', { name: '复制' })).toBeNull()
+    expect(findText(view.container, '运行中')).toBeUndefined()
+    expect(findText(view.container, '已完成')).toBeUndefined()
+    expect(findText(view.container, '无输出')).toBeUndefined()
+    expect(view.container.textContent).not.toContain(acknowledgement)
+    expect(button(view.container, '复制')).toBeUndefined()
     expect(result.call?.argsRaw).toBe(argsRaw)
     expect(result.content).toEqual([{ type: 'text', text: acknowledgement }])
-    fireEvent.click(view.getByRole('button', { name: t('row.inspect') }))
+    click(button(view.container, t('row.inspect')))
     expect(inspect).toHaveBeenCalledOnce()
 
-    fireEvent.click(row)
+    click(row)
+    await settle()
     expect(row.getAttribute('aria-expanded')).toBe('false')
-    if (name === 'bash') fireEvent.keyDown(row, { key: ' ' })
-    else fireEvent.click(row)
+    if (name === 'bash') keydown(row, ' ')
+    else click(row)
+    await settle()
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.container.querySelector('[data-command-text]')?.textContent).toBe(command.split('\n')[0])
-    expect(view.queryByText(acknowledgement)).toBeNull()
+    expect(view.container.textContent).not.toContain(acknowledgement)
   })
 
   it.each([
     ['bash', false], ['bash', true], ['pwsh', false], ['pwsh', true],
-  ] as const)('keeps %s launch failures on the original generic body (interrupted: %s)', (name, interrupted) => {
+  ] as const)('keeps %s launch failures on the original generic body (interrupted: %s)', async (name, interrupted) => {
     const argsRaw = shellArgs({ run_in_background: true })
-    const renderRow = (block: StartedToolCall | ToolResultNode) => {
-      const props = { ...rowProps(block), toolName: name }
-      return name === 'bash' ? <BashRow {...props} /> : <GenericToolCard {...props}
-        getFileTriggerProps={() => ({})} />
-    }
-    const view = render(renderRow(running({ name, argsRaw })))
-    const row = view.getByRole('button')
-    fireEvent.click(row)
-    view.rerender(renderRow(settled({ call: { name, argsRaw }, isError: true,
+    const view = await mountShell(name, running({ name, argsRaw }))
+    const row = shellRowElement(view, name)!
+    click(row)
+    await settle()
+    await setShellBlock(view, name, settled({ call: { name, argsRaw }, isError: true,
       ...interrupted ? { error: { name: 'Interrupted', code: 'interrupted' } } : {},
-      content: [{ type: 'text', text: 'Launch did not finish' }] })))
+      content: [{ type: 'text', text: 'Launch did not finish' }] }))
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
-    expect(view.getByText(/"run_in_background": true/)).toBeTruthy()
-    expect(view.getAllByText('Launch did not finish').length).toBeGreaterThan(0)
+    expect(view.container.textContent).toContain('"run_in_background": true')
+    expect(view.container.textContent).toContain('Launch did not finish')
     expect(view.container.querySelector(`[data-state="${interrupted ? 'stopped' : 'error'}"]`)).not.toBeNull()
   })
 
@@ -681,25 +722,24 @@ describe('BashRow terminal card', () => {
     const lines = [`  node worker.mjs --trace=${'command-token-'.repeat(24)}  `, '', '\tprintf "done"']
     const command = `${lines.join('\n')}\n`
     const output = '  first\tcolumn\n\nlast \n'
-    const props = rowProps(settled({
+    const block = settled({
       call: { name: 'bash', argsRaw: shellArgs({ command }) },
       content: [{ type: 'text', text: `${output}\n[exit code: 0]` }],
-    }))
+    })
     vi.useFakeTimers()
     try {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-      const view = render(renderer === 'BashRow' ? <BashRow {...props} /> : <GenericToolCard {...props}
-        getFileTriggerProps={() => ({})} />)
-      fireEvent.click(view.container.querySelector('[data-expandable]')!)
+      const view = await mountShell(renderer === 'BashRow' ? 'bash' : 'pwsh', block)
+      await toggleShell(view)
       expect([...view.container.querySelectorAll('[data-command-text]')].map(line => line.textContent)).toEqual(lines)
-      expect(view.getByText('  first\tcolumn', RAW)).toBeTruthy()
-      expect(view.getByText('last ', RAW)).toBeTruthy()
-      await act(async () => { fireEvent.click(view.getByRole('button', { name: '复制' })) })
+      expect(findRaw(view.container, '  first\tcolumn')).toBeTruthy()
+      expect(findRaw(view.container, 'last ')).toBeTruthy()
+      click(button(view.container, '复制'))
+      await flushPromises()
       expect(writeText).toHaveBeenCalledOnce()
       expect(writeText).toHaveBeenCalledWith(output)
-      await act(async () => { await vi.runOnlyPendingTimersAsync() })
+      await vi.runOnlyPendingTimersAsync()
     } finally {
-      cleanup()
       vi.clearAllTimers()
       vi.useRealTimers()
       if (clipboard === undefined) Reflect.deleteProperty(navigator, 'clipboard')
@@ -707,32 +747,33 @@ describe('BashRow terminal card', () => {
     }
   })
 
-  it('keeps malformed shell arguments collapsed even when background execution is requested', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('keeps malformed shell arguments collapsed even when background execution is requested', async () => {
+    const view = await mountShell('bash', settled({
       call: { name: 'bash', argsRaw: JSON.stringify({ description: 'Wait', run_in_background: true }) },
       content: [{ type: 'text', text: 'started background job job-1' }],
-    }))} />)
-    expect(view.getByText('Wait')).toBeTruthy()
+    }))
+    expect(findText(view.container, 'Wait')).toBeTruthy()
     expect(view.container.querySelector('[data-sample="bash"]')?.getAttribute('role')).toBeNull()
-    expect(view.queryByText('started background job job-1')).toBeNull()
+    expect(view.container.textContent).not.toContain('started background job job-1')
   })
 
-  it('expands a generic execution error to its original args and full output', () => {
-    const view = render(<BashRow {...rowProps(settled({
+  it('expands a generic execution error to its original args and full output', async () => {
+    const view = await mountShell('bash', settled({
       content: [{ type: 'text', text: 'Error: command aborted' }],
       isError: true,
-    }))} />)
-    const row = view.container.querySelector('[data-sample="bash"]')!
+    }))
+    const row = shellRowElement(view, 'bash')!
     expect(row.getAttribute('role')).toBe('button')
     expect(row.getAttribute('aria-expanded')).toBe('false')
-    expect(view.queryByText(/"command": "ls -la"/)).toBeNull()
+    expect(view.container.textContent).not.toContain('"command": "ls -la"')
 
-    fireEvent.click(row)
+    click(row)
+    await settle()
 
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText('输入')).toBeTruthy()
-    expect(view.getByText('输出')).toBeTruthy()
-    expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
+    expect(findText(view.container, '输入')).toBeTruthy()
+    expect(findText(view.container, '输出')).toBeTruthy()
+    expect(view.container.textContent).toContain('"command": "ls -la"')
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('Error: command aborted')
   })
 })

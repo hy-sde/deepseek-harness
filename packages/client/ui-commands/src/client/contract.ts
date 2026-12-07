@@ -3,10 +3,9 @@
  * CommandUiRuntime (`ctx.commandUi`) implements this face; business packages
  * consume its registration and dismissal operations.
  */
-import type { ComponentType } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { IconComponent } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** Copy for an option that must be acknowledged before onSelect can run. */
 export interface SelectConfirmation {
@@ -101,7 +100,7 @@ export interface CommandContribution {
   /** Localized menu row description; the row shows none when absent. */
   description?(): string
   /** Menu row glyph from the shared icon set. */
-  readonly icon?: ComponentType<IconProps>
+  readonly icon?: IconComponent
   /** Capability filter, called with a fresh projection per candidate pass. */
   available(session: ClientSessionContext): boolean
   /** The command's UI behavior. */

@@ -8,12 +8,12 @@
  * actions in `sidebar.footer.action`.
  */
 import type {
-  InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
+  InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { MainPanelId, PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/client'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -242,6 +242,10 @@ export type SidebarRootInjected = {
     entryPins: ObservableSnapshot<readonly string[]>
     /** Whether `sidebar.panellist.actions` has registrations. */
     entryActions: ObservableSnapshot<boolean>
+    /** Selected global panel from the layout's root store. */
+    panelInfo: ObservableSnapshot<PanelInfo>
+    /** Whether the peer may start a Session. */
+    canStartSession: ObservableSnapshot<boolean>
   }
 }
 
@@ -264,4 +268,4 @@ export type SidebarRootComponentProps =
     | 'sidebar.footer.action'
     | 'sidebar.session.action'
   >
-  & InjectFace<SidebarRootInjected> & PropsLocale<'sidebar'>
+  & InjectFace<SidebarRootInjected> & PropsRenderFactories & PropsLocale<'sidebar'>

@@ -3,15 +3,13 @@ import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   ChatSnapshot, StartedToolCall, ToolCallBlock, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime, settle, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   ConversationEventRegistry, ConversationViewRegistry, EMPTY_CONVERSATION_SNAPSHOT, type ConvViewOwnerProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -21,6 +19,7 @@ import { apply as applyChat, inject as injectChat } from '@deepseek-ai/dsh-clien
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { apply as applyTool, inject as injectTool } from '../src/client/apply.ts'
 import { toolChatSnapshot } from './tool-fixtures.client.ts'
+import { click, findText } from './native.ts'
 
 const SID = 's1' as SessionId
 
@@ -34,7 +33,6 @@ class ResizeObserverStub {
 const runtimes: SlotTestRuntime[] = []
 
 afterEach(async () => {
-  cleanup()
   vi.unstubAllGlobals()
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
@@ -83,16 +81,12 @@ function snapshotWith(
   return toolChatSnapshot(nestedNodes, nestedRunningCalls)
 }
 
-/** Test-owned AppFrame role: declares and renders the Chat view list. */
-type AppRootProps = PropsRenderSlots<'conversation.view'>
+/** The Chat view's owner share at the real render site. */
 const VIEW_OWNER: ConvViewOwnerProps = {
   inspectCall: undefined,
   viewRequest: null,
   openView: () => {},
   completeViewRequest: () => {},
-}
-function AppRoot({ renderSlot }: AppRootProps) {
-  return <>{renderSlot('conversation.view', VIEW_OWNER, { only: 'chat' })}</>
 }
 
 const ROOT_CHILDREN = {
@@ -146,14 +140,14 @@ async function bench(snapshot: ChatSnapshot) {
   runtime.ctx.provide('shortcuts', { catalog: createSnapshotStore([]) })
   await runtime.mount({ inject: [...injectMenus], apply: applyMenus }, syncedConfig({ resolutionTimeoutMs: 1000 }))
 
-  await runtime.root.declare(ROOT_CHILDREN, AppRoot)
+  await runtime.declare(ROOT_CHILDREN)
   await runtime.mount({ inject: [...injectChat], apply: applyChat })
   await runtime.mount({ inject: [...injectTool], apply: applyTool })
   return { runtime, layout, openWorkspacePath, sidebarRight }
 }
 
 function mountApp(runtime: SlotTestRuntime) {
-  return runtime.renderRoot()
+  return runtime.renderSlot('conversation.view', VIEW_OWNER, { only: 'chat' })
 }
 
 describe('program sub-calls through the real chat machinery', () => {
@@ -167,10 +161,11 @@ describe('program sub-calls through the real chat machinery', () => {
       running ? [runningCode(parent, 'cua_run_code', argsRaw)] : [],
     ))
     const view = mountApp(b.runtime)
-    expect(view.getByText('Code')).toBeTruthy()
-    expect(view.getByText('Select Calculator')).toBeTruthy()
+    expect(findText(view.container, 'Code')).toBeTruthy()
+    expect(findText(view.container, 'Select Calculator')).toBeTruthy()
     expect(view.container.querySelector('[data-subcalls] [data-tool="cua"]')).not.toBeNull()
-    fireEvent.click(view.getByText('Select Calculator'))
+    click(findText(view.container, 'Select Calculator'))
+    await settle()
     expect(view.container.querySelector('pre.shiki')?.textContent).toBe(program)
   })
 
@@ -186,21 +181,22 @@ describe('program sub-calls through the real chat machinery', () => {
     // Parent row: the code variant with the model-authored description.
     const codeRoot = view.container.querySelector('[data-variant="code"]')
     expect(codeRoot).not.toBeNull()
-    expect(view.getByText('Code')).toBeTruthy()
-    expect(view.getByText('List the notes directory')).toBeTruthy()
+    expect(findText(view.container, 'Code')).toBeTruthy()
+    expect(findText(view.container, 'List the notes directory')).toBeTruthy()
 
     const nest = view.container.querySelector('[data-subcalls]')
     expect(nest).not.toBeNull()
     expect(nest!.querySelector('[data-sample="bash"]')).not.toBeNull()
-    expect(view.getByText('Bash')).toBeTruthy()
-    expect(view.getByText('List notes')).toBeTruthy()
-    expect(view.getByText('Tool call')).toBeTruthy()
+    expect(findText(view.container, 'Bash')).toBeTruthy()
+    expect(findText(view.container, 'List notes')).toBeTruthy()
+    expect(findText(view.container, 'Tool call')).toBeTruthy()
 
     const bashRow = nest!.querySelector('[data-sample="bash"]')!
     expect(bashRow.getAttribute('role')).toBe('button')
-    fireEvent.click(bashRow)
+    click(bashRow)
+    await settle()
     expect(nest!.querySelector('[data-terminal]')).not.toBeNull()
-    expect(view.getByText('ls notes')).toBeTruthy()
+    expect(findText(view.container, 'ls notes')).toBeTruthy()
     expect(nest!.querySelector('[data-terminal]')!.textContent).toContain('demo.txt')
   })
 
@@ -232,7 +228,8 @@ describe('program sub-calls through the real chat machinery', () => {
     // The code row is expandable via the whole summary row (body = the program).
     const toggle = view.container.querySelector('[data-variant="code"] [data-expandable]')
     expect(toggle).not.toBeNull()
-    fireEvent.click(toggle!)
+    click(toggle)
+    await settle()
     // Shiki splits the program into token spans inside one <pre class="shiki">:
     // assert the whole text and the highlighted tree rather than one node.
     const pre = view.container.querySelector('pre.shiki')
@@ -260,12 +257,12 @@ describe('program sub-calls through the real chat machinery', () => {
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
     const view = mountApp(b.runtime)
-    view.getByText('notes/demo.txt').click()
+    click(findText(view.container, 'notes/demo.txt'))
     await vi.waitFor(() => {
       expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt')
     })
     expect(b.openWorkspacePath).not.toHaveBeenCalled()
-    view.getByText('List notes').click()
+    click(findText(view.container, 'List notes'))
     expect(b.sidebarRight.openResource).toHaveBeenCalledTimes(1)
   })
 

@@ -52,7 +52,7 @@ describe('AgentLoopCardController', () => {
     face.save()
     await vi.waitFor(() => { expect(host.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['maxParallelToolCalls'], value: 4 }], undefined) })
 
-    expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
+    expect(face.sources.agentLoopCard.getSnapshot()).toMatchObject({
       dirty: false,
       maxParallelToolCalls: { text: '4', overridden: true },
     })
@@ -64,6 +64,6 @@ describe('AgentLoopCardController', () => {
 
     host.publish({ status: 'ready', writable: false, value: { maxParallelToolCalls: 10 } })
 
-    expect(controller.inject().hooks.agentLoopCard.getSnapshot().writable).toBe(false)
+    expect(controller.inject().sources.agentLoopCard.getSnapshot().writable).toBe(false)
   })
 })

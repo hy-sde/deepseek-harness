@@ -229,6 +229,7 @@ export type SessionPanelProps =
 /** Full props of the built-in Environment section. */
 export type EnvironmentSectionProps =
   PropsRuntime<'conversation.session.panel.section'>
+  & PropsRenderFactories
   & PropsRenderSlots<'conversation.session.panel.environment.row'>
 
 /** Full props of the project row. */

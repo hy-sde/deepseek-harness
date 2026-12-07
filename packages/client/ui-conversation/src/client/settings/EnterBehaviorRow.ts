@@ -3,7 +3,7 @@ import { Schema } from 'effect'
 import { Html } from '@effect/ui/html'
 import { UiSchema } from '@effect/ui'
 import { atomRead, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { componentProps, IconChevronDownOutlineRegular, Menu, MenuPopup } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { BusyEnterBehavior } from '../contract/composer-submission.ts'
 import css from './EnterBehaviorRow.module.css'
@@ -13,7 +13,7 @@ export interface EnterBehaviorRowInjected {
   sources: { busyEnter: SnapshotStore<BusyEnterBehavior> }
   setBusyEnter: (behavior: BusyEnterBehavior) => void
 }
-export type EnterBehaviorRowProps = PropsRuntime<'settings.general.item'> & PropsLocale<'conversation'> & InjectFace<EnterBehaviorRowInjected>
+export type EnterBehaviorRowProps = PropsRuntime<'settings.general.item'> & PropsRenderFactories & PropsRenderSlots<never> & PropsLocale<'conversation'> & InjectFace<EnterBehaviorRowInjected>
 const Behavior = atomRead('EnterBehaviorRow.behavior', (value: BusyEnterBehavior) => value)
 const Message = UiSchema.TaggedEnum({ Toggle: {}, Close: {}, Select: { behavior: Schema.Literals(['queue', 'steer']) } })
 
@@ -23,9 +23,9 @@ export const EnterBehaviorRow = Html.component({
   reads: { behavior: { owner: Behavior, select: (_model, props) => props.sources.busyEnter } },
 }).make({
   init: () => false,
-  update: $ => {
-    if ($.message._tag === 'Toggle') return !$.model
-    if ($.message._tag === 'Select') $.props.setBusyEnter($.message.behavior)
+  update: (update, message) => {
+    if (message._tag === 'Toggle') return !update.model
+    if (message._tag === 'Select') update.props.setBusyEnter(message.behavior)
     return false
   },
   view: (h, open) => {
@@ -43,13 +43,17 @@ export const EnterBehaviorRow = Html.component({
         onEmit: {
           Selected: ({ id }) => Message.Select({ behavior: id as BusyEnterBehavior }),
           RequestedClose: () => Message.Close(),
+          SearchChanged: () => undefined,
         },
-        view: menu => [menu.trigger(h.button.attr('type', 'button').class(css.selector)
-          .attr('aria-haspopup', 'menu').attr('aria-expanded', String(open))
-          .on('click', Message.Toggle()).children(
-            t(h.reads.behavior === 'queue' ? 'settings.enter.queue' : 'settings.enter.steer'),
-            IconChevronDownOutlineRegular(h, { props: { className: css.chevron } }),
-          )), MenuPopup(h, menu)],
+        view: menu => h.span.style({ display: 'contents' }).children(
+          menu.trigger(h.button.attr('type', 'button').class(css.selector)
+            .attr('aria-haspopup', 'menu').attr('aria-expanded', open ? 'true' : 'false')
+            .on('click', Message.Toggle()).children(
+              t(h.reads.behavior === 'queue' ? 'settings.enter.queue' : 'settings.enter.steer'),
+              IconChevronDownOutlineRegular(h, { props: { className: css.chevron } }),
+            )),
+          MenuPopup(h, menu),
+        ),
       }),
     )
   },

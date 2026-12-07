@@ -78,7 +78,7 @@ export const SegmentedControl = Html.component({
     || !$.props.options.some(option => option.value === message.value && option.disabled !== true)
     ? $.model
     : $.emit({ _tag: 'Selected', value: message.value }),
-  view: h => {
+  view: (h) => {
     const { id, value, options, label, disabled = false, className } = h.props
     const selected = options.findIndex(option => option.value === value)
     return h.div.attr('role', 'tablist').attr('aria-label', label)
@@ -87,7 +87,7 @@ export const SegmentedControl = Html.component({
       .onMount(FollowSelection({ value }))
       .children(
         h.span.attr('aria-hidden', 'true').class(css.indicator),
-        ...options.map(option => {
+        ...options.map((option) => {
           const active = option.value === value
           return h.button.key(option.value).attr('id', `${id}-${option.value}`)
             .attr('type', 'button').attr('role', 'tab').attr('aria-selected', active ? 'true' : 'false')

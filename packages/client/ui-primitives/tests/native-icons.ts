@@ -36,15 +36,15 @@ export async function renderNativeIcon<Props>(component: NativeIcon<Props>, prop
     async rerender(next: Props) {
       root.setProps(next)
       // Pure icon views commit in the native renderer's next microtask flush.
-      const { promise, resolve } = Promise.withResolvers<void>()
-      queueMicrotask(resolve)
+      const { promise, resolve } = Promise.withResolvers<undefined>()
+      queueMicrotask(() => { resolve(undefined) })
       await promise
     },
   }
 }
 
 /** Mount native fragments together so repeated components share one document tree. */
-export function renderNativeIcons(view: (h: Html.H<never>) => View.Content<never>) {
+export function renderNativeIcons(view: (h: Html.H<never>) => View.Input<never>) {
   const Fixture = Html.component({
     name: 'IconFixture',
     props: Schema.Struct({}),
@@ -53,7 +53,7 @@ export function renderNativeIcons(view: (h: Html.H<never>) => View.Content<never
   }).make({
     init: () => undefined,
     update: $ => $.model,
-    view,
+    view: h => h.span.style({ display: 'contents' }).children(view(h)),
   })
   return renderNativeIcon(Fixture, {})
 }

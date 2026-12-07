@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { NS } from '../locale.ts'
-import type { CompactionRowInjected } from './CompactionItem.tsx'
+import type { CompactionRowInjected } from './CompactionItem.ts'
 
 /** Bind summary reads to the requesting row and the document viewer lifetime.
  * @param ctx - Chat plugin context.
@@ -26,7 +26,7 @@ export function compactionRows(ctx: Context): (sessionId: SessionId) => Compacti
     }
   }))
   return sessionId => ({
-    hooks: { compactionPreview },
+    sources: { compactionPreview },
     async openCompaction(summarySeq, signal) {
       if (lifetime === undefined) return null
       const child = ctx.sessions.subagentAddress(sessionId)

@@ -92,7 +92,7 @@ The Host half, `ConnectorAccounts`, is a Remote service. `register()` observes t
 | [`src/types.ts`](src/types.ts) | Registration, source, view, display, and entry types |
 | [`src/client/index.ts`](src/client/index.ts) | The browser entry: the dictionary and the slot registrations |
 | [`src/client/state.ts`](src/client/state.ts) | The stream store, the operations this browser started, and their pages and notices |
-| [`src/client/components.tsx`](src/client/components.tsx) | The slot entries of each surface and the buttons' Remote calls |
+| [`./src/client/components.ts`](./src/client/components.ts) | The slot entries of each surface and the buttons' Remote calls |
 | [`src/client/locales.ts`](src/client/locales.ts) | The shared dictionary |
 | [`src/client/types.ts`](src/client/types.ts) | Browser state, notice, and face types |
 

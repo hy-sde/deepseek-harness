@@ -56,7 +56,7 @@ The [Chat visibility policy](../ui-chat/src/client/contract/chat-visibility.ts) 
 | File | Role |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Locale, Session panel section, and model-menu registrations |
-| [`src/client/TeamBoard.tsx`](src/client/TeamBoard.tsx) | Projection-derived task section |
+| [`./src/client/TeamBoard.ts`](./src/client/TeamBoard.ts) | Projection-derived task section |
 | [`src/client/locales.ts`](src/client/locales.ts) | Panel and command copy in eight languages |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
 

@@ -7,8 +7,8 @@ import type {
   DynamicCordisRenderFailure,
 } from '@deepseek-ai/dsh-cordis-client-runner/client'
 import type { CordisActionResult } from './dynamic-port.ts'
-import type { CordisInventory } from './inventory.ts'
-import type { CordisRunCardPointer, CordisRunCardStore } from './run-card-index.ts'
+import type { CordisInventorySnapshot } from './inventory.ts'
+import type { CordisRunCardPointer, CordisToolViewKey } from './run-card-index.ts'
 import type {
   ApprovalRequestId, CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId,
 } from './events.ts'
@@ -38,16 +38,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** Live facts used by the read-only Define card. */
 export interface CordisCardFace {
-  hooks: {
-    inventory: CordisInventory
+  sources: {
+    inventory: HostObservable<CordisInventorySnapshot>
     loaded: HostObservable<readonly DynamicCordisLivePackage[]>
   }
 }
 
 /** Live facts used by the Run card and its business-view ownership index. */
 export interface CordisRunCardFace extends CordisCardFace {
-  hooks: CordisCardFace['hooks'] & {
-    runCards: CordisRunCardStore
+  sources: CordisCardFace['sources'] & {
+    runCards: HostObservable<ReadonlyMap<CordisToolViewKey, CordisRunCardPointer>>
     activeRuns: HostObservable<ReadonlyMap<CordisDynamicPluginId, CordisRunActivity>>
   }
   /** Publish this successful result into the session's latest-card index. */
@@ -55,13 +55,11 @@ export interface CordisRunCardFace extends CordisCardFace {
 }
 
 /** Frame-wide panel state and lifecycle verbs. */
-export interface CordisPanelFace {
-  hooks: {
-    inventory: CordisInventory
+export interface CordisPanelFace extends CordisCardFace {
+  sources: CordisCardFace['sources'] & {
     activeRuns: HostObservable<ReadonlyMap<CordisDynamicPluginId, CordisRunActivity>>
     runErrors: HostObservable<ReadonlyMap<CordisDynamicPluginId, CordisRunFailure>>
     renderFailures: HostObservable<ReadonlyMap<CordisDynamicPluginId, DynamicCordisRenderFailure>>
-    loaded: HostObservable<readonly DynamicCordisLivePackage[]>
   }
   onApprove(requestId: ApprovalRequestId, approveFutureVersions: boolean): Promise<void>
   onDecline(requestId: ApprovalRequestId): Promise<void>

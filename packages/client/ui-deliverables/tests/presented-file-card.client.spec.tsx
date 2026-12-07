@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { PresentedFileCard } from '../src/client/PresentedFileCard.tsx'
+import { PresentedFileCard } from '../src/client/PresentedFileCard.ts'
 import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)

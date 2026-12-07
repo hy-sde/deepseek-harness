@@ -24,8 +24,8 @@ import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import { WikiClient } from './api.ts'
 import { wikiStore } from './store.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import { WikiPanel } from './WikiPanel.tsx'
-import { WikiPanelIcon } from './WikiPanelIcon.tsx'
+import { WikiPanelEffect } from './WikiPanel.component.ts'
+import { WikiPanelIconEffect } from './WikiPanelIcon.component.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type WikiKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -60,10 +60,14 @@ export function apply(ctx: ClientContext): void {
     order: 30,
     label: () => ctx.locale.bind('wiki')('panel.label'),
     locale: 'wiki',
-  }, WikiPanelIcon))
+  }, WikiPanelIconEffect))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
     locale: 'wiki',
-  }, WikiPanel))
+    inject: () => ({
+      sources: { wiki: { getSnapshot: () => wikiStore.getState(), subscribe: listener => wikiStore.subscribe(listener) } },
+      actions: wikiStore,
+    }),
+  }, WikiPanelEffect))
 }

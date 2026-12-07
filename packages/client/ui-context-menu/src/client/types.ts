@@ -3,26 +3,21 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { HTMLAttributes } from 'react'
+import type { Html } from '@effect/ui/html'
 
-/** DOM handlers bound to an explicit object; existing handlers can prevent menu activation. */
-export type ContextMenuTriggerProps = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
+/** A decorator over the caller's real anchor element: it adds the menu gesture without a wrapper. */
+export type ContextMenuPart = <Msg, E, Node, Tag extends string>(
+  builder: Html.Element<Msg, unknown, E, Node, Tag>,
+) => Html.Element<Msg, unknown, E, Node, Tag>
 
-/** Functions supplied by the globally injected useContextMenu hook. */
-export interface ContextMenuBindings {
-  /**
-   * Bind an object or deferred business target to one element. This is an ordinary function, safe in loops.
-   * @param target - Object captured when the gesture runs; undefined retains native behavior.
-   * @param handlers - Existing handlers run first and can cancel with preventDefault().
-   * @returns Combined pointer and keyboard handlers plus a keyboard focus stop.
-   */
-  getTriggerProps: (
-    target: ContextMenuTarget | (() => ContextMenuTarget) | undefined, handlers?: ContextMenuTriggerProps,
-  ) => ContextMenuTriggerProps
+/**
+ * Bind an object or deferred business target to a caller-owned anchor.
+ * @param target - Object captured when the gesture runs; undefined retains native behavior.
+ * @returns A builder decorator that adds pointer and keyboard menu gestures.
+ */
+export interface ContextMenuPartFactory {
+  (target: ContextMenuTarget | (() => ContextMenuTarget) | undefined): ContextMenuPart
 }
-
-/** Read menu gesture bindings owned by the current menu plugin lifetime. */
-export type UseContextMenu = () => ContextMenuBindings
 
 /** External plugins extend this map with their own target families. */
 export interface ContextMenuTargetMap {

@@ -19,11 +19,14 @@ type AppearanceRowActions = {
   sync: (draft: AppearanceRowState, preference: ThemePreference, revision: number) => void
 }
 
+/** The Appearance row's shared store handle type. */
+export type AppearanceRowStore = EngineStoreHandle<AppearanceRowState, AppearanceRowActions>
+
 /**
  * Declares the Appearance row state and write surface.
  * @returns the store handle.
  */
-export function createAppearanceRowStore(): EngineStoreHandle<AppearanceRowState, AppearanceRowActions> {
+export function createAppearanceRowStore(): AppearanceRowStore {
   return defineStore({
     init: (): AppearanceRowState => ({ preference: 'system', revision: -1 }),
     actions: {
@@ -51,11 +54,14 @@ type FontRowActions = {
   sync: (draft: FontRowState, fontSizes: FontSizes, fontFamilies: FontFamilies, revision: number) => void
 }
 
+/** The font rows' shared store handle type. */
+export type FontRowStore = EngineStoreHandle<FontRowState, FontRowActions>
+
 /**
  * Declares the font rows' state and write surface.
  * @returns the store handle.
  */
-export function createFontRowStore(): EngineStoreHandle<FontRowState, FontRowActions> {
+export function createFontRowStore(): FontRowStore {
   return defineStore({
     init: (): FontRowState => ({ fontSizes: DEFAULT_FONT_SIZES, fontFamilies: { text: '', code: '', terminal: '' }, revision: -1 }),
     actions: {

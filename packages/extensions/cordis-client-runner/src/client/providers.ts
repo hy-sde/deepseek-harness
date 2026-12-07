@@ -48,9 +48,15 @@ export const CLIENT_BUILTIN_INSPECTION: readonly JsonValue[] = [
     ],
   },
   {
-    name: 'React',
-    description: 'React runtime exposed without JSX transformation.',
-    signatures: ['React.createElement(type, props, ...children): ReactElement', 'React.useState(initial)', 'React.useEffect(effect, deps)'],
+    name: 'ui',
+    description: 'Native Effect UI authoring surface: component definitions, schemas, Effects, and design-system components.',
+    signatures: [
+      'ui.Html.component({ name, props?, model, message, reads? }).make({ init, update, view })',
+      'ui.Schema.Struct / Literal / Literals / Never / Void / optional for component declarations',
+      'ui.Effect.sync / tryPromise / gen for Mounts and Commands owned by the component',
+      'ui.componentProps<Props>() opaque typed props schema for slot components',
+      'ui.primitives.{Button, ButtonIcon, Modal, Toast, Tooltip, DisclosureRow, StateDot, …}',
+    ],
   },
   {
     name: 'host',
@@ -92,7 +98,7 @@ export function clientInspectProviders(ctx: Context): ClientCordisInspectProvide
       EVENT_INPUT,
       EVENT_OUTPUT,
     ),
-    registration('Builtin', 'Plain-JavaScript symbols available to a dynamic Client half.', 'listBuiltins', () => ({
+    registration('Builtin', 'Native Effect UI symbols available to a dynamic Client half.', 'listBuiltins', () => ({
       builtins: [...CLIENT_BUILTIN_INSPECTION],
       referencedTypes: [],
     })),

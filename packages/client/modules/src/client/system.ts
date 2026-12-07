@@ -65,6 +65,8 @@ export class ClientModuleSystem implements ClientModuleLoader {
   private readonly replaced = new Map<string, ClientModuleRecord[]>()
   private readonly moduleListeners = new Set<() => void>()
   private readonly factories = new Map<string, { manifest: ClientBundleRegistration; factory: ClientBundleRegistration['factory']; rev: string | undefined }>()
+  /** Static package-local chunks each factory requires before its body runs. */
+  private readonly staticChunks = new Map<string, { ownerId: string; chunks: readonly string[] }>()
   private readonly bootstrapIds = new Set<string>()
   private readonly staticIds = new Set<string>()
   /** In-flight script transport per URL. */
@@ -168,6 +170,14 @@ export class ClientModuleSystem implements ClientModuleLoader {
     if (this.loadCache.has(id) || this.factories.has(id)) {
       const registrationName = registration.chunk === undefined ? registration.id : id
       throw new Error(`client-modules: duplicate factory registration for "${registrationName}" (bundle executed twice without invalidate?)`)
+    }
+    for (const fileName of registration.chunks ?? []) {
+      if (!CLIENT_CHUNK.test(fileName)) {
+        throw new Error(`client-modules: invalid package-local chunk ${JSON.stringify(fileName)} in "${ownerId}"`)
+      }
+    }
+    if (registration.chunks !== undefined && registration.chunks.length > 0) {
+      this.staticChunks.set(id, { ownerId, chunks: registration.chunks })
     }
     this.factories.set(id, {
       manifest: registration,
@@ -327,7 +337,7 @@ export class ClientModuleSystem implements ClientModuleLoader {
     onEdgesChanged: () => void,
   ): ClientBundleRequire {
     const resolve = (spec: string): unknown => {
-      const id = this.resolveModuleId(spec)
+      const id = spec.startsWith('./') ? chunkId(ownerId, spec.slice(2)) : this.resolveModuleId(spec)
       const record = this.loadCache.get(id)
       if (record !== undefined) return record.exports
       if (this.factories.has(id)) return this.materialize(id).exports
@@ -387,7 +397,15 @@ export class ClientModuleSystem implements ClientModuleLoader {
         throw new Error(`client-modules: bundle ${url} loaded without registering "${id}" via __ModuleLoader__.load`)
       }
     }
+    await this.loadStaticChunks(id)
     return this.materialize(id).exports
+  }
+
+  /** Load every package-local chunk a factory requires synchronously, before its body runs. */
+  private async loadStaticChunks(id: string): Promise<void> {
+    const entry = this.staticChunks.get(id)
+    if (entry === undefined) return
+    for (const fileName of entry.chunks) await this.importChunk(entry.ownerId, fileName)
   }
 
   async import(specifier: string): Promise<unknown> {
@@ -396,7 +414,10 @@ export class ClientModuleSystem implements ClientModuleLoader {
     if (existing !== undefined) return existing.exports
     const row = this.graphRows.get(id)
     if (row === undefined) {
-      if (this.factories.has(id)) return this.materialize(id).exports
+      if (this.factories.has(id)) {
+        await this.loadStaticChunks(id)
+        return this.materialize(id).exports
+      }
       throw new Error(
         `client-modules: cannot resolve "${specifier}" — not a materialized module, `
         + 'and not a row in the boot graph (the runtime mirror of the bundle purity gate)',
@@ -404,6 +425,7 @@ export class ClientModuleSystem implements ClientModuleLoader {
     }
     return this.recordingImportError(id, async () => {
       await this.arriveGraphRow(row)
+      await this.loadStaticChunks(id)
       return this.materialize(id).exports
     })
   }

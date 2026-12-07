@@ -20,13 +20,13 @@ import {
   type RowToastInjected, type SessionArchiveConfirmInjected, type SessionRenameDialogInjected,
   type WorkspaceViewStoreHandle,
 } from '../src/client/contract/slots.ts'
-import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
-import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.tsx'
-import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
-import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
-import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
+import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.ts'
+import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.ts'
+import { PinSessionRowButton } from '../src/client/session-actions/PinSession.ts'
+import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.ts'
+import { RowActionToast } from '../src/client/session-actions/RowActionToast.ts'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../src/client/contract/toast.ts'
-import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
+import { WorkspacePicker } from '../src/client/WorkspacePicker.ts'
 import { FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { SECTION_HOOK_CONTEXT, SECTION_INJECT } from './section-scroller.client.ts'
@@ -235,7 +235,7 @@ function viewInstance(slots: SlotRegistry) {
 }
 
 /** Let the injected callbacks' Host-call chains settle: one macrotask drains every pending microtask. */
-const settled = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
+const settled = (): Promise<void> => new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, 0) })
 
 describe('ui-workspace apply', () => {
   it('declares the services it drives', () => {
@@ -250,7 +250,7 @@ describe('ui-workspace apply', () => {
     onTestFinished(() => b.ctx.fiber.dispose())
     const provideRoot = vi.spyOn(b.slots, 'provideRoot')
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
-    const keyed = provideRoot.mock.calls.map(([contribution]) => contribution.keyedHooks?.['workspaceAccess']).find(Boolean)
+    const keyed = provideRoot.mock.calls.map(([contribution]) => contribution.keyedSources?.['workspaceAccess']).find(Boolean)
     // `useWorkspaceAccess(workspaceId, action)` reads the Workspace resource's answer; a call without an action names no source.
     expect(keyed?.('w1', 'workspace/follow')).toBe(ALLOWED)
     expect(b.accessSource).toHaveBeenCalledWith('workspace', 'w1', 'workspace/follow')
@@ -284,10 +284,10 @@ describe('ui-workspace apply', () => {
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
     const face = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     await vi.waitFor(() => {
-      expect(face.hooks.toast.getSnapshot()).toMatchObject({ kind: 'defaultWorkspaceFailed' })
+      expect(face.sources.toast.getSnapshot()).toMatchObject({ kind: 'defaultWorkspaceFailed' })
     })
     face.dismissToast()
-    expect(face.hooks.toast.getSnapshot()).toBeNull()
+    expect(face.sources.toast.getSnapshot()).toBeNull()
   })
 
   it('registers browser and pickers for declarations arriving before or after apply', async () => {
@@ -318,7 +318,7 @@ describe('ui-workspace apply', () => {
     // The menu list binds the row's open state into every entry's hook; the
     // hover-button list carries no common face.
     expect(b.slots.spec(MENU_ITEM)).toEqual({
-      kind: 'list', scope: 'root', inject: { hooks: { menuOpenState: menuOpenStateFactory, shortcuts: b.ctx.shortcuts.catalog } },
+      kind: 'list', scope: 'root', inject: { sources: { menuOpenState: menuOpenStateFactory, shortcuts: b.ctx.shortcuts.catalog } },
     })
     expect(b.slots.spec(ROW_ACTION)).toEqual({ kind: 'list', scope: 'root' })
     expect(b.slots.spec('sidebar.session.row.trailing')).toEqual({ kind: 'list', scope: 'root', inline: true })
@@ -381,11 +381,11 @@ describe('ui-workspace apply', () => {
       action.toggleRead(sid('cold'))
       await Promise.resolve()
       expect(b.status.mark).toHaveBeenLastCalledWith(sid('cold'), unread)
-      expect(toast.hooks.toast.getSnapshot()).toBeNull()
+      expect(toast.sources.toast.getSnapshot()).toBeNull()
     }
     b.status.table.set(new Map())
     action.toggleRead(sid('cold'))
-    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'readingFailed' }) })
+    await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'readingFailed' }) })
     expect(b.status.mark).toHaveBeenLastCalledWith(sid('cold'), true)
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.binding).not.toHaveBeenCalled()
@@ -407,7 +407,7 @@ describe('ui-workspace apply', () => {
     onTestFinished(() => { vi.unstubAllGlobals() })
     await action.copySessionId(sid('cold-session'))
     expect(writeText).toHaveBeenCalledExactlyOnceWith('cold-session')
-    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: accepted ? 'sessionIdCopied' : 'sessionIdCopyFailed' })
+    expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: accepted ? 'sessionIdCopied' : 'sessionIdCopyFailed' })
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.using).not.toHaveBeenCalled()
     expect(b.binding).not.toHaveBeenCalled()
@@ -434,33 +434,33 @@ describe('ui-workspace apply', () => {
     }
 
     browser.notifyArchivedNotOpenable()
-    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archivedNotOpenable' })
+    expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'archivedNotOpenable' })
     b.fork.mockRejectedValueOnce(new SessionForkError(
       new RemoteError('session/fork-unavailable', 'no completed turn', { sessionId: sid('source') }), sid('source'),
     ))
     invoke()
     await vi.waitFor(() => {
-      expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'shortcutForkFailed', reason: 'unavailable' })
+      expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'shortcutForkFailed', reason: 'unavailable' })
     })
     expect(b.fork).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('source'), increaseTitle: true })
     expect(warning).not.toHaveBeenCalled()
-    const unavailable = toast.hooks.toast.getSnapshot()
+    const unavailable = toast.sources.toast.getSnapshot()
     b.fork.mockRejectedValueOnce(new Error('connection closed'))
     invoke()
     await vi.waitFor(() => {
-      expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'shortcutForkFailed', reason: 'failed' })
+      expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'shortcutForkFailed', reason: 'failed' })
     })
-    expect(toast.hooks.toast.getSnapshot()).not.toBe(unavailable)
+    expect(toast.sources.toast.getSnapshot()).not.toBe(unavailable)
     expect(warning).toHaveBeenCalledExactlyOnceWith('session fork rejected:', expect.any(Error))
-    const failure = toast.hooks.toast.getSnapshot()
+    const failure = toast.sources.toast.getSnapshot()
     removeBrowser()
     expect(b.slots.entries('sidebar.workspaces')).toEqual([])
     expect(entry(b.slots, 'shell.overlay', 'workspace.row-toast').component).toBe(RowActionToast)
-    expect(toast.hooks.toast.getSnapshot()).toBe(failure)
+    expect(toast.sources.toast.getSnapshot()).toBe(failure)
     browser.notifyArchivedNotOpenable()
-    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archivedNotOpenable' })
+    expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'archivedNotOpenable' })
     toast.dismissToast()
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
     expect(browser).not.toHaveProperty('dismissForkError')
   })
 
@@ -472,24 +472,24 @@ describe('ui-workspace apply', () => {
     const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
     const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
     const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
-    const pinned = pin.hooks.pinned.getSnapshot()
-    const archived = pin.hooks.archived.getSnapshot()
+    const pinned = pin.sources.pinned.getSnapshot()
+    const archived = pin.sources.archived.getSnapshot()
     expect(pinned).toEqual(new Set(['one']))
     expect(archived).toEqual(new Set(['two']))
     // One source per set, shared by every entry and held while the snapshot stands.
-    expect(pin.hooks.pinned.getSnapshot()).toBe(pinned)
-    expect(pinButton.hooks.pinned.getSnapshot()).toBe(pinned)
-    expect(archive.hooks.archived.getSnapshot()).toBe(archived)
+    expect(pin.sources.pinned.getSnapshot()).toBe(pinned)
+    expect(pinButton.sources.pinned.getSnapshot()).toBe(pinned)
+    expect(archive.sources.archived.getSnapshot()).toBe(archived)
     // Subscriptions ride the Workspace Controller's list source.
     const listener = vi.fn()
-    const unsubscribe = pin.hooks.pinned.subscribe(listener)
+    const unsubscribe = pin.sources.pinned.subscribe(listener)
     expect(b.workspacesSubscribe).toHaveBeenCalledWith(listener)
     unsubscribe()
 
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [], [sid('one'), sid('two')]))
-    expect(pin.hooks.pinned.getSnapshot()).toEqual(new Set(['one', 'two']))
-    expect(pin.hooks.pinned.getSnapshot()).not.toBe(pinned)
-    expect(archive.hooks.archived.getSnapshot()).toEqual(new Set())
+    expect(pin.sources.pinned.getSnapshot()).toEqual(new Set(['one', 'two']))
+    expect(pin.sources.pinned.getSnapshot()).not.toBe(pinned)
+    expect(archive.sources.archived.getSnapshot()).toEqual(new Set())
   })
 
   it('pins through the navigation service, which fronts the Session in its group and the flat list of the browser view', async () => {
@@ -514,7 +514,7 @@ describe('ui-workspace apply', () => {
     })
     // The saved positions lead without leaving Last updated, and a successful pin raises no notice.
     expect(view.getSnapshot().orderBy).toBe('updated')
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
 
     // The hover button's face is the same behavior.
     const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
@@ -530,7 +530,7 @@ describe('ui-workspace apply', () => {
     expect(b.unpinSession).toHaveBeenCalledWith('one')
     await settled()
     expect(view.getSnapshot().sessionOrderByAccount).toBe(before)
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
   })
 
   it('raises the pin and unpin failure notices and writes no order', async () => {
@@ -545,10 +545,10 @@ describe('ui-workspace apply', () => {
 
     b.pinSession.mockRejectedValueOnce(new Error('pin wire down'))
     pin.pinSession(sid('one'))
-    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'pinFailed', seq: 1 }) })
+    await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'pinFailed', seq: 1 }) })
     b.unpinSession.mockRejectedValueOnce(new Error('unpin wire down'))
     pin.unpinSession(sid('one'))
-    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'unpinFailed', seq: 2 }) })
+    await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'unpinFailed', seq: 2 }) })
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
   })
 
@@ -564,14 +564,14 @@ describe('ui-workspace apply', () => {
     archive.archiveSession(sid('one'))
     expect(archiveSession).toHaveBeenCalledWith('one')
     await vi.waitFor(() => {
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
+      expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
     })
     // The menu row's face is the same behavior; a restore raises no notice.
     const archiveRow = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
     archiveRow.unarchiveSession(sid('one'))
     expect(unarchiveSession).toHaveBeenCalledWith('one')
     await settled()
-    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
+    expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
 
     const archiveRejection = new Error('archive exploded')
     const unarchiveRejection = new Error('unarchive exploded')
@@ -587,7 +587,7 @@ describe('ui-workspace apply', () => {
       warn.mockRestore()
     }
     // A rejected archive raises no notice.
-    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
+    expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
   })
 
   it('turns the Host\'s running-work refusal into the stop-and-archive confirmation, which archives with stopActivity', async () => {
@@ -610,19 +610,19 @@ describe('ui-workspace apply', () => {
     try {
       archive.archiveSession(sid('busy'))
       await vi.waitFor(() => {
-        expect(confirm.hooks.archiveRequest.getSnapshot()).toEqual({ sessionId: 'busy', displayTitle: 'Busy session', activity })
+        expect(confirm.sources.archiveRequest.getSnapshot()).toEqual({ sessionId: 'busy', displayTitle: 'Busy session', activity })
       })
       // The refusal is a question, not a diagnostic, and nothing is archived yet.
       expect(warn).not.toHaveBeenCalled()
-      expect(toast.hooks.toast.getSnapshot()).toBeNull()
+      expect(toast.sources.toast.getSnapshot()).toBeNull()
       expect(archiveSession).toHaveBeenCalledWith('busy')
 
       // Cancelling settles the request; confirming asks the Host to stop the work.
       confirm.settleSessionArchive()
-      expect(confirm.hooks.archiveRequest.getSnapshot()).toBeNull()
+      expect(confirm.sources.archiveRequest.getSnapshot()).toBeNull()
       await confirm.stopAndArchiveSession(sid('busy'))
       expect(archiveSession).toHaveBeenLastCalledWith('busy', { stopActivity: true })
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'stoppedAndArchived', sessionId: 'busy', seq: 1 })
+      expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'stoppedAndArchived', sessionId: 'busy', seq: 1 })
     } finally {
       warn.mockRestore()
     }
@@ -638,14 +638,14 @@ describe('ui-workspace apply', () => {
     const view = viewInstance(b.slots)
 
     // The browser raises the not-openable notice into the same entry, and the source notifies.
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
     const noticed = vi.fn()
-    const unsubscribe = toast.hooks.toast.subscribe(noticed)
+    const unsubscribe = toast.sources.toast.subscribe(noticed)
     browser.notifyArchivedNotOpenable()
-    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedNotOpenable', seq: 1 })
+    expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archivedNotOpenable', seq: 1 })
     expect(noticed).toHaveBeenCalledOnce()
     toast.dismissToast()
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
     unsubscribe()
 
     expect(view.getSnapshot().archivedFilter).toBe('default')
@@ -692,15 +692,15 @@ describe('ui-workspace apply', () => {
     // The rename row raises the request the dialog entry reads; settling clears it.
     const rename = sessionMenuActions(b.ctx)
     const dialog = faceOf(entry(b.slots, 'shell.overlay', 'workspace.session-rename')) as SessionRenameDialogInjected
-    expect(dialog.hooks.renameRequest.getSnapshot()).toBeNull()
+    expect(dialog.sources.renameRequest.getSnapshot()).toBeNull()
     const requested = vi.fn()
-    const unsubscribeRequest = dialog.hooks.renameRequest.subscribe(requested)
+    const unsubscribeRequest = dialog.sources.renameRequest.subscribe(requested)
     rename.requestSessionRename('session' as never, 'Old title')
-    expect(dialog.hooks.renameRequest.getSnapshot()).toEqual({ sessionId: 'session', currentTitle: 'Old title' })
+    expect(dialog.sources.renameRequest.getSnapshot()).toEqual({ sessionId: 'session', currentTitle: 'Old title' })
     expect(requested).toHaveBeenCalled()
     unsubscribeRequest()
     dialog.settleSessionRename()
-    expect(dialog.hooks.renameRequest.getSnapshot()).toBeNull()
+    expect(dialog.sources.renameRequest.getSnapshot()).toBeNull()
     // The dialog's rename hop reaches the Session face and rethrows a business error.
     await dialog.renameSession('session' as never, 'renamed session')
     expect(b.using).toHaveBeenCalledWith('session', { source: 'workspaceOperation' }, expect.any(Function))
@@ -714,7 +714,7 @@ describe('ui-workspace apply', () => {
     // restores from its search results, and carries none of the row verbs itself.
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
     browser.requestSessionRename('session' as never, 'Row title')
-    expect(dialog.hooks.renameRequest.getSnapshot()).toEqual({ sessionId: 'session', currentTitle: 'Row title' })
+    expect(dialog.sources.renameRequest.getSnapshot()).toEqual({ sessionId: 'session', currentTitle: 'Row title' })
     for (const verb of ['forkSession', 'archiveSession', 'pinSession', 'unpinSession', 'renameSession', 'undoArchive', 'showArchived']) {
       expect(browser).not.toHaveProperty(verb)
     }
@@ -746,7 +746,7 @@ describe('ui-workspace apply', () => {
       const { onCreated, ...payload } = request
       expect(payload).toEqual({ sessionId: 'source', increaseTitle: true, allowMigration: false })
       expect(onCreated).toBeTypeOf('function')
-      expect(toast.hooks.toast.getSnapshot()).toBeNull()
+      expect(toast.sources.toast.getSnapshot()).toBeNull()
       expect(b.retain).not.toHaveBeenCalled()
       expect(b.selectPanel).not.toHaveBeenCalled()
     },
@@ -766,7 +766,7 @@ describe('ui-workspace apply', () => {
 
     fork.forkSession(sid('source'))
     await vi.waitFor(() => {
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'forkRequiresOpen', sessionId: 'source', seq: 1 })
+      expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'forkRequiresOpen', sessionId: 'source', seq: 1 })
     })
 
     expect(b.fork).toHaveBeenCalledOnce()
@@ -796,7 +796,7 @@ describe('ui-workspace apply', () => {
       const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
       fork.forkSession(sid('source'))
       await vi.waitFor(() => {
-        expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'forkRequiresOpen', sessionId: 'source', seq: 1 })
+        expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'forkRequiresOpen', sessionId: 'source', seq: 1 })
       })
       if (timing === 'after the notice') b.setWorkspaces(workspaceState([], [sid('source')]))
 
@@ -804,7 +804,7 @@ describe('ui-workspace apply', () => {
       ;(faceOf(b.slots.entries('workspace.toast').find(row => row.options.key === 'forkRequiresOpen')!) as ToastDisplayInjected<'forkRequiresOpen'>)
         .display({ kind: 'forkRequiresOpen', sessionId: sid('source'), seq: 1 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
 
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedNotOpenable', seq: 2 })
+      expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archivedNotOpenable', seq: 2 })
       expect(b.retain).not.toHaveBeenCalled()
       expect(b.fork).toHaveBeenCalledOnce()
       expect(b.selectPanel).not.toHaveBeenCalled()
@@ -832,7 +832,7 @@ describe('ui-workspace apply', () => {
     const { onCreated, ...payload } = request
     expect(payload).toEqual({ sessionId: 'source', increaseTitle: true, allowMigration: false })
     expect(onCreated).toBeTypeOf('function')
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.selectPanel).not.toHaveBeenCalled()
   })
@@ -862,7 +862,7 @@ describe('ui-workspace apply', () => {
     expect(forkSession).toHaveBeenCalledOnce()
     await expect(forkSession.mock.results[0]!.value).rejects.toBe(error)
 
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
     expect(b.fork).toHaveBeenCalledOnce()
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.selectPanel).not.toHaveBeenCalled()
@@ -911,19 +911,19 @@ describe('ui-workspace apply', () => {
 
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
     const picker = faceOf(b.slots.entries('conversation.hero.workspace')[0]!) as WorkspacePickerInjected
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
-    expect(browser.hooks.hostInfo.getSnapshot()).toMatchObject({ home: undefined })
-    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.sources.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.sources.hostInfo.getSnapshot()).toMatchObject({ home: undefined })
+    expect(picker.sources.directoryFlow.getSnapshot()).toBe(false)
     // A flow occupant flips exactly its own surface, and the source notifies.
     const notified = vi.fn()
-    const unsubscribe = browser.hooks.directoryFlow.subscribe(notified)
+    const unsubscribe = browser.sources.directoryFlow.subscribe(notified)
     const dispose = b.slots.register({ name: 'sidebar.workspaces.directoryFlow' } as never, () => null)
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(true)
-    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.sources.directoryFlow.getSnapshot()).toBe(true)
+    expect(picker.sources.directoryFlow.getSnapshot()).toBe(false)
     await Promise.resolve()
     expect(notified).toHaveBeenCalled()
     dispose()
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.sources.directoryFlow.getSnapshot()).toBe(false)
     unsubscribe()
   })
 
@@ -995,13 +995,13 @@ it('keeps one archive notice for queued cleanup and replaces it on failure', asy
     return { text: '已归档，工作树将被清理', tone: 'success' }
   })
   archive.archiveSession(sid('one'))
-  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树将被清理', seq: 1 }) })
+  await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树将被清理', seq: 1 }) })
   b.setWorkspaces(workspaceState([], [sid('one')]))
   b.ctx.emit('workspace/archive-followup-failed', sid('one'), '已归档，工作树清理失败')
-  expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树清理失败', tone: 'warning', seq: 2 })
+  expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树清理失败', tone: 'warning', seq: 2 })
   b.setWorkspaces(workspaceState([]))
   b.ctx.emit('workspace/archive-followup-failed', sid('one'), 'late failure')
-  expect(toast.hooks.toast.getSnapshot()?.seq).toBe(2)
+  expect(toast.sources.toast.getSnapshot()?.seq).toBe(2)
 })
 
 it('returns to the ordinary archive notice when a queued cleanup settles without acting', async () => {
@@ -1016,15 +1016,15 @@ it('returns to the ordinary archive notice when a queued cleanup settles without
     return { text: '已归档，工作树将被清理', tone: 'success' }
   })
   archive.archiveSession(sid('one'))
-  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树将被清理', seq: 1 }) })
+  await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toMatchObject({ kind: 'archived', message: '已归档，工作树将被清理', seq: 1 }) })
   b.setWorkspaces(workspaceState([], [sid('one')]))
   b.ctx.emit('workspace/archive-followup-settled', sid('one'))
-  const settled = toast.hooks.toast.getSnapshot()
+  const settled = toast.sources.toast.getSnapshot()
   expect(settled).toMatchObject({ kind: 'archived', seq: 2 })
   expect(settled).not.toHaveProperty('message')
   b.setWorkspaces(workspaceState([]))
   b.ctx.emit('workspace/archive-followup-settled', sid('one'))
-  expect(toast.hooks.toast.getSnapshot()?.seq).toBe(2)
+  expect(toast.sources.toast.getSnapshot()?.seq).toBe(2)
 })
 
 it('falls back to the ordinary notice when a follow-up notice provider fails', async () => {
@@ -1038,7 +1038,7 @@ it('falls back to the ordinary notice when a follow-up notice provider fails', a
   const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
   const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
   archive.archiveSession(sid('one'))
-  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 }) })
+  await vi.waitFor(() => { expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 }) })
   expect(warning).toHaveBeenCalledWith('session archive notice unavailable:', failure)
   warning.mockRestore()
 })
@@ -1055,23 +1055,23 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   await menu.ready
   expect(menu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.rename/rename', 'workspace.delete/delete'])
   menu.select('workspace.rename/rename')
-  expect(browser.hooks.workspaceActionRequest.getSnapshot()).toEqual({ action: 'rename', workspaceId: 'alpha', displayTitle: 'Alpha', storedTitle: 'alpha' })
+  expect(browser.sources.workspaceActionRequest.getSnapshot()).toEqual({ action: 'rename', workspaceId: 'alpha', displayTitle: 'Alpha', storedTitle: 'alpha' })
   browser.settleWorkspaceAction()
   const removed = b.ctx.contextMenus.resolve(target)
   await removed.ready
   b.setWorkspaces(workspaceState([]))
   removed.select('workspace.delete/delete')
-  expect(browser.hooks.workspaceActionRequest.getSnapshot()).toBeNull()
+  expect(browser.sources.workspaceActionRequest.getSnapshot()).toBeNull()
   b.setWorkspaces(workspaceState([workspace('alpha', [])]))
   const denied = b.ctx.contextMenus.resolve(target)
   await denied.ready
   b.accessSource.mockReturnValueOnce(createSnapshotStore(false))
   denied.select('workspace.delete/delete')
-  expect(browser.hooks.workspaceActionRequest.getSnapshot()).toBeNull()
+  expect(browser.sources.workspaceActionRequest.getSnapshot()).toBeNull()
   const deletion = b.ctx.contextMenus.resolve(target)
   await deletion.ready
   deletion.select('workspace.delete/delete')
-  expect(browser.hooks.workspaceActionRequest.getSnapshot()?.action).toBe('delete')
+  expect(browser.sources.workspaceActionRequest.getSnapshot()?.action).toBe('delete')
   const pending = b.ctx.contextMenus.resolve(target)
   await pending.ready
   await fiber.dispose()

@@ -2,7 +2,7 @@
 import { Effect, Exit, Scope } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BrowserHost } from '@effect/ui/html'
-import { TrajectoryToolbarEffect } from '../src/client/TrajectoryToolbar.component.ts'
+import { TrajectoryToolbar } from '../src/client/TrajectoryToolbar.ts'
 import type { NS } from '../src/client/locales.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 
@@ -67,14 +67,14 @@ async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): P
   Effect.runFork(
     Effect.provideService(
       Effect.gen(function* () {
-        yield* BrowserHost.mountEffect(TrajectoryToolbarEffect, props, container, { head: false, key: `test-toolbar-${scopes.length}` })
+        yield* BrowserHost.mountEffect(TrajectoryToolbar, props, container, { head: false, key: `test-toolbar-${scopes.length}` })
         yield* Effect.never
       }),
       Scope.Scope,
       scope,
     ),
   )
-  await new Promise(resolve => setTimeout(resolve, 80))
+  await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 80))
   const root = container.firstElementChild as HTMLElement
   expect(root).not.toBeNull()
   return { root, clicks, search }
@@ -89,7 +89,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('TrajectoryToolbarEffect', () => {
+describe('TrajectoryToolbar', () => {
   it('renders the toolbar role, labels, and fold buttons', async () => {
     const { root } = await mountToolbar()
     expect(root.getAttribute('role')).toBe('toolbar')
@@ -150,7 +150,7 @@ describe('TrajectoryToolbarEffect', () => {
     expect(input.value).toBe('deploy')
     input.value = 'plan'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
     expect(search).toHaveBeenCalledWith('plan')
   })
 })

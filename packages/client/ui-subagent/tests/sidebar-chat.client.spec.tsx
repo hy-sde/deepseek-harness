@@ -15,8 +15,8 @@ import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import {
   ConversationSlotPanel, FixedChatConversationView, parseSubagentChatAddress,
   registerSidebarChat, sessionChatAddress, subagentChatAddress, SUBAGENT_CHAT_ID, type SidebarChatTabProps,
-} from '../src/client/sidebar-chat/index.tsx'
-import { SidebarChatTab } from '../src/client/sidebar-chat/index.tsx'
+} from '../src/client/sidebar-chat/index.ts'
+import { SidebarChatTab } from '../src/client/sidebar-chat/index.ts'
 
 const PARENT = 'parent/a' as SessionId
 const CHILD = 'child#1' as SessionId
@@ -68,7 +68,7 @@ describe('Sidebar chat registration', () => {
     const release = vi.fn()
     const reference = {
       sessionId: CHILD,
-      ready: Promise.resolve(undefined),
+      ready: Promise.resolve(),
       release,
       [Symbol.dispose]: release,
     } as unknown as SessionReference

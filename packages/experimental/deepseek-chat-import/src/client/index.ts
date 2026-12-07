@@ -5,7 +5,7 @@ import { mountImport } from './mount.ts'
 import type { DeepseekChatImportKey } from './locales.ts'
 
 export { inject } from './mount.ts'
-export type { DeepseekChatImportInjected, DeepseekChatImportOutcome, ImportSessionsActionProps } from './ImportSessions.tsx'
+export type { DeepseekChatImportInjected, DeepseekChatImportOutcome, ImportSessionsActionProps } from './ImportSessions.ts'
 export type { DeepseekChatImportKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

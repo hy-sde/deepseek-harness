@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { EntryMenuContent, type EntryMenuInjected, type EntryRegion } from './EntryMenuContent.tsx'
+import { EntryMenuContent, type EntryMenuInjected, type EntryRegion } from './EntryMenuContent.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -39,7 +39,7 @@ export function apply(ctx: Context): void {
   })
   const injected = (region: EntryRegion): EntryMenuInjected => ({
     region,
-    hooks: { pluginNavigation },
+    sources: { pluginNavigation },
     browsePlugins: () => {
       ctx.get('productAnalytics')?.track('more_menu_item_click', { region, action: 'browse_plugins' })
       ctx.get('pluginNavigation')?.openList()

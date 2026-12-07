@@ -8,7 +8,7 @@
  * makes a reload safe.
  */
 import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
-import { RemoteError, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError } from './helpers.ts'
 import type { SyncedConfigValues } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -16,28 +16,27 @@ import { Context } from '@deepseek-ai/cordis'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { TEXTPREVIEW_ID, TEXTPREVIEW_KIND } from '../src/client/definition.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { OfficeFontAction } from '../src/client/office/OfficeFontAction.tsx'
-import { OfficeBody } from '../src/client/office/OfficeBody.tsx'
-import { SummaryPreview, SummaryTitle } from '../src/client/SummaryPreview.tsx'
-import { TextPreview } from '../src/client/TextPreview.tsx'
-import { TextTitle } from '../src/client/TextTitle.tsx'
-import { TextBody } from '../src/client/text/TextBody.tsx'
+import { OfficeFontAction } from '../src/client/office/OfficeFontAction.ts'
+import { OfficeBody } from '../src/client/office/OfficeBody.ts'
+import { SummaryPreview, SummaryTitle } from '../src/client/SummaryPreview.ts'
+import { TextPreview } from '../src/client/document/TextPreview.ts'
+import { TextTitle } from '../src/client/TextTitle.ts'
+import { TextBody } from '../src/client/text/TextBody.ts'
 import { PLAIN_BODY_ID } from '../src/client/text/index.ts'
-import { MarkdownBody } from '../src/client/markdown/MarkdownBody.tsx'
+import { MarkdownBody } from '../src/client/markdown/MarkdownBody.ts'
 import { MARKDOWN_BODY_ID } from '../src/client/markdown/index.ts'
-import { HtmlBody } from '../src/client/html/HtmlBody.tsx'
+import { HtmlBody } from '../src/client/html/HtmlBody.ts'
 import { HTML_BODY_ID } from '../src/client/html/index.ts'
-import { ImageBody } from '../src/client/image/ImageBody.tsx'
+import { ImageBody } from '../src/client/image/ImageBody.ts'
 import { IMAGE_BODY_ID } from '../src/client/image/index.ts'
-import { LazyPdfBody } from '../src/client/pdf/LazyPdfBody.tsx'
-import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.tsx'
+import { LazyPdfBody } from '../src/client/pdf/LazyPdfBody.ts'
+import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.ts'
 import { PDF_BODY_ID } from '../src/client/pdf/index.ts'
-import { CodeBody } from '../src/client/code/CodeBody.tsx'
+import { CodeBody } from '../src/client/code/CodeBody.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
-import type { textFace } from '../src/client/face.ts'
+import type { textFace } from '../src/client/document/face.ts'
 import type { TextStore } from '../src/client/store.ts'
 import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from '../src/defaults.ts'
-import type { DocumentPreviewConfig } from '../src/types.ts'
 import { FILE, SESSION, TAB_ID, byteResult, createResources, page } from './fixtures.client.ts'
 
 interface Recorded {
@@ -81,7 +80,10 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   ctx.provide('locale', locale as never)
   ctx.provide('remote', { workspaceFiles: { read, readBytes } } as never)
   ctx.provide('remote.workspaceFiles', { read, readBytes } as never)
-  const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig<DocumentPreviewConfig>(values))
+  const fiber = ctx.plugin(
+    { inject: [...inject], apply },
+    { office: { get: () => values.office }, excel: { get: () => values.excel } } as never,
+  )
   onTestFinished(async () => { await fiber.dispose() })
   await fiber.await()
   return { ctx, tabs, registered, dictionaries, fiber, read, readBytes }
