@@ -585,8 +585,12 @@ describe('inline anchors', () => {
     const inline = await mount(runtime, 'k.inline')
     const block = await mount(runtime, 'k.single')
     try {
-      expect(inline.container.querySelector('[data-slot="k.inline"]')?.tagName).toBe('SPAN')
-      expect(block.container.querySelector('[data-slot="k.single"]')?.tagName).toBe('DIV')
+      const inlineAnchor = inline.container.querySelector('[data-slot="k.inline"]') as HTMLElement
+      const blockAnchor = block.container.querySelector('[data-slot="k.single"]') as HTMLElement
+      expect(inlineAnchor.tagName).toBe('SPAN')
+      expect(blockAnchor.tagName).toBe('DIV')
+      expect(inlineAnchor.style.display).toBe('contents')
+      expect(blockAnchor.style.display).toBe('contents')
     } finally {
       await close(inline.scope, inline.container)
       await close(block.scope, block.container)

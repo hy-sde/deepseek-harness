@@ -82,20 +82,21 @@ export const ContextMenuButton = Html.component({
     if (!h.reads.kinds.includes(props.target.kind)) return h.text('')
     const id = h.id('button')
     const expanded = h.reads.opener === id
-    const anchor = h.button
+    const anchor = (props.size === 'sm'
+      ? Button(h, { size: 'sm', className: props.className })
+      : h.button.class(props.className ?? false))
       .attr('type', 'button')
       .attr('data-context-menu-trigger', '')
       .attr('aria-label', props.label)
       .attr('aria-haspopup', 'menu')
       .attr('aria-expanded', expanded ? 'true' : 'false')
-      .class(props.className ?? false)
       .onMount(ButtonGesture({ button: id, target: props.target, toggle: props.toggle }) as never)
-    if (props.size !== 'sm') return anchor.children(IconEllipsisOutlineRegular(h, { props: {} }))
-    const control = Button(h, { size: 'sm' }).children(ButtonIcon(h).children(IconEllipsisOutlineRegular(h, { props: {} })))
+    const icon = IconEllipsisOutlineRegular(h, { props: {} })
+    if (props.size !== 'sm') return anchor.children(icon)
     return Tooltip(h, {
       props: { label: props.label, side: 'bottom', align: 'end', portal: true },
       view: tip => h.span.style({ display: 'contents' }).children(
-        tip.trigger(anchor.children(control)),
+        tip.trigger(anchor.children(ButtonIcon(h).children(icon))),
         tip.open ? tip.popup(h.span) : null,
       ),
     })

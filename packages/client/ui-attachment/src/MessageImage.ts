@@ -243,26 +243,29 @@ export const MessageImage = Html.component({
       )
     const decorate: ContextMenuPart | undefined = props.contextMenuPart?.(target)
     const frame = decorate === undefined ? rawFrame : decorate(rawFrame)
-    return h.span.style({ display: 'contents' }).children(
-      (fit === undefined ? frame : frame.style({ width: `${String(fit.width)}px`, height: `${String(fit.height)}px` }))
-        .key('frame')
-        .onMount(MessageLoad({ attachment, load: props.load, attempt: model.attempt })
-          .pipe(Mount.map((result): MessageImageMessage => result._tag === 'Loaded'
-            ? MessageImageEvents.Loaded({ attempt: result.attempt, url: result.url })
-            : MessageImageEvents.Failed({ attempt: result.attempt })))),
-      model.open && src !== null
-        ? ImageLightbox(h, {
-          key: 'lightbox',
-          props: {
-            src, alt: label, labels: props.labels.lightbox,
-            contextMenuPart: lightboxPart,
-            contextMenuTarget: target,
-            contextMenuProps: { tabIndex: 0 },
-          },
-          onEmit: { RequestedClose: () => MessageImageEvents.Close() },
-        })
-        : null,
-    )
+    // The frame may already carry the context-menu trigger mount from its
+    // decorator; this wrapper keeps the attachment load as its own mount.
+    return h.span.style({ display: 'contents' })
+      .onMount(MessageLoad({ attachment, load: props.load, attempt: model.attempt })
+        .pipe(Mount.map((result): MessageImageMessage => result._tag === 'Loaded'
+          ? MessageImageEvents.Loaded({ attempt: result.attempt, url: result.url })
+          : MessageImageEvents.Failed({ attempt: result.attempt }))))
+      .children(
+        (fit === undefined ? frame : frame.style({ width: `${String(fit.width)}px`, height: `${String(fit.height)}px` }))
+          .key('frame'),
+        model.open && src !== null
+          ? ImageLightbox(h, {
+            key: 'lightbox',
+            props: {
+              src, alt: label, labels: props.labels.lightbox,
+              contextMenuPart: lightboxPart,
+              contextMenuTarget: target,
+              contextMenuProps: { tabIndex: 0 },
+            },
+            onEmit: { RequestedClose: () => MessageImageEvents.Close() },
+          })
+          : null,
+      )
   },
 })
 

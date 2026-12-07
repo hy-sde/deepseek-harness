@@ -2,15 +2,16 @@
  * Sidebar shell: column geometry and global panel navigation. The shell owns the
  * brand row, New Session, the panel strip, and the seats inside them.
  */
-import { Command, Component, Mount } from '@effect/ui'
+import { Command, Component, Mount, Subscription } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
 import { FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, Menu, MenuPopup, Toast, Tooltip, componentProps, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SidebarPanelMetadata, SidebarRootComponentProps } from './contract/slots.ts'
 import type { PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { FIXED_PANEL_ID } from './panel-pins.ts'
+import { createScrollHandoff } from './scroll-handoff.ts'
 import css from './SidebarRoot.module.css'
 
 /** Format complete-build metadata for the local brand badge. */
@@ -38,6 +39,12 @@ const accessRead = atomRead('SidebarRoot.canStartSession', (value: boolean) => v
 interface SidebarModel {
   readonly copied: number | null
   readonly menuOpen: boolean
+  /** Whether the wide content has finished fading and the rail layout may render. */
+  readonly settled: boolean
+  /** Whether the current collapse is live, so the rail content enters instead of appearing static. */
+  readonly railIn: boolean
+  /** One wheel/drag hand-off between the sidebar viewport and its section scroller. */
+  readonly scrollHandoff: ReturnType<typeof createScrollHandoff>
 }
 
 const SidebarMessage = Schema.Union([
@@ -49,6 +56,7 @@ const SidebarMessage = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('CopyVersion'), version: Schema.String }),
   Schema.Struct({ _tag: Schema.Literal('Copied') }),
   Schema.Struct({ _tag: Schema.Literal('ToastDone') }),
+  Schema.Struct({ _tag: Schema.Literal('Settle'), settled: Schema.Boolean }),
 ])
 
 /** Runs a void owner callback as a silent side-effect Command. */
@@ -70,6 +78,14 @@ const DrawerKeys = Mount.make('SidebarDrawerKeys', { args: { active: Schema.Bool
     return Component.noop
   })))
 
+/** Bind the sidebar's own scroll hand-off to its viewport element. */
+const BindViewport = Mount.make('SidebarRoot.bindViewport', {
+  args: { bind: componentProps<(element: HTMLElement | null) => void>() },
+}, (node: HTMLElement, initial: { readonly bind: (element: HTMLElement | null) => void }) => Effect.acquireRelease(
+  Effect.sync(() => { initial.bind(node) }),
+  () => Effect.sync(() => { initial.bind(null) }),
+).pipe(Effect.as(Component.noop)))
+
 /** The sidebar column. */
 export const SidebarRoot = Html.component({
   name: 'SidebarRoot',
@@ -85,7 +101,10 @@ export const SidebarRoot = Html.component({
     canStartSession: { owner: accessRead, select: (_model, props) => props.sources.canStartSession },
   },
 }).make({
-  init: (): SidebarModel => ({ copied: null, menuOpen: false }),
+  init: ($): SidebarModel => ({
+    copied: null, menuOpen: false, settled: $.props.collapsed, railIn: false,
+    scrollHandoff: createScrollHandoff(),
+  }),
   update: ($, message) => {
     switch (message._tag) {
       case 'Toggle': return $.run(forwardVoid('Sidebar.toggle', () => { $.props.toggleSidebar() }))
@@ -118,13 +137,25 @@ export const SidebarRoot = Html.component({
       }
       case 'Copied': return { ...$.model, copied: ($.model.copied ?? 0) + 1 }
       case 'ToastDone': return { ...$.model, copied: null }
+      case 'Settle': return { ...$.model, settled: message.settled, railIn: message.settled }
     }
+  },
+  subscriptions: ({ model, props }) => {
+    if (props.drawer || model.settled === props.collapsed) return []
+    const collapsed = props.collapsed
+    return [Subscription.make(
+      'sidebar-settle',
+      `${collapsed}`,
+      () => Stream.fromEffect(Effect.sleep(`${collapsed ? '150' : '0'} millis`).pipe(
+        Effect.as({ _tag: 'Settle' as const, settled: collapsed }),
+      )),
+    )]
   },
   view: (h, model) => {
     const props = h.props
     const { collapsed, width, drawer, t } = props
     const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
-    const wide = drawer || !collapsed
+    const wide = drawer || (windowsTitlebar ? !collapsed : !collapsed || !model.settled)
     const captionTooltipSide = windowsTitlebar ? 'bottom' : 'right'
     const newShortcut = h.reads.shortcuts.find(row => row.id === 'session.new')
     const toggleShortcut = h.reads.shortcuts.find(row => row.id === 'sidebar.left.toggle')
@@ -273,16 +304,24 @@ export const SidebarRoot = Html.component({
       .attr('aria-modal', drawer && !collapsed ? 'true' : undefined)
       .attr('aria-label', drawer ? t('navigation.label') : undefined)
       .attr('tabindex', drawer ? '-1' : undefined)
-      .class(css.root, !wide && css.collapsed, !drawer && collapsed && css.fading)
+      .class(css.root, !wide && css.collapsed, !wide && model.railIn && css.railIn, !drawer && collapsed && wide && css.fading)
       .style((wide ? { width } : {}) as Html.Style)
       .onMount(DrawerKeys({ active: drawer && !collapsed, toggleSidebar: props.toggleSidebar }))
       .children(
         darwinDesktop ? h.div.class(css.topStrip).attr('data-window-drag', '').children(toggle) : null,
         h.div.class(css.logoRow).attr('data-window-drag', '').children(wide ? brand : null, !darwinDesktop ? toggle : null),
-        h.div.class(css.regionArea).children(props.renderSlot(h, 'sidebar.workspaces', {
-          wide, expandSidebar: () => { if (collapsed) props.toggleSidebar() },
-          sectionScroller: { bindScrollerRef: () => { } },
-        })),
+        h.div.class(css.scrollRegion).children(
+          h.div
+            .class(css.scrollArea)
+            .attr('data-sidebar-scrollport', wide ? '' : undefined)
+            .onMount(BindViewport({ bind: model.scrollHandoff.bindViewportRef }) as never)
+            .children(
+              h.div.class(css.regionArea).children(props.renderSlot(h, 'sidebar.workspaces', {
+                wide, expandSidebar: () => { if (collapsed) props.toggleSidebar() },
+                sectionScroller: model.scrollHandoff.sectionScroller,
+              })),
+            ),
+        ),
         model.copied === null ? null : Toast(h, {
           key: `sidebar-copy:${model.copied}`,
           props: { text: t('version.copied'), tone: 'success' },

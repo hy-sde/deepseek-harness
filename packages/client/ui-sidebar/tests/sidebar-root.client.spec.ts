@@ -257,6 +257,7 @@ describe('SidebarRoot shell', () => {
     shell.regionOwner().expandSidebar()
     expect(shell.toggleSidebar).not.toHaveBeenCalled()
     await shell.show({ collapsed: true })
+    await new Promise((resolve) => { setTimeout(resolve, 160) })
     expect(shell.regionOwner().wide).toBe(false)
     expect(shell.settingsOwner().wide).toBe(false)
     expect(shell.footerOwner().wide).toBe(false)

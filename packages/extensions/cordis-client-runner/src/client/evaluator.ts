@@ -7,8 +7,7 @@
  * reaches the model through the load report.
  */
 
-import * as Effect from 'effect/Effect'
-import * as Schema from 'effect/Schema'
+import { Effect, Schema } from 'effect'
 import * as Html from '@effect/ui/html'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -202,7 +201,7 @@ export async function evaluateClientHalf(
     // The wrapper mirrors the host precheck exactly, so line offsets match.
     // Evaluating a definition's browser half IS this package's product: the
     // source arrived from a host process that accepted and prechecked it.
-    // oxlint-disable-next-line typescript/no-implied-eval -- see above
+    // oxlint-disable-next-line no-implied-eval -- see above
     const factory = new Function(...parameters, `return (async () => {\n${clientCode}\n})()`)
     closure = factory as (...args: unknown[]) => Promise<unknown>
   } catch (error) {

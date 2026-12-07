@@ -75,6 +75,7 @@ describe('sidebar shell snapshots', () => {
     const shell = await bench({ locale: 'en' })
     const root = shell.container.firstElementChild
     await shell.show({ collapsed: true, width: 56, drawer: false })
+    await new Promise((resolve) => { setTimeout(resolve, 160) })
     expect(getAllByRole(shell.container, 'button', 'New session')).toHaveLength(1)
     expect(shell.container).toMatchSnapshot()
     expect(shell.container.firstElementChild).toBe(root)
@@ -86,6 +87,7 @@ describe('sidebar shell snapshots', () => {
     const shell = await bench({ locale: 'en' })
     expect(shell.container).toMatchSnapshot('windows expanded')
     await shell.show({ collapsed: true, width: 0, drawer: false })
+    await new Promise((resolve) => { setTimeout(resolve, 160) })
     expect(getAllByRole(shell.container, 'button', 'New session')).toHaveLength(1)
     expect(shell.container).toMatchSnapshot('windows collapsed')
     getByRole(shell.container, 'button', 'Open sidebar')

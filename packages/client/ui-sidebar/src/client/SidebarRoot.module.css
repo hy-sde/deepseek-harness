@@ -547,24 +547,63 @@
   margin-bottom: 12px;
 }
 
-/* Region seat: always mounted so the foot never moves. Its trailing margin
-   cancels the wide shell inset so the nested scrollbar can sit at the sidebar
-   edge; the browser restores that inset inside its own rows. */
-.regionArea {
+/* Bounded region between the brand row and the foot: one viewport for the
+   section tree, so its `100cqh` cap and vertical scroller resolve here rather
+   than against the window. */
+.scrollRegion {
+  margin-top: 4px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.root:not(.collapsed) .scrollRegion {
+  container-type: size;
+}
+
+/* Sidebar viewport: navigation scrolls away before the section scroller below
+   it takes the gesture. Its trailing margin cancels the wide shell inset so the
+   nested scrollbar can sit at the sidebar edge; the browser restores that inset
+   inside its own rows. The viewport draws no scrollbar of its own while
+   expanded: the section below draws the only visible one. */
+.scrollArea {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   margin-left: -4px;
-  margin-right: calc(-1 * var(--dsh-sidebar-inline-padding));
-  padding-left: 4px;
-  overflow: hidden;
+  margin-right: calc(2px - var(--dsh-sidebar-inline-padding));
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
-.collapsed .regionArea {
-  margin-left: 0;
-  margin-right: 0;
-  padding-left: 0;
+.root:not(.collapsed) .scrollArea {
+  container-type: scroll-state;
+  scrollbar-width: none;
+}
+
+.root:not(.collapsed) .scrollArea::-webkit-scrollbar {
+  display: none;
+}
+
+/* Region seat: always mounted so the foot never moves. */
+.regionArea {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.collapsed .scrollRegion {
+  margin-top: 0;
+}
+
+.collapsed .scrollArea {
+  margin: 0;
+  overflow: visible;
 }
 
 /* Footer seats: the foot's first row opens with the New Session icon control,

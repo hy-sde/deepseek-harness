@@ -522,38 +522,40 @@ export const ModelSelect = Html.component({
               h.div.attr('id', `${id}-models`).class(css.groups, 'scrollable').attr('role', 'menu')
                 .attr('aria-label', t('menu.model')).attr('hidden', filteredGroups.length === 0 ? '' : undefined)
                 .onMount(StickyGroups({ signature: `${filteredGroups.length}:${model.query}` }))
-                .onMount(ScrollActive({ index: activeModelIndex, count: visibleModels.length }))
-                .children(filteredGroups.map((group) => {
-                  return MenuGroup(h, {
-                    key: group.id,
-                    props: { label: group.provider.name },
-                    slots: {
-                      rows: group.models.map((entry) => {
-                        const index = visibleModels.findIndex(v => v.provider === group.id && v.model === entry.id)
-                        const selected = state.current?.provider === group.id && state.current.model === entry.id
-                        return h.button.key(entry.id).attr('type', 'button').attr('role', 'menuitemradio')
-                          .attr('aria-checked', selected ? 'true' as const : 'false' as const)
-                          .attr('id', `${id}-model-${index}`).attr('tabindex', showSearch ? '-1' : '0')
-                          .attr('data-highlighted', index === activeModelIndex ? '' : undefined)
-                          .class(css.option, css.modelOption, selected ? css.selected : undefined, index === activeModelIndex
-                            ? css.optionActive : undefined)
-                          .attr('title', entry.name).prop('disabled', busy)
-                          .on('focus', { _tag: 'Highlight', index })
-                          .on('click', { _tag: 'Choose', provider: group.id, model: entry.id })
-                          .children(
-                            h.span.class(css.optionCopy).children(
-                              h.span.class(css.modelName).children(renderModelLabel(group.provider, entry, 'option', selected)),
-                            ),
-                            h.span.class(css.check).children(
-                              pending?.provider === group.id && pending.model === entry.id
-                                ? StateDot(h, { props: { state: 'ongoing' } })
-                                : selected ? IconCheckOutlineRegular(h, {}) : null,
-                            ),
-                          )
-                      }),
-                    },
-                  })
-                })),
+                .children(h.div.style({ display: 'contents' })
+                  .onMount(ScrollActive({ index: activeModelIndex, count: visibleModels.length }))
+                  .children(filteredGroups.map((group) => {
+                    return MenuGroup(h, {
+                      key: group.id,
+                      props: { label: group.provider.name },
+                      slots: {
+                        rows: group.models.map((entry) => {
+                          const index = visibleModels.findIndex(v => v.provider === group.id && v.model === entry.id)
+                          const selected = state.current?.provider === group.id && state.current.model === entry.id
+                          return h.button.key(entry.id).attr('type', 'button').attr('role', 'menuitemradio')
+                            .attr('aria-checked', selected ? 'true' as const : 'false' as const)
+                            .attr('id', `${id}-model-${index}`).attr('tabindex', showSearch ? '-1' : '0')
+                            .attr('data-highlighted', index === activeModelIndex ? '' : undefined)
+                            .class(css.option, css.modelOption, selected ? css.selected : undefined, index === activeModelIndex
+                              ? css.optionActive : undefined)
+                            .attr('title', entry.name).prop('disabled', busy)
+                            .on('focus', { _tag: 'Highlight', index })
+                            .on('click', { _tag: 'Choose', provider: group.id, model: entry.id })
+                            .children(
+                              h.span.class(css.optionCopy).children(
+                                h.span.class(css.modelName).children(renderModelLabel(group.provider, entry, 'option', selected)),
+                              ),
+                              h.span.class(css.check).children(
+                                pending?.provider === group.id && pending.model === entry.id
+                                  ? StateDot(h, { props: { state: 'ongoing' } })
+                                  : selected ? IconCheckOutlineRegular(h, {}) : null,
+                              ),
+                            )
+                        }),
+                      },
+                    })
+                  })),
+                ),
               state.status === 'ready' && filteredGroups.length === 0 &&
               h.div.class(css.empty).attr('role', 'status').children(t(choices.length === 0 ? 'empty.models' : 'search.empty')),
             ),

@@ -115,31 +115,29 @@ const canOpenRead = atomRead('FilesNavigator.canOpen', (value: (address: string)
 const rowWidthRead = atomRead('FilesNavigator.rowWidth', (value: number | undefined) => value)
 const prefsRead = atomRead('FilesNavigator.prefs', (value: ReturnType<typeof defaultSearchPreferences>) => value)
 
-/** Call an element-listening owner callback with the mounted node, and clear it on release. */
-const BindElement = Mount.make('FilesNavigatorBindElement', {
-  args: { bind: componentProps<(element: HTMLElement | null) => void>() },
-}, (node: HTMLElement, initial: { readonly bind: (element: HTMLElement | null) => void }) => Effect.acquireRelease(
-  Effect.sync(() =>{  initial.bind(node) }),
-  () => Effect.sync(() =>{  initial.bind(null) }),
+interface BodyShellArgs {
+  readonly bind: (element: HTMLElement | null) => void
+  readonly scroll: (top: number) => void
+}
+
+/** Publish the body element and report its scroll position as one element mount. */
+const BodyShell = Mount.make('FilesNavigator.body', {
+  args: {
+    bind: componentProps<(element: HTMLElement | null) => void>(),
+    scroll: componentProps<(top: number) => void>(),
+  },
+}, (node: HTMLElement, initial: BodyShellArgs) => Effect.acquireRelease(
+  Effect.sync(() => {
+    const onScroll = (): void => { initial.scroll(node.scrollTop) }
+    initial.bind(node)
+    node.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      node.removeEventListener('scroll', onScroll)
+      initial.bind(null)
+    }
+  }),
+  release => Effect.sync(release),
 ).pipe(Effect.as(Component.noop)))
-
-/** Acquire a pane-attached lifetime for as long as the navigator draws. */
-const Acquire = Mount.make('FilesNavigatorAcquire', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown }) => Effect.scoped(Effect.gen(function*() {
-    void node
-    const release = (raw.config as () => () => void)()
-    yield* Effect.addFinalizer(() => Effect.sync(release))
-    return Component.noop
-  })))
-
-/** Body scroll reporting. */
-const BodyScroll = Mount.make('FilesNavigatorScroll', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown }) => Effect.scoped(Effect.gen(function*() {
-    const scroll = (): void => { (raw.config as (top: number) => void)(node.scrollTop) }
-    node.addEventListener('scroll', scroll, { passive: true })
-    yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('scroll', scroll) }))
-    return Component.noop
-  })))
 
 interface ResizeArgs {
   readonly width: number
@@ -202,31 +200,54 @@ interface NavKeysArgs {
   readonly clear: () => void
 }
 
-/** Escape clears a query; Arrow keys walk the search field and the drawn rows. */
-const NavigatorKeys = Mount.make('FilesNavigatorKeys', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown },
-    changes: Stream.Stream<{ readonly config: unknown }>) => Effect.scoped(Effect.gen(function*() {
-    let current = raw.config as NavKeysArgs
-    const key = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) return
-      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        const stops = [...node.querySelectorAll<HTMLElement>('[data-files-search], [data-files-body] [data-files-path] > div > button')]
-        const at = stops.findIndex(stop => stop === event.target)
-        const next = at === -1 ? undefined : stops[at + (event.key === 'ArrowDown' ? 1 : -1)]
-        if (next !== undefined) { event.preventDefault(); next.focus() }
-        return
-      }
-      if (event.key !== 'Escape' || current.query === '') return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!current.searchBarOpen) node.querySelector<HTMLElement>('[data-files-body]')?.focus()
-      current.clear()
+/** Bind the navigator element, its pane lifetimes, and its key handling as one element mount. */
+const NavigatorShell = Mount.make('FilesNavigator.shell', {
+  args: {
+    bind: componentProps<(element: HTMLElement | null) => void>(),
+    attach: componentProps<() => () => void>(),
+    hold: componentProps<() => () => void>(),
+    keys: componentProps<NavKeysArgs>(),
+  },
+}, (node: HTMLElement, initial: {
+  readonly bind: (element: HTMLElement | null) => void
+  readonly attach: () => () => void
+  readonly hold: () => () => void
+  readonly keys: NavKeysArgs
+}, changes: Stream.Stream<{
+  readonly bind: (element: HTMLElement | null) => void
+  readonly attach: () => () => void
+  readonly hold: () => () => void
+  readonly keys: NavKeysArgs
+}>) => Effect.scoped(Effect.gen(function*() {
+  initial.bind(node)
+  const releaseAttach = initial.attach()
+  const releaseHold = initial.hold()
+  let current = initial.keys
+  const key = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented) return
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const stops = [...node.querySelectorAll<HTMLElement>('[data-files-search], [data-files-body] [data-files-path] > div > button')]
+      const at = stops.findIndex(stop => stop === event.target)
+      const next = at === -1 ? undefined : stops[at + (event.key === 'ArrowDown' ? 1 : -1)]
+      if (next !== undefined) { event.preventDefault(); next.focus() }
+      return
     }
-    node.addEventListener('keydown', key)
-    yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('keydown', key) }))
-    yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current }))
-    return Component.noop
-  })))
+    if (event.key !== 'Escape' || current.query === '') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!current.searchBarOpen) node.querySelector<HTMLElement>('[data-files-body]')?.focus()
+    current.clear()
+  }
+  node.addEventListener('keydown', key)
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    node.removeEventListener('keydown', key)
+    releaseHold()
+    releaseAttach()
+    initial.bind(null)
+  }))
+  yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next.keys }))
+  return Component.noop
+})))
 
 /** The navigator's settled plain data; callbacks act on the owning pane. */
 export interface FileNavigatorData {
@@ -317,7 +338,7 @@ const FileNavigatorBody = Html.component({
     const { info, cwd, state, t } = props
     const paneId = info.panel.id
     const mode = navigatorMode(rowWidth)
-    const tree = state?.tree?.root === cwd ? state?.tree : undefined
+    const tree = state?.tree?.root === cwd ? state.tree : undefined
     const query = state?.query ?? ''
     const searchBarOpen = !props.page || state?.searchBarOpen === true
     const search = state?.search
@@ -415,13 +436,15 @@ const FileNavigatorBody = Html.component({
       .attr('data-files-navigator-mode', shown)
       .attr('data-files-state', 'tree')
       .attr('data-files-root', cwd)
-      .onMount(BindElement({ bind: (element) => { if (element !== null) props.navigatorDrawn(paneId, element, !props.page) } }))
-      .onMount(Acquire({ config: () => props.attach(paneId, info.tab.id, info.tab.signal) }))
-      .onMount(Acquire({ config: () => props.hold(paneId, cwd) }))
-      .onMount(NavigatorKeys({ config: {
-        query, searchBarOpen,
-        clear: () => { props.setQuery(paneId, cwd, ''); document.querySelector<HTMLInputElement>('[data-files-search]')?.focus() },
-      } }))
+      .onMount(NavigatorShell({
+        bind: (element) => { if (element !== null) props.navigatorDrawn(paneId, element, !props.page) },
+        attach: () => props.attach(paneId, info.tab.id, info.tab.signal),
+        hold: () => props.hold(paneId, cwd),
+        keys: {
+          query, searchBarOpen,
+          clear: () => { props.setQuery(paneId, cwd, ''); document.querySelector<HTMLInputElement>('[data-files-search]')?.focus() },
+        },
+      }))
       .children(
         shown !== undefined && shown !== 'fill'
           ? h.div.class(css.separator).attr('role', 'separator').attr('aria-orientation', 'vertical')
@@ -479,8 +502,10 @@ const FileNavigatorBody = Html.component({
           ),
         h.div.class(css.body).attr('tabindex', '-1').attr('data-files-body', '')
           .attr('data-files-view', search !== undefined ? 'search' : 'tree').attr('aria-busy', pending ? 'true' : undefined)
-          .onMount(BindElement({ bind: (element) => { if (element !== null) props.bodyDrawn(paneId, info.tab.contentId, element) } }))
-          .onMount(BodyScroll({ config: (top: number) => { props.scrolled(paneId, top) } }))
+          .onMount(BodyShell({
+            bind: (element) => { if (element !== null) props.bodyDrawn(paneId, info.tab.contentId, element) },
+            scroll: (top: number) => { props.scrolled(paneId, top) },
+          }))
           .children(treeBody),
         settings,
       )

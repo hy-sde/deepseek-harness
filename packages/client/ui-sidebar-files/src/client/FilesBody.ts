@@ -36,25 +36,29 @@ const infoRead = atomRead('FilesBody.info', (value: SidebarRightTabInfo | undefi
 const sessionsRead = atomRead('FilesBody.sessions', (value: SessionListState) => value)
 const storeRead = atomRead('FilesBody.store', (value: FilesState) => value)
 
-/** Bind the page's refresh command while it draws. */
-const BindCommands = Mount.make('FilesBodyBindCommands', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown }) => Effect.scoped(Effect.gen(function*() {
-    void node
-    const { tab, refresh } = raw.config as { readonly tab: SidebarRightTabInfo['tab']; readonly refresh: () => void }
-    const release = tab.actions.bindCommands({ refresh })
-    yield* Effect.addFinalizer(() => Effect.sync(release))
-    return Component.noop
-  })))
+interface PageLifecycleArgs {
+  readonly bindCommands: () => () => void
+  readonly placeBeside: () => () => void
+}
 
-/** Register the tab beside the pane's tree while the page draws. */
-const PlaceBeside = Mount.make('FilesBodyPlaceBeside', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown }) => Effect.scoped(Effect.gen(function*() {
+/** Register the tab's refresh command and its tree placement as one page lifetime. */
+const PageLifecycle = Mount.make('FilesBodyPageLifecycle', {
+  args: {
+    bindCommands: componentProps<() => () => void>(),
+    placeBeside: componentProps<() => () => void>(),
+  },
+}, (node: HTMLElement, initial: PageLifecycleArgs) => Effect.acquireRelease(
+  Effect.sync(() => {
     void node
-    const place = raw.config as (tabId: string) => () => void
-    const release = place('')
-    yield* Effect.addFinalizer(() => Effect.sync(release))
-    return Component.noop
-  })))
+    const releaseCommands = initial.bindCommands()
+    const releasePlaceBeside = initial.placeBeside()
+    return () => {
+      releasePlaceBeside()
+      releaseCommands()
+    }
+  }),
+  release => Effect.sync(release),
+).pipe(Effect.as(Component.noop)))
 
 /**
  * The `files` page body.
@@ -138,8 +142,10 @@ export const FilesBody = Html.component({
     return h.div
       .class(css.page)
       .attr('data-files-page', '')
-      .onMount(BindCommands({ config: { tab, refresh: () => { h.props.refresh(panel.id) } } }))
-      .onMount(PlaceBeside({ config: () => h.props.placeBeside(tab.id) }))
+      .onMount(PageLifecycle({
+        bindCommands: () => tab.actions.bindCommands({ refresh: () => { h.props.refresh(panel.id) } }),
+        placeBeside: () => h.props.placeBeside(tab.id),
+      }))
       .children(
         header,
         h.div.class(css.content).attr('data-files-content', '').attr('data-files-navigator-row', '').children(navigator),

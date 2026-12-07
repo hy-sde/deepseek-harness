@@ -661,19 +661,19 @@ export const QuestionComposer = Html.component({
       .class(css.frame)
       .attr('data-question-key', pending.key)
       .onMount(RunOnce({ active: true, run: () => { props.actions.prune(pending.liveKeys()) } }))
-      .onMount(ApplyWait({
-        wait,
-        takeTime: () => { pending.takeTime() },
-        engage: () => { pending.engage() },
-      }))
-      .onMount(WatchFocusLifecycle({
-        wait: () => wait,
-        engage: () => { pending.engage() },
-        release: () => { pending.releaseFocus() },
-        hold: () => { pending.holdFocus() },
-        surfaceActive: () => surfaceActive,
-      }))
       .children(
+        h.span.style({ display: 'contents' }).onMount(ApplyWait({
+          wait,
+          takeTime: () => { pending.takeTime() },
+          engage: () => { pending.engage() },
+        })),
+        h.span.style({ display: 'contents' }).onMount(WatchFocusLifecycle({
+          wait: () => wait,
+          engage: () => { pending.engage() },
+          release: () => { pending.releaseFocus() },
+          hold: () => { pending.holdFocus() },
+          surfaceActive: () => surfaceActive,
+        })),
         h.section
           .class(css.card,  model.minimized && css.cardMinimized)
           .attr('aria-labelledby', descriptionIdPrefix)

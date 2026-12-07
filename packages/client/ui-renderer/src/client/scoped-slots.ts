@@ -391,9 +391,14 @@ export const SlotOutlet = Html.component({
     const { spec, binding } = selection
     const tag = spec?.inline === true ? 'span' : 'div'
     const fallback = options.fallback ?? h.text('')
-    if (spec === undefined) return h.el(tag).attr('data-slot', request.key).children(fallback)
+    // Anchor contract: every slot render site exposes a stable
+    // `[data-slot="<key>"]` wrapper and `display:contents` keeps that wrapper
+    // out of layout, so grid and flex parents see the slot's own children. The
+    // anchor rides the outlet, not the dispatch outcome: fallback, empty, and
+    // crash states all render inside it.
+    if (spec === undefined) return h.el(tag).attr('data-slot', request.key).attr('style', 'display: contents').children(fallback)
     if (spec.kind === 'chain' && options.fallbackOnly === true) return h.el(tag).children(fallback)
-    if (spec.scope === 'session' && binding?.key === undefined) return h.el(tag).attr('data-slot', request.key)
+    if (spec.scope === 'session' && binding?.key === undefined) return h.el(tag).attr('data-slot', request.key).attr('style', 'display: contents')
     if (spec.scope !== 'root' && binding === undefined) throw new Error(`slot '${request.key}' requires a session scope adapter`)
     let entries = selection.entries
     if (spec.kind === 'keyed') entries = entries.filter(entry => entry.options.key === options.entryKey)
@@ -451,12 +456,12 @@ export const SlotOutlet = Html.component({
       for (const entry of [...entries].reverse()) body = render(entry, body as View.Content<never>)
     } else body = entries.length === 0 ? fallback : entries.map(entry => render(entry))
     if (spec.kind === 'chain' && options.overlay === true) {
-      return h.el(tag).attr('data-slot', request.key).children(
+      return h.el(tag).attr('data-slot', request.key).attr('style', 'display: contents').children(
         h.el(tag).attr('style', entries.length === 0 ? 'display:contents' : 'display:none').children(fallback),
         entries.length === 0 ? null : body,
       )
     }
-    return h.el(tag).attr('data-slot', request.key).children(body)
+    return h.el(tag).attr('data-slot', request.key).attr('style', 'display: contents').children(body)
   },
 })
 interface EntryRequest {

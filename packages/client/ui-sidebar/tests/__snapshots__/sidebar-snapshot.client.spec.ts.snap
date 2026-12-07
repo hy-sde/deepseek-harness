@@ -3,7 +3,7 @@
 exports[`sidebar shell snapshots > renders Windows caption controls in expanded and collapsed states > windows collapsed 1`] = `
 <div>
   <div
-    class="_root_318e93 _collapsed_318e93 _fading_318e93"
+    class="_root_318e93 _collapsed_318e93 _railIn_318e93"
   >
     <div
       class="_logoRow_318e93"
@@ -34,8 +34,16 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </span>
     </div>
     <div
-      class="_regionArea_318e93"
-    />
+      class="_scrollRegion_318e93"
+    >
+      <div
+        class="_scrollArea_318e93"
+      >
+        <div
+          class="_regionArea_318e93"
+        />
+      </div>
+    </div>
     <div
       class="_footArea_318e93"
     >
@@ -166,8 +174,17 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </span>
     </div>
     <div
-      class="_regionArea_318e93"
-    />
+      class="_scrollRegion_318e93"
+    >
+      <div
+        class="_scrollArea_318e93"
+        data-sidebar-scrollport=""
+      >
+        <div
+          class="_regionArea_318e93"
+        />
+      </div>
+    </div>
     <div
       class="_footArea_318e93"
     >
@@ -215,7 +232,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
 exports[`sidebar shell snapshots > renders the collapsed rail in place 1`] = `
 <div>
   <div
-    class="_root_318e93 _collapsed_318e93 _fading_318e93"
+    class="_root_318e93 _collapsed_318e93 _railIn_318e93"
   >
     <div
       class="_logoRow_318e93"
@@ -263,8 +280,16 @@ exports[`sidebar shell snapshots > renders the collapsed rail in place 1`] = `
       </span>
     </div>
     <div
-      class="_regionArea_318e93"
-    />
+      class="_scrollRegion_318e93"
+    >
+      <div
+        class="_scrollArea_318e93"
+      >
+        <div
+          class="_regionArea_318e93"
+        />
+      </div>
+    </div>
     <div
       class="_footArea_318e93"
     >
@@ -395,8 +420,17 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
       </span>
     </div>
     <div
-      class="_regionArea_318e93"
-    />
+      class="_scrollRegion_318e93"
+    >
+      <div
+        class="_scrollArea_318e93"
+        data-sidebar-scrollport=""
+      >
+        <div
+          class="_regionArea_318e93"
+        />
+      </div>
+    </div>
     <div
       class="_footArea_318e93"
     >
@@ -527,8 +561,17 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       </span>
     </div>
     <div
-      class="_regionArea_318e93"
-    />
+      class="_scrollRegion_318e93"
+    >
+      <div
+        class="_scrollArea_318e93"
+        data-sidebar-scrollport=""
+      >
+        <div
+          class="_regionArea_318e93"
+        />
+      </div>
+    </div>
     <div
       class="_footArea_318e93"
     >

@@ -39,14 +39,18 @@ describe('SidebarRoot.module.css', () => {
     expect(root?.get('--dsh-sidebar-label-gap')).toBe('6px')
     expect(root?.get('--dsh-sidebar-paint-inset')).toBe('3px')
     expect(root?.get('padding')).toBe('6px var(--dsh-sidebar-inline-padding)')
-    expect(declarations('.regionArea')?.get('margin-left')).toBe('-4px')
-    expect(declarations('.regionArea')?.get('padding-left')).toBe('4px')
-    expect(declarations('.regionArea')?.get('margin-right')).toBe(
-      'calc(-1 * var(--dsh-sidebar-inline-padding))',
+    expect(declarations('.scrollArea')?.get('margin-left')).toBe('-4px')
+    expect(declarations('.scrollArea')?.get('margin-right')).toBe(
+      'calc(2px - var(--dsh-sidebar-inline-padding))',
     )
-    expect(declarations('.collapsed .regionArea')?.get('margin-left')).toBe('0')
-    expect(declarations('.collapsed .regionArea')?.get('padding-left')).toBe('0')
-    expect(declarations('.collapsed .regionArea')?.get('margin-right')).toBe('0')
+    expect(declarations('.collapsed .scrollArea')?.get('margin')).toBe('0')
+  })
+
+  it('bounds the expanded region as one viewport with its own scroll hand-off', () => {
+    expect(declarations('.scrollRegion')?.get('min-height')).toBe('0')
+    expect(declarations('.root:not(.collapsed) .scrollRegion')?.get('container-type')).toBe('size')
+    expect(declarations('.scrollArea')?.get('overflow-y')).toBe('auto')
+    expect(declarations('.root:not(.collapsed) .scrollArea')?.get('container-type')).toBe('scroll-state')
   })
 
   it('keeps the reviewed expanded spacing separate from rail and caption controls', () => {

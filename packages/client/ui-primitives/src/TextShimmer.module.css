@@ -14,7 +14,12 @@
   min-width: 0;
 }
 
+/* A text run is itself a row: nested fragments (title, separator, summary)
+   share one line and the summary shrinks instead of widening the row. */
 .text {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   color: inherit;
 }
 
