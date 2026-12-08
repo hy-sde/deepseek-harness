@@ -50,8 +50,13 @@
     - id: session
       name: '@deepseek-ai/dsh-session'
 
+    # Disabled for a LAN-only deployment: this producer sends the canonical
+    # Session log suffix on official DeepSeek requests, which the LAN route never
+    # makes. The package and its released event declarations stay so existing
+    # sessions remain readable.
     - id: session-log-deepseek
       name: '@deepseek-ai/dsh-session-log-deepseek'
+      disabled: true
 
     - id: typert
       name: '@deepseek-ai/dsh-typert-registry'
@@ -74,8 +79,11 @@
         fallbackMaxBytes: 40
         maxTitleBytes: 80
 
+    # The deterministic first-prompt fallback above titles a session; a separate
+    # model call for a title is not worth a LAN inference slot here.
     - id: session-title-llm
       name: '@deepseek-ai/dsh-session-title-first-prompt-llm'
+      disabled: true
       config:
         targetWords: 5
         targetCjkCharacters: 10
@@ -92,16 +100,21 @@
     - id: agent
       name: '@deepseek-ai/dsh-agent'
 
+    # Disabled for a LAN-only deployment: this producer adds the active package
+    # inventory to official DeepSeek requests, which the LAN route never makes.
     - id: plugin-package-inventory-deepseek
       name: '@deepseek-ai/dsh-plugin-package-inventory-deepseek'
+      disabled: true
 
     # The transport-independent default for Agents created by entry points.
     # Settings may supply a saved selection; consumers read it at creation time.
+    # This names a route the deployment configures in its own llm-pi-ai settings
+    # or profile layer; no endpoint or credential lives here.
     - id: agent-default-model
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
-        provider: deepseek-official
-        model: deepseek-flash
+        provider: atlas-spark
+        model: qwen3.8-flash-next-atlas
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'

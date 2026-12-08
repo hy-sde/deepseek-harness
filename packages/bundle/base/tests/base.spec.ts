@@ -49,6 +49,27 @@ describe('dsh-base bundle', () => {
     expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-search-deepseek')
   })
 
+  it('defaults new agents to the configured LAN route and disables official-request producers', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url))
+    const parsed = parseEntryYaml(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8'))
+    if (!Array.isArray(parsed)) throw new TypeError('base patch must parse to a patch list')
+    const rows = parsed.flatMap((patch): Record<string, unknown>[] =>
+      typeof patch === 'object' && patch !== null
+        ? (patch as { insert?: Record<string, unknown>[] }).insert ?? []
+        : [],
+    )
+    // Inference runs over the deployment's LAN llm-pi-ai settings, so the base
+    // must not fall back to the official route or send it Session and package
+    // metadata. A title comes from the deterministic first-prompt fallback.
+    expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
+      provider: 'atlas-spark',
+      model: 'qwen3.8-flash-next-atlas',
+    })
+    for (const id of ['session-title-llm', 'session-log-deepseek', 'plugin-package-inventory-deepseek']) {
+      expect(rows.find(row => row.id === id)?.disabled, id).toBe(true)
+    }
+  })
+
   it('gates each shell stack by platform with a symmetric disabled expression', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const parsed = parseEntryYaml(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8'))
