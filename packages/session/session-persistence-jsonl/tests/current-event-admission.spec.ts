@@ -86,4 +86,25 @@ describe('current event admission at EOF', () => {
     expect((await readFile(path)).subarray(0, bytes.length)).toEqual(bytes)
   })
 
+  it('opens a Session written before the Session-log producer was removed', async () => {
+    // The producer is gone, so its event type is declared only to keep released logs readable.
+    const accepted = {
+      type: 'session-log-deepseek/delivery-accepted', seq: 1, time: 2,
+      data: { sessionId: id, sessionFormatVersion: SESSION_FORMAT_VERSION, throughSeq: 0 },
+    }
+    const bytes = Buffer.from(prefix + JSON.stringify(accepted) + '\n')
+    expect(scanLog(bytes)).toMatchObject({ events: [start, accepted], committedBytes: bytes.length })
+    const path = await store(bytes)
+    const writer = await ctx.sessionPersistence.open(id, 'write')
+    try {
+      expect((await writer.read()).events).toEqual([start, accepted])
+      await writer.append([{
+        type: 'turn/end', seq: SessionSeq(2), time: 3, data: { turn: 1, reason: { kind: 'completed' } },
+      }])
+    } finally {
+      await writer.close()
+    }
+    expect((await readFile(path)).subarray(0, bytes.length)).toEqual(bytes)
+  })
+
 })
