@@ -31,7 +31,7 @@ export interface PresentedFileCardProps<Msg = never> {
   readonly host: PresentedHost | null
   readonly onPreview: () => void
   readonly menuTarget: ContextMenuTarget
-  readonly contextMenuPart: ContextMenuPartFactory
+  readonly contextMenuPart?: ContextMenuPartFactory | undefined
   readonly actions: View.Content<Msg>
   readonly t: PropsLocale<typeof NS>['t']
 }
@@ -51,14 +51,13 @@ export function PresentedFileCard<Msg>(h: Html.H<Msg>, props: PresentedFileCardP
     ? cardDescription(file.description, metadata)
     : t(reveal === 'directory' && phase === 'revealing' ? 'presented.directoryOpening'
       : reveal === 'directory' && phase === 'revealError' ? 'presented.directoryError' : `presented.${phase}`)
-  const preview = contextMenuPart(menuTarget)(
-    h.button
-      .class(css.cardPreview)
-      .attr('type', 'button')
-      .attr('title', resolveWorkspacePath(cwd, file.path))
-      .attr('aria-label', t('presented.previewCard', { name: file.path }))
-      .on('click', () => { onPreview(); return undefined }),
-  )
+  const previewButton = h.button
+    .class(css.cardPreview)
+    .attr('type', 'button')
+    .attr('title', resolveWorkspacePath(cwd, file.path))
+    .attr('aria-label', t('presented.previewCard', { name: file.path }))
+    .on('click', () => { onPreview(); return undefined })
+  const preview = contextMenuPart === undefined ? previewButton : contextMenuPart(menuTarget)(previewButton)
   return h.div.class(css.file).attr('data-presented-file', '').children(
     preview,
     h.span.class(css.fileIcon).children(FileTypeIcon(h, { props: { path: file.path, size: 20 } })),

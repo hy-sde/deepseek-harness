@@ -68,7 +68,12 @@ interface MenuModel { readonly dom: MenuDom; readonly expanded: MenuExpanded | n
 const TriggerLifetime = Mount.make('MenuTrigger', { args: { dom: componentProps<MenuDom>() } }, (node, { dom }: { dom: MenuDom }) =>
   Effect.scoped(Effect.gen(function* () {
     dom.trigger = node as HTMLElement
-    yield* Effect.addFinalizer(() => Effect.sync(() => { if (dom.trigger === (node as HTMLElement)) dom.trigger = null }))
+    dom.sync?.()
+    yield* Effect.addFinalizer(() => Effect.sync(() => {
+      if (dom.trigger !== (node as HTMLElement)) return
+      dom.trigger = null
+      dom.sync?.()
+    }))
     return Component.noop
   })))
 
@@ -77,7 +82,7 @@ export const Menu = Html.component({
   message: Schema.declare<MenuMessage>((value): value is MenuMessage => typeof value === 'object' && value !== null && '_tag' in value),
   events: UiSchema.TaggedEnum({ Selected: { id: Schema.String }, RequestedClose: {}, SearchChanged: { value: Schema.String } }),
 }).make({
-  init: () => ({ dom: { trigger: null, popup: null, child: null, original: null, send: null }, expanded: null }),
+  init: () => ({ dom: { trigger: null, popup: null, child: null, original: null, send: null, sync: null }, expanded: null }),
   update: ($, message) => {
     switch (message._tag) {
       case 'Close': return $.emit({ _tag: 'RequestedClose' })

@@ -284,19 +284,24 @@ const FocusFirst = Mount.make('SubagentCatalog.focus', { args: { active: Schema.
     return Component.noop
   }))
 
+/** Wire message ids: the schema emits strings; models brand them as SessionId. */
+type CatalogMessage =
+  | { readonly _tag: 'ToggleBranch'; readonly id: string }
+  | { readonly _tag: 'Tick'; readonly now: number }
+
 /**
  * Build one row and its optional nested level.
  * @param h - the tree's HTML helper.
  * @param props - row inputs and the tree's actions.
  * @returns the row node.
  */
-function CatalogRow<Msg>(
-  h: Html.H<Msg>,
+function CatalogRow(
+  h: Html.H<CatalogMessage>,
   props: {
     readonly parentSessionId: SessionId
     readonly currentSessionId: SessionId | undefined
     readonly entry: SubagentCatalogSnapshot['entries'][number]
-    readonly catalog: Catalogs[string]
+    readonly catalog: Catalogs[SessionId]
     readonly catalogs: Catalogs
     readonly summaries: Readonly<Record<SessionId, SessionSummary>>
     readonly expanded: ReadonlySet<SessionId>
@@ -311,7 +316,7 @@ function CatalogRow<Msg>(
     readonly onOpened: CatalogTreeProps['onOpened']
     readonly panelDetails: CatalogTreeProps['panelDetails']
   },
-) {
+): View.Content<CatalogMessage> {
   const { entry, summaries, catalogs, currentSessionId, expanded, level, now, dense, t } = props
   const external = entry.mode === 'external'
   const childCatalog = catalogs[entry.id]
@@ -341,7 +346,7 @@ function CatalogRow<Msg>(
   }
   const metrics = [tokenMetric, durationMetric?.exact].filter(value => value !== undefined).join(' · ')
   const dotState = entry.activity === 'running' ? 'ongoing' : completed ? 'done' : 'idle'
-  const address: SubagentAddress = { parentSessionId: props.parentSessionId, childSessionId: entry.id, mode: entry.mode }
+  const address: SubagentAddress = { parentSessionId: props.parentSessionId, childSessionId: entry.id, mode: entry.mode as SubagentAddress['mode'] }
   const open = (): void => {
     if (external) return
     props.openChild(address)
@@ -359,21 +364,17 @@ function CatalogRow<Msg>(
     .attr('aria-level', String(level))
     .attr('aria-current', isCurrent ? 'true' : undefined)
     .attr('aria-label', [primaryLabel, secondary, metrics].filter(value => value !== '').join(' '))
-    .attr('aria-expanded', canExpand ? String(isExpanded) : undefined)
+    .attr('aria-expanded', canExpand ? (isExpanded ? 'true' : 'false') : undefined)
     .on('click', () => { open(); return undefined })
     .on('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault()
-        event.stopPropagation()
         open()
       } else if ((event.key === 'ArrowRight' && canExpand && !isExpanded)
         || (event.key === 'ArrowLeft' && isExpanded)) {
-        event.preventDefault()
-        event.stopPropagation()
         return toggle()
       }
       return undefined
-    })
+    }, { preventDefault: true })
     .children(
       !canExpand
         ? props.reserveDisclosure ? h.span.class(css.disclosureSpace) : undefined
@@ -382,7 +383,7 @@ function CatalogRow<Msg>(
           .attr('type', 'button')
           .attr('tabindex', '-1')
           .attr('aria-label', t(isExpanded ? 'branch.collapse' : 'branch.expand', { label: primaryLabel }))
-          .on('click', (event) => { event.preventDefault(); event.stopPropagation(); return toggle() })
+          .on('click', () => toggle(), { preventDefault: true })
           .children(IconChevronRightOutlineRegular(h, {})),
       h.div.class(css.clickarea).children(
         h.span.class(css.rowActivitySlot).children(StateDot(h, { props: { state: dotState } })),
@@ -411,14 +412,12 @@ function CatalogRow<Msg>(
                   .class(css.sidebarButton)
                   .attr('type', 'button')
                   .attr('aria-label', t('open.sidebar.aria', { label: primaryLabel }))
-                  .on('click', (event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
+                  .on('click', () => {
                     props.openChildAside(address)
                     props.onOpened()
                     return undefined
-                  })
-                  .on('keydown', (event) => { event.stopPropagation(); return undefined }))
+                  }, { preventDefault: true })
+                  .on('keydown', () => undefined))
                   .children(IconChevronRightOutlineRegular(h, {})),
                 tip.open ? tip.popup(h.span) : null,
               ),
@@ -479,14 +478,14 @@ function CatalogRow<Msg>(
  * @param props - catalog level inputs and actions.
  * @returns the level contents.
  */
-function CatalogRows<Msg>(
-  h: Html.H<Msg>,
+function CatalogRows(
+  h: Html.H<CatalogMessage>,
   props: CatalogTreeProps & {
     readonly expanded: ReadonlySet<SessionId>
     readonly now: number
     readonly dense: boolean
   },
-) {
+): View.Input<CatalogMessage> {
   const { catalog, t } = props
   const running = catalog.entries.some(entry => entry.activity === 'running')
   void running
@@ -546,7 +545,7 @@ export const CatalogTree = Html.component({
   message: TreeMessageSchema,
 }).make({
   init: () => ({ expanded: new Set<SessionId>(), now: Date.now() }),
-  update: ($, message: TreeMessage) => {
+  update: ($, message) => {
     if (message._tag === 'Tick') return { ...$.model, now: message.now }
     const closing = new Set<SessionId>()
     const visit = (parentSessionId: SessionId): void => {
@@ -554,23 +553,23 @@ export const CatalogTree = Html.component({
       closing.add(parentSessionId)
       for (const entry of $.props.catalogs[parentSessionId]?.entries ?? []) visit(entry.id)
     }
-    visit(message.id)
+    visit(message.id as SessionId)
     return { ...$.model, expanded: new Set([...$.model.expanded].filter(id => !closing.has(id))) }
   },
   view: (h, model) => {
     const props = h.props
     const dense = props.panelDetails !== undefined
-    const navigate = (event: KeyboardEvent): undefined => {
-      const items = treeItems(event.currentTarget as HTMLElement)
+    const navigate = (key: string): undefined => {
+      const tree = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[role="tree"]')
+      const items = tree === null || tree === undefined ? [] : treeItems(tree)
       const index = items.indexOf(document.activeElement as HTMLElement)
       const focusAt = (next: number): void => { items[(next + items.length) % items.length]?.focus() }
       if (items.length === 0) return undefined
-      if (event.key === 'Home') focusAt(0)
-      else if (event.key === 'End') focusAt(items.length - 1)
-      else if (event.key === 'ArrowDown') focusAt(index + 1)
-      else if (event.key === 'ArrowUp') focusAt(index < 0 ? items.length - 1 : index - 1)
+      if (key === 'Home') focusAt(0)
+      else if (key === 'End') focusAt(items.length - 1)
+      else if (key === 'ArrowDown') focusAt(index + 1)
+      else if (key === 'ArrowUp') focusAt(index < 0 ? items.length - 1 : index - 1)
       else return undefined
-      event.preventDefault()
       return undefined
     }
     return h.div
@@ -578,7 +577,7 @@ export const CatalogTree = Html.component({
         h.div
           .attr('role', 'tree')
           .attr('aria-label', props.t('tree.aria'))
-          .on('keydown', (event) =>{  navigate(event) })
+          .on('keydown', ({ key }) => { navigate(key) }, { preventDefault: 'always' })
           .children(
             CatalogRows(h, {
               ...props,
@@ -590,6 +589,6 @@ export const CatalogTree = Html.component({
       )
       .onMount(FocusFirst({ active: props.focusFirst === true }))
   },
-  subscriptions: () => [Subscription.make('subagent-now', {}, () =>
+  subscriptions: () => [Subscription.make('subagent-now',
     Stream.tick('1 second').pipe(Stream.map(() => ({ _tag: 'Tick' as const, now: Date.now() }))))],
 })

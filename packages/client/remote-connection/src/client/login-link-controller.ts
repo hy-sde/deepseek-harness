@@ -117,7 +117,7 @@ export class LoginLinkController {
     const completion = Promise.withResolvers<undefined>()
     this.copying = this.track(completion.promise.finally(() => { this.copying = undefined }))
     this.store.update((state) => { state.phase = 'copying'; state.notice = null })
-    void this.writeLink(url, credentialUrl !== null, warningGeneration).then(completion.resolve, completion.reject)
+    void this.writeLink(url, credentialUrl !== null, warningGeneration).then(() => { completion.resolve(undefined) }, completion.reject)
     return this.copying
   }
 

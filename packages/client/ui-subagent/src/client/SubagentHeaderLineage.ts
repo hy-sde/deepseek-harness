@@ -80,7 +80,7 @@ const LineageTitleRead = UiAtom.family(
   { name: 'ui-subagent/lineage-title' },
 )
 const LineageParentRead = UiAtom.family(
-  propsFamily((props: HeaderProps) => Atom.map(lineageFacts(props), facts => facts.parentId !== undefined)),
+  propsFamily((props: HeaderProps) => lineageFacts(props)),
   { name: 'ui-subagent/lineage-parent' },
 )
 
@@ -94,18 +94,14 @@ const SwitcherIcon = <Msg>(h: Html.H<Msg>) => h.svg
     h.path.attrs({
       d: 'M5.99951 12.7L8.95546 14.9478C9.40011 15.2859 9.62244 15.455 9.87526 15.488C9.95774 15.4988 10.0413 15.4988 10.1238 15.488C10.3766 15.455 10.5989 15.2859 11.0436 14.9478L13.9995 12.7',
       stroke: 'currentColor',
-      strokeWidth: '1.5',
+      'stroke-width': '1.5',
     }),
     h.path.attrs({
       d: 'M13.9995 7.7417L11.0436 5.49387C10.5989 5.15574 10.3766 4.98668 10.1238 4.95362C10.0413 4.94283 9.95775 4.94283 9.87527 4.95362C9.62245 4.98668 9.40012 5.15574 8.95547 5.49387L5.99952 7.7417',
       stroke: 'currentColor',
-      strokeWidth: '1.5',
+      'stroke-width': '1.5',
     }),
   )
-
-type SwitcherMessage =
-  | { readonly _tag: 'Open'; readonly mode: 'hover' | 'pinned' | 'keyboard' }
-  | { readonly _tag: 'Close' }
 
 /**
  * Render one breadcrumb title together with its sibling switcher.
@@ -122,7 +118,7 @@ export const SubagentHeaderLineage = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: ($, message: SwitcherMessage) => message._tag === 'Close'
+  update: ($, message) => message._tag === 'Close'
     ? $.set({ open: false })
     : $.set({ open: true }),
   view: (h, model) => {
@@ -139,10 +135,7 @@ export const SubagentHeaderLineage = Html.component({
     return h.div
       .class(css.root, css.switcherRoot)
       .attr('data-subagent-action', '')
-      .on('pointerleave', (event) => {
-        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return undefined
-        return { _tag: 'Close' }
-      })
+      .on('pointerleave', () => ({ _tag: 'Close' as const }))
       .children(
         Menu(h, {
           props: {
@@ -153,11 +146,8 @@ export const SubagentHeaderLineage = Html.component({
             items: [],
             submenuBackLabel: t('back'),
           },
-          onEmit: {
-            RequestedClose: () => ({ _tag: 'Close' }),
-            Selected: () => ({ _tag: 'Close' }),
-          },
-          view: menu => [
+          onEmit: events => events._tag === 'SearchChanged' ? undefined : { _tag: 'Close' },
+          view: menu => h.span.style({ display: 'contents' }).children(
             menu.trigger(
               h.button
                 .class(css.switcherTrigger, openTitle === undefined ? false : css.ancestorSwitcherTrigger)
@@ -178,10 +168,9 @@ export const SubagentHeaderLineage = Html.component({
                 })
                 .on('keydown', (event) => {
                   if (event.key !== 'ArrowDown') return undefined
-                  event.preventDefault()
                   prepareLevel(parentId)
                   return { _tag: 'Open', mode: 'keyboard' }
-                })
+                }, { preventDefault: true })
                 .children(
                   h.span.class(css.switcherTitle).children(title),
                   SwitcherIcon(h),
@@ -205,7 +194,7 @@ export const SubagentHeaderLineage = Html.component({
                 }),
               ),
             }),
-          ],
+          ),
         }),
       )
   },

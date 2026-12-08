@@ -38,7 +38,7 @@ const RequestRead = atomRead('agent-team/disable-request', (request: TeamDisable
 /** Escape dismisses the open confirmation unless a write is in flight. */
 const EscapeDismissal = Mount.makeStream('TeamDisableConfirmation.Escape', {
   args: { sessionId: Schema.String, saving: Schema.Boolean },
-}, (node, initial, changes) => Stream.callback<DisableMessage>(queue => Effect.scoped(Effect.gen(function*() {
+}, (node: HTMLElement, initial, changes) => Stream.callback<DisableMessage>(queue => Effect.scoped(Effect.gen(function*() {
   let current = initial
   const document = node.ownerDocument
   const keydown = (event: KeyboardEvent): void => {
@@ -80,20 +80,20 @@ export const TeamDisableConfirmation = Html.component({
   },
 }).make({
   init: () => ({ saving: false }),
-  update: ($, message: DisableMessage) => {
+  update: ($, message) => {
     const { cancelDisable, disableTeam } = $.props
     if (message._tag === 'Cancel') {
       if ($.model.saving && $.model.sessionId === message.sessionId) return $.model
-      cancelDisable(message.sessionId)
+      cancelDisable(message.sessionId as SessionId)
       return $.model
     }
     if (message._tag === 'Settled') {
       if ($.model.sessionId !== message.sessionId) {
-        if (message.failure === null) cancelDisable(message.sessionId)
+        if (message.failure === null) cancelDisable(message.sessionId as SessionId)
         return $.model
       }
       if (message.failure === null) {
-        cancelDisable(message.sessionId)
+        cancelDisable(message.sessionId as SessionId)
         return $.model
       }
       return $.evolve({ saving: () => false, failure: () => message.failure ?? undefined })

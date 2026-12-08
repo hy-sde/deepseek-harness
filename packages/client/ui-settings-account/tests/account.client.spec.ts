@@ -31,6 +31,7 @@ it.each([en, zh, ja])('offers only Settings from the launcher menu', async (copy
   await settle()
   const items = screen.getAllByRole('menuitem')
   expect(items).toHaveLength(1)
+  expect(screen.getByRole('menu').style.visibility).not.toBe('hidden')
   expect(items[0]!.textContent).toBe(copy.settings)
   expect(screen.getByRole('button', { name: copy.menu }).getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(items[0]!)

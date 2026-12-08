@@ -1,5 +1,6 @@
 /** Session panel section listing the current Session's subagents. */
 import { Schema } from 'effect'
+import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { UiAtom } from '@effect/ui'
 import { Atom } from 'effect/reactivity'
@@ -115,8 +116,8 @@ export const SubagentsSection = Html.component({
       entries: foldable && !unfolded ? ordered.slice(0, FOLD_LIMIT) : ordered,
     }
     const label = unfolded ? t('list.less') : t('list.more', { count: ordered.length - FOLD_LIMIT })
-    const panelDetails = (details: PanelDetailsProps) =>
-      renderFactorySlot(h, 'conversation.session.panel.details', details) as ReturnType<typeof renderFactorySlot>
+    const panelDetails = (details: PanelDetailsProps): View.Content<never> =>
+      renderFactorySlot(h, 'conversation.session.panel.details', details)
     return h.div.class(css.sectionBody).attr('data-subagents-section', '').children(
       HoverCardGroup(h, {
         props: {},

@@ -62,7 +62,7 @@ const Load = Mount.makeStream('BundleDetailSection.load', {
  * @param props - the bundle, the language, the reads, and the page's callbacks.
  * @returns the section, or null when the bundle has no document.
  */
-export function BundleDetailSection<Msg>(h: Html.H<Msg>, props: BundleDetailSectionProps) {
+export function BundleDetailSection<Msg>(h: Html.H<Msg>, props: BundleDetailSectionProps ) {
   const { name, version, fromNpm, language, details, t, load, retry, image } = props
   const key = bundleDetailKey(name, version, language)
   const state = details[key]
@@ -87,6 +87,9 @@ export function BundleDetailSection<Msg>(h: Html.H<Msg>, props: BundleDetailSect
     : state === undefined || state.status === 'loading'
       ? state
       : { status: 'ready', markdown: detail?.status === 'found' ? detail.markdown : undefined })
+  // DetailDocument's exported requirement is `any` because its Markdown mount
+  // carries the renderer-owned Scope/AtomRegistry; this section contributes no
+  // Command of its own, so its parent sees the section as requirement-free.
   return h.div.onMount(Load({ key, name, version, language, fromNpm, load })).children(
     DetailDocument(h, {
       props: {
@@ -96,5 +99,5 @@ export function BundleDetailSection<Msg>(h: Html.H<Msg>, props: BundleDetailSect
         onRetry: () => { retry(name, version, language, fromNpm) },
       },
     }),
-  )
+  ) as never
 }

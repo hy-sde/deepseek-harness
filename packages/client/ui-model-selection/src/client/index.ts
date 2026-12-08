@@ -188,7 +188,7 @@ export function apply(ctx: ClientContext): void {
           resolveText: text => ctx.locale.resolveText(text),
           select: (selection: ModelSelection) => available
             ? directory.select(selection)
-            : Promise.resolve(),
+            : Promise.resolve(undefined),
         }
       },
     }, ModelSelect))

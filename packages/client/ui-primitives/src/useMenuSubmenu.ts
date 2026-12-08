@@ -32,6 +32,8 @@ export interface MenuDom {
   child: HTMLElement | null
   original: HTMLElement | null
   send: ((message: MenuMessage) => void) | null
+  /** Re-anchor after a trigger mounts or changes; set by the popup owner. */
+  sync: (() => void) | null
 }
 export interface MenuLifetimeArgs {
   readonly props: MenuProps
@@ -181,6 +183,8 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
     }
     if (current.props.exiting === 'dismiss' && contains(document.activeElement)) refocus()
   }
+  dom.sync = sync
+  sync()
   const active = document.activeElement
   dom.original = active instanceof HTMLElement && active !== document.body
     && (current.props.anchor !== undefined || current.props.anchorPoint !== undefined || resolveAnchor()?.contains(active)) ? active : null
@@ -303,6 +307,7 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
     document.removeEventListener('pointerover', onRow); document.removeEventListener('focusin', onRow); window.removeEventListener('blur', onBlur)
     node.removeEventListener('pointerenter', enter); node.removeEventListener('pointerleave', leave); node.removeEventListener('contextmenu', context)
     attachTrigger?.removeEventListener('pointerenter', enter); attachTrigger?.removeEventListener('pointerleave', leave)
+    if (dom.sync === sync) dom.sync = null
     dom.popup = null; dom.send = null
   }))
   yield* Effect.forkScoped(Stream.runForEach(changes, ({ value }) => Effect.sync(() => { current = value; sync() })))

@@ -238,7 +238,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const archiveNotice = async (sessionId: SessionId, kind: 'archived' | 'stoppedAndArchived'): Promise<void> => {
     let message: ArchiveNotice | undefined
     try {
-      message = await ctx.waterfall('workspace/archive-notice', sessionId, () => Promise.resolve())
+      message = await ctx.waterfall('workspace/archive-notice', sessionId, () => Promise.resolve(undefined))
     } catch (error) {
       console.warn('session archive notice unavailable:', error)
     }

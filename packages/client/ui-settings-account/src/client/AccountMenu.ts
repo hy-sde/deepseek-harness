@@ -41,6 +41,7 @@ export const AccountMenu = Html.component({
           side: 'top',
           portal: true,
           autoFocus: true,
+          anchor: () => document.querySelector<HTMLElement>('[data-account-menu-trigger]'),
           items: [{
             id: 'settings',
             label: t('settings'),
@@ -57,6 +58,7 @@ export const AccountMenu = Html.component({
           menu.trigger(
             h.button.attr('type', 'button').class(css.trigger).ref(TriggerRef)
               .attr('data-collapsed', String(!h.props.wide))
+              .attr('data-account-menu-trigger', '')
               .attr('aria-label', t('menu')).attr('aria-haspopup', 'menu')
               .attr('aria-expanded', open ? 'true' as const : 'false' as const).on('click', Message.Toggle())
               .children(IconEllipsisOutlineMedium(h, { props: { size: 14 } })),
