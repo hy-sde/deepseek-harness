@@ -63,7 +63,7 @@
     "@deepseek-ai/dsh-util-file-drag": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "mime": "^4.1.0"
   },
   "files": [

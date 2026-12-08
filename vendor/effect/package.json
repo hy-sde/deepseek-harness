@@ -1,7 +1,7 @@
 {
   "name": "@hy-sde-org/effect",
-  "description": "Trimmed fork of effect 4.0.5 vendored for the DeepSeek Harness effect seam (Effect/Cause/Data/Exit/Deferred/Scheduler combinator core; Schema/Stream/Channel/Layer/Request/Metric/scheduling subsystems dropped)",
-  "version": "4.0.5",
+  "description": "Trimmed fork of effect 4.2.1 vendored for the DeepSeek Harness effect seam (Effect/Cause/Data/Exit/Deferred/Scheduler plus the fiber interpreter and its closed support surfaces; Schema/Stream/Channel/Layer/Request/Metric/Schedule/Tx*/platform subsystems dropped)",
+  "version": "4.2.1",
   "publishConfig": {
     "access": "public"
   },

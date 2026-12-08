@@ -54,7 +54,7 @@
     "@deepseek-ai/dsh-package-manifest": "workspace:*",
     "@deepseek-ai/dsh-client-connection": "workspace:*",
     "@deepseek-ai/dsh-settings": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "dependencies": {

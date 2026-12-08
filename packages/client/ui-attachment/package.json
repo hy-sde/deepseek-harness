@@ -63,7 +63,7 @@
     "@deepseek-ai/dsh-client-ui-trajectory": "workspace:*",
     "@deepseek-ai/dsh-util-file-drag": "workspace:*",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
-    "effect": "4.1.6"
+    "effect": "4.2.1"
   },
   "files": [
     "locale/*.json",

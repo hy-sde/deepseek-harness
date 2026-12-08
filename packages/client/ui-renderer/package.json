@@ -45,7 +45,7 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-modules": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
     "@effect/ui-kit": "link:/Users/hui/Documents/github/ui/packages/ui-kit",
     "@deepseek-ai/dsh-package-manifest": "workspace:*"

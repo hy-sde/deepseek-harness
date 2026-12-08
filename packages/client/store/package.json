@@ -28,7 +28,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "immer": "^10.1.1",
     "zustand": "~4.5.7"
   },

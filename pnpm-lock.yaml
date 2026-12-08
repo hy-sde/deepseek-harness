@@ -1077,8 +1077,8 @@ importers:
         specifier: 8.18.1
         version: 8.18.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       fflate:
         specifier: ^0.8.2
         version: 0.8.3
@@ -3964,8 +3964,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/modules:
     devDependencies:
@@ -4143,8 +4143,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4
@@ -4173,8 +4173,8 @@ importers:
         specifier: workspace:*
         version: link:../../typert/protocol
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/script-realm:
     devDependencies:
@@ -4237,8 +4237,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       immer:
         specifier: ^10.1.1
         version: 10.2.0
@@ -4297,8 +4297,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4369,8 +4369,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4444,8 +4444,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4498,8 +4498,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4558,8 +4558,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-brand-official:
     devDependencies:
@@ -4585,8 +4585,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-chat:
     dependencies:
@@ -4727,8 +4727,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-commands:
     devDependencies:
@@ -4793,8 +4793,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4857,8 +4857,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -4915,8 +4915,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-conversation:
     dependencies:
@@ -5066,8 +5066,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       lexical:
         specifier: ^0.49.0
         version: 0.49.0(patch_hash=54c4413db208cf234cb68c6a837f2523d3b319aa17911f1da385af08362e1356)(typescript@6.0.3)
@@ -5123,8 +5123,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5235,8 +5235,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5271,8 +5271,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-directory-picker-native:
     devDependencies:
@@ -5298,8 +5298,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5331,8 +5331,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-entry-customization:
     devDependencies:
@@ -5379,8 +5379,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-file-actions:
     devDependencies:
@@ -5427,8 +5427,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       mime:
         specifier: ^4.1.0
         version: 4.1.1
@@ -5469,8 +5469,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-goal:
     devDependencies:
@@ -5529,8 +5529,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5586,8 +5586,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5637,8 +5637,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5679,8 +5679,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5754,8 +5754,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5853,8 +5853,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5919,8 +5919,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5994,8 +5994,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6082,8 +6082,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6139,8 +6139,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6190,8 +6190,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       katex:
         specifier: ^0.18.7
         version: 0.18.7
@@ -6301,8 +6301,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6332,8 +6332,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
         version: link:../../../../ui/packages/ui-kit
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-schedule:
     devDependencies:
@@ -6416,8 +6416,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-secret-mask:
     devDependencies:
@@ -6443,8 +6443,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6482,8 +6482,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-session-panel:
     devDependencies:
@@ -6548,8 +6548,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-session-status:
     dependencies:
@@ -6670,8 +6670,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-settings-agent-loop:
     devDependencies:
@@ -6709,8 +6709,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-settings-general:
     dependencies:
@@ -6785,8 +6785,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6846,8 +6846,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -6888,8 +6888,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-settings-shell:
     devDependencies:
@@ -6927,8 +6927,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-settings-subagent:
     devDependencies:
@@ -6966,8 +6966,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-settings-web-search:
     devDependencies:
@@ -7005,8 +7005,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-shortcuts:
     devDependencies:
@@ -7053,8 +7053,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7107,8 +7107,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7158,8 +7158,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7264,8 +7264,8 @@ importers:
         specifier: ^3.4.16
         version: 3.4.16
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       exceljs:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=c1bf8ac8f319dab382f08e3a669b715e691d46c703ac5a4163eb383fbedd1d48)
@@ -7354,8 +7354,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7435,8 +7435,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7
@@ -7519,8 +7519,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7591,8 +7591,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7612,8 +7612,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-subagent:
     devDependencies:
@@ -7684,8 +7684,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7745,8 +7745,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/ui-tool:
     devDependencies:
@@ -7868,8 +7868,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -7965,8 +7965,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -8058,8 +8058,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -8106,8 +8106,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -8172,8 +8172,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -8284,8 +8284,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/client/web:
     devDependencies:
@@ -8329,8 +8329,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui-kit
         version: link:../../../../ui/packages/ui-kit
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -10689,8 +10689,8 @@ importers:
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -11010,8 +11010,8 @@ importers:
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -11403,8 +11403,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -11818,8 +11818,8 @@ importers:
         specifier: 1.0.1638082
         version: 1.0.1638082
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       playwright:
         specifier: ^1.49.0
         version: 1.61.1
@@ -11903,8 +11903,8 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -12236,8 +12236,8 @@ importers:
         specifier: 3.1.0
         version: 3.1.0
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -12656,8 +12656,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/extensions/cordis-host-runner:
     dependencies:
@@ -12920,8 +12920,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/fs/fs:
     dependencies:
@@ -16232,8 +16232,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/session-query/session-query:
     dependencies:
@@ -16424,8 +16424,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/session/session-checkpoint-policy:
     devDependencies:
@@ -18880,8 +18880,8 @@ importers:
         specifier: link:/Users/hui/Documents/github/ui/packages/ui
         version: link:../../../../ui/packages/ui
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/test-support/llm-mock-server:
     devDependencies:
@@ -24075,8 +24075,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.1.6:
-    resolution: {integrity: sha512-P3CxMsdcSCle/7/FnPILd9GJkNqGtduKam2LX9Xsb8LoOjmeQ9Kmsuh16JwtIthaxLyiTCOzUUt+PZsXIohl+A==}
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   emoji-regex-xs@1.0.0:
     resolution: {integrity: sha512-LRlerrMYoIDrT6jgpeZ2YYl/L8EulRTt5hQcYjy5AInh7HWXKimpqx68aknBFpGL2+/IcogTcaydJEgaTmOpDg==}
@@ -30682,7 +30682,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.1.6: {}
+  effect@4.2.1: {}
 
   emoji-regex-xs@1.0.0: {}
 

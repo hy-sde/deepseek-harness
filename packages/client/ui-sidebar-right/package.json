@@ -65,7 +65,7 @@
     "@deepseek-ai/dsh-session": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "clsx": "^2.0.0",
     "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "react": "^18.2.0",

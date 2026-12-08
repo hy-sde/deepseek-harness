@@ -81,7 +81,7 @@
     "@types/serve-static": "^2.2.0",
     "@types/ws": "^8.18.1",
     "chrome-devtools-frontend": "1.0.1638082",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "playwright": "^1.49.0",
     "react": "^18.2.0",
     "tsx": "^4.23.13"

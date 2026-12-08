@@ -20,7 +20,6 @@ import * as references from "./internal/references.ts"
 import * as LogLevel from "./LogLevel.ts"
 import type { Severity } from "./LogLevel.ts"
 import type { ReadonlyRecord } from "./Record.ts"
-import type * as Scope from "./Scope.ts"
 
 /**
  * String literal type used as the runtime type identifier for
@@ -179,7 +178,6 @@ export const make = (
  * @since 4.0.0
  */
 export const CurrentErrorReporters: Context.Reference<ReadonlySet<ErrorReporter>> = references.CurrentErrorReporters
-
 
 /**
  * Runs all registered error reporters on the current fiber for a `Cause`.

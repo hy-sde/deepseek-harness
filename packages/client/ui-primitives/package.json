@@ -31,7 +31,7 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
     "@effect/ui-kit": "link:/Users/hui/Documents/github/ui/packages/ui-kit",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "anser": "^2.3.5",
     "katex": "^0.18.7",
     "micromark-core-commonmark": "^2.0.3",

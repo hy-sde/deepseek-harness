@@ -64,7 +64,7 @@
     "react-dom": "^18.2.0",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
-    "effect": "4.1.6"
+    "effect": "4.2.1"
   },
   "files": [
     "locale/*.json",

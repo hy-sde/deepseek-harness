@@ -1,3 +1,5 @@
+/// <reference lib="esnext.disposable" preserve="true" />
+
 /**
  * Describes workflows that run only when executed by the Effect runtime.
  *
@@ -7,6 +9,25 @@
  * concurrently, or inspected by the runtime. This module is the main API for
  * creating effects, combining them, handling failures, managing resources, and
  * running effect programs.
+ *
+ * A fiber runs in either an interruptible or an uninterruptible region.
+ * `interruptible`, `uninterruptible`, and `uninterruptibleMask` change the
+ * region for the effect they wrap.
+ *
+ * Interrupting a fiber records a request. In an interruptible region the
+ * fiber stops its current work. In an uninterruptible region it continues
+ * until it next enters an interruptible region, where the request takes effect.
+ *
+ * An interrupted fiber skips ordinary continuations and failure handlers in
+ * interruptible regions. By default, `onExit` runs cleanup and `Scope.close`
+ * runs registered finalizers in an uninterruptible region.
+ *
+ * Fork and run APIs start fibers in an interruptible region by default,
+ * regardless of the caller's region. Concurrent `all` and `forEach` effects
+ * inherit the caller's region. Any contender a race or timeout starts is
+ * initially interruptible.
+ *
+ * `Fiber.interrupt` waits for the fiber to finish, including its cleanup.
  *
  * @stability stable
  * @since 2.0.0
@@ -26,6 +47,7 @@ import * as core from "./internal/core.ts"
 import * as internal from "./internal/effect.ts"
 import * as InternalRecord from "./internal/record.ts"
 import type { Severity } from "./LogLevel.ts"
+import type { Logger } from "./Logger.ts"
 import type { Option } from "./Option.ts"
 import type { Pipeable } from "./Pipeable.ts"
 import type * as Predicate from "./Predicate.ts"
@@ -33,6 +55,7 @@ import { CurrentLogAnnotations, CurrentLogSpans } from "./References.ts"
 import type * as Result from "./Result.ts"
 import type { Scheduler } from "./Scheduler.ts"
 import type { Scope } from "./Scope.ts"
+import * as Supervisor from "./Supervisor.ts"
 import type {
   AnySpan,
   ParentSpan,
@@ -51,6 +74,7 @@ import type {
   ExcludeTag,
   ExtractReason,
   ExtractTag,
+  IsUnion,
   NarrowReason,
   NoInfer,
   OmitReason,
@@ -323,7 +347,7 @@ export declare namespace All {
    * @since 2.0.0
    */
   export type ReturnObject<T, Discard extends boolean, Mode extends boolean = false> = [T] extends [
-    Record<string, EffectAny>
+    Record<PropertyKey, EffectAny>
   ] ? Effect<
       Discard extends true ? void
         : {
@@ -363,7 +387,7 @@ export declare namespace All {
    * @since 2.0.0
    */
   export type Return<
-    Arg extends Iterable<EffectAny> | Record<string, EffectAny>,
+    Arg extends Iterable<EffectAny> | Record<PropertyKey, EffectAny>,
     O extends {
       readonly concurrency?: Concurrency | undefined
       readonly discard?: boolean | undefined
@@ -371,7 +395,7 @@ export declare namespace All {
     }
   > = [Arg] extends [ReadonlyArray<EffectAny>] ? ReturnTuple<Arg, IsDiscard<O>, IsResult<O>>
     : [Arg] extends [Iterable<EffectAny>] ? ReturnIterable<Arg, IsDiscard<O>, IsResult<O>>
-    : [Arg] extends [Record<string, EffectAny>] ? ReturnObject<Arg, IsDiscard<O>, IsResult<O>>
+    : [Arg] extends [Record<PropertyKey, EffectAny>] ? ReturnObject<Arg, IsDiscard<O>, IsResult<O>>
     : never
 
   type ObjectValues<T> = T extends unknown ? T[keyof T] : never
@@ -392,6 +416,8 @@ export declare namespace All {
  * results under the same keys. By default, the combined effect fails on the
  * first failure; with concurrent execution, effects that have already started
  * may be interrupted, while effects not yet started are skipped.
+ * Record inputs use own enumerable string and symbol properties.
+ * Non-enumerable and inherited properties are ignored.
  *
  * Options:
  *
@@ -399,6 +425,18 @@ export declare namespace All {
  * `mode: "result"` to run every effect and collect each success or failure as a
  * `Result` in the same output shape. Use `discard: true` to ignore successful
  * values and return `void`.
+ *
+ * With concurrent execution, a failure requests interruption of other effects
+ * that have already started. The returned effect waits for those fibers to finish,
+ * including their finalizers. Uninterruptible regions can delay completion.
+ * This fail-fast behavior does not apply to `mode: "result"`. Concurrent
+ * effects inherit the surrounding region's interruptibility.
+ *
+ * **Gotchas**
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Collecting tuple results in order)
  *
@@ -493,7 +531,7 @@ export declare namespace All {
 export const all: <
   const Arg extends
     | Iterable<Effect<any, any, any>>
-    | Record<string, Effect<any, any, any>>,
+    | Record<PropertyKey, Effect<any, any, any>>,
   O extends {
     readonly concurrency?: Concurrency | undefined
     readonly discard?: boolean | undefined
@@ -729,8 +767,8 @@ export const findFirstFilter: {
  * The `forEach` function applies a provided operation to each element in the
  * iterable, producing a new effect that returns an array of results.
  *
- * If any effect fails, the iteration stops immediately (short-circuiting), and
- * the error is propagated.
+ * If any effect fails, the iteration short-circuits and propagates the error
+ * after cleanup.
  *
  * Concurrency:
  *
@@ -741,6 +779,17 @@ export const findFirstFilter: {
  *
  * If the `discard` option is set to `true`, the intermediate results are not
  * collected, and the final result of the operation is `void`.
+ *
+ * With concurrent execution, a failure requests interruption of other effects
+ * that have already started. The returned effect waits for those fibers to finish,
+ * including their finalizers. Uninterruptible regions can delay completion.
+ * Concurrent effects inherit the surrounding region's interruptibility.
+ *
+ * **Gotchas**
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Mapping over an iterable with effects)
  *
@@ -870,8 +919,9 @@ export const whileLoop: <A, E, R>(options: {
  *
  * **Details**
  *
- * An optional `AbortSignal` can be provided to allow for interruption of the
- * wrapped `Promise` API.
+ * If `evaluate` declares a parameter, it receives an `AbortSignal` that is
+ * aborted if the effect is interrupted. Zero-argument thunks do not allocate
+ * an `AbortController`.
  *
  * **Gotchas**
  *
@@ -880,6 +930,13 @@ export const whileLoop: <A, E, R>(options: {
  *
  * Interruption aborts the provided `AbortSignal`, but the underlying
  * asynchronous operation only stops if it observes that signal.
+ *
+ * The parameter check reads the `length` property of `evaluate`, which does
+ * not count a rest parameter or any parameter from the first default value
+ * onward. `(...args) => ...` and `(signal = fallback) => ...` therefore
+ * receive `undefined` instead of a signal, as do wrappers that forward
+ * arguments through rest parameters. Declare the signal as an ordinary
+ * parameter: `(signal) => ...`.
  *
  * **Example** (Wrapping a non-rejecting Promise)
  *
@@ -925,15 +982,23 @@ export const promise: <A>(
  * Passing `{ try, catch }` uses `catch` to map failures to an error of type
  * `E`.
  *
- * The thunk receives an `AbortSignal` that is aborted if the effect is
- * interrupted. The underlying asynchronous operation only stops if it observes
- * that signal.
+ * If the thunk declares a parameter, it receives an `AbortSignal` that is
+ * aborted if the effect is interrupted. The underlying asynchronous operation
+ * only stops if it observes that signal. Zero-argument thunks do not allocate
+ * an `AbortController`.
  *
  * **Gotchas**
  *
  * If `catch` throws while mapping the error, that thrown value is treated as a
  * defect. Return the error value you want in the error channel instead of
  * throwing it.
+ *
+ * The parameter check reads the thunk's `length` property, which does not
+ * count a rest parameter or any parameter from the first default value
+ * onward. `(...args) => ...` and `(signal = fallback) => ...` therefore
+ * receive `undefined` instead of a signal, as do wrappers that forward
+ * arguments through rest parameters. Declare the signal as an ordinary
+ * parameter: `(signal) => ...`.
  *
  * **Example** (Wrapping a fetch request that may fail)
  *
@@ -1063,6 +1128,11 @@ export const succeedSome: <A>(value: A) => Effect<Option<A>> = internal.succeedS
  * functions, and helping TypeScript unify return types when branches construct
  * different effects. Any side effects or scoped captures inside the thunk are
  * re-executed on each invocation.
+ *
+ * **Gotchas**
+ *
+ * If the thunk throws, the thrown value is treated as a defect, not as a typed
+ * failure. Use `Effect.try` when a throw should become a typed failure.
  *
  * **Example** (Lazily evaluating side effects)
  *
@@ -1218,10 +1288,25 @@ export {
  *
  * **Details**
  *
- * The registration function receives a `resume` callback and, when requested,
- * an `AbortSignal`. Call `resume` at most once with the effect that should
- * complete the fiber; later calls are ignored. Return an optional cleanup
- * effect from the registration function to run if the fiber is interrupted.
+ * The registration function receives a `resume` callback and, if it declares
+ * a second parameter, an `AbortSignal` that is aborted if the fiber is
+ * interrupted. Call `resume` at most once with the effect that should complete
+ * the fiber; later calls are ignored. Return an optional cleanup effect from
+ * the registration function to run if the fiber is interrupted.
+ *
+ * Pass `blockedOn` when only the program itself can complete the wait, as in
+ * a custom synchronization primitive. A `Supervisor` receives it in
+ * `onBlock` while the fiber waits; without it, `onBlock` receives
+ * `undefined`.
+ *
+ * **Gotchas**
+ *
+ * The parameter check reads the registration function's `length` property,
+ * which must be at least `2` and does not count a rest parameter or any
+ * parameter from the first default value onward. `(...args) => ...` and
+ * `(resume, signal = fallback) => ...` therefore receive `undefined` instead
+ * of a signal, as do wrappers that forward arguments through rest parameters.
+ * Declare both as ordinary parameters: `(resume, signal) => ...`.
  *
  * **Example** (Integrating callback APIs)
  *
@@ -1250,7 +1335,10 @@ export const callback: <A, E = never, R = never>(
     this: Scheduler,
     resume: (effect: Effect<A, E, R>) => void,
     signal: AbortSignal
-  ) => void | Effect<void, never, R>
+  ) => void | Effect<void, never, R>,
+  options?: {
+    readonly blockedOn?: object | undefined
+  } | undefined
 ) => Effect<A, E, R> = internal.callback
 
 /**
@@ -1877,7 +1965,9 @@ export const fromResult: <A, E>(result: Result.Result<A, E>) => Effect<A, E> = i
  * `Option.some` becomes a successful effect with the contained value, while
  * `Option.none` becomes a failed effect. By default the failure is a
  * `NoSuchElementError`, but you can provide an `onNone` callback to customize
- * the error value.
+ * the error value. For `Option.none`, `onNone` is evaluated on each execution,
+ * not when the effect is constructed. It is never called for `Option.some`.
+ * If `onNone` throws, the effect dies with the thrown value as a defect.
  *
  * **Example** (Converting an Option into an Effect)
  *
@@ -2290,9 +2380,12 @@ export const tap: {
  *
  * **Gotchas**
  *
- * `result` only captures typed, recoverable failures. Defects and
- * interruptions are not captured inside the `Result` and still fail the
- * effect.
+ * `result` only captures typed, recoverable failures. If the cause contains a
+ * defect, nothing is captured and every typed error is converted to a defect,
+ * preserving reason order and interrupts. A cause with only interruptions
+ * still fails the effect, but an interruption alongside a typed error does not
+ * prevent capture. The first typed error becomes a `Result.Failure` and the
+ * interruption is discarded.
  *
  * **Example** (Capturing success or failure as Result)
  *
@@ -2334,9 +2427,12 @@ export const result: <A, E, R>(self: Effect<A, E, R>) => Effect<Result.Result<A,
  *
  * **Gotchas**
  *
- * `option` only captures typed, recoverable failures as `Option.none`.
- * Defects and interruptions are not captured inside the `Option` and still
- * fail the effect.
+ * `option` only captures typed, recoverable failures as `Option.none`. If the
+ * cause contains a defect, nothing is captured and every typed error is
+ * converted to a defect, preserving reason order and interrupts. A cause with
+ * only interruptions still fails the effect, but an interruption alongside a
+ * typed error does not prevent capture. The effect succeeds with
+ * `Option.none()` and the interruption is discarded.
  *
  * `option` also discards typed failure values. Use `result` if the failure
  * value matters.
@@ -2377,9 +2473,8 @@ export const option: <A, E, R>(self: Effect<A, E, R>) => Effect<Option<A>, never
  * `exit` wraps an effect's success or failure inside an `Exit` type, allowing
  * you to handle both cases explicitly.
  *
- * The resulting effect cannot fail because the failure is encapsulated within
- * the `Exit.Failure` type. The error type is set to `never`, indicating that
- * the effect is structured to never fail directly.
+ * If the running fiber is interrupted in an interruptible region, `exit`
+ * does not turn that interruption into an `Exit` value.
  *
  * **Example** (Capturing completion as Exit)
  *
@@ -2397,6 +2492,7 @@ export const option: <A, E, R>(self: Effect<A, E, R>) => Effect<Option<A>, never
  * Effect.runSync(program2) // => Exit.fail("Something went wrong")
  * ```
  *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  * @see {@link option} for a version that uses `Option` instead.
  * @see {@link result} for a version that uses `Result` instead.
  *
@@ -2740,6 +2836,11 @@ export {
    * `catch` only handles recoverable errors. It will not recover from
    * unrecoverable defects.
    *
+   * Defects take precedence over typed errors. If the cause also contains a
+   * defect, the handler does not run and the failure is propagated with every
+   * typed error converted to a defect. An interruption alongside a typed error
+   * does not prevent recovery.
+   *
    * @see {@link catchCause} for a version that can recover from both recoverable and unrecoverable errors.
    *
    * @stability stable
@@ -2762,6 +2863,12 @@ export {
  *
  * The error type must have a readonly `_tag` field. `catchTag` matches that
  * field and only handles errors with the requested tag.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * **Example** (Handling a tagged error)
  *
@@ -2824,12 +2931,13 @@ export const catchTag: {
   >
   <
     A,
-    E,
-    R,
-    const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>>,
-    R1,
-    E1,
-    A1,
+    // Default `E` to `any` so `K` is not rejected while TS defers an inline `self` (e.g. `Effect.map(...)`)
+    E = any,
+    R = unknown,
+    const K extends Tags<E> | Arr.NonEmptyReadonlyArray<Tags<E>> = never,
+    R1 = unknown,
+    E1 = unknown,
+    A1 = unknown,
     A2 = unassigned,
     E2 = never,
     R2 = never
@@ -2864,6 +2972,12 @@ export const catchTag: {
  *
  * The error type must have a readonly `_tag` field to use `catchTags`. This
  * field is used to identify and match errors.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * **Example** (Handling multiple tagged errors)
  *
@@ -2974,6 +3088,12 @@ export const catchTags: {
  * Use this to handle nested error causes without removing the parent error
  * from the error channel. The handler receives the unwrapped reason.
  *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
+ *
  * **Example** (Handling an error reason)
  *
  * ```ts import.meta.vitest
@@ -3069,8 +3189,32 @@ export const catchReason: {
   >
 } = internal.catchReason
 
+type RequiredCaseKeys<Cases> = {
+  [RK in keyof Cases & string]: {} extends Record<RK, 1> ? never
+    : [Cases] extends [Record<RK, (...args: Array<any>) => any>] ? RK
+    : never
+}[keyof Cases & string]
+
+type CaseReturn<Cases> = Cases extends unknown ? ReturnType<Extract<Cases[keyof Cases], (...args: Array<any>) => any>>
+  : never
+
+type UnhandledParent<E, K extends string, Handled extends string> = {} extends Record<K, 1> ? ExtractTag<E, K>
+  : IsUnion<K> extends true ? ExtractTag<E, K>
+  : ExtractTag<E, K> extends infer P
+    ? P extends { readonly reason: { readonly _tag: string } } ? [ExcludeReason<P, Handled>] extends [never] ? never : P
+    : P
+  : never
+
 /**
  * Catches multiple reasons within a tagged error using an object of handlers.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
+ *
+ * Only own enumerable properties of `cases` are matched; inherited properties are ignored.
  *
  * **Example** (Handling multiple error reasons)
  *
@@ -3119,37 +3263,57 @@ export const catchReasons: {
         error: NarrowReason<ExtractTag<NoInfer<E>, K>, RK>
       ) => Effect<any, any, any>
     },
-    A2 = unassigned,
+    // `A2`, `E2` and `R2` are only for calls that pass explicit type arguments.
+    A2 = never,
     E2 = never,
-    R2 = never
+    R2 = never,
+    Ret extends Effect<any, any, any> = Effect<A2, E2, R2>
+  >(
+    errorTag: K,
+    cases: Cases,
+    orElse: (
+      reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>,
+      error: OmitReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>
+    ) => Ret
+  ): <A, R>(
+    self: Effect<A, E, R>
+  ) => Effect<
+    A | Success<Ret | CaseReturn<Cases>>,
+    | ExcludeTag<E, K>
+    | UnhandledParent<E, K, string>
+    | Error<Ret | CaseReturn<Cases>>,
+    R | Services<Ret | CaseReturn<Cases>>
+  >
+  <
+    K extends Tags<E>,
+    E,
+    Cases extends {
+      [RK in ReasonTags<ExtractTag<NoInfer<E>, K>>]+?: (
+        reason: ExtractReason<ExtractTag<NoInfer<E>, K>, RK>,
+        error: NarrowReason<ExtractTag<NoInfer<E>, K>, RK>
+      ) => Effect<any, any, any>
+    },
+    A2 = never,
+    E2 = never,
+    R2 = never,
+    Ret extends Effect<any, any, any> = Effect<A2, E2, R2>
   >(
     errorTag: K,
     cases: Cases,
     orElse?:
       | ((
-        reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, Extract<keyof Cases, string>>,
-        error: OmitReason<ExtractTag<NoInfer<E>, K>, Extract<keyof Cases, string>>
-      ) => Effect<A2, E2, R2>)
+        reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>,
+        error: OmitReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>
+      ) => Ret)
       | undefined
   ): <A, R>(
     self: Effect<A, E, R>
   ) => Effect<
-    | A
-    | Exclude<A2, unassigned>
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<infer A, any, any> ? A : never
-    }[keyof Cases],
+    A | Success<Ret | CaseReturn<Cases>>,
     | ExcludeTag<E, K>
-    | E2
-    | (A2 extends unassigned ? ExtractTag<E, K> : never)
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<any, infer E, any> ? E : never
-    }[keyof Cases],
-    | R
-    | R2
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<any, any, infer R> ? R : never
-    }[keyof Cases]
+    | UnhandledParent<E, K, RequiredCaseKeys<Cases>>
+    | Error<Ret | CaseReturn<Cases>>,
+    R | Services<Ret | CaseReturn<Cases>>
   >
   <
     A,
@@ -3162,36 +3326,56 @@ export const catchReasons: {
         error: NarrowReason<ExtractTag<E, K>, RK>
       ) => Effect<any, any, any>
     },
-    A2 = unassigned,
+    A2 = never,
     E2 = never,
-    R2 = never
+    R2 = never,
+    Ret extends Effect<any, any, any> = Effect<A2, E2, R2>
+  >(
+    self: Effect<A, E, R>,
+    errorTag: K,
+    cases: Cases,
+    orElse: (
+      reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>,
+      error: OmitReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>
+    ) => Ret
+  ): Effect<
+    A | Success<Ret | CaseReturn<Cases>>,
+    | ExcludeTag<E, K>
+    | UnhandledParent<E, K, string>
+    | Error<Ret | CaseReturn<Cases>>,
+    R | Services<Ret | CaseReturn<Cases>>
+  >
+  <
+    A,
+    E,
+    R,
+    K extends Tags<E>,
+    Cases extends {
+      [RK in ReasonTags<ExtractTag<E, K>>]+?: (
+        reason: ExtractReason<ExtractTag<E, K>, RK>,
+        error: NarrowReason<ExtractTag<E, K>, RK>
+      ) => Effect<any, any, any>
+    },
+    A2 = never,
+    E2 = never,
+    R2 = never,
+    Ret extends Effect<any, any, any> = Effect<A2, E2, R2>
   >(
     self: Effect<A, E, R>,
     errorTag: K,
     cases: Cases,
     orElse?:
       | ((
-        reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, Extract<keyof Cases, string>>,
-        error: OmitReason<ExtractTag<NoInfer<E>, K>, Extract<keyof Cases, string>>
-      ) => Effect<A2, E2, R2>)
+        reason: ExcludeReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>,
+        error: OmitReason<ExtractTag<NoInfer<E>, K>, RequiredCaseKeys<Cases>>
+      ) => Ret)
       | undefined
   ): Effect<
-    | A
-    | Exclude<A2, unassigned>
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<infer A, any, any> ? A : never
-    }[keyof Cases],
+    A | Success<Ret | CaseReturn<Cases>>,
     | ExcludeTag<E, K>
-    | E2
-    | (A2 extends unassigned ? ExtractTag<E, K> : never)
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<any, infer E, any> ? E : never
-    }[keyof Cases],
-    | R
-    | R2
-    | {
-      [RK in keyof Cases]: Cases[RK] extends (...args: Array<any>) => Effect<any, any, infer R> ? R : never
-    }[keyof Cases]
+    | UnhandledParent<E, K, RequiredCaseKeys<Cases>>
+    | Error<Ret | CaseReturn<Cases>>,
+    R | Services<Ret | CaseReturn<Cases>>
   >
 } = internal.catchReasons
 
@@ -3274,8 +3458,7 @@ export const unwrapReason: {
 } = internal.unwrapReason
 
 /**
- * Handles both recoverable and unrecoverable errors by providing a recovery
- * effect.
+ * Runs a recovery effect with the full cause of failure.
  *
  * **When to use**
  *
@@ -3285,7 +3468,15 @@ export const unwrapReason: {
  *
  * **Details**
  *
- * When to Recover from Defects:
+ * The handler can recover from an interruption in the cause, such as one from
+ * `Effect.interrupt` or from joining an interrupted fiber.
+ *
+ * Interruption of the fiber running `catchCause` is different. In an
+ * interruptible region, the handler is skipped and the fiber runs its cleanup
+ * before exiting. A handler in an uninterruptible region can handle an
+ * interruption delivered in an inner interruptible region. A pending request
+ * alone neither invokes that handler nor adds an interruption to an unrelated
+ * failure while the fiber remains uninterruptible.
  *
  * Defects are unexpected errors that typically shouldn't be recovered from, as
  * they often indicate serious issues. However, in some cases, such as
@@ -3346,6 +3537,12 @@ export const catchCause: {
  * they often indicate serious issues. In some cases, such as dynamically loaded
  * plugins, controlled recovery may be needed.
  *
+ * **Gotchas**
+ *
+ * `catchDefect` recovers any cause that contains a defect, including causes
+ * that also contain typed errors. Typed error handlers such as `catch` skip
+ * those causes, so defects always take precedence.
+ *
  * **Example** (Recovering from defects)
  *
  * ```ts import.meta.vitest
@@ -3394,6 +3591,12 @@ export const catchDefect: {
  * Use a `Refinement` for type narrowing or a `Predicate` for simple boolean
  * matching. Non-matching errors re-fail with the original cause. Defects and
  * interrupts are not caught.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * **Example** (Recovering when a predicate matches)
  *
@@ -3444,7 +3647,7 @@ export const catchIf: {
   ) => Effect<A | A2 | Exclude<A3, unassigned>, E2 | E3 | (A3 extends unassigned ? E : never), R | R2 | R3>
   <A, E, R, EB extends E, A2, E2, R2, A3 = unassigned, E3 = never, R3 = never>(
     self: Effect<A, E, R>,
-    refinement: Predicate.Refinement<E, EB>,
+    refinement: Predicate.Refinement<NoInfer<E>, EB>,
     f: (e: EB) => Effect<A2, E2, R2>,
     orElse?: ((e: Exclude<E, EB>) => Effect<A3, E3, R3>) | undefined
   ): Effect<A | A2 | Exclude<A3, unassigned>, E2 | E3 | (A3 extends unassigned ? Exclude<E, EB> : never), R | R2 | R3>
@@ -3471,6 +3674,12 @@ export const catchIf: {
  * filter results are passed to `f`; failed filter results are passed to
  * `orElse` when provided. Without `orElse`, the original failure cause is
  * preserved.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * @see {@link catchIf} for predicate-based recovery from typed errors
  * @see {@link catchTag} for recovering from a single tagged error
@@ -3549,6 +3758,9 @@ export const catchNoSuchElement: <A, E, R>(
  * that match a specific predicate. This is useful when you want to handle
  * only certain types of errors while letting others propagate.
  *
+ * The failure handler is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * **Example** (Recovering from selected causes)
  *
  * ```ts import.meta.vitest
@@ -3607,6 +3819,9 @@ export const catchCauseIf: {
  * receives the selected value and the original cause. When it fails, the effect
  * re-fails with the residual cause returned by the filter.
  *
+ * The failure handler is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * @see {@link catchCauseIf} for predicate-based cause selection
  * @see {@link catchFilter} for filtering typed error values instead of full causes
  * @see {@link catchCause} for recovering from every cause without filtering
@@ -3639,6 +3854,9 @@ export const catchCauseFilter: {
  *
  * Only the failure channel is transformed. The success channel and requirements
  * are preserved.
+ *
+ * Maps every typed error in the cause, preserving defects, interrupts and
+ * reason order. Unlike typed recovery, mapping does not convert errors to defects.
  *
  * **Example** (Transforming the error channel)
  *
@@ -3686,6 +3904,9 @@ export const mapError: {
  * and one for the success channel. You can use it when you want to modify both
  * the error and the success values without altering the overall success or
  * failure status of the effect.
+ *
+ * Maps every typed error in the cause, preserving defects, interrupts and
+ * reason order. Unlike typed recovery, mapping does not convert errors to defects.
  *
  * **Example** (Transforming success and failure channels)
  *
@@ -3874,6 +4095,9 @@ export const tapErrorTag: {
  * the operation succeeds, the original cause is preserved. If the operation
  * fails, its error is also represented in the returned effect.
  *
+ * The observer is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * **Example** (Observing full failure causes)
  *
  * ```ts import.meta.vitest
@@ -3890,6 +4114,8 @@ export const tapErrorTag: {
  * void output.push(Effect.runSyncExit(program))
  * output // => ["Logging cause: Something went wrong", Exit.fail("Something went wrong")]
  * ```
+ *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  *
  * @stability stable
  * @category error handling
@@ -3914,6 +4140,9 @@ export const tapCause: {
  * the cause matches a specific predicate. This is useful for conditional logging,
  * monitoring, or other side effects based on the type of failure.
  *
+ * The observer is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * **Example** (Observing selected failure causes)
  *
  * ```ts import.meta.vitest
@@ -3932,6 +4161,8 @@ export const tapCause: {
  * void output.push(Effect.runSyncExit(program))
  * output // => ["Logging failure cause: Network timeout", Exit.fail("Network timeout")]
  * ```
+ *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  *
  * @stability stable
  * @category error handling
@@ -3964,6 +4195,10 @@ export const tapCauseIf: {
  * original cause. A failed filter result skips the side effect and preserves the
  * original cause.
  *
+ * The observer is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  * @see {@link tapCauseIf} for selecting causes with a boolean predicate
  * @see {@link tapCause} for observing every failure cause
  * @see {@link catchCauseFilter} for recovering from selected causes instead of only observing them
@@ -4060,166 +4295,6 @@ export const tapDefect: {
  */
 export const eventually: <A, E, R>(self: Effect<A, E, R>) => Effect<A, never, R> = internal.eventually
 
-/**
- * Exposes an effect's full failure cause in the error channel as `Cause<E>`.
- *
- * **Details**
- *
- * Use `sandbox` when downstream error handling needs to distinguish typed
- * failures, defects, and interruptions. Use `unsandbox` to restore the original
- * typed error channel after cause-level handling.
- *
- * **Example** (Exposing failures as causes)
- *
- * ```ts import.meta.vitest
- * import { Cause, Effect } from "effect"
- *
- * const task = Effect.fail("Something went wrong")
- *
- * // Sandbox exposes the full cause as the error type
- * const program = Effect.gen(function*() {
- *   const result = yield* Effect.flip(Effect.sandbox(task))
- *   return `Caught cause: ${Cause.squash(result)}`
- * })
- *
- * Effect.runSync(program) // => "Caught cause: Something went wrong"
- * ```
- *
- * @stability stable
- * @category error handling
- * @since 2.0.0
- */
-export const sandbox: <A, E, R>(
-  self: Effect<A, E, R>
-) => Effect<A, Cause.Cause<E>, R> = internal.sandbox
-
-/**
- * Discards both the success and failure values of an effect.
- *
- * **When to use**
- *
- * Use when an effect should run for its side effects while both success and
- * failure values are discarded.
- *
- * **Details**
- *
- * Use the `log` option to emit the full {@link Cause} when the effect fails,
- * and `message` to prepend a custom log message.
- *
- * **Example** (Discarding success and failure values)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- *
- * //      ┌─── Effect<number, string, never>
- * //      ▼
- * const task = Effect.fail("Uh oh!").pipe(Effect.as(5))
- *
- * //      ┌─── Effect<void, never, never>
- * //      ▼
- * const program = task.pipe(Effect.ignore)
- * Effect.runSync(program) // => undefined
- * ```
- *
- * **Example** (Logging failures while ignoring results)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- *
- * const task = Effect.fail("Uh oh!")
- *
- * const program = task.pipe(Effect.ignore)
- * Effect.runSync(program) // => undefined
- * ```
- *
- * @stability stable
- * @category error handling
- * @since 2.0.0
- */
-export const ignore: <
-  Arg extends Effect<any, any, any> | {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  } | undefined = {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  }
->(
-  effectOrOptions?: Arg,
-  options?: {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  } | undefined
-) => [Arg] extends [Effect<infer _A, infer _E, infer _R>] ? Effect<void, never, _R>
-  : <A, E, R>(self: Effect<A, E, R>) => Effect<void, never, R> = internal.ignore
-
-/**
- * Ignores the effect's failure cause, including defects and interruptions.
- *
- * **When to use**
- *
- * Use when a best-effort effect should never fail, even from defects or
- * interruption, and optional cause logging is enough.
- *
- * **Details**
- *
- * Use the `log` option to emit the full {@link Cause} when the effect fails,
- * and `message` to prepend a custom log message.
- *
- * **Example** (Ignoring failures and logging causes)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- *
- * const task = Effect.fail("boom")
- *
- * const program = task.pipe(Effect.ignoreCause)
- * Effect.runSync(program) // => undefined
- * ```
- *
- * @stability stable
- * @category error handling
- * @since 4.0.0
- */
-export const ignoreCause: <
-  Arg extends Effect<any, any, any> | {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  } | undefined = {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  }
->(
-  effectOrOptions?: Arg,
-  options?: {
-    readonly log?: boolean | Severity | undefined
-    readonly message?: string | undefined
-  } | undefined
-) => [Arg] extends [Effect<infer _A, infer _E, infer _R>] ? Effect<void, never, _R>
-  : <A, E, R>(self: Effect<A, E, R>) => Effect<void, never, R> = internal.ignoreCause
-
-/**
- * Runs an effect and reports any errors to the configured `ErrorReporter`s.
- *
- * **Details**
- *
- * If the `defectsOnly` option is set to `true`, only defects (unrecoverable
- * errors) will be reported, while regular failures will be ignored.
- *
- * @stability unstable
- * @category error handling
- * @since 4.0.0
- */
-export const withErrorReporting: <
-  Arg extends Effect<any, any, any> | { readonly defectsOnly?: boolean | undefined } | undefined = {
-    readonly defectsOnly?: boolean | undefined
-  }
->(
-  effectOrOptions: Arg,
-  options?: { readonly defectsOnly?: boolean | undefined } | undefined
-) => [Arg] extends [Effect<infer A, infer E, infer R>] ? Effect<A, E, R>
-  : <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, R> = internal.withErrorReporting
-
 // -----------------------------------------------------------------------------
 // Fallback
 // -----------------------------------------------------------------------------
@@ -4235,6 +4310,12 @@ export const withErrorReporting: <
  * effect.
  *
  * Defects and interruptions are not recovered by this operator.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * **Example** (Replacing failures with a value)
  *
@@ -4335,13 +4416,24 @@ export const firstSuccessOf: <Eff extends Effect<any, any, any>>(
  *
  * The `timeout` function allows you to specify a time limit for an
  * effect's execution. If the effect does not complete within the given time, a
- * `TimeoutError` is raised. This can be useful for controlling how long your
- * program waits for a task to finish, ensuring that it doesn't hang
- * indefinitely if the task takes too long.
+ * `TimeoutError` is raised after the source fiber finishes its cleanup.
+ *
+ * Any contender the timeout starts (source or timer) is initially
+ * interruptible, even when the timeout runs in an uninterruptible region. The
+ * timer uses the context's `Clock`.
  *
  * **Gotchas**
  *
- * If the timeout wins, the source effect is interrupted.
+ * If the timeout wins, the source is interrupted and the returned effect waits
+ * for the source fiber to finish, including its finalizers. The duration
+ * determines when interruption is requested, not a deadline for completion.
+ * If the source enters its own uninterruptible region, completion can be
+ * delayed until that region finishes. The eventual source result is
+ * discarded and the timeout failure is still returned.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Failing when work takes too long)
  *
@@ -4385,6 +4477,23 @@ export const timeout: {
  * interrupted and the returned effect succeeds with `Option.none`. If the
  * source effect fails before the timeout, that failure is preserved.
  *
+ * Any contender the timeout starts (source or timer) is initially
+ * interruptible, even when the timeout runs in an uninterruptible region. The
+ * timer uses the context's `Clock`.
+ *
+ * **Gotchas**
+ *
+ * If the timeout wins, the source is interrupted and the returned effect waits
+ * for the source fiber to finish, including its finalizers. The duration
+ * determines when interruption is requested, not a deadline for completion.
+ * If the source enters its own uninterruptible region, completion can be
+ * delayed until that region finishes. The eventual source result is
+ * discarded and the timeout still produces `Option.none`.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
+ *
  * **Example** (Returning None on timeout)
  *
  * ```ts import.meta.vitest
@@ -4413,7 +4522,26 @@ export const timeoutOption: {
 
 /**
  * Applies a timeout to an effect, lazily evaluating `orElse` after interrupting
- * the source if the timeout is reached.
+ * the source and waiting for its cleanup if the timeout is reached.
+ *
+ * **Details**
+ *
+ * Any contender the timeout starts (source or timer) is initially
+ * interruptible, even when the timeout runs in an uninterruptible region. The
+ * timer uses the context's `Clock`.
+ *
+ * **Gotchas**
+ *
+ * If the timeout wins, the source is interrupted and the returned effect waits
+ * for the source fiber to finish, including its finalizers. The duration
+ * determines when interruption is requested, not a deadline for completion.
+ * If the source enters its own uninterruptible region, completion can be
+ * delayed until that region finishes. The eventual source result is
+ * discarded and the timeout still selects `orElse`.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Falling back on timeout)
  *
@@ -4454,8 +4582,8 @@ export const timeoutOrElse: {
 } = internal.timeoutOrElse
 
 /**
- * Returns an effect that is delayed from this effect by the specified
- * `Duration`.
+ * Delays the start of an effect by the specified duration using the context's
+ * `Clock`.
  *
  * **Example** (Delaying an effect)
  *
@@ -4469,6 +4597,7 @@ export const timeoutOrElse: {
  * output // => ["Delayed message"]
  * ```
  *
+ * @see {@link sleep} for waiting with the current clock
  * @stability stable
  * @category delays & timeouts
  * @since 2.0.0
@@ -4485,7 +4614,7 @@ export const delay: {
 
 /**
  * Returns an effect that suspends the current fiber for the specified duration
- * without blocking a JavaScript thread.
+ * using the context's `Clock`, without blocking a JavaScript thread.
  *
  * **Example** (Pausing without blocking)
  *
@@ -4552,9 +4681,24 @@ export const timed: <A, E, R>(self: Effect<A, E, R>) => Effect<[duration: Durati
  * **Details**
  *
  * Early failures do not finish the race; `raceAll` keeps waiting until one
- * effect succeeds or every effect has failed. When one effect succeeds, the
- * remaining effects are interrupted. If every effect fails, the returned effect
- * fails with a cause containing the collected failure reasons.
+ * effect succeeds or every effect has failed. If one succeeds, any
+ * still-running contenders are interrupted. If every effect fails, the
+ * returned effect fails with a cause containing the collected failure reasons.
+ *
+ * Any contender the race starts is initially interruptible, even when the race
+ * runs in an uninterruptible region.
+ *
+ * The returned effect completes only after the interrupted participants have
+ * finished, including their finalizers.
+ *
+ * **Gotchas**
+ *
+ * If a losing effect enters its own uninterruptible region, the race waits
+ * for that region to finish. The losing result is discarded.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Racing many effects)
  *
@@ -4590,9 +4734,24 @@ export const raceAll: <Eff extends Effect<any, any, any>>(
  *
  * **Details**
  *
- * After the first effect completes, all remaining effects are interrupted. Use
- * `raceAll` when early failures should be ignored until a success occurs or
- * all effects fail.
+ * The race requests interruption of any still-running losers. Use `raceAll`
+ * when early failures should be ignored until a success occurs or all effects
+ * fail.
+ *
+ * Any contender the race starts is initially interruptible, even when the race
+ * runs in an uninterruptible region.
+ *
+ * The returned effect completes only after the interrupted participants have
+ * finished, including their finalizers.
+ *
+ * **Gotchas**
+ *
+ * If a losing effect enters its own uninterruptible region, the race waits
+ * for that region to finish. The losing result is discarded.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Taking the first settled result)
  *
@@ -4626,8 +4785,23 @@ export const raceAllFirst: <Eff extends Effect<any, any, any>>(
  *
  * **Details**
  *
- * If one effect succeeds, the other is interrupted and `onWinner` can observe the
- * winning fiber. If both fail, the race fails.
+ * If one effect succeeds, `onWinner` can observe the winning fiber. The other
+ * effect is interrupted if it is still running. If both fail, the race fails.
+ *
+ * Any contender the race starts is initially interruptible, even when the race
+ * runs in an uninterruptible region.
+ *
+ * The returned effect completes only after the interrupted participants have
+ * finished, including their finalizers.
+ *
+ * **Gotchas**
+ *
+ * If a losing effect enters its own uninterruptible region, the race waits
+ * for that region to finish. The losing result is discarded.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Racing two effects)
  *
@@ -4677,12 +4851,27 @@ export const race: {
  *
  * **When to use**
  *
- * Use when any completion, including failure, should decide the race and
- * interrupt the losing effect.
+ * Use when any completion, including failure, should decide the race.
  *
  * **Details**
  *
- * The losing effect is interrupted, and `onWinner` can observe the winning fiber.
+ * The losing effect is interrupted if it is still running. `onWinner` can
+ * observe the winning fiber.
+ *
+ * Any contender the race starts is initially interruptible, even when the race
+ * runs in an uninterruptible region.
+ *
+ * The returned effect completes only after the interrupted participants have
+ * finished, including their finalizers.
+ *
+ * **Gotchas**
+ *
+ * If a losing effect enters its own uninterruptible region, the race waits
+ * for that region to finish. The losing result is discarded.
+ *
+ * Waiting for fiber cleanup does not ensure external work stops: a Promise
+ * can keep running unless the operation honors cancellation. Fibers started
+ * with `forkDetach` are not awaited.
  *
  * **Example** (Observing the winning fiber)
  *
@@ -5119,6 +5308,12 @@ export const when: {
  * to process the result if the effect succeeds, or handle the error if the
  * effect fails.
  *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
+ *
  * **Example** (Matching success and failure values)
  *
  * ```ts import.meta.vitest
@@ -5184,6 +5379,12 @@ export const match: {
  * the handlers immediately without fiber scheduling. For unresolved effects,
  * it falls back to the regular `match` behavior.
  *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
+ *
  * **Example** (Pattern matching eagerly when possible)
  *
  * ```ts import.meta.vitest
@@ -5235,6 +5436,9 @@ export const matchEager: {
  * The `matchCause` function allows you to handle failures with access to the
  * full cause of the failure within a fiber.
  *
+ * The failure handler is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * **Example** (Matching on success or failure causes)
  *
  * ```ts import.meta.vitest
@@ -5250,6 +5454,7 @@ export const matchEager: {
  * Effect.runSync(program) // => "Failed: Something went wrong"
  * ```
  *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  * @see {@link matchCauseEffect} if you need to perform side effects in the
  * handlers.
  * @see {@link match} if you don't need to handle the cause of the failure.
@@ -5285,6 +5490,9 @@ export const matchCause: {
  * effects by immediately applying the matching function instead of deferring it
  * through the effect pipeline.
  *
+ * Unless the effect is already an `Exit`, the failure handler is skipped if
+ * the running fiber is interrupted in an interruptible region.
+ *
  * **Example** (Eagerly matching already completed effects)
  *
  * ```ts import.meta.vitest
@@ -5296,6 +5504,8 @@ export const matchCause: {
  * })
  * Effect.runSync(handleResult) // => "Success: 42"
  * ```
+ *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  *
  * @stability stable
  * @category pattern matching
@@ -5328,6 +5538,10 @@ export const matchCauseEager: {
  * If the effect is an `Exit`, the matching handler runs immediately; otherwise it behaves like
  * {@link matchCauseEffect}.
  *
+ * Unless the effect is already an `Exit`, the failure handler is skipped if
+ * the running fiber is interrupted in an interruptible region.
+ *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  * @see {@link matchCauseEffect} for the non-eager effectful variant
  * @see {@link matchCauseEager} for eager cause matching with pure handlers
  * @see {@link matchEffect} for effectful matching on typed failures instead of full causes
@@ -5369,6 +5583,9 @@ export const matchCauseEffectEager: {
  * you to respond accordingly while performing side effects (like logging or
  * other operations).
  *
+ * The failure handler is skipped if the running fiber is interrupted in an
+ * interruptible region.
+ *
  * **Example** (Effectfully matching on causes)
  *
  * ```ts import.meta.vitest
@@ -5404,6 +5621,7 @@ export const matchCauseEffectEager: {
  * output // => ["Handling error: Task failed", "recovered from error"]
  * ```
  *
+ * @see {@link catchCause} for fiber interruption versus interruption in a cause
  * @see {@link matchCause} if you don't need side effects and only want to handle the result or failure.
  * @see {@link matchEffect} if you don't need to handle the cause of the failure.
  *
@@ -5438,6 +5656,12 @@ export const matchCauseEffect: {
  * Use `matchEffect` when either branch needs to return an `Effect`, such as
  * performing logging, recovery, notification, or other effectful work. The
  * returned effect succeeds or fails according to the handler that is run.
+ *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
  *
  * **Example** (Matching success and failure with effectful handlers)
  *
@@ -6289,9 +6513,10 @@ export const scopedWith: <A, E, R>(
  *
  * **Details**
  *
- * If acquisition succeeds, the release finalizer is added to the current scope
- * and is guaranteed to run when that scope closes. The finalizer receives the
- * `Exit` value used to close the scope.
+ * After successful acquisition, release is registered on the scope. If the
+ * scope is open, `Scope.close` runs it according to the scope's finalizer
+ * strategy and passes it the closing `Exit`. If the scope is already closed,
+ * release runs immediately with that `Exit`.
  *
  * By default, acquisition is protected by an uninterruptible region. Pass
  * `{ interruptible: true }` to allow the acquisition effect to be interrupted.
@@ -6422,8 +6647,12 @@ export const acquireDisposable: <A extends AsyncDisposable | Disposable, E, R>(
  *      and will be executed as long as the acquisition `Effect` value
  *      successfully acquires the resource.
  *
- * During the time period between the acquisition and release of the resource,
- * the `use` `Effect` value will be executed.
+ * `use` runs with the interruptibility of the surrounding region. In an
+ * interruptible region, it can be interrupted, and `release` receives an `Exit`
+ * whose cause contains the interruption. In an uninterruptible region, `use`
+ * runs to completion unless it explicitly restores interruptibility.
+ *
+ * The returned effect waits for release to finish, including when interrupted.
  *
  * If the `release` `Effect` value fails, then the entire `Effect` value will
  * fail, even if the `use` `Effect` value succeeds. If this fail-fast behavior
@@ -6494,8 +6723,9 @@ export const acquireUseRelease: <Resource, E, R, A, E2, R2, E3, R3>(
  *
  * **Details**
  *
- * The finalizer runs when the surrounding scope is closed and receives the
- * `Exit` value used to close the scope.
+ * If the scope is open, `Scope.close` runs the finalizer according to the
+ * scope's finalizer strategy and passes it the closing `Exit`. If the scope is
+ * already closed, the finalizer runs immediately with that `Exit`.
  *
  * **Example** (Registering scope finalizers)
  *
@@ -6543,11 +6773,11 @@ export const addFinalizer: <R>(
  *
  * **Details**
  *
- * For use cases that need access to the effect's result, see `onExit`.
- *
  * Finalizers offer very powerful guarantees, but they are low-level, and
  * should generally not be used for releasing resources. For higher-level
  * logic built on `ensuring`, see the `acquireRelease` family of methods.
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
  *
  * **Example** (Always running cleanup)
  *
@@ -6627,6 +6857,10 @@ export const onError: {
  * Runs the finalizer only when this effect fails and the `Cause` matches the
  * provided predicate.
  *
+ * **Details**
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
+ *
  * **Example** (Running cleanup for selected failures)
  *
  * ```ts import.meta.vitest
@@ -6672,6 +6906,10 @@ export const onErrorIf: {
  * Use when cleanup or diagnostics should run only for failures whose full
  * `Cause` is accepted or transformed by a `Filter`, and the finalizer needs the
  * filter's pass value plus the original cause.
+ *
+ * **Details**
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
  *
  * @see {@link onError} for cleanup on every failure
  * @see {@link onErrorIf} for selecting failures with a boolean predicate
@@ -6729,6 +6967,15 @@ export const onExitPrimitive: <A, E, R, XE = never, XR = never>(
  *
  * If both the effect and the cleanup function fail, the two causes are merged.
  *
+ * Cleanup runs in an uninterruptible region. `Fiber.interrupt` waits for it
+ * to finish. Wrap a part of cleanup in `Effect.interruptible` to allow that
+ * part to be interrupted.
+ *
+ * **Gotchas**
+ *
+ * If interruption is already pending, a part of cleanup wrapped in
+ * `Effect.interruptible` is interrupted before it starts.
+ *
  * **Example** (Observing every exit)
  *
  * ```ts import.meta.vitest
@@ -6765,6 +7012,10 @@ export const onExit: {
 /**
  * Runs the cleanup effect only when the `Exit` satisfies the provided
  * predicate.
+ *
+ * **Details**
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
  *
  * **Example** (Observing selected exits)
  *
@@ -6814,6 +7065,8 @@ export const onExitIf: {
  *
  * `Result.fail` skips cleanup, and `Result.succeed` runs cleanup with the
  * selected value and the original `Exit`.
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
  *
  * @see {@link onExit} for cleanup on every exit
  * @see {@link onExitIf} for selecting exits with a boolean predicate
@@ -7074,7 +7327,8 @@ export const cachedInvalidateWithTTL: {
 // -----------------------------------------------------------------------------
 
 /**
- * Returns an effect that is immediately interrupted.
+ * Fails with an `Interrupt` reason that names the current fiber. This does not
+ * request interruption of the fiber itself, so a cause handler can recover.
  *
  * **Example** (Creating an interrupted effect)
  *
@@ -7089,6 +7343,8 @@ export const cachedInvalidateWithTTL: {
  * Effect.runSyncExit(program)._tag // => "Failure"
  * ```
  *
+ * @see {@link catchCause} for recovering from an interruption in the cause
+ *
  * @stability stable
  * @category interruption
  * @since 2.0.0
@@ -7096,7 +7352,12 @@ export const cachedInvalidateWithTTL: {
 export const interrupt: Effect<never> = internal.interrupt
 
 /**
- * Returns a new effect that allows the effect to be interruptible.
+ * Runs an effect in an interruptible region.
+ *
+ * **Details**
+ *
+ * If interruption is pending when the fiber enters this region, it takes
+ * effect before the wrapped effect starts.
  *
  * **Example** (Allowing interruption)
  *
@@ -7109,6 +7370,8 @@ export const interrupt: Effect<never> = internal.interrupt
  * await Effect.runPromise(program) // => Option.none()
  * ```
  *
+ * @see {@link uninterruptible} for how regions defer interruption
+ *
  * @stability stable
  * @category interruption
  * @since 2.0.0
@@ -7119,6 +7382,10 @@ export const interruptible: <A, E, R>(
 
 /**
  * Runs the specified finalizer effect if this effect is interrupted.
+ *
+ * **Details**
+ *
+ * Like {@link onExit} cleanup, the finalizer runs in an uninterruptible region.
  *
  * **Example** (Running cleanup on interruption)
  *
@@ -7153,7 +7420,13 @@ export const onInterrupt: {
 } = internal.onInterrupt
 
 /**
- * Returns a new effect that disables interruption for the given effect.
+ * Runs an effect in an uninterruptible region.
+ *
+ * **Details**
+ *
+ * An interruption request remains pending while the fiber is uninterruptible.
+ * It takes effect when the fiber returns to an interruptible region or enters
+ * one explicitly with `interruptible`.
  *
  * **Example** (Preventing interruption)
  *
@@ -7184,6 +7457,12 @@ export const uninterruptible: <A, E, R>(
  * Disables interruption and provides a restore function to restore the
  * interruptible state within the effect.
  *
+ * **Details**
+ *
+ * `restore(effect)` runs `effect` in the surrounding region. If that region
+ * was interruptible, a pending interruption takes effect before `effect`
+ * starts; if it was uninterruptible, the request remains pending.
+ *
  * **Example** (Restoring interruption in protected regions)
  *
  * ```ts import.meta.vitest
@@ -7208,6 +7487,8 @@ export const uninterruptible: <A, E, R>(
  * output // => ["Uninterruptible phase...", "Interruptible phase...", "Back to uninterruptible"]
  * ```
  *
+ * @see {@link uninterruptible} for how regions defer interruption
+ *
  * @stability stable
  * @category interruption
  * @since 2.0.0
@@ -7221,6 +7502,11 @@ export const uninterruptibleMask: <A, E, R>(
 /**
  * Runs an effect in an interruptible region while providing `restore` for
  * locally restoring the previous interruptibility.
+ *
+ * **Details**
+ *
+ * A pending interruption takes effect when the fiber enters the interruptible
+ * region. Otherwise, `restore` can run a section in the surrounding region.
  *
  * **Example** (Controlling interruptibility locally)
  *
@@ -7242,9 +7528,11 @@ export const uninterruptibleMask: <A, E, R>(
  *   })
  * )
  *
- * Effect.runSync(program)
+ * Effect.runSync(Effect.uninterruptible(program))
  * output // => ["Interruptible phase...", "Uninterruptible phase...", "Back to interruptible"]
  * ```
+ *
+ * @see {@link uninterruptible} for how regions defer interruption
  *
  * @stability stable
  * @category interruption
@@ -7282,112 +7570,6 @@ export const interruptibleMask: <A, E, R>(
  * @since 4.0.0
  */
 export const abortSignal: Effect<AbortSignal, never, Scope> = internal.abortSignal
-
-/**
- * Repeats this effect forever (until the first error).
- *
- * **Example** (Repeating forever)
- *
- * ```ts import.meta.vitest
- * import { Effect, Option } from "effect"
- *
- * const program = Effect.forever(Effect.never).pipe(Effect.timeoutOption(0))
- * await Effect.runPromise(program) // => Option.none()
- * ```
- *
- * @stability stable
- * @category repetition
- * @since 2.0.0
- */
-export const forever: <
-  Arg extends Effect<any, any, any> | {
-    readonly disableYield?: boolean | undefined
-  } | undefined = {
-    readonly disableYield?: boolean | undefined
-  }
->(
-  effectOrOptions?: Arg,
-  options?: {
-    readonly disableYield?: boolean | undefined
-  } | undefined
-) => [Arg] extends [Effect<infer _A, infer _E, infer _R>] ? Effect<never, _E, _R>
-  : <A, E, R>(self: Effect<A, E, R>) => Effect<never, E, R> = internal.forever
-
-/**
- * Returns an array of `n` identical effects.
- *
- * **When to use**
- *
- * Use when you need an array of identical effect values without running them
- * yet.
- *
- * **Details**
- *
- * This only creates the array of effects. It does not run or collect them.
- *
- * @see {@link all} for running the returned effects and collecting results
- * @see {@link replicateEffect} for repeating an effect and collecting results in one step with concurrency and discard options
- *
- * @stability stable
- * @category repetition
- * @since 2.0.0
- */
-export const replicate: {
-  (n: number): <A, E, R>(self: Effect<A, E, R>) => Array<Effect<A, E, R>>
-  <A, E, R>(self: Effect<A, E, R>, n: number): Array<Effect<A, E, R>>
-} = internal.replicate
-
-/**
- * Performs this effect `n` times and collects results with `Effect.all` semantics.
- *
- * **When to use**
- *
- * Use when you want to run the repeated effects immediately, with optional
- * concurrency control or result discarding.
- *
- * **Details**
- *
- * Use `concurrency` to control parallelism and `discard: true` to ignore results.
- *
- * **Example** (Replicating an effect)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- * const output: Array<unknown> = []
- *
- * const program = Effect.gen(function*() {
- *   const results = yield* Effect.replicateEffect(3)(Effect.succeed(1))
- *   yield* Effect.sync(() => { output.push(results) })
- * })
- *
- * Effect.runSync(program)
- * output // => [[1, 1, 1]]
- * ```
- *
- * @stability stable
- * @category repetition
- * @since 2.0.0
- */
-export const replicateEffect: {
-  (
-    n: number,
-    options?: { readonly concurrency?: Concurrency | undefined; readonly discard?: false | undefined }
-  ): <A, E, R>(self: Effect<A, E, R>) => Effect<Array<A>, E, R>
-  (
-    n: number,
-    options: { readonly concurrency?: Concurrency | undefined; readonly discard: true }
-  ): <A, E, R>(self: Effect<A, E, R>) => Effect<void, E, R>
-  <A, E, R>(
-    self: Effect<A, E, R>,
-    n: number,
-    options?: { readonly concurrency?: Concurrency | undefined; readonly discard?: false | undefined }
-  ): Effect<Array<A>, E, R>
-  <A, E, R>(
-    self: Effect<A, E, R>,
-    n: number,
-    options: { readonly concurrency?: Concurrency | undefined; readonly discard: true }
-  ): Effect<void, E, R>
-} = internal.replicateEffect
 
 // -----------------------------------------------------------------------------
 // Tracing
@@ -7544,6 +7726,11 @@ export const annotateSpans: {
 /**
  * Adds an annotation to the current span if available.
  *
+ * **Details**
+ *
+ * Does nothing when there is no current span or when the nearest parent span is
+ * an `ExternalSpan`.
+ *
  * **Example** (Annotating the current span)
  *
  * ```ts import.meta.vitest
@@ -7575,8 +7762,9 @@ export const annotateCurrentSpan: {
  *
  * **Details**
  *
- * The effect fails with `NoSuchElementError` when there is no active local
- * `Span`.
+ * The effect fails with `NoSuchElementError` when there is no parent span or
+ * when the nearest parent span is an `ExternalSpan`. Use `currentParentSpan` to
+ * read either kind.
  *
  * **Example** (Reading the current span)
  *
@@ -7943,17 +8131,15 @@ export const withParentSpan: {
 // -----------------------------------------------------------------------------
 
 /**
- * Returns an effect that forks this effect into its own separate fiber,
- * returning the fiber immediately, without waiting for it to begin executing
- * the effect.
+ * Forks this effect into a child fiber and returns its handle.
  *
  * **Details**
  *
  * You can use the `forkChild` method whenever you want to execute an effect in a
  * new fiber, concurrently and without "blocking" the fiber executing other
  * effects. Using fibers can be tricky, so instead of using this method
- * directly, consider other higher-level methods, such as `raceWith`,
- * `zipPar`, and so forth.
+ * directly, consider higher-level methods such as `Effect.race`,
+ * `Effect.raceFirst`, or `Effect.all` with a concurrency option.
  *
  * The fiber returned by this method has methods to interrupt the fiber and to
  * wait for it to finish executing the effect. See `Fiber` for more
@@ -7964,6 +8150,18 @@ export const withParentSpan: {
  * terminates, the child fiber will be terminated as well, ensuring that no
  * fibers leak. This behavior is called "auto supervision", and if this
  * behavior is not desired, you may use the `forkDetach` or `forkIn` methods.
+ *
+ * Fork options:
+ *
+ * - `startImmediately` defaults to `false`: the fork returns before the new
+ *   fiber runs, without promising a scheduler turn. With `true`, the fiber
+ *   runs synchronously until it suspends, yields, or completes before the fork
+ *   returns.
+ * - `uninterruptible` defaults to `false`, even in an uninterruptible caller.
+ *   With `true`, the fiber starts uninterruptible: `Fiber.interrupt` waits for
+ *   completion without replacing its result. Explicit `Effect.interruptible`
+ *   regions can still be interrupted. `"inherit"` copies the caller's
+ *   interruptibility at the fork.
  *
  * **Example** (Forking a child fiber)
  *
@@ -8005,6 +8203,33 @@ export const forkChild: <
 /**
  * Forks the effect in the specified scope. The fiber will be interrupted
  * when the scope is closed.
+ *
+ * **Details**
+ *
+ * The scope owns the fiber, not the forker: it can outlive the forker's
+ * completion or interruption. Closing the scope from another fiber interrupts
+ * it and waits for completion, including finalizers.
+ *
+ * Forking and registration are interruption-safe: interrupting the forker
+ * cannot leave the new fiber outside the scope. If the scope is already
+ * closed, the effect is not started and the returned fiber is interrupted.
+ *
+ * Fork options:
+ *
+ * - `startImmediately` defaults to `false`: the fork returns before the new
+ *   fiber runs, without promising a scheduler turn. With `true`, the fiber
+ *   runs synchronously until it suspends, yields, or completes before the fork
+ *   returns.
+ * - `uninterruptible` defaults to `false`, even in an uninterruptible caller.
+ *   With `true`, the fiber starts uninterruptible: `Fiber.interrupt` waits for
+ *   completion without replacing its result. Explicit `Effect.interruptible`
+ *   regions can still be interrupted. `"inherit"` copies the caller's
+ *   interruptibility at the fork.
+ *
+ * **Gotchas**
+ *
+ * A fiber that closes its own scope is not interrupted or awaited by that
+ * close. An uninterruptible fiber can delay scope closure.
  *
  * **Example** (Forking into a supplied scope)
  *
@@ -8050,6 +8275,33 @@ export const forkIn: {
 /**
  * Forks the fiber in a `Scope`, interrupting it when the scope is closed.
  *
+ * **Details**
+ *
+ * The scope owns the fiber, not the forker: it can outlive the forker's
+ * completion or interruption. Closing the scope from another fiber interrupts
+ * it and waits for completion, including finalizers.
+ *
+ * Forking and registration are interruption-safe: interrupting the forker
+ * cannot leave the new fiber outside the scope. If the scope is already
+ * closed, the effect is not started and the returned fiber is interrupted.
+ *
+ * Fork options:
+ *
+ * - `startImmediately` defaults to `false`: the fork returns before the new
+ *   fiber runs, without promising a scheduler turn. With `true`, the fiber
+ *   runs synchronously until it suspends, yields, or completes before the fork
+ *   returns.
+ * - `uninterruptible` defaults to `false`, even in an uninterruptible caller.
+ *   With `true`, the fiber starts uninterruptible: `Fiber.interrupt` waits for
+ *   completion without replacing its result. Explicit `Effect.interruptible`
+ *   regions can still be interrupted. `"inherit"` copies the caller's
+ *   interruptibility at the fork.
+ *
+ * **Gotchas**
+ *
+ * A fiber that closes its own scope is not interrupted or awaited by that
+ * close. An uninterruptible fiber can delay scope closure.
+ *
  * **Example** (Forking into the current scope)
  *
  * ```ts import.meta.vitest
@@ -8091,9 +8343,26 @@ export const forkScoped: <
   : <A, E, R>(self: Effect<A, E, R>) => Effect<Fiber<A, E>, never, R | Scope> = internal.forkScoped
 
 /**
- * Forks the effect into a new fiber attached to the global scope. Because the
- * new fiber is attached to the global scope, when the fiber executing the
- * returned effect terminates, the forked fiber will continue running.
+ * Forks the effect into a new fiber with no parent and no scope, so its lifetime
+ * is independent of the forking fiber.
+ *
+ * **Details**
+ *
+ * The detached fiber inherits the forking fiber's context. It continues running
+ * until it completes or is explicitly interrupted through the returned handle,
+ * even after the forking fiber terminates.
+ *
+ * Fork options:
+ *
+ * - `startImmediately` defaults to `false`: the fork returns before the new
+ *   fiber runs, without promising a scheduler turn. With `true`, the fiber
+ *   runs synchronously until it suspends, yields, or completes before the fork
+ *   returns.
+ * - `uninterruptible` defaults to `false`, even in an uninterruptible caller.
+ *   With `true`, the fiber starts uninterruptible: `Fiber.interrupt` waits for
+ *   completion without replacing its result. Explicit `Effect.interruptible`
+ *   regions can still be interrupted. `"inherit"` copies the caller's
+ *   interruptibility at the fork.
  *
  * **Example** (Forking a detached fiber)
  *
@@ -8217,9 +8486,9 @@ export const fiberId: Effect<number> = internal.fiberId
  *
  * **Details**
  *
- * `signal` interrupts the fiber, `scheduler` provides the scheduler service,
- * `uninterruptible` starts the fiber uninterruptibly, and `onFiberStart`
- * receives the created fiber.
+ * `signal` can interrupt the fiber, and `scheduler` provides the scheduler
+ * service. The fiber starts interruptible unless `uninterruptible: true` is
+ * set.
  *
  * @see {@link runFork} for starting a fiber with these options
  * @see {@link runCallback} for callback-based running with these options
@@ -8245,17 +8514,23 @@ export interface RunOptions {
  *
  * Use when you need to start an effect in the background and receive a fiber.
  *
+ * **Details**
+ *
+ * The fiber starts immediately and runs synchronously until it suspends,
+ * yields, or completes. It starts interruptible unless `uninterruptible: true`
+ * is set.
+ *
  * **Example** (Running an effect in the background)
  *
  * ```ts import.meta.vitest
  * import { Effect, Fiber } from "effect"
  * const output: Array<unknown> = []
  *
- * //      ┌─── Effect<number, never, never>
+ * //      ┌─── Effect<string, never, never>
  * //      ▼
  * const program = Effect.sync(() => { output.push("running...") }).pipe(Effect.as("done"))
  *
- * //      ┌─── RuntimeFiber<number, never>
+ * //      ┌─── Fiber<string, never>
  * //      ▼
  * const fiber = Effect.runFork(program)
  *
@@ -8263,6 +8538,8 @@ export interface RunOptions {
  * output // => ["running...", "done"]
  * ```
  *
+ * @see {@link RunOptions} for configuring the fiber
+ * @see {@link forkChild} for starting a child of the current fiber
  * @stability stable
  * @category running
  * @since 2.0.0
@@ -8277,6 +8554,12 @@ export const runFork: <A, E>(effect: Effect<A, E, never>, options?: RunOptions |
  *
  * Use when an effect still requires services, you already have a `Context`, and
  * you want a background fiber.
+ *
+ * **Details**
+ *
+ * The fiber starts immediately and runs synchronously until it suspends,
+ * yields, or completes. It starts interruptible unless `uninterruptible: true`
+ * is set.
  *
  * **Example** (Running with services in the background)
  *
@@ -8305,6 +8588,8 @@ export const runFork: <A, E>(effect: Effect<A, E, never>, options?: RunOptions |
  * output // => ["Hello from service!", "done"]
  * ```
  *
+ * @see {@link RunOptions} for configuring the fiber
+ * @see {@link forkChild} for starting a child of the current fiber
  * @stability stable
  * @category running
  * @since 4.0.0
@@ -8590,9 +8875,10 @@ export const runPromiseExitWith: <R>(
  *
  * **Details**
  *
- * If the effect fails, dies, is interrupted, or performs asynchronous work,
- * `runSync` throws a `FiberFailure` instead of returning a value. Use
- * `runSyncExit` when you want the failure captured as an `Exit`.
+ * If the effect fails, dies, or is interrupted, `runSync` throws the squashed
+ * cause instead of returning a value. Typed errors can be thrown directly,
+ * including non-Error values. Asynchronous work throws `Cause.AsyncFiberError`.
+ * Use `runSyncExit` when you want the failure captured as an `Exit`.
  *
  * **Example** (Running a synchronous effect)
  *
@@ -8714,7 +9000,7 @@ export const runSyncWith: <R>(
  * import { Cause, Effect, Exit } from "effect"
  *
  * const exit = Effect.runSyncExit(Effect.promise(() => Promise.resolve(1)))
- * const isAsyncDie = Exit.hasDies(exit) && exit.cause.reasons.some(
+ * const isAsyncDie = Exit.isFailure(exit) && Exit.hasDies(exit) && exit.cause.reasons.some(
  *   (reason) => Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect)
  * )
  *
@@ -8869,6 +9155,18 @@ export declare namespace fn {
         : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
         : never
     >
+    <Self, Eff extends Effect<any, any, any>, AEff, Args extends Array<any>>(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>
+    ): (...args: Args) => Effect<
+      AEff,
+      [Eff] extends [never] ? never
+        : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+        : never,
+      [Eff] extends [never] ? never
+        : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+        : never
+    >
 
     <Eff extends Effect<any, any, any>, AEff, Args extends Array<any>, A>(
       body: (this: unassigned, ...args: Args) => Generator<Eff, AEff, never>,
@@ -8900,6 +9198,22 @@ export declare namespace fn {
         ...args: Args
       ) => A
     ): (this: Self, ...args: Args) => A
+    <Self, Eff extends Effect<any, any, any>, AEff, Args extends Array<any>, A>(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A
+    ): (...args: Args) => A
     <Eff extends Effect<any, any, any>, AEff, Args extends Array<any>, A, B>(
       body: (this: unassigned, ...args: Args) => Generator<Eff, AEff, never>,
       a: (
@@ -8932,6 +9246,23 @@ export declare namespace fn {
       ) => A,
       b: (_: A, ...args: Args) => B
     ): (this: Self, ...args: Args) => B
+    <Self, Eff extends Effect<any, any, any>, AEff, Args extends Array<any>, A, B>(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B
+    ): (...args: Args) => B
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -8981,6 +9312,32 @@ export declare namespace fn {
       b: (_: A, ...args: Args) => B,
       c: (_: B, ...args: Args) => C
     ): (this: Self, ...args: Args) => C
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C
+    ): (...args: Args) => C
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9034,6 +9391,34 @@ export declare namespace fn {
       c: (_: B, ...args: Args) => C,
       d: (_: C, ...args: Args) => D
     ): (this: Self, ...args: Args) => D
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D
+    ): (...args: Args) => D
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9091,6 +9476,36 @@ export declare namespace fn {
       d: (_: C, ...args: Args) => D,
       e: (_: D, ...args: Args) => E
     ): (this: Self, ...args: Args) => E
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E
+    ): (...args: Args) => E
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9152,6 +9567,38 @@ export declare namespace fn {
       e: (_: D, ...args: Args) => E,
       f: (_: E, ...args: Args) => F
     ): (this: Self, ...args: Args) => F
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F
+    ): (...args: Args) => F
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9217,6 +9664,40 @@ export declare namespace fn {
       f: (_: E, ...args: Args) => F,
       g: (_: F, ...args: Args) => G
     ): (this: Self, ...args: Args) => G
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G
+    ): (...args: Args) => G
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9286,6 +9767,42 @@ export declare namespace fn {
       g: (_: F, ...args: Args) => G,
       h: (_: G, ...args: Args) => H
     ): (this: Self, ...args: Args) => H
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H
+    ): (...args: Args) => H
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9359,6 +9876,44 @@ export declare namespace fn {
       h: (_: G, ...args: Args) => H,
       i: (_: H, ...args: Args) => I
     ): (this: Self, ...args: Args) => I
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I
+    ): (...args: Args) => I
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9436,6 +9991,46 @@ export declare namespace fn {
       i: (_: H, ...args: Args) => I,
       j: (_: I, ...args: Args) => J
     ): (this: Self, ...args: Args) => J
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J
+    ): (...args: Args) => J
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9517,6 +10112,48 @@ export declare namespace fn {
       j: (_: I, ...args: Args) => J,
       k: (_: J, ...args: Args) => K
     ): (this: Self, ...args: Args) => K
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K
+    ): (...args: Args) => K
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9602,6 +10239,50 @@ export declare namespace fn {
       k: (_: J, ...args: Args) => K,
       l: (_: K, ...args: Args) => L
     ): (this: Self, ...args: Args) => L
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L
+    ): (...args: Args) => L
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9691,6 +10372,52 @@ export declare namespace fn {
       l: (_: K, ...args: Args) => L,
       m: (_: L, ...args: Args) => M
     ): (this: Self, ...args: Args) => M
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M
+    ): (...args: Args) => M
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9784,6 +10511,54 @@ export declare namespace fn {
       m: (_: L, ...args: Args) => M,
       n: (_: M, ...args: Args) => N
     ): (this: Self, ...args: Args) => N
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N
+    ): (...args: Args) => N
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9881,6 +10656,56 @@ export declare namespace fn {
       n: (_: M, ...args: Args) => N,
       o: (_: N, ...args: Args) => O
     ): (this: Self, ...args: Args) => O
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O
+    ): (...args: Args) => O
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -9982,6 +10807,58 @@ export declare namespace fn {
       o: (_: N, ...args: Args) => O,
       p: (_: O, ...args: Args) => P
     ): (this: Self, ...args: Args) => P
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O,
+      P
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O,
+      p: (_: O, ...args: Args) => P
+    ): (...args: Args) => P
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -10087,6 +10964,60 @@ export declare namespace fn {
       p: (_: O, ...args: Args) => P,
       q: (_: P, ...args: Args) => Q
     ): (this: Self, ...args: Args) => Q
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O,
+      P,
+      Q
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O,
+      p: (_: O, ...args: Args) => P,
+      q: (_: P, ...args: Args) => Q
+    ): (...args: Args) => Q
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -10196,6 +11127,62 @@ export declare namespace fn {
       q: (_: P, ...args: Args) => Q,
       r: (_: Q, ...args: Args) => R
     ): (this: Self, ...args: Args) => R
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O,
+      P,
+      Q,
+      R
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O,
+      p: (_: O, ...args: Args) => P,
+      q: (_: P, ...args: Args) => Q,
+      r: (_: Q, ...args: Args) => R
+    ): (...args: Args) => R
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -10309,6 +11296,64 @@ export declare namespace fn {
       r: (_: Q, ...args: Args) => R,
       s: (_: R, ...args: Args) => S
     ): (this: Self, ...args: Args) => S
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O,
+      P,
+      Q,
+      R,
+      S
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O,
+      p: (_: O, ...args: Args) => P,
+      q: (_: P, ...args: Args) => Q,
+      r: (_: Q, ...args: Args) => R,
+      s: (_: R, ...args: Args) => S
+    ): (...args: Args) => S
     <
       Eff extends Effect<any, any, any>,
       AEff,
@@ -10426,6 +11471,66 @@ export declare namespace fn {
       s: (_: R, ...args: Args) => S,
       t: (_: S, ...args: Args) => T
     ): (this: Self, ...args: Args) => T
+    <
+      Self,
+      Eff extends Effect<any, any, any>,
+      AEff,
+      Args extends Array<any>,
+      A,
+      B,
+      C,
+      D,
+      E,
+      F,
+      G,
+      H,
+      I,
+      J,
+      K,
+      L,
+      M,
+      N,
+      O,
+      P,
+      Q,
+      R,
+      S,
+      T
+    >(
+      options: { readonly self: Self },
+      body: (this: Self, ...args: Args) => Generator<Eff, AEff, never>,
+      a: (
+        _: Effect<
+          AEff,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer E, infer _R>] ? E
+            : never,
+          [Eff] extends [never] ? never
+            : [Eff] extends [Effect<infer _A, infer _E, infer R>] ? R
+            : never
+        >,
+        ...args: Args
+      ) => A,
+      b: (_: A, ...args: Args) => B,
+      c: (_: B, ...args: Args) => C,
+      d: (_: C, ...args: Args) => D,
+      e: (_: D, ...args: Args) => E,
+      f: (_: E, ...args: Args) => F,
+      g: (_: F, ...args: Args) => G,
+      h: (_: G, ...args: Args) => H,
+      i: (_: H, ...args: Args) => I,
+      j: (_: I, ...args: Args) => J,
+      k: (_: J, ...args: Args) => K,
+      l: (_: K, ...args: Args) => L,
+      m: (_: L, ...args: Args) => M,
+      n: (_: M, ...args: Args) => N,
+      o: (_: N, ...args: Args) => O,
+      p: (_: O, ...args: Args) => P,
+      q: (_: P, ...args: Args) => Q,
+      r: (_: Q, ...args: Args) => R,
+      s: (_: R, ...args: Args) => S,
+      t: (_: S, ...args: Args) => T
+    ): (...args: Args) => T
   }
 
   /**
@@ -12889,7 +13994,9 @@ export declare namespace fn {
  * boundary and does not create tracing spans. Use {@link fn} when you need
  * those stack frames or spans. Additional arguments after the generator body
  * act like `pipe` transforms: each transform receives the previous result and
- * the original function arguments. Annotate the generator return type with
+ * the original function arguments. Generator bodies may declare a `this`
+ * parameter; pass `{ self }` before the body to bind `this` when the function
+ * is created. Annotate the generator return type with
  * `Effect.fn.Return<A, E, R>` when the produced `Effect` type needs to be
  * stated explicitly.
  *
@@ -12988,8 +14095,12 @@ export const fnUntraced: fn.Untraced = internal.fnUntraced
  * have a readable operation name and the returned `Effect` should create a
  * tracing span when run. {@link SpanOptionsNoTrace} configures span metadata
  * such as attributes, links, parent or root selection, kind, sampling, and log
- * level. Additional arguments after the generator body act like `pipe`
- * transforms: each transform receives the previous result and the original
+ * level. Each call captures its call-site stack, which is costly on hot paths.
+ * Pass `captureStackTrace: false` in the named form's options, or call
+ * `Effect.fn({ captureStackTrace: false })(body, ...)`, to skip it while
+ * keeping the definition location and, for the named form, the tracing span.
+ * Additional arguments after the generator body act like `pipe` transforms:
+ * each transform receives the previous result and the original
  * function arguments. When those transforms return an `Effect`, the returned
  * effect includes stack-frame metadata and, for the named form, a tracing span.
  * Generator bodies may declare a `this` parameter; pass `{ self }` before the
@@ -13093,6 +14204,8 @@ export const fnUntraced: fn.Untraced = internal.fnUntraced
  * @since 3.11.0
  */
 export const fn: fn.Traced & {
+  (name: string, options?: SpanOptionsNoTrace & { readonly captureStackTrace?: boolean | undefined }): fn.Traced
+  (options: { readonly captureStackTrace?: boolean | undefined }): fn.Traced
   (name: string, options?: SpanOptionsNoTrace): fn.Traced
 } = internal.fn
 
@@ -13362,6 +14475,87 @@ export const logDebug: (...message: ReadonlyArray<any>) => Effect<void> = intern
 export const logTrace: (...message: ReadonlyArray<any>) => Effect<void> = internal.logWithLevel("Trace")
 
 /**
+ * Adds a logger to the set of loggers which will output logs for this effect.
+ *
+ * **Example** (Adding a logger to an effect)
+ *
+ * ```ts import.meta.vitest
+ * import { Effect, Logger } from "effect"
+ * const output: Array<unknown> = []
+ *
+ * // Create a custom logger that logs to the console
+ * const customLogger = Logger.make<unknown, void>(({ message }) =>
+ *   void output.push(`[CUSTOM]: ${Array.isArray(message) ? message.map(String).join(" ") : String(message)}`)
+ * )
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Effect.log("This will go to both default and custom logger")
+ *   return "completed"
+ * })
+ *
+ * // Add the custom logger to the effect
+ * const programWithLogger = Effect.withLogger(program, customLogger)
+ *
+ * Effect.runSync(Effect.provide(programWithLogger, Logger.layer([])))
+ * output // => ["[CUSTOM]: This will go to both default and custom logger"]
+ * ```
+ *
+ * @stability stable
+ * @category logging
+ * @since 4.0.0
+ */
+export const withLogger: {
+  <Output>(
+    logger: Logger<unknown, Output>
+  ): <A, E, R>(effect: Effect<A, E, R>) => Effect<A, E, R>
+  <A, E, R, Output>(
+    effect: Effect<A, E, R>,
+    logger: Logger<unknown, Output>
+  ): Effect<A, E, R>
+} = dual(2, <A, E, R, Output>(
+  effect: Effect<A, E, R>,
+  logger: Logger<unknown, Output>
+): Effect<A, E, R> =>
+  internal.updateService(
+    effect,
+    internal.CurrentLoggers,
+    (loggers) => new Set([...loggers, logger])
+  ))
+
+/**
+ * Runs an effect in a new child fiber whose context adds `supervisor` to the
+ * Supervisor in place, and joins it.
+ *
+ * **Details**
+ *
+ * It forks so that the region's own fiber is observed, as well as everything
+ * it forks: inside, `Fiber.getCurrent()` is the child, and a Supervisor
+ * already in place sees the caller block on that child.
+ *
+ * @stability experimental
+ * @category forking
+ * @since 4.1.2
+ */
+export const withSupervisor: {
+  (supervisor: Supervisor.Supervisor): <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, R>
+  <A, E, R>(self: Effect<A, E, R>, supervisor: Supervisor.Supervisor): Effect<A, E, R>
+} = dual(
+  2,
+  <A, E, R>(self: Effect<A, E, R>, supervisor: Supervisor.Supervisor): Effect<A, E, R> =>
+    core.withFiber((fiber) => {
+      const current = fiber.getRef(Supervisor.Supervisor)
+      return internal.flatMap(
+        internal.provideService(
+          internal.forkChild(self, { startImmediately: true, uninterruptible: "inherit" }),
+          Supervisor.Supervisor,
+          current === undefined ? supervisor : Supervisor.combine(current, supervisor)
+        ),
+        (child) => internal.onInterrupt(internal.fiberJoin(child), () => internal.fiberInterrupt(child))
+      )
+    })
+)
+
+/**
  * Adds an annotation to each log line in this effect.
  *
  * **Example** (Adding log annotations)
@@ -13543,337 +14737,6 @@ export const withLogSpan: {
  * @since 4.0.0
  */
 export type TransactionRetryReason = "retry" | "conflict"
-/**
- * Type helpers for converting callback-based functions into `Effect` functions.
- *
- * @stability stable
- * @category converting
- * @since 4.0.0
- */
-export declare namespace Effectify {
-  interface Callback<E, A> {
-    (err: E, a?: A): void
-  }
-
-  type ArgsWithCallback<Args extends Array<any>, E, A> = [...args: Args, cb: Callback<E, A>]
-
-  type WithoutNull<A> = unknown extends A ? void : Exclude<A, null | undefined>
-
-  /**
-   * Converts a callback-based function type into an `Effect`-returning function type.
-   *
-   * @category utility types
-   * @since 4.0.0
-   */
-  export type Effectify<T, E> = T extends {
-    (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-    (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-    (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-    (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-    (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-    (...args: ArgsWithCallback<infer Args6, infer _E6, infer A6>): infer _R6
-    (...args: ArgsWithCallback<infer Args7, infer _E7, infer A7>): infer _R7
-    (...args: ArgsWithCallback<infer Args8, infer _E8, infer A8>): infer _R8
-    (...args: ArgsWithCallback<infer Args9, infer _E9, infer A9>): infer _R9
-    (...args: ArgsWithCallback<infer Args10, infer _E10, infer A10>): infer _R10
-  } ? {
-      (...args: Args1): Effect<WithoutNull<A1>, E>
-      (...args: Args2): Effect<WithoutNull<A2>, E>
-      (...args: Args3): Effect<WithoutNull<A3>, E>
-      (...args: Args4): Effect<WithoutNull<A4>, E>
-      (...args: Args5): Effect<WithoutNull<A5>, E>
-      (...args: Args6): Effect<WithoutNull<A6>, E>
-      (...args: Args7): Effect<WithoutNull<A7>, E>
-      (...args: Args8): Effect<WithoutNull<A8>, E>
-      (...args: Args9): Effect<WithoutNull<A9>, E>
-      (...args: Args10): Effect<WithoutNull<A10>, E>
-    }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-      (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-      (...args: ArgsWithCallback<infer Args6, infer _E6, infer A6>): infer _R6
-      (...args: ArgsWithCallback<infer Args7, infer _E7, infer A7>): infer _R7
-      (...args: ArgsWithCallback<infer Args8, infer _E8, infer A8>): infer _R8
-      (...args: ArgsWithCallback<infer Args9, infer _E9, infer A9>): infer _R9
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-        (...args: Args5): Effect<WithoutNull<A5>, E>
-        (...args: Args6): Effect<WithoutNull<A6>, E>
-        (...args: Args7): Effect<WithoutNull<A7>, E>
-        (...args: Args8): Effect<WithoutNull<A8>, E>
-        (...args: Args9): Effect<WithoutNull<A9>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-      (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-      (...args: ArgsWithCallback<infer Args6, infer _E6, infer A6>): infer _R6
-      (...args: ArgsWithCallback<infer Args7, infer _E7, infer A7>): infer _R7
-      (...args: ArgsWithCallback<infer Args8, infer _E8, infer A8>): infer _R8
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-        (...args: Args5): Effect<WithoutNull<A5>, E>
-        (...args: Args6): Effect<WithoutNull<A6>, E>
-        (...args: Args7): Effect<WithoutNull<A7>, E>
-        (...args: Args8): Effect<WithoutNull<A8>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-      (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-      (...args: ArgsWithCallback<infer Args6, infer _E6, infer A6>): infer _R6
-      (...args: ArgsWithCallback<infer Args7, infer _E7, infer A7>): infer _R7
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-        (...args: Args5): Effect<WithoutNull<A5>, E>
-        (...args: Args6): Effect<WithoutNull<A6>, E>
-        (...args: Args7): Effect<WithoutNull<A7>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-      (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-      (...args: ArgsWithCallback<infer Args6, infer _E6, infer A6>): infer _R6
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-        (...args: Args5): Effect<WithoutNull<A5>, E>
-        (...args: Args6): Effect<WithoutNull<A6>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-      (...args: ArgsWithCallback<infer Args5, infer _E5, infer A5>): infer _R5
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-        (...args: Args5): Effect<WithoutNull<A5>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-      (...args: ArgsWithCallback<infer Args4, infer _E4, infer A4>): infer _R4
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-        (...args: Args4): Effect<WithoutNull<A4>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-      (...args: ArgsWithCallback<infer Args3, infer _E3, infer A3>): infer _R3
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-        (...args: Args3): Effect<WithoutNull<A3>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-      (...args: ArgsWithCallback<infer Args2, infer _E2, infer A2>): infer _R2
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-        (...args: Args2): Effect<WithoutNull<A2>, E>
-      }
-    : T extends {
-      (...args: ArgsWithCallback<infer Args1, infer _E1, infer A1>): infer _R1
-    } ? {
-        (...args: Args1): Effect<WithoutNull<A1>, E>
-      }
-    : never
-
-  /**
-   * Extracts the callback error type from a callback-based function type.
-   *
-   * @category utility types
-   * @since 4.0.0
-   */
-  export type EffectifyError<T> = T extends {
-    (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-    (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-    (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-    (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-    (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-    (...args: ArgsWithCallback<infer _Args6, infer E6, infer _A6>): infer _R6
-    (...args: ArgsWithCallback<infer _Args7, infer E7, infer _A7>): infer _R7
-    (...args: ArgsWithCallback<infer _Args8, infer E8, infer _A8>): infer _R8
-    (...args: ArgsWithCallback<infer _Args9, infer E9, infer _A9>): infer _R9
-    (...args: ArgsWithCallback<infer _Args10, infer E10, infer _A10>): infer _R10
-  } ? NonNullable<E1 | E2 | E3 | E4 | E5 | E6 | E7 | E8 | E9 | E10>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-      (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-      (...args: ArgsWithCallback<infer _Args6, infer E6, infer _A6>): infer _R6
-      (...args: ArgsWithCallback<infer _Args7, infer E7, infer _A7>): infer _R7
-      (...args: ArgsWithCallback<infer _Args8, infer E8, infer _A8>): infer _R8
-      (...args: ArgsWithCallback<infer _Args9, infer E9, infer _A9>): infer _R9
-    } ? NonNullable<E1 | E2 | E3 | E4 | E5 | E6 | E7 | E8 | E9>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-      (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-      (...args: ArgsWithCallback<infer _Args6, infer E6, infer _A6>): infer _R6
-      (...args: ArgsWithCallback<infer _Args7, infer E7, infer _A7>): infer _R7
-      (...args: ArgsWithCallback<infer _Args8, infer E8, infer _A8>): infer _R8
-    } ? NonNullable<E1 | E2 | E3 | E4 | E5 | E6 | E7 | E8>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-      (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-      (...args: ArgsWithCallback<infer _Args6, infer E6, infer _A6>): infer _R6
-      (...args: ArgsWithCallback<infer _Args7, infer E7, infer _A7>): infer _R7
-    } ? NonNullable<E1 | E2 | E3 | E4 | E5 | E6 | E7>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-      (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-      (...args: ArgsWithCallback<infer _Args6, infer E6, infer _A6>): infer _R6
-    } ? NonNullable<E1 | E2 | E3 | E4 | E5 | E6>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-      (...args: ArgsWithCallback<infer _Args5, infer E5, infer _A5>): infer _R5
-    } ? NonNullable<E1 | E2 | E3 | E4 | E5>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-      (...args: ArgsWithCallback<infer _Args4, infer E4, infer _A4>): infer _R4
-    } ? NonNullable<E1 | E2 | E3 | E4>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-      (...args: ArgsWithCallback<infer _Args3, infer E3, infer _A3>): infer _R3
-    } ? NonNullable<E1 | E2 | E3>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-      (...args: ArgsWithCallback<infer _Args2, infer E2, infer _A2>): infer _R2
-    } ? NonNullable<E1 | E2>
-    : T extends {
-      (...args: ArgsWithCallback<infer _Args1, infer E1, infer _A1>): infer _R1
-    } ? NonNullable<E1>
-    : never
-}
-
-type EffectifyArgs<F extends (...args: Array<any>) => any> = Parameters<F> extends [...infer Args, any] ? Args
-  : Parameters<F>
-
-/**
- * Converts an error-first callback API into a function that returns an
- * `Effect`.
- *
- * **Details**
- *
- * The original function is called with the supplied arguments plus a final
- * callback. A non-null callback error fails the returned effect, while a
- * successful callback value becomes the effect success. Use `onError` to map
- * callback errors and `onSyncError` to turn synchronous throws into typed
- * failures; otherwise synchronous throws become defects.
- *
- * **Example** (Converting callbacks to effects)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- *
- * const uppercase = (
- *   input: string,
- *   callback: (error: Error | null, value?: string) => void
- * ) => queueMicrotask(() => callback(null, input.toUpperCase()))
- *
- * const effectfulUppercase = Effect.effectify(uppercase)
- * const program = effectfulUppercase("hello")
- *
- * await Effect.runPromise(program) // => "HELLO"
- * ```
- *
- * **Example** (Mapping callback errors to typed failures)
- *
- * ```ts import.meta.vitest
- * import { Effect } from "effect"
- *
- * const fail = (
- *   input: string,
- *   callback: (error: Error | null, value?: string) => void
- * ) => queueMicrotask(() => callback(new Error("unavailable")))
- *
- * const effectfulFail = Effect.effectify(
- *   fail,
- *   (error, args) => new Error(`Failed to process ${args[0]}: ${error.message}`)
- * )
- *
- * const program = Effect.flip(effectfulFail("hello"))
- *
- * const error = await Effect.runPromise(program)
- * error.message // => "Failed to process hello: unavailable"
- * ```
- *
- * @stability stable
- * @category converting
- * @since 4.0.0
- */
-export const effectify: {
-  <F extends (...args: Array<any>) => any>(fn: F): Effectify.Effectify<F, Effectify.EffectifyError<F>>
-  <F extends (...args: Array<any>) => any, E>(
-    fn: F,
-    onError: (error: Effectify.EffectifyError<F>, args: EffectifyArgs<F>) => E
-  ): Effectify.Effectify<F, E>
-  <F extends (...args: Array<any>) => any, E, E2>(
-    fn: F,
-    onError: (error: Effectify.EffectifyError<F>, args: EffectifyArgs<F>) => E,
-    onSyncError: (error: unknown, args: EffectifyArgs<F>) => E2
-  ): Effectify.Effectify<F, E | E2>
-} =
-  (<A>(fn: Function, onError?: (e: any, args: any) => any, onSyncError?: (e: any, args: any) => any) =>
-  (...args: Array<any>) =>
-    callback<A, globalThis.Error>((resume) => {
-      try {
-        fn(...args, (err: globalThis.Error | null, result: A) => {
-          if (err) {
-            resume(onError ? suspend(() => fail(onError(err, args))) : fail(err))
-          } else {
-            resume(succeed(result))
-          }
-        })
-      } catch (err) {
-        resume(onSyncError ? fail(onSyncError(err, args)) : die(err))
-      }
-    })) as any
 
 // -----------------------------------------------------------------------------
 // Type constraints
@@ -14029,6 +14892,9 @@ export const mapEager: {
  * transform. Failure effects apply the mapping function immediately, and
  * pending effects fall back to regular `mapError` behavior.
  *
+ * Maps every typed error in the cause, preserving defects, interrupts and
+ * reason order. Unlike typed recovery, mapping does not convert errors to defects.
+ *
  * **Example** (Mapping errors eagerly when possible)
  *
  * ```ts import.meta.vitest
@@ -14075,6 +14941,9 @@ export const mapErrorEager: {
  * Success effects apply `onSuccess` immediately, and failure effects apply
  * `onFailure` immediately. Pending effects fall back to regular `mapBoth`
  * behavior.
+ *
+ * Maps every typed error in the cause, preserving defects, interrupts and
+ * reason order. Unlike typed recovery, mapping does not convert errors to defects.
  *
  * **Example** (Mapping both channels eagerly when possible)
  *
@@ -14170,6 +15039,12 @@ export const flatMapEager: {
  * Failure effects apply the catch function immediately, and pending effects
  * fall back to regular `catch` behavior.
  *
+ * **Gotchas**
+ *
+ * If the cause contains a defect, the handler is skipped and every typed error
+ * is converted to a defect, preserving reason order and interrupts. An
+ * interruption alongside a typed error does not prevent recovery.
+ *
  * **Example** (Catching failures eagerly when possible)
  *
  * ```ts import.meta.vitest
@@ -14226,6 +15101,8 @@ export const catchEager: {
  *
  * Executes generator functions eagerly when all yielded effects are synchronous,
  * stopping at the first async effect and deferring to normal execution.
+ * Additional arguments after the generator body act like `pipe` transforms, and
+ * `{ self }` before the body binds `this`, as with {@link fnUntraced}.
  *
  * **Example** (Defining eager untraced effect functions)
  *

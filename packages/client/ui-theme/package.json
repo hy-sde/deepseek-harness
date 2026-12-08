@@ -60,7 +60,7 @@
     "@deepseek-ai/dsh-host-webserver": "workspace:*",
     "clsx": "^2.0.0",
     "@deepseek-ai/dsh-settings": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [

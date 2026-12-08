@@ -54,7 +54,7 @@
     "zod": "4.6.6",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [

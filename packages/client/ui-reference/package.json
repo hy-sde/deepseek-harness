@@ -70,7 +70,7 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.2.1",
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
   },
   "files": [
