@@ -4,13 +4,13 @@
 #   pnpm run verify-translation-pairing --write packages/git/tool-git/README.md
 /:
   en: 8edd329b8cca5058
-  zh: 8259c40687dcc3aa
+  zh: 8eea2bff572f7bfd
 /deepseek-ai-dsh-tool-git:
   en: 4b2b49c4a04509c6
   zh: 21ac9803745879b9
 /deepseek-ai-dsh-tool-git/summary:
-  en: 2c67c21cf11c9e2c
-  zh: d990520015f5e378
+  en: 94b56be908837959
+  zh: da8b10cb3e891039
 /deepseek-ai-dsh-tool-git/table-of-contents:
   en: 745467515373ed78
   zh: e1003eade42b41d0
