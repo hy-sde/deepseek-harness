@@ -22,14 +22,39 @@ export interface RetiredSessionLogDeliveryAcceptedEventData {
   throughSeq: import('@deepseek-ai/dsh-session/types').SessionSeq
 }
 
-/** Payload of a retained `web/deepseek-search-llm-request` event. */
+/**
+ * Payload of a retained `web/deepseek-search-llm-request` event, kept field for
+ * field as the removed provider declared it so the released shape stays exact.
+ */
 export interface RetiredDeepSeekSearchLlmRequestEventData {
-  /** Resolved endpoint the auxiliary search request was sent to. */
-  readonly baseURL: string
-  /** `anthropic-version` header value the request carried. */
+  /** Fully resolved Messages endpoint. */
+  readonly endpoint: string
+  /** `anthropic-version` header value. */
   readonly apiVersion: string
-  /** Exact secret-free JSON body sent to the provider. */
-  readonly body: unknown
+  /** Exact JSON body sent to the provider. */
+  readonly body: {
+    readonly model: string
+    readonly max_tokens: number
+    readonly messages: readonly [{
+      readonly role: 'user'
+      readonly content: readonly [{
+        readonly type: 'text'
+        readonly text: string
+      }]
+    }]
+    readonly tools: readonly [{
+      readonly type: 'web_search_20250305'
+      readonly name: 'web_search'
+      readonly max_uses: number
+    }]
+    /**
+     * Thinking mode for the auxiliary turn. The provider always sends
+     * `disabled`: it discards the generated text, so reasoning tokens have no
+     * consumer. Absent means the request omitted the field and the provider
+     * applied its default.
+     */
+    readonly thinking?: { readonly type: 'disabled' }
+  }
 }
 
 declare module '@deepseek-ai/dsh-session/types' {

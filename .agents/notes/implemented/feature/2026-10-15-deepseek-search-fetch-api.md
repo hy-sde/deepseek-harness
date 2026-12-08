@@ -10,7 +10,7 @@ DeepSeek web retrieval through Messages requires an auxiliary model request for 
 
 ## Decision
 
-The [DeepSeek Search and Fetch guide](https://api-docs.deepseek.com/zh-cn/guides/search), checked on 2026-10-16, defines the upstream API. The `web-deepseek-api plugin` implements it behind the existing `web_search` and `web_fetch` tools. The [web capability decision](../architecture/2026-06-24-web-capability-seam.md) continues to own provider selection, tool responsibilities, and the fetch result fields, and the [web provider selection decision](../architecture/2026-10-29-web-provider-selection.md) owns how users choose each provider and which providers the shipped composition selects.
+The [DeepSeek Search and Fetch guide](https://api-docs.deepseek.com/zh-cn/guides/search), checked on 2026-10-16, defines the upstream API. The `web-deepseek-api plugin` implemented it behind the existing `web_search` and `web_fetch` tools; that plugin and the Messages-search provider beside it have since been removed, so this record no longer describes a shipped provider and the reasoning below stays as the record of why one was built. The [web capability decision](../architecture/2026-06-24-web-capability-seam.md) continues to own provider selection, tool responsibilities, and the fetch result fields, and the [web provider selection decision](../architecture/2026-10-29-web-provider-selection.md) owns how users choose each provider and which providers the shipped composition selects.
 
 ### Protocol selection and deployment
 

@@ -1,5 +1,5 @@
 ---
-description: "面向模型方的 commit、commit_apply、review 工具——agent 化 git 提交与评审工作流，外加 worktree 工作树池工具（持久租约的隔离工作树），读取在 ctx.vcs 与 ctx.git 之间按偏好路由。"
+description: "面向模型方的 commit、commit_apply、review 工具——agent 化 git 提交与评审工作流，外加 worktree 工作树池工具（持久租约的隔离工作树），读取与变更均走 ctx.git。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`commit`、`commit_apply` 与 `review` 驱动 agent 化 git 提交与评审工作流，`worktree` 提供面向模型的工作树池与持久租约，使并行任务获得隔离、重启安全的任务目录。读取在 `ctx.vcs` 的 `pi-vcs` 探测干净时路由到它，否则回退 `ctx.git`；变更输入始终留在 `ctx.git`，因此写入路径不变。组合需要让模型编写确定性的拆分提交计划、并对已暂存 diff 做有界评审扇出、且可只重新评审已记录评审之后的增量并关闭其既有 findings 时选用本包。成本是每次提交一次分析调用，外加由 `maxReviewers` 与 `maxReviewerDiffChars` 封顶的评审者扇出；评审质量仍由模型自行协商。
+`commit`、`commit_apply` 与 `review` 驱动 agent 化 git 提交与评审工作流，`worktree` 提供面向模型的工作树池与持久租约，使并行任务获得隔离、重启安全的任务目录。读取与变更输入都通过 `ctx.git` 解析。组合需要让模型编写确定性的拆分提交计划、并对已暂存 diff 做有界评审扇出、且可只重新评审已记录评审之后的增量并关闭其既有 findings 时选用本包。成本是每次提交一次分析调用，外加由 `maxReviewers` 与 `maxReviewerDiffChars` 封顶的评审者扇出；评审质量仍由模型自行协商。
 
 ## 目录
 

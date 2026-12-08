@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`commit`, `commit_apply`, and `review` drive the agentic git commit and review workflow, and `worktree` provides a model-facing worktree pool with durable leases for isolated, restart-proof task directories. Reads route through `ctx.vcs` when its `pi-vcs` probe is clean, else `ctx.git`; mutations always stay on `ctx.git`, so the write path is unchanged. Choose it when a composition wants the model to author deterministic split-commit plans and get bounded reviewer fan-out over the staged diff plus delta-only re-reviews that close prior findings. The cost is one analysis call per commit plus capped reviewer fan-out; review quality stays the model's own negotiation.
+`commit`, `commit_apply`, and `review` drive the agentic git commit and review workflow, and `worktree` provides a model-facing worktree pool with durable leases for isolated, restart-proof task directories. Every read and every mutation resolves through `ctx.git`. Choose it when a composition wants the model to author deterministic split-commit plans and get bounded reviewer fan-out over the staged diff plus delta-only re-reviews that close prior findings. The cost is one analysis call per commit plus capped reviewer fan-out; review quality stays the model's own negotiation.
 
 ## Table of Contents
 
