@@ -58,6 +58,14 @@ describe('resolveTscCompiler', () => {
       .toThrow(`tsc-compiler: DSH_TSC names a missing binary: ${join(home, 'nope', 'tsc')}`)
   })
 
+  it('resolves the installed tsrs launcher under DSH_TSC=tsrs', () => {
+    const compiler = resolveTscCompiler({ env: { DSH_TSC: 'tsrs' }, home: fakeHome('absent') })
+    expect(compiler.kind).toBe('tsrs')
+    expect(compiler.command).toBe(process.execPath)
+    expect(compiler.args).toHaveLength(1)
+    expect(compiler.args[0]).toMatch(/[\\/]tsrs[\\/]bin[\\/]tsrs$/u)
+  })
+
   it('treats an empty DSH_TSC like the stock default', () => {
     expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('executable') }).kind).toBe('typescript')
     expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('absent') }).kind).toBe('typescript')
@@ -72,6 +80,13 @@ describe('tscSpawn', () => {
       command: process.execPath,
       args: ['--max-old-space-size=8192', stockEntry, '-p', 'tsconfig.host.json'],
     })
+  })
+
+  it('prepends the tsrs launcher without Node heap flags', () => {
+    const spawn = tscSpawn(['-b', 'tsconfig.host.json'], { env: { DSH_TSC: 'tsrs' }, heapOldSpaceMb: 8192, home: fakeHome('absent') })
+    expect(spawn.kind).toBe('tsrs')
+    expect(spawn.command).toBe(process.execPath)
+    expect(spawn.args.slice(1)).toEqual(['-b', 'tsconfig.host.json'])
   })
 
   it('omits the heap flag when no heap size is given and never flags the fork', () => {

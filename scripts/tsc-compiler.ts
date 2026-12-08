@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 /** Spawn specification of one resolved TypeScript compiler. */
 export interface TscCompiler {
   /** Which compiler family the spawn runs. */
-  readonly kind: 'tsfork' | 'typescript'
+  readonly kind: 'tsfork' | 'tsrs' | 'typescript'
   /** Executable to spawn: the Go binary itself, or Node running the stock JS entry. */
   readonly command: string
   /** Arguments before the caller's tsc arguments: Node flags and the JS entry for stock, empty for tsfork. */
@@ -52,6 +52,7 @@ export function resolveTscCompiler(options: TscSpawnOptions = {}): TscCompiler {
   const home = options.home ?? homedir()
   const selection = (options.env ?? process.env).DSH_TSC
   if (selection === undefined || selection === '' || selection === 'stock') return stockCompiler()
+  if (selection === 'tsrs') return tsrsCompiler()
   const fork = selection === 'tsfork' ? join(home, '.dsh', 'tsfork', 'tsc') : expandHome(selection, home)
   if (isExecutableFile(fork)) return { kind: 'tsfork', command: fork, args: [] }
   if (selection === 'tsfork') {
@@ -69,7 +70,7 @@ export function resolveTscCompiler(options: TscSpawnOptions = {}): TscCompiler {
  */
 export function tscSpawn(tscArgs: readonly string[], options: TscSpawnOptions = {}): TscCompiler {
   const compiler = resolveTscCompiler(options)
-  if (compiler.kind === 'tsfork') return { ...compiler, args: [...tscArgs] }
+  if (compiler.kind === 'tsfork' || compiler.kind === 'tsrs') return { ...compiler, args: [...compiler.args, ...tscArgs] }
   const heap = options.heapOldSpaceMb === undefined ? [] : [`--max-old-space-size=${String(options.heapOldSpaceMb)}`]
   return { ...compiler, args: [...heap, ...compiler.args, ...tscArgs] }
 }
@@ -86,6 +87,11 @@ export function readTsforkStamp(binary: string): string | null {
   } catch {
     return null
   }
+}
+
+function tsrsCompiler(): TscCompiler {
+  const manifest = fileURLToPath(import.meta.resolve('tsrs/package.json'))
+  return { kind: 'tsrs', command: process.execPath, args: [join(dirname(manifest), 'bin', 'tsrs')] }
 }
 
 function stockCompiler(): TscCompiler {
@@ -120,6 +126,7 @@ if (import.meta.main) {
 
 function selectionNotice(compiler: TscCompiler): string {
   if (compiler.kind === 'typescript') return 'tsc-compiler: stock typescript (node_modules/typescript)'
+  if (compiler.kind === 'tsrs') return 'tsc-compiler: tsrs (node_modules/tsrs)'
   const stamp = readTsforkStamp(compiler.command)
   return `tsc-compiler: tsfork${stamp === null ? '' : ` ${stamp}`} (${compiler.command})`
 }
