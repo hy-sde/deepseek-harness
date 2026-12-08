@@ -9,8 +9,8 @@
   en: 473004e7670c8b24
   zh: b34897aa4fbdf226
 /tool-schema-catalog/tool-package-map:
-  en: 1f90631a278036e1
-  zh: 052e822b076ead04
+  en: a3f0ead194fc58a9
+  zh: 8a36a27ec8937fd0
 /tool-schema-catalog/deepseek-ai-dsh-tool-session-control:
   en: 79ab575ea6da86e2
   zh: 79ab575ea6da86e2
@@ -522,23 +522,5 @@
   en: ed3126e0004d4ca4
   zh: ed3126e0004d4ca4
 /tool-schema-catalog/deepseek-ai-dsh-tool-agentsview/agentsview:
-  en: b492d5034cf5b108
-  zh: b5069cbf11d28af4
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki:
-  en: 4e9fd3ae9495d46f
-  zh: 4e9fd3ae9495d46f
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki/openwiki-begin:
-  en: f2584d086505c31e
-  zh: 9937e6841e9db64c
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki/openwiki-finish:
-  en: c4873329954f33ab
-  zh: de7b421962db9f5a
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki/openwiki-next-page:
-  en: 9cce4170af1db012
-  zh: 44627ea963025f60
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki/openwiki-submit-page:
-  en: 6164f28aea6af51b
-  zh: 354843c3be0ba2af
-/tool-schema-catalog/deepseek-ai-dsh-tool-openwiki/openwiki-submit-plan:
-  en: 805074feabc5caa2
-  zh: ee536f9df1451704
+  en: c287d287da7ed393
+  zh: 50c8f9ec242a21a8

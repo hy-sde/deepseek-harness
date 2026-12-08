@@ -49,7 +49,6 @@ Every package lives in exactly one group; new packages join existing groups, and
 | [`av/`](av/README.md) | Automic Vault family: host `ctx.av` service + read-only vault audit and hardening tools |
 | [`deliverables/`](deliverables/README.md) | Turn deliverables: explicit file delivery and recorded workspace changes |
 | [`git/`](git/README.md) | Agentic git capability family: host `ctx.git` service + the model-facing commit and review tools |
-| [`vcs/`](vcs/README.md) | Native VCS plumbing: host `ctx.vcs` service over the pi-vcs CLI; the git service stays the default path |
 | [`fs/`](fs/README.md) | Filesystem capability family: seam, local impl, model-facing file tools, discovery tools |
 | [`edit/`](edit/README.md) | File-edit capability family: hashline patch language + the model-facing rich `edit` tool over `ctx.fs` |
 | [`lsp/`](lsp/README.md) | LSP capability family: seam, generic stdio provider, and the `lsp` tool |
@@ -80,7 +79,6 @@ Every package lives in exactly one group; new packages join existing groups, and
 | [`extensions/`](extensions/README.md) | Agent runtime self-modification: live plugin/service inspection and model-written mount/unmount |
 | [`mcp/`](mcp/README.md) | External Model Context Protocol servers exposed as native tools |
 | [`logseq/`](logseq/README.md) | Logseq capability family: host wiki-graph service + model-facing Logseq CLI tools |
-| [`openwiki/`](openwiki/README.md) | OpenWiki capability family: deterministic wiki-engine core + resumable repository wiki-generation tools |
 | [`session/`](session/README.md) | Durable session data plane: persistence seam + backends, projection seam, log-backed titles, session reporting |
 | [`session-query/`](session-query/README.md) | Session retrieval family: logical corpus, bounded reads, lineage, semantic filtering, SQLite full-text search |
 | [`agentsview/`](agentsview/README.md) | Session-intelligence queries (health grades, analytics, token cost, semantic search) over the local agentsview archive |

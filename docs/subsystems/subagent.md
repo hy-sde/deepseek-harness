@@ -693,6 +693,36 @@ registerProvider(provider: SubagentProvider): () => void
  * @returns the provider, or undefined when absent.
  */
 getProvider(name: string): SubagentProvider | undefined
+
+/**
+ * List the durable open decisions one exact live parent owes answers to.
+ * @param parent - live Agent whose ledger is read; a child resolves to its root.
+ * @returns the open decisions recorded for that parent's root, in ledger order.
+ */
+listOpenDecisions(parent: Agent): OpenDecision[]
+
+/**
+ * Close one open decision by key; idempotent.
+ * @param parent - live Agent whose ledger is updated; a child resolves to its root.
+ * @param childId - child Session whose decision is closed.
+ * @param key - decision key as the child asked it, normalized before lookup.
+ * @returns whether a decision was open and the call closed it.
+ */
+resolveOpenDecision(parent: Agent, childId: SessionId, key: string): boolean
+
+/**
+ * One supervision pass: diagnose stalled resident children and raise keyed
+ * wedge decisions with cool-down and stale re-notification. Public for tests.
+ * @param now - the pass's epoch-ms clock.
+ */
+async runSupervision(now: number): Promise<void>
+
+/**
+ * Mark one child's stream activity for wedge supervision (process-local).
+ * @param childId - child Session whose stream activity changed.
+ * @param active - whether a model stream is running for that child.
+ */
+noteStream(childId: SessionId, active: boolean): void
 ```
 
 Types: [Agent](core.md) · [ContentBlock](llm-streaming.md) · [MessageId](llm-streaming.md) · [SessionId](core.md)

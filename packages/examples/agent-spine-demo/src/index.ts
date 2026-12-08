@@ -112,7 +112,7 @@ export interface Config {
   personaSuffix?: SystemPromptConfig['personaSuffix']
   /** The explicit model-facing tool order (see dsh-system-prompt's `Config`). */
   toolOrder?: SystemPromptConfig['toolOrder']
-  /** Unused since executors mount via agent-tool-presentation; kept for config compat. */
+  /** Unused since executors mount as plugins; kept for config compat. */
   tools?: ToolsConfig
   /** Host filesystem resolution and overwrite-diff limits. */
   filesystem?: FileSystemConfig
@@ -173,7 +173,8 @@ interface SpineAgentLoopShape {
   agents?: Config['agents']
   maxParallelToolCalls?: number
 }
-/* jscpd:ignore-start -- the spine demo mirrors dsh-agent-loop's Config schema on purpose; the demo stays self-contained without importing the loop's schema. */
+/* jscpd:ignore-start -- the spine demo mirrors dsh-agent-loop's Config schema on purpose;
+   the demo stays self-contained without importing the loop's schema. */
 const SpineAgentLoopConfig = z.object({
   maxParallelToolCalls: z.number().step(1).min(1),
   agents: z.array(z.object({

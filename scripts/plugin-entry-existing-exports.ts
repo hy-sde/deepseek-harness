@@ -241,7 +241,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     // SessionData v2 transition: temporary exemption until these values move to a subpath export.
     'buildSessionHeader', 'needsInheritedSeedMarker', 'validateSessionLog',
   ],
-  '@deepseek-ai/dsh-session-log-deepseek': ['acceptedThrough'],
   '@deepseek-ai/dsh-session-log-export': [
     'DEFAULT_SESSION_LOG_COMPRESSION_LEVEL', 'SESSION_LOG_EXPORT_PATH', 'SESSION_LOG_FILENAME', 'flushLiveSessionLog',
     'formatSessionMarkdown', 'readSessionLogText', 'serializeSessionLog', 'sessionLogExportDeps',
@@ -336,7 +335,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-tool-edit': [
     'dispatchMode', 'isStaleVersionError', 'resolveConfig', 'resolvePathArg',
   ],
-  '@deepseek-ai/dsh-tool-executor-catalog': ['CatalogToolExecutor'],
   '@deepseek-ai/dsh-tool-executor-native': ['NativeToolExecutor'],
   '@deepseek-ai/dsh-tool-executor-ptc': ['PtcExecutor', 'jsonSchemaToTs', 'renderToolsSdk'],
   '@deepseek-ai/dsh-tool-fs-search': [
@@ -376,7 +374,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'mineScoreOf', 'mineSignalsOf', 'readProjectMemoryBlock', 'resolveSessionQuery',
     'searchSessionHistory', 'sessionCwd', 'sessionLabel',
   ],
-  '@deepseek-ai/dsh-tool-openwiki': ['applyOpenWikiTools', 'buildOpenWikiPromptSection', 'default'],
   '@deepseek-ai/dsh-tool-session-query': ['DEFAULT_MAX_SEARCH_RESULTS', 'DEFAULT_SEARCH_TIMEOUT_MS'],
   '@deepseek-ai/dsh-tool-subagent-report': ['installReportTool'],
   '@deepseek-ai/dsh-tool-terminal': ['DEFAULT_MAX_RESULT_BYTES', 'MIN_MAX_RESULT_BYTES'],
@@ -400,20 +397,9 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-typert-registry': ['typertEndpoint', 'typertKey', 'typertPackageKey'],
   '@deepseek-ai/dsh-user-approval': ['APPROVAL_POLICIES', 'ApprovalRequestId', 'setApprovalPolicy'],
   '@deepseek-ai/dsh-user-questions': ['TIMED_WAIT_PARAMETER', 'isTimedAskUserQuestionSchema'],
-  '@deepseek-ai/dsh-vcs': ['DEFAULT_MAX_STDOUT_BYTES', 'DEFAULT_TIMEOUT_MS', 'default'],
   '@deepseek-ai/dsh-web': ['CHALLENGE_PAGE_MAX_CHARS', 'httpFetchPage', 'scanChallengePage'],
   '@deepseek-ai/dsh-web-app': ['internals'],
-  '@deepseek-ai/dsh-web-deepseek-api': [
-    'DEEPSEEK_DEFAULT_COUNT', 'DEEPSEEK_FETCH_API_PROVIDER_ID', 'DEEPSEEK_SEARCH_API_PROVIDER_ID',
-    'DEEPSEEK_SEARCH_REQUESTS_PER_SECOND', 'DEEPSEEK_WEB_API_BASE_URL', 'DeepSeekFetchApiProvider',
-    'DeepSeekSearchApiProvider', 'mapSearchResponse',
-  ],
   '@deepseek-ai/dsh-web-fetch-http': ['DEFAULT_USER_AGENT', 'HttpFetchProvider', 'LOCAL_FETCH_PROVIDER_ID'],
-  '@deepseek-ai/dsh-web-search-deepseek': [
-    'DEEPSEEK_DEFAULT_API_VERSION', 'DEEPSEEK_DEFAULT_BASE_URL', 'DEEPSEEK_DEFAULT_MAX_TOKENS',
-    'DEEPSEEK_DEFAULT_MAX_USES', 'DEEPSEEK_DEFAULT_MODEL', 'DEEPSEEK_PROVIDER_ID', 'DeepSeekSearchProvider',
-    'WEB_SEARCH_DEEPSEEK_SETTINGS_NAMESPACE',
-  ],
   '@deepseek-ai/dsh-web-search-public': [
     'DEFAULT_ENGINE_BACKOFF_MS', 'DEFAULT_ENGINE_ORDER', 'DEFAULT_ENGINE_TIMEOUT_MS',
     'DEFAULT_FAILURE_COOLDOWN_MS', 'DEFAULT_MAX_ENGINE_BACKOFF_MS', 'DEFAULT_MAX_RETRIES',

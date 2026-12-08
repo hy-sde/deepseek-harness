@@ -102,7 +102,6 @@ import * as ToolAv from '@deepseek-ai/dsh-tool-av'
 import * as ToolLogseq from '@deepseek-ai/dsh-tool-logseq'
 import * as ToolCodebaseMemory from '@deepseek-ai/dsh-tool-codebase-memory'
 import * as ToolAgentsview from '@deepseek-ai/dsh-tool-agentsview'
-import * as ToolOpenWiki from '@deepseek-ai/dsh-tool-openwiki'
 import WorkflowEngine from '@deepseek-ai/dsh-workflow'
 import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
@@ -1008,21 +1007,6 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note:
       'Session-analytics tool (`agentsview` action=list/get/sessionUsage/health/stats/usage/search/recallQuery/recallBrief/exportSessions) that runs one-shot queries against the local agentsview archive — health grades and outcomes, windowed workspace stats, token-cost reports, fts/semantic/hybrid transcript search, the recall brief, and content-free export — built by the agentsview CLI directly from the DeepSeek Harness session store (it parses session.jsonl.zstd itself), the CLI-first pattern that made tool-codebase-memory viable.',
   },
-  {
-    pkg: '@deepseek-ai/dsh-tool-openwiki',
-    dir: 'tool-openwiki',
-    source: 'packages/openwiki/tool-openwiki/src/index.ts',
-    requires: ['ctx.tools', 'ctx.systemPrompt'],
-    writes: ['tool/call', 'tool/result'],
-    async mount(ctx) {
-      // Schema harvest only registers tools; the deterministic engine runs
-      // in-process at execute time and touches no filesystem until a lifecycle
-      // tool call resolves a repository root.
-      await ctx.plugin(ToolOpenWiki)
-    },
-    note:
-      'Repository wiki lifecycle tools (openwiki_begin/submit_plan/next_page/submit_page/finish) that run the ported openwiki 0.4 deterministic engine core in-process — resumable .run.json checkpoints, page manifests, Grounded Claims with repository evidence resolution, OKF front matter repair + index sync — with no external openwiki CLI, wired to codebase-memory for structural discovery.',
-  },
 ]
 
 /** One package's contribution to the catalog: its schemas plus attribution. */
@@ -1055,7 +1039,7 @@ export function assertManifestComplete(packages: ToolPackage[] = TOOL_PACKAGES, 
   const onDisk = globSync('packages/*/tool-*', { cwd: scanRoot })
     .filter(path => basename(dirname(path)) !== 'test-support')
     .map(p => basename(p))
-    .filter(dir => dir !== 'tool-executor-native' && dir !== 'tool-executor-catalog').sort()
+    .filter(dir => dir !== 'tool-executor-native').sort()
   const listed = new Set(packages.map(p => p.dir))
   const missing = onDisk.filter(dir => !listed.has(dir))
   if (missing.length > 0) {

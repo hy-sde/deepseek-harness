@@ -50,14 +50,6 @@
     - id: session
       name: '@deepseek-ai/dsh-session'
 
-    # Disabled for a LAN-only deployment: this producer sends the canonical
-    # Session log suffix on official DeepSeek requests, which the LAN route never
-    # makes. The package and its released event declarations stay so existing
-    # sessions remain readable.
-    - id: session-log-deepseek
-      name: '@deepseek-ai/dsh-session-log-deepseek'
-      disabled: true
-
     - id: typert
       name: '@deepseek-ai/dsh-typert-registry'
 
@@ -99,12 +91,6 @@
 
     - id: agent
       name: '@deepseek-ai/dsh-agent'
-
-    # Disabled for a LAN-only deployment: this producer adds the active package
-    # inventory to official DeepSeek requests, which the LAN route never makes.
-    - id: plugin-package-inventory-deepseek
-      name: '@deepseek-ai/dsh-plugin-package-inventory-deepseek'
-      disabled: true
 
     # The transport-independent default for Agents created by entry points.
     # Settings may supply a saved selection; consumers read it at creation time.
@@ -357,16 +343,6 @@
     - id: av
       name: '@deepseek-ai/dsh-av'
 
-    # Narrow native vcs slice (ctx.vcs): git rev-diffs and staged diffs
-    # rendered in-process by a user-installed pi-vcs CLI (config →
-    # DSH_VCS_PATH → PATH), plus a HEAD-change watch companion — the AV
-    # pattern applied to the omp vcs surface. Purely additive and
-    # feature-detected: the git service (ctx.git, TS/git-CLI) stays the
-    # default path, and this row only adds the host service; the shell-out is
-    # stateless per call, so one instance serves every session.
-    - id: vcs
-      name: '@deepseek-ai/dsh-vcs'
-
     # AST structural search/rewrite over the packaged ast-grep binary, mountable
     # anywhere the subprocess + filesystem seams exist. ast_edit always PREVIEWS
     # first and only writes with apply: true, through the filesystem seam
@@ -543,13 +519,11 @@
     # destination, and pins every actual connection (upstream 0.1.2 stance);
     # the tool stays base-off, each preset opts in via tool-web. The fan-out is
     # bounded by soft/hard deadlines (5s / 30s defaults), so the tool budget
-    # gets 60s while the provider-neutral tool default remains 30s. Upstream's
-    # DeepSeek Search/Fetch API rows stay mounted below (deepseek-search-api /
-    # deepseek-fetch-api on DEEPSEEK_API_KEY) so an overlay or the Web search
-    # settings switch can select them in place of the public default. Since
-    # upstream 0.2.2-rc.5 an unpinned search provider resolves per model
-    # provider route (deepseek-official Messages search on a DeepSeek route,
-    # deepseek-search-api elsewhere); the fork keeps the explicit public pin.
+    # gets 60s while the provider-neutral tool default remains 30s. This
+    # deployment keeps that single credential-free chain as its only search and
+    # fetch provider; since upstream 0.2.2-rc.5 an unpinned search provider
+    # resolves per model provider route, so the explicit pin keeps selection
+    # unambiguous.
     - id: web
       name: '@deepseek-ai/dsh-web'
       config:
@@ -558,21 +532,6 @@
 
     - id: web-search-public
       name: '@deepseek-ai/dsh-web-search-public'
-
-    # Upstream 0.2.2 mounts the Messages-API search provider in the shared base
-    # and its snapshot scenarios (web-search-unconfigured,
-    # web-search-endpoint-guidance) override it by id. The fork's public chain
-    # stays the default selection; this row only keeps the upstream entry
-    # resolvable so those overlays mount instead of erroring.
-    - id: web-search-deepseek
-      name: '@deepseek-ai/dsh-web-search-deepseek'
-      config:
-        apiKeyEnv: DEEPSEEK_API_KEY
-
-    - id: web-deepseek-api
-      name: '@deepseek-ai/dsh-web-deepseek-api'
-      config:
-        apiKeyEnv: DEEPSEEK_API_KEY
 
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'

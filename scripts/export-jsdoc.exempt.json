@@ -23,7 +23,6 @@
     "packages/memory/memory",
     "packages/memory/memory-extraction",
     "packages/memory/tool-memory",
-    "packages/openwiki/openwiki-core",
     "packages/orchestration/policy",
     "packages/web/web-search-public"
   ]

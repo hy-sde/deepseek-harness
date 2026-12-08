@@ -12,16 +12,6 @@
       "source": "packages/schedule/schedule/src/types.ts"
     },
     {
-      "doc": "docs/subsystems/session.md",
-      "symbol": "SessionLogUploadRequest",
-      "source": "packages/session/session-log-deepseek/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/session.md",
-      "symbol": "SessionLogUploadExclusion",
-      "source": "packages/session/session-log-deepseek/src/types.ts"
-    },
-    {
       "doc": "docs/subsystems/compaction.md",
       "symbol": "ImageOffloadTarget",
       "source": "packages/compaction/compaction-image-offload/src/projection.ts"

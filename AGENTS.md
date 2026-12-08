@@ -28,7 +28,7 @@ packages/    @deepseek-ai/dsh-<pkg> workspaces at packages/<group>/<pkg>/
   code-runtime/         code kernels; sandbox/ process confinement
   av/                   Automic Vault audit + hardening
   deliverables/         turn deliverables
-  git/, vcs/             agentic git + native VCS services
+  git/                  agentic git
   fs/                   filesystem access
   edit/, ast/            hashline edits + ast-grep search/edit
   lsp/                  language servers
@@ -71,7 +71,7 @@ packages/    @deepseek-ai/dsh-<pkg> workspaces at packages/<group>/<pkg>/
   client/               GUI client
   document/             Office-to-PDF conversion
   mcp/                  external tools
-  logseq/, openwiki/     Logseq CLI + wiki-graph; OpenWiki generation
+  logseq/               Logseq CLI + wiki-graph
   experimental/         evaluated capabilities without a product-support commitment
   examples/             demo assemblies
   test-support/         test infrastructure

@@ -50,7 +50,6 @@ harness 由 `packages/` 下的 npm 包组装而成，按能力系列分组：会
 | [`av/`](av/README.zh.md) | Automic Vault 能力族：宿主 `ctx.av` 服务 + 只读金库审计与加固工具 |
 | [`deliverables/`](deliverables/README.zh.md) | 轮次交付物：显式文件交付与记录的工作区改动 |
 | [`git/`](git/README.zh.md) | Agentic git 能力族：宿主 `ctx.git` 服务 + 面向模型的提交与评审工具 |
-| [`vcs/`](vcs/README.zh.md) | 原生 VCS 管道：宿主 `ctx.vcs` 服务基于 pi-vcs CLI；git 服务仍是默认路径 |
 | [`fs/`](fs/README.zh.md) | 文件系统能力系列：seam、本地实现、面向模型的文件工具、发现工具 |
 | [`edit/`](edit/README.zh.md) | 文件编辑能力族：hashline 补丁语言 + 基于 `ctx.fs` 的面向模型富 `edit` 工具 |
 | [`lsp/`](lsp/README.zh.md) | LSP 能力系列：seam、通用 stdio 提供方和 `lsp` 工具 |
@@ -81,7 +80,6 @@ harness 由 `packages/` 下的 npm 包组装而成，按能力系列分组：会
 | [`extensions/`](extensions/README.zh.md) | agent 运行时自修改：实时插件／服务检查与模型所写挂载／卸载 |
 | [`mcp/`](mcp/README.zh.md) | 将外部 Model Context Protocol 服务器的工具接入为原生工具 |
 | [`logseq/`](logseq/README.zh.md) | Logseq 能力族：宿主 wiki-graph 服务 + 面向模型的 Logseq CLI 工具 |
-| [`openwiki/`](openwiki/README.zh.md) | OpenWiki 能力族：确定性 wiki 引擎核心 + 可断点续跑的仓库 wiki 生成工具 |
 | [`session/`](session/README.zh.md) | 持久会话数据平面：持久化 seam + 后端、投影 seam、基于日志的标题、会话上报 |
 | [`session-query/`](session-query/README.zh.md) | 会话检索系列：逻辑语料库、有界读取、血缘、语义过滤、SQLite 全文搜索 |
 | [`agentsview/`](agentsview/README.zh.md) | 基于本地 agentsview 归档的会话智能查询（健康等级、分析、token 成本、语义搜索） |

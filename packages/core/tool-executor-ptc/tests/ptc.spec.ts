@@ -2713,8 +2713,8 @@ describe('per-agent presentation', () => {
     // Through the EXECUTOR, not just the wire: the deployment default is
     // `native` here, so a collapse predicate reading it instead of this
     // scope's effective mode would announce [run_code] and still execute the
-    // native call — the bypass, reopened for exactly the preset composition
-    // `dsh-agent-tool-presentation` produces.
+    // native call — the bypass, reopened by exactly the preset composition
+    // that forces coded mode on one scope.
     expect(new PtcExecutor(ctx)['pipeline'].executionMode({
       signal: testToolSignal,
       callId: brandString<ToolCallId>('preset-coded-schedule'),

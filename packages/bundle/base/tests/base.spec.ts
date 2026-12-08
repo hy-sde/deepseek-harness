@@ -34,19 +34,16 @@ describe('dsh-base bundle', () => {
     expect(rows.filter(row => row.id === 'subagent-codex')).toHaveLength(0)
     expect(rows.filter(row => row.id === 'subagent-claude-code')).toHaveLength(0)
     // The fork defaults the search provider to the credential-free public
-    // chain and keeps the upstream DeepSeek rows resolvable via DEEPSEEK_API_KEY.
+    // chain, which is the only search and fetch provider this base mounts.
     expect(rows.find(row => row.id === 'web')?.config).toEqual({ searchProvider: 'public', fetchProvider: 'http' })
-    expect(rows.find(row => row.id === 'web-deepseek-api')).toEqual({ id: 'web-deepseek-api', name: '@deepseek-ai/dsh-web-deepseek-api', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' } })
     expect(rows.find(row => row.id === 'web-fetch-http')).toBeDefined()
-    expect(rows.find(row => row.id === 'web-search-deepseek')).toMatchObject({
-      name: '@deepseek-ai/dsh-web-search-deepseek', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' },
-    })
+    for (const id of ['web-search-deepseek', 'web-deepseek-api']) {
+      expect(rows.some(row => row.id === id), id).toBe(false)
+    }
     expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-codex')
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-claude-code')
     expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-fetch-http')
-    expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-deepseek-api')
-    expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-search-deepseek')
   })
 
   it('defaults new agents to the configured LAN route and disables official-request producers', () => {
@@ -65,8 +62,17 @@ describe('dsh-base bundle', () => {
       provider: 'atlas-spark',
       model: 'qwen3.8-flash-next-atlas',
     })
-    for (const id of ['session-title-llm', 'session-log-deepseek', 'plugin-package-inventory-deepseek']) {
-      expect(rows.find(row => row.id === id)?.disabled, id).toBe(true)
+    expect(rows.find(row => row.id === 'session-title-llm')?.disabled).toBe(true)
+    // The official-request metadata producers are gone rather than disabled:
+    // no row mounts a package that sends Session or package metadata, and the
+    // bundle declares none of them.
+    const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }
+    for (const name of [
+      '@deepseek-ai/dsh-session-log-deepseek',
+      '@deepseek-ai/dsh-plugin-package-inventory-deepseek',
+    ]) {
+      expect(rows.some(row => row.name === name), name).toBe(false)
+      expect(manifest.dependencies, name).not.toHaveProperty(name)
     }
   })
 

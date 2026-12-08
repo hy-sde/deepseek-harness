@@ -13,7 +13,7 @@ kind: "package-reference"
 
 ## 目录
 
-- [读取偏好路由](#read-preference-routing)
+- [读取面](#read-surface)
 - [功能](#what-it-does)
 - [两阶段契约](#two-phase-contract)
 - [Worktree 工具](#worktree-tool)
@@ -27,10 +27,10 @@ kind: "package-reference"
 
 面向模型方的 `commit`、`commit_apply`、`review` 三个工具——agent 化 git 提交与评审工作流，移植自 omp (oh-my-pi)。其底层宿主服务为 [`@deepseek-ai/dsh-git`](../git/README.zh.md)（`ctx.git`）。
 
-<a id="read-preference-routing"></a>
-## 读取偏好路由
+<a id="read-surface"></a>
+## 读取面
 
-`commit` 分析与 `review` 的每一项**读取**（仓库检查、变更文件、状态计数、numstat、diff 文本、分支）在宿主 bundle 注册了 [`@deepseek-ai/dsh-vcs`](../../vcs/vcs/README.zh.md)（`ctx.vcs`）且其 `pi-vcs` 探测干净时，都通过它解析——每次调用按需解析，每次工具执行只探测一次——否则回退到 `ctx.git`。**变更输入始终留在 `ctx.git`**（`addAll` 自动暂存、`commit_apply` 供 `stageHunks` 使用的原始暂存 diff），因此写入路径逐字节不变。门面位于 `./reads.ts`（`openReads` → `ReadSurface`），测试通过临时真实仓库旁的假 `pi-vcs` shim 加以验证（读取走 vcs 动词，自动暂存仍走 git）。
+`commit` 分析与 `review` 的每一项**读取**（仓库检查、变更文件、状态计数、numstat、diff 文本、分支）都通过 [`@deepseek-ai/dsh-git`](../git/README.zh.md)（`ctx.git`）解析。**变更输入使用同一服务**（`addAll` 自动暂存、`commit_apply` 供 `stageHunks` 使用的原始暂存 diff），因此写入路径逐字节不变。门面位于 `./reads.ts`（`openReads` → `ReadSurface`），测试在临时真实仓库上验证它。
 
 
 <a id="what-it-does"></a>

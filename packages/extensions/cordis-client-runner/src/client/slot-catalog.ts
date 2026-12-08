@@ -163,7 +163,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'shell.overlay\' (client-ui-context-menu), so it exists while that entry is mounted',
     occupants: [
       'client-ui-file-actions menuIcon(`FileActionsIcon:${key}`, glyph)',
-      'client-ui-open-in-app Icon',
+      'client-ui-open-in-app menuIcon(`OpenInAppIcon:${key}`, Icon)',
       'client-ui-open-in-app ContextMenuApplicationIcon key \'open-in-app.application\'',
       'client-ui-reference AddToChatIcon key \'reference.addToChat\'',
       'client-ui-sidebar-right IconCloseOutlineRegular as never key \'sidebar.close\'',
@@ -3460,7 +3460,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-agent-loop AgentLoopCard id \'agent-loop\'',
       'client-ui-settings-shell ShellCard id \'shell\'',
       'client-ui-settings-subagent SubagentCard id \'subagent\'',
-      'client-ui-settings-web-search WebSearchCard id \'web-search\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'plugins-item\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'plugins.item\', () => ctx.slots.register(\n      { name: \'plugins.item\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      Contribution,\n    ))\n  },\n}',
@@ -3817,7 +3816,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-general DeveloperToolsRow id \'developer-tools\'',
       'client-ui-settings-general CurrentVersionRow id \'current-version\'',
       'client-ui-settings-general DesktopChannelRow id \'desktop-update-channel\'',
-      'client-ui-settings-session-log UploadRow',
       'client-ui-shortcuts ShortcutsRow id \'shortcuts\'',
       'client-ui-theme AppearanceRow id \'appearance\'',
       'client-ui-theme FontSettingsGroup id \'font-size\'',
@@ -4420,7 +4418,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-schedule ScheduleDeleteToast id \'schedule.delete-toast\'',
       'client-ui-settings-general DesktopChannelToast id \'desktop-channel-toast\'',
       'client-ui-settings-general HostReleasePrompt id \'host-release-change\'',
-      'client-ui-settings-session-log UploadToast id \'session-log-upload-toast\'',
       'client-ui-shortcuts ShortcutReference id \'shortcuts\'',
       'client-ui-subagent SessionDropZone id \'subagent.session-drop\'',
       'client-ui-workspace SessionRenameDialog as never id \'workspace.session-rename\'',
@@ -4616,7 +4613,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-chat-conversation\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.chat.conversation\', () => ctx.slots.register(\n      { name: \'sidebar.chat.conversation\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-subagent/src/client/sidebar-chat/index.ts:48',
+    source: 'packages/client/ui-subagent/src/client/sidebar-chat/index.ts:47',
   },
   {
     key: 'sidebar.footer.action',
@@ -5005,7 +5002,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-right-tab-document\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.right.tab.document\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document\', key: \'<one key the owner dispatches>\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts:59',
+    source: 'packages/client/ui-sidebar-documentpreview/src/client/contract/document.ts:97',
   },
   {
     key: 'sidebar.right.tab.document.action',
@@ -5059,7 +5056,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-right-tab-document-action\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.right.tab.document.action\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document.action\', key: \'<one key the owner dispatches>\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts:89',
+    source: 'packages/client/ui-sidebar-documentpreview/src/client/contract/document.ts:127',
   },
   {
     key: 'sidebar.right.tab.document.actions',
@@ -5119,7 +5116,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-right-tab-document-actions\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.right.tab.document.actions\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts:68',
+    source: 'packages/client/ui-sidebar-documentpreview/src/client/contract/document.ts:106',
   },
   {
     key: 'sidebar.right.tab.document.office.pdf',
@@ -5173,7 +5170,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-right-tab-document-office-pdf\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.right.tab.document.office.pdf\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document.office.pdf\', key: \'<one key the owner dispatches>\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.ts:21',
+    source: 'packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.ts:22',
   },
   {
     key: 'sidebar.right.tab.document.unpreviewable',
@@ -5233,7 +5230,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar-right-tab-document-unpreviewable\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar.right.tab.document.unpreviewable\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document.unpreviewable\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts:80',
+    source: 'packages/client/ui-sidebar-documentpreview/src/client/contract/document.ts:118',
   },
   {
     key: 'sidebar.right.tab.files.actions',

@@ -796,7 +796,11 @@ export class SubagentRuntime extends TypertRemoteService {
     }
   }
 
-  /** List the durable open decisions one exact live parent owes answers to. */
+  /**
+   * List the durable open decisions one exact live parent owes answers to.
+   * @param parent - live Agent whose ledger is read; a child resolves to its root.
+   * @returns the open decisions recorded for that parent's root, in ledger order.
+   */
   listOpenDecisions(parent: Agent): OpenDecision[] {
     const root = this.manager?.rootOf(parent) ?? parent
     this.ensureHydrated(root.id)
@@ -808,7 +812,13 @@ export class SubagentRuntime extends TypertRemoteService {
     return result
   }
 
-  /** Close one open decision by key; idempotent, returns whether it was open. */
+  /**
+   * Close one open decision by key; idempotent.
+   * @param parent - live Agent whose ledger is updated; a child resolves to its root.
+   * @param childId - child Session whose decision is closed.
+   * @param key - decision key as the child asked it, normalized before lookup.
+   * @returns whether a decision was open and the call closed it.
+   */
   resolveOpenDecision(parent: Agent, childId: SessionId, key: string): boolean {
     const normalized = normalizeDecisionKey(key)
     if (normalized.length === 0) return false
@@ -905,7 +915,11 @@ export class SubagentRuntime extends TypertRemoteService {
     }
   }
 
-  /** Mark one child's stream activity for wedge supervision (process-local). */
+  /**
+   * Mark one child's stream activity for wedge supervision (process-local).
+   * @param childId - child Session whose stream activity changed.
+   * @param active - whether a model stream is running for that child.
+   */
   noteStream(childId: SessionId, active: boolean): void {
     if (this.manager === undefined) return
     this.manager.noteStream(childId, active)
