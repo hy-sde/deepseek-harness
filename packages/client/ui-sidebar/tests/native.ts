@@ -102,7 +102,10 @@ export const fire = {
     element.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))
   },
   pointerLeave(element: Element, relatedTarget?: EventTarget | null): void {
-    element.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false, relatedTarget }))
+    element.dispatchEvent(new PointerEvent('pointerleave', {
+      bubbles: false,
+      ...(relatedTarget === undefined ? {} : { relatedTarget }),
+    }))
   },
   pointerOver(element: Element, init: PointerEventInit = {}): void {
     element.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, ...init }))

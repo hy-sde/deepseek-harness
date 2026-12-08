@@ -20,7 +20,7 @@ import {
   resolveClientBuildEnvironment,
   writeClientBuildRecord,
 } from './client-build-environment.ts'
-import { aggregateBuildCompiler, aggregateCheckCompiler, contractSteps, libraryBuildSteps } from './compile-referenced-projects.ts'
+import { aggregateBuildCompiler, aggregateCheckConfig, aggregateCheckCompiler, contractSteps, libraryBuildSteps } from './compile-referenced-projects.ts'
 import type { LibraryStep } from './compile-referenced-projects.ts'
 import { pnpmCommand } from './process.ts'
 import { defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
@@ -74,8 +74,8 @@ export function parseBuildArguments(args: readonly string[]): BuildArguments {
  * Artifact steps generate Typert from source before Host compilation, then bundle Host,
  * Desktop, and Client artifacts before Web. Native output also precedes Host compilation.
  * The typecheck scope generates Typert before compiling Host and Client packages; it writes no
- * bundle. In complete and typecheck scopes each aggregate check waits only for its own face's
- * package compilation; alone, the
+ * bundle. In complete and typecheck scopes each aggregate check waits for both faces' package
+ * compilation: the Host aggregate reads Client-owned packages from their declarations. Alone, the
  * checks have no predecessors and read whatever declarations already exist. The typecheck scope
  * checks aggregates in build mode, which skips a program whose tsbuildinfo is current; the other
  * scopes use project mode, which compiles no reference.
@@ -105,15 +105,18 @@ export function buildGates(
     for (const step of contractSteps(root, 'all')) gates.push(libraryGate(step, step.needs, env))
   }
   if (scope !== 'artifacts') {
+    // The Host aggregate resolves Client-owned packages through their
+    // declarations, so both faces' package compilation must finish first.
+    const aggregateNeeds = scope === 'check' ? [] : ['host-src', 'client-src']
     for (const face of ['host', 'client'] as const) {
       const compiler = scope === 'typecheck' ? aggregateBuildCompiler(face) : aggregateCheckCompiler(face)
       gates.push({
         id: `${face}-check`,
         label: `${face} aggregate check`,
-        displayCommand: `tsc ${scope === 'typecheck' ? '-b' : '-p'} tsconfig.${face}.json`,
+        displayCommand: `tsc ${scope === 'typecheck' ? '-b' : '-p'} ${aggregateCheckConfig(face)}`,
         command: compiler.command,
         args: [...compiler.args],
-        needs: scope === 'check' ? [] : [`${face}-src`],
+        needs: aggregateNeeds,
         env,
       })
     }

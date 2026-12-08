@@ -2,6 +2,13 @@
   "extends": "../../../tsconfig.base.client.json",
   "compilerOptions": {
     "paths": {
+      "effect": [
+        "../../../node_modules/effect/dist/index.d.ts"
+      ],
+      "effect/*": [
+        "../../../node_modules/effect/dist/*.d.ts",
+        "../../../node_modules/effect/dist/*/index.d.ts"
+      ],
       "@effect/ui": [
         "/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"
       ],

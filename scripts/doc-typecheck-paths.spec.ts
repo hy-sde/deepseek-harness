@@ -28,6 +28,12 @@ describe('builtDeclarationPath', () => {
       .toBe('./packages/experimental/claude-code-mods/examples/*')
   })
 
+  it('keeps external and linked package paths as authored', () => {
+    expect(builtDeclarationPath('./node_modules/effect/dist/index.d.ts')).toBe('./node_modules/effect/dist/index.d.ts')
+    expect(builtDeclarationPath('/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts'))
+      .toBe('/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts')
+  })
+
   it('rejects aliases without a supported source target', () => {
     expect(() => builtDeclarationPath('./packages/core/session/source/index.ts'))
       .toThrow('cannot map workspace source path')

@@ -3,6 +3,12 @@ import { BrowserHost } from '@effect/ui/html'
 import { Effect, Exit, Scope } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
 
+/** Root returned by `BrowserHost.mountEffect` for the untyped component parameter below. */
+interface MountedRoot {
+  setProps(props: unknown): void
+  send(message: unknown): void
+}
+
 /** One live native mount. */
 export interface NativeMount {
   /** The mount container; body, so portaled content shares the delegated event root. */
@@ -37,15 +43,12 @@ export function mountNative(
   sequence += 1
   const scope = Scope.makeUnsafe()
   const registry = AtomRegistry.make()
+  const mounted = BrowserHost.mountEffect(component, props as never, container, {
+    head: false, key: `ui-attachment-spec-${String(sequence)}`,
+  }) as Effect.Effect<MountedRoot, never, Scope.Scope>
   const root = Effect.runSync(
     Effect.provideService(
-      Effect.provideService(
-        BrowserHost.mountEffect(component, props as never, container, {
-          head: false, key: `ui-attachment-spec-${String(sequence)}`,
-        }),
-        AtomRegistry.AtomRegistry,
-        registry,
-      ),
+      Effect.provideService(mounted, AtomRegistry.AtomRegistry, registry),
       Scope.Scope,
       scope,
     ),

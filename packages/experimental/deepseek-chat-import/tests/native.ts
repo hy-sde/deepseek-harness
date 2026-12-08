@@ -1,6 +1,6 @@
 import { Effect, Exit, Scope } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
-import type { Component, View } from '@effect/ui'
+import type { Component, Renderer, View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { BrowserHost } from '@effect/ui/html'
 import { Schema } from 'effect'
@@ -47,7 +47,10 @@ export async function mountNative<Props>(
     container.remove()
   }
   mounted.add(unmount)
-  const root = await Effect.runPromise(BrowserHost.mountEffect(component, props, container, { key: String(key++) }).pipe(
+  const program = BrowserHost.mountEffect(component as never, props, container, {
+    key: String(key++),
+  }) as Effect.Effect<Renderer.Root<unknown, unknown, Props>, never, Scope.Scope>
+  const root = await Effect.runPromise(program.pipe(
     Scope.provide(scope),
     Effect.provide(AtomRegistry.layer),
   ))

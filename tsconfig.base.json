@@ -310,6 +310,7 @@
       "@deepseek-ai/dsh-client-ui-sidebar-right/client": ["./packages/client/ui-sidebar-right/src/client"],
       "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": ["./packages/client/ui-sidebar-documentpreview/src"],
       "@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client": ["./packages/client/ui-sidebar-documentpreview/src/client"],
+      "@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/*": ["./packages/client/ui-sidebar-documentpreview/src/*"],
       "@deepseek-ai/dsh-client-ui-sidebar-browser": ["./packages/client/ui-sidebar-browser/src"],
       "@deepseek-ai/dsh-client-ui-sidebar-browser/client": ["./packages/client/ui-sidebar-browser/src/client"],
       "@deepseek-ai/dsh-client-ui-sidebar-browser/types": ["./packages/client/ui-sidebar-browser/src/types.ts"],
@@ -478,6 +479,20 @@
       "@deepseek-ai/dsh-client-ui-wiki": ["./packages/client/ui-wiki/src"],
       "@deepseek-ai/dsh-orchestration-policy": ["./packages/orchestration/policy/src"],
       "@deepseek-ai/dsh-zstd-frame": ["./packages/util/zstd/src"],
+      // The linked @effect/ui checkout declares against its own `effect`
+      // install. Resolve every `effect` specifier to this repository's copy so
+      // its component types and DSH's atoms share one module identity.
+      "effect": ["./node_modules/effect/dist/index.d.ts"],
+      "effect/*": [
+        "./node_modules/effect/dist/*.d.ts",
+        "./node_modules/effect/dist/*/index.d.ts"
+      ],
+      "@effect/ui": ["/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"],
+      "@effect/ui/html": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/index.d.ts"],
+      "@effect/ui/html/testing": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/testing/index.d.ts"],
+      "@effect/ui/*": ["/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"],
+      "@effect/ui-kit": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/index.d.ts"],
+      "@effect/ui-kit/*": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"],
       // BEGIN generated package aliases — pnpm run gen-tsconfig-paths
       "@deepseek-ai/dsh-acp": ["./packages/acp/acp/src"],
       "@deepseek-ai/dsh-acp-app": ["./packages/bundle/acp-app/src"],
@@ -717,13 +732,7 @@
       "@deepseek-ai/dsh-working-directory": ["./packages/session/working-directory/src"],
       "@deepseek-ai/dsh-workspace": ["./packages/workspace/workspace/src"],
       "@deepseek-ai/dsh-workspace-changes": ["./packages/deliverables/workspace-changes/src"],
-      "@deepseek-ai/dsh-yaml": ["./packages/util/yaml/src"],
-      "@effect/ui": ["/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"],
-      "@effect/ui/html": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/index.d.ts"],
-      "@effect/ui/html/testing": ["/Users/hui/Documents/github/ui/packages/ui/dist/html/testing/index.d.ts"],
-      "@effect/ui/*": ["/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"],
-      "@effect/ui-kit": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/index.d.ts"],
-      "@effect/ui-kit/*": ["/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"]
+      "@deepseek-ai/dsh-yaml": ["./packages/util/yaml/src"]
       // END generated package aliases
     }
   }

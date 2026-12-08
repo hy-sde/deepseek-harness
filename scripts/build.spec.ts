@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildGates, parseBuildArguments } from './build.ts'
+import { resolveTscCompiler } from './tsc-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -74,9 +75,9 @@ describe('repository build steps', () => {
     }
   })
 
-  it.each(['complete', 'check', 'typecheck'] as const)('gives Host compilers and both aggregate checks an 8 GiB heap in %s scope', (scope) => {
+  it.each(['complete', 'check', 'typecheck'] as const)('selects each compiler with its heap contract in %s scope', (scope) => {
     for (const gate of buildGates(root, scope).filter(gate => ['host-src', 'host-check', 'client-check'].includes(gate.id))) {
-      if (gate.command === process.execPath) {
+      if (resolveTscCompiler({ env: {} }).kind === 'typescript') {
         // The stock selection wraps the JS entry in Node, which needs the explicit old-space budget.
         expect(gate.args[0]).toBe('--max-old-space-size=8192')
       } else {
@@ -97,16 +98,16 @@ describe('repository build steps', () => {
     const gates = buildGates(root, 'check')
     expect(graph(gates)).toEqual({ 'host-check': [], 'client-check': [] })
     expect(gates.map(gate => gate.args.slice(-2))).toEqual([
-      ['-p', 'tsconfig.host.json'],
+      ['-p', 'tsconfig.host.check.json'],
       ['-p', 'tsconfig.client.json'],
     ])
   })
 
-  it('starts each aggregate check after its own package compilation in the complete build', () => {
+  it('starts each aggregate check after both package compilations in the complete build', () => {
     expect(graph(buildGates(root, 'complete'))).toEqual({
       ...artifactGraph,
-      'host-check': ['host-src'],
-      'client-check': ['client-src'],
+      'host-check': ['host-src', 'client-src'],
+      'client-check': ['host-src', 'client-src'],
     })
   })
 
@@ -116,12 +117,12 @@ describe('repository build steps', () => {
       'host-typert': [],
       'host-src': ['host-typert'],
       'client-src': ['host-src'],
-      'host-check': ['host-src'],
-      'client-check': ['client-src'],
+      'host-check': ['host-src', 'client-src'],
+      'client-check': ['host-src', 'client-src'],
     })
     expect(gates.find(gate => gate.id === 'host-typert')?.args.at(-1)).toBe(resolve(root, 'scripts/generate-typert.ts'))
     expect(gates.filter(gate => gate.id.endsWith('-check')).map(gate => gate.args.slice(-2))).toEqual([
-      ['-b', 'tsconfig.host.json'],
+      ['-b', 'tsconfig.host.check.json'],
       ['-b', 'tsconfig.client.json'],
     ])
   })

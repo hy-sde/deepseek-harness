@@ -1,18 +1,19 @@
 /**
  * Resolve the TypeScript compiler behind the repository's type-check gates. The default
- * is the pinned stock `typescript` package, spawned through Node (never a platform shell
- * shim) and honoring `--max-old-space-size`. A Go-native tsfork binary (the can1357
- * perf fork, parked at `~/.dsh/tsfork/tsc`) may be selected explicitly — it spawns
- * without Node flags — but never automatically: its TS 7.1.0-dev harvest cannot yet
- * type JSON import attributes (`with { type: "json" }`), which the vendor/pi-ai
- * providers use, so an automatic fork preference would fail the graph.
+ * is tsrs, the Rust port of TypeScript 7.1, installed from `node_modules/tsrs` and
+ * spawned through Node. The pinned stock `typescript` 6 package remains selectable for
+ * the JavaScript API consumers (`scripts/compile-referenced-projects.ts`, Typert, and
+ * declaration tooling) and for debugging a tsrs mismatch; it spawns through Node and
+ * honors `--max-old-space-size`. A Go-native tsfork binary (the can1357 perf fork,
+ * parked at `~/.dsh/tsfork/tsc`) may also be selected explicitly and spawns without
+ * Node flags.
  *
- * `DSH_TSC` selects the compiler: `stock` (or unset) forces the pinned compiler,
- * `tsfork` requires the parked binary, and any other value names a fork binary path
- * directly. An explicit selection never silently degrades — a missing forced compiler
- * is an error. Keep one compiler selection per `.tsbuildinfo` directory: the builder
- * tags its incremental state with the compiler version, so alternating selections
- * make every run cold.
+ * `DSH_TSC` selects the compiler: unset, empty, or `tsrs` uses tsrs; `stock` or
+ * `typescript` forces the pinned compiler; `tsfork` requires the parked binary; any
+ * other value names a fork binary path directly. An explicit selection never silently
+ * degrades — a missing forced compiler is an error. Keep one compiler selection per
+ * `.tsbuildinfo` directory: the builder tags its incremental state with the compiler
+ * version, so alternating selections make every run cold.
  * @module tsc-compiler
  */
 
@@ -51,8 +52,8 @@ export interface TscSpawnOptions {
 export function resolveTscCompiler(options: TscSpawnOptions = {}): TscCompiler {
   const home = options.home ?? homedir()
   const selection = (options.env ?? process.env).DSH_TSC
-  if (selection === undefined || selection === '' || selection === 'stock') return stockCompiler()
-  if (selection === 'tsrs') return tsrsCompiler()
+  if (selection === 'stock' || selection === 'typescript') return stockCompiler()
+  if (selection === undefined || selection === '' || selection === 'tsrs') return tsrsCompiler()
   const fork = selection === 'tsfork' ? join(home, '.dsh', 'tsfork', 'tsc') : expandHome(selection, home)
   if (isExecutableFile(fork)) return { kind: 'tsfork', command: fork, args: [] }
   if (selection === 'tsfork') {

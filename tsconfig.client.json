@@ -36,6 +36,9 @@
     "packages/*/*/tests/**/*.client.spec.tsx",
     "packages/*/*/tests/**/*.client.tsx",
     "packages/*/*/tests/**/*.client.ts",
+    // Client-side helpers imported by the experimental specs above.
+    "packages/experimental/deepseek-chat-import/tests/native.ts",
+    "packages/experimental/timeline/tests/screen.ts",
     // Client package outside packages/client with a local CSS module face.
     "packages/extensions/ui-cordis/src/css-modules.d.ts",
     "packages/client/tsdown.client.ts",

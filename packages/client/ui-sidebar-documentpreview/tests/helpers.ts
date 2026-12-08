@@ -1,5 +1,6 @@
 /** Local doubles for engine and component specs, independent of the React test runtime. */
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
+import type { DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/contract/document'
 
 /** Serializable remote failure matching the wire error surface. */
 export class RemoteError extends Error {
@@ -35,7 +36,7 @@ export function makeTranslate<Key extends string>(dictionary: Partial<Record<Key
 }
 
 /** A Markdown source implementation used by document dispatch specs. */
-export const codeBodyDefinition = (): import('@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/document/registry').DocumentPreviewDefinition => ({
+export const codeBodyDefinition = (): DocumentPreviewDefinition => ({
   id: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/code',
   extensions: ['md'],
   priority: 'builtin',

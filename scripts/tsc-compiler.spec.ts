@@ -23,10 +23,13 @@ function fakeHome(fork: 'executable' | 'plain-file' | 'absent'): string {
 }
 
 describe('resolveTscCompiler', () => {
-  it('selects the pinned stock compiler by default even when a parked fork is present', () => {
+  it('selects the tsrs compiler by default even when a parked fork is present', () => {
     const compiler = resolveTscCompiler({ env: {}, home: fakeHome('executable') })
-    expect(compiler).toEqual({ kind: 'typescript', command: process.execPath, args: [stockEntry] })
-    expect(resolveTscCompiler({ env: {}, home: fakeHome('absent') }).kind).toBe('typescript')
+    expect(compiler.kind).toBe('tsrs')
+    expect(compiler.command).toBe(process.execPath)
+    expect(compiler.args).toHaveLength(1)
+    expect(compiler.args[0]).toMatch(/[\\/]tsrs[\\/]bin[\\/]tsrs$/u)
+    expect(resolveTscCompiler({ env: {}, home: fakeHome('absent') }).kind).toBe('tsrs')
   })
 
   it('requires an explicit DSH_TSC=tsfork to name a runnable fork binary', () => {
@@ -39,8 +42,8 @@ describe('resolveTscCompiler', () => {
       .toThrow('tsc-compiler: DSH_TSC=tsfork requires the parked fork binary at')
   })
 
-  it('forces the pinned stock compiler under DSH_TSC=stock even with a fork present', () => {
-    const compiler = resolveTscCompiler({ env: { DSH_TSC: 'stock' }, home: fakeHome('executable') })
+  it.each(['stock', 'typescript'] as const)('forces the pinned stock compiler under DSH_TSC=%s even with a fork present', (selection) => {
+    const compiler = resolveTscCompiler({ env: { DSH_TSC: selection }, home: fakeHome('executable') })
     expect(compiler).toEqual({ kind: 'typescript', command: process.execPath, args: [stockEntry] })
   })
 
@@ -66,15 +69,15 @@ describe('resolveTscCompiler', () => {
     expect(compiler.args[0]).toMatch(/[\\/]tsrs[\\/]bin[\\/]tsrs$/u)
   })
 
-  it('treats an empty DSH_TSC like the stock default', () => {
-    expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('executable') }).kind).toBe('typescript')
-    expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('absent') }).kind).toBe('typescript')
+  it('treats an empty DSH_TSC like the tsrs default', () => {
+    expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('executable') }).kind).toBe('tsrs')
+    expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('absent') }).kind).toBe('tsrs')
   })
 })
 
 describe('tscSpawn', () => {
   it('prepends the Node heap budget and stock entry for the stock compiler', () => {
-    const spawn = tscSpawn(['-p', 'tsconfig.host.json'], { env: {}, heapOldSpaceMb: 8192, home: fakeHome('absent') })
+    const spawn = tscSpawn(['-p', 'tsconfig.host.json'], { env: { DSH_TSC: 'stock' }, heapOldSpaceMb: 8192, home: fakeHome('absent') })
     expect(spawn).toEqual({
       kind: 'typescript',
       command: process.execPath,
@@ -89,9 +92,10 @@ describe('tscSpawn', () => {
     expect(spawn.args.slice(1)).toEqual(['-b', 'tsconfig.host.json'])
   })
 
-  it('omits the heap flag when no heap size is given and never flags the fork', () => {
-    expect(tscSpawn(['-b', 'tsconfig.client.json'], { env: {}, home: fakeHome('absent') }).args)
-      .toEqual([stockEntry, '-b', 'tsconfig.client.json'])
+  it('omits the heap flag for tsrs and never flags the fork', () => {
+    const tsrs = tscSpawn(['-b', 'tsconfig.client.json'], { env: {}, home: fakeHome('absent') })
+    expect(tsrs.kind).toBe('tsrs')
+    expect(tsrs.args.slice(1)).toEqual(['-b', 'tsconfig.client.json'])
     const spawn = tscSpawn(['-b', 'tsconfig.client.json'], { env: { DSH_TSC: 'tsfork' }, heapOldSpaceMb: 8192, home: fakeHome('executable') })
     expect(spawn.kind).toBe('tsfork')
     expect(spawn.args).toEqual(['-b', 'tsconfig.client.json'])
@@ -123,6 +127,17 @@ describe('tsc-compiler CLI', () => {
     })
     expect(result.status, result.stderr).toBe(0)
     expect(result.stderr).toContain('tsc-compiler: stock typescript (node_modules/typescript)')
+  })
+
+  it('selects tsrs by default', () => {
+    const environment: NodeJS.ProcessEnv = { ...process.env }
+    delete environment.DSH_TSC
+    const result = spawnSync(process.execPath, ['--import', 'tsx/esm', resolve(root, 'scripts', 'tsc-compiler.ts'), '--version'], {
+      encoding: 'utf8',
+      env: environment,
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stderr).toContain('tsc-compiler: tsrs (node_modules/tsrs)')
   })
 
   it('fails when an explicit DSH_TSC selection is missing', () => {

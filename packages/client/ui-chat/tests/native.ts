@@ -4,6 +4,13 @@ import { Effect, Exit, Scope } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
 import { SnapshotAtoms, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 
+/** Root returned by `BrowserHost.mountEffect` for the untyped component parameter below. */
+interface MountedRoot {
+  setProps(props: unknown): void
+  send(message: unknown): void
+  model(): unknown
+}
+
 /** One live native mount. */
 export interface NativeMount {
   /** Mount container; its subtree is the component's output. */
@@ -32,13 +39,12 @@ export function mountNative(
   document.body.append(container)
   const scope = Scope.makeUnsafe()
   const registry = AtomRegistry.make()
+  const mounted = BrowserHost.mountEffect(component, props, container, {
+    head: false, key: 'native-spec',
+  }) as Effect.Effect<MountedRoot, never, Scope.Scope>
   const root = Effect.runSync(
     Effect.provideService(
-      Effect.provideService(
-        BrowserHost.mountEffect(component, props, container, { head: false, key: 'native-spec' }),
-        AtomRegistry.AtomRegistry,
-        registry,
-      ),
+      Effect.provideService(mounted, AtomRegistry.AtomRegistry, registry),
       Scope.Scope,
       scope,
     ),

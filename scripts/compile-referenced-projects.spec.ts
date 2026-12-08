@@ -46,6 +46,11 @@ function fixture(): { root: string; leaf: string } {
       references: [{ path: './leaf package' }],
     }))
   }
+  writeFileSync(join(root, 'tsconfig.host.check.json'), JSON.stringify({
+    extends: './tsconfig.host.json',
+    compilerOptions: { paths: {} },
+    references: [{ path: './leaf package' }],
+  }))
   return { root, leaf }
 }
 
@@ -312,7 +317,7 @@ describe('package project compilation', () => {
 
     const clean = check()
     expect(clean.status, clean.stdout + clean.stderr).toBe(0)
-    const dry = spawnSync(process.execPath, [compiler, '-b', '--dry', 'tsconfig.host.json'], { cwd: root, encoding: 'utf8' })
+    const dry = spawnSync(process.execPath, [compiler, '-b', '--dry', 'tsconfig.host.check.json'], { cwd: root, encoding: 'utf8' })
     expect(dry.status, dry.stdout + dry.stderr).toBe(0)
     expect(dry.stdout).not.toContain('A non-dry build would')
 

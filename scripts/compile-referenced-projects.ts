@@ -90,6 +90,18 @@ export function referencedProjectsCompiler(
 }
 
 /**
+ * Name the config that checks one aggregate's own test and script program.
+ * The Host aggregate reads Client-owned packages from declarations, so its
+ * check config redirects those aliases and the Client package compilation
+ * must finish first.
+ * @param face - compiler face whose aggregate is checked.
+ * @returns The aggregate config path, relative to the repository root.
+ */
+export function aggregateCheckConfig(face: 'host' | 'client'): string {
+  return face === 'host' ? 'tsconfig.host.check.json' : 'tsconfig.client.json'
+}
+
+/**
  * Resolve the compiler that type-checks one aggregate's own test and script program in project mode.
  * Project mode reads the declarations that its references already emitted and never compiles a reference,
  * so missing package outputs surface as compiler diagnostics.
@@ -97,7 +109,7 @@ export function referencedProjectsCompiler(
  * @returns Spawn specification run from the repository root.
  */
 export function aggregateCheckCompiler(face: 'host' | 'client'): TscCompiler {
-  return tscSpawn(['-p', `tsconfig.${face}.json`], { heapOldSpaceMb: 8192 })
+  return tscSpawn(['-p', aggregateCheckConfig(face)], { heapOldSpaceMb: 8192 })
 }
 
 /**
@@ -108,7 +120,7 @@ export function aggregateCheckCompiler(face: 'host' | 'client'): TscCompiler {
  * @returns Spawn specification run from the repository root.
  */
 export function aggregateBuildCompiler(face: 'host' | 'client'): TscCompiler {
-  return tscSpawn(['-b', `tsconfig.${face}.json`], { heapOldSpaceMb: 8192 })
+  return tscSpawn(['-b', aggregateCheckConfig(face)], { heapOldSpaceMb: 8192 })
 }
 
 /**

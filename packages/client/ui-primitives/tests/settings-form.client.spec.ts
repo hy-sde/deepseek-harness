@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** The settings form frame: what it says in each state, and that leaving it discards. */
 
+import type { Renderer } from '@effect/ui'
 import { BrowserHost } from '@effect/ui/html'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Scope } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsForm, type SettingsFormLabels } from '../src/settings-form/SettingsForm.ts'
 import type { SettingsFormShell } from '../src/settings-form/form-model.ts'
@@ -19,6 +20,9 @@ const labels: SettingsFormLabels = {
 }
 
 const settled: SettingsFormShell = { available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false }
+
+/** Mounted root of the fixture form; `mountEffect` infers the component's host services. */
+type FormRoot = Renderer.Root<{}, never, { state: SettingsFormShell; onSave: () => void; onDiscard: () => void }>
 
 const Form = Html.component({
   name: 'SettingsFormFixture',
@@ -48,7 +52,8 @@ function renderForm(container: HTMLElement, state: Partial<SettingsFormShell> = 
   const onDiscard = vi.fn()
   const props = { state: { ...settled, ...state }, onSave, onDiscard }
   return Effect.gen(function*() {
-    const root = yield* BrowserHost.mountEffect(Form, props, container)
+    const root = yield* BrowserHost.mountEffect(Form, props, container) as
+      Effect.Effect<Renderer.Root<{}, never, typeof props>, never, Scope.Scope>
     yield* settle
     return { root, onSave, onDiscard, props }
   })
@@ -107,7 +112,8 @@ describe('SettingsForm', () => {
     const second = vi.fn()
     return nativeDOM(container => Effect.gen(function*() {
       yield* Effect.scoped(Effect.gen(function*() {
-        const root = yield* BrowserHost.mountEffect(Form, { state: settled, onSave: vi.fn(), onDiscard: first }, container)
+        const root = yield* BrowserHost.mountEffect(Form, { state: settled, onSave: vi.fn(), onDiscard: first }, container) as
+          Effect.Effect<FormRoot, never, Scope.Scope>
         yield* settle
         root.setProps({ state: settled, onSave: vi.fn(), onDiscard: second })
         yield* settle

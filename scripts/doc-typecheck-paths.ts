@@ -13,6 +13,8 @@ export function isFrozenUpgradeGuidePath(file: string, currentVersion: string): 
 
 /** Map one workspace source alias target to its declaration-build target. */
 export function builtDeclarationPath(candidate: string): string {
+  // External packages and linked checkouts already resolve to declarations.
+  if (!candidate.startsWith('./') || candidate.startsWith('./node_modules/')) return candidate
   // Two workspace path forms exist: whole-package entries end in /src, subpath
   // wildcards (browser-safe /types and /client channels) in /src/*.
   if (candidate.endsWith('/src')) {

@@ -8,7 +8,7 @@ let activeContainer: HTMLElement | undefined
 const mounted: { dispose(): Promise<void> }[] = []
 
 export interface NativeMount {
-  container: HTMLDivElement
+  container: HTMLElement
   dispose(): Promise<void>
 }
 

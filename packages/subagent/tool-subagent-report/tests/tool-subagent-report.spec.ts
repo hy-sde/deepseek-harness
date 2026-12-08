@@ -51,12 +51,12 @@ class HeldAdapter extends LlmAdapter {
   release(sessionId?: SessionId): void {
     if (sessionId !== undefined) {
       this.releasedSessions.add(sessionId)
-      this.gates.get(sessionId)?.resolve()
+      this.gates.get(sessionId)?.resolve(undefined)
       this.gates.delete(sessionId)
       return
     }
     this.released = true
-    for (const gate of this.gates.values()) gate.resolve()
+    for (const gate of this.gates.values()) gate.resolve(undefined)
     this.gates.clear()
   }
 }

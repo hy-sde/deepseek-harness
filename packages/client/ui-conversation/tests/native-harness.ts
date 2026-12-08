@@ -31,7 +31,8 @@ export async function mountNative(component: unknown, props: Record<string, unkn
   void Effect.runFork(
     Effect.provideService(
       Effect.gen(function*() {
-        root = yield* BrowserHost.mountEffect(component as never, props as never, container) as never
+        root = yield* BrowserHost.mountEffect(component as never, props as never, container) as
+          Effect.Effect<NativeMount['root'], never, Scope.Scope>
         yield* Effect.never
       }),
       Scope.Scope,
