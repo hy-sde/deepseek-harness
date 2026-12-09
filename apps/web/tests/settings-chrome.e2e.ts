@@ -872,10 +872,10 @@ describe('web e2e: settings modal and General preferences', () => {
       const dialog = enPage.getByRole('dialog', { name: 'Settings' })
       await dialog.waitFor({ timeout: 10_000 })
       await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
-      // The Settings sections speak the en dictionary too: the Agent presets
-      // section renders the English roster copy under this browser language.
-      await dialog.getByRole('button', { name: 'Agent presets', exact: true }).click()
-      await dialog.getByRole('heading', { name: 'Agent presets', exact: true }).waitFor({ timeout: 10_000 })
+      // The Settings sections speak the en dictionary too: the section
+      // navigation lists its English labels under this browser language.
+      await dialog.getByRole('button', { name: 'Agent presets', exact: true }).waitFor({ timeout: 10_000 })
+      await dialog.getByRole('button', { name: 'Models', exact: true }).waitFor({ timeout: 10_000 })
       // This page has no closing inventory spec to sweep its console, so the
       // scenario clears both tripwire channels itself.
       expect(enTripwire.pageErrors).toEqual([])

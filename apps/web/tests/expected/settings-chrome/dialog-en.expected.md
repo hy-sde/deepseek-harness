@@ -3,9 +3,11 @@
   - navigation:
     - button "General"
     - button "Models"
-    - button "Plugins"
+    - button "Subagent"
     - button "Agent presets"
     - button "Remote connection"
+    - button "Agent loop"
+    - button "Shell"
   - button "Open configuration file"
   - button "Close"
   - text: Permission Choose the default permission mode for new sessions
