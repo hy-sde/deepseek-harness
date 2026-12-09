@@ -14,7 +14,6 @@ examples 组提供可复用 agent 主干，供需要具体组合但不想手工�
 ## 目录
 
 - [包](#packages)
-- [相关文档](#related-documentation)
 - [开发备注](#dev-note)
 
 -----
@@ -29,10 +28,6 @@ examples 组提供可复用 agent 主干，供需要具体组合但不想手工�
 `agent-spine-demo` 是共享 agent 核心。产品应用装配位于 [`bundle/`](../bundle/README.zh.md)；这个支持包继续供聚焦测试与自定义组合使用。
 
 -----
-
-<a id="related-documentation"></a>
-## 相关文档
-
 
 <a id="dev-note"></a>
 ## 开发备注

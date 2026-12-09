@@ -14,7 +14,6 @@ The examples group provides the reusable agent spine for tests and custom deploy
 ## Table of Contents
 
 - [Packages](#packages)
-- [Related documentation](#related-documentation)
 - [Dev Note](#dev-note)
 
 -----
@@ -29,10 +28,6 @@ The examples group provides the reusable agent spine for tests and custom deploy
 `agent-spine-demo` is the shared agent core. Product application assemblies live under [`bundle/`](../bundle/README.md); this support package remains available to focused tests and custom compositions.
 
 -----
-
-<a id="related-documentation"></a>
-## Related documentation
-
 
 <a id="dev-note"></a>
 ## Dev Note
