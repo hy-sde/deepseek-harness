@@ -92,10 +92,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * shell mounts one ordered step at a time; the active registrant either
      * completes itself or keeps ownership until the user completes its sole
      * path. Registrants own readiness, copy, dialog behavior, AND visible
-     * chrome: a step wraps its visible content in its modal surface (including
-     * `#root` inert ownership) and renders null while private facts are still
-     * loading. The shell paints no chrome of its own, so a mounted-but-deciding
-     * step shows and blocks nothing.
+     * chrome: a step wraps its visible content in its modal surface and keeps
+     * the product behind that surface inert, because the step renders inside
+     * `#root` and marking the root would block its own controls. A step renders
+     * null while private facts are still loading. The shell paints no chrome of
+     * its own, so a mounted-but-deciding step shows and blocks nothing.
      */
     'settings.onboarding': { kind: 'list'; scope: 'root'; owner: SettingsOnboardingOwnerProps }
     /**

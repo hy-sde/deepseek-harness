@@ -6,12 +6,34 @@ import { Effect, Schema } from 'effect'
 import type { Html } from '@effect/ui/html'
 import css from './OnboardingModal.module.css'
 
-const KeepRootInert = Mount.make('OnboardingModal.inertRoot', {}, () => Effect.scoped(Effect.gen(function*() {
-  const appRoot = document.getElementById('root')
+/**
+ * Mark everything beside the mounted dialog inert, for as long as it is up.
+ *
+ * The step renders inside the application root, so marking that root inert also
+ * marks the dialog's own controls: pointer events land on the body and the
+ * dialog cannot be dismissed. Walk from the dialog's modal surface to the root
+ * instead, marking each ancestor's other children, and leave a sibling that
+ * already carries `inert` to its owner. Attributes rather than `.inert` because
+ * the focus trap and the hover controls probe `[inert]` selectors.
+ */
+const KeepProductInert = Mount.make('OnboardingModal.inertProduct', {}, (node: HTMLElement) => Effect.scoped(Effect.gen(function*() {
+  const appRoot = node.closest('#root')
   if (appRoot === null) return Component.noop
-  const previous = appRoot.inert
-  appRoot.inert = true
-  yield* Effect.addFinalizer(() => Effect.sync(() => { appRoot.inert = previous }))
+  const inerted: HTMLElement[] = []
+  let child: HTMLElement = node.closest<HTMLElement>('[popover]') ?? node
+  while (child !== appRoot) {
+    const parent = child.parentElement
+    if (parent === null) break
+    for (const sibling of parent.children) {
+      if (sibling === child || !(sibling instanceof HTMLElement) || sibling.hasAttribute('inert')) continue
+      sibling.setAttribute('inert', '')
+      inerted.push(sibling)
+    }
+    child = parent
+  }
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    for (const element of inerted) element.removeAttribute('inert')
+  }))
   yield* Effect.never
   return Component.noop
 })))
@@ -32,7 +54,7 @@ export interface OnboardingBodyProps {
 }
 
 /**
- * Render the shared onboarding dialog body and keep the application root inert.
+ * Render the shared onboarding dialog body and keep the product behind it inert.
  * @param h - the owning view helper.
  * @param props - dialog title and title focus.
  * @param children - step-owned body and actions.
@@ -44,7 +66,7 @@ export function OnboardingBody<Msg>(
   ...children: ReadonlyArray<View.Input<Msg>>
 ): View.Content<Msg> {
   return h.div.class(css.content)
-    .onMount(KeepRootInert())
+    .onMount(KeepProductInert())
     .children(
       h.h2.class(css.title).attr('tabindex', props.focusTitle === true ? '-1' : undefined)
         .onMount(FocusTitle({ focus: props.focusTitle === true }))
