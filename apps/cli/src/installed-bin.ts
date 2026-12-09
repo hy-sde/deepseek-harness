@@ -5,16 +5,14 @@
  */
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import type { RunCliOptions } from './bin.ts'
 
 /**
  * Run the CLI in the importing carrier's module tree.
- * @param options - Installation-owned runtime options.
  * @returns Settlement of the selected command.
  */
-export async function runCli(options?: RunCliOptions): Promise<void> {
+export async function runCli(): Promise<void> {
   const cli = await import('./bin.ts')
-  await cli.runCli(options)
+  await cli.runCli()
 }
 
 if (import.meta.main) {

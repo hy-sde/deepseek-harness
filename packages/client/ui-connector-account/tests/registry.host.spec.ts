@@ -1,4 +1,4 @@
-/** The registry serves every registered account to the Plugins page and routes page operations to the account that owns them. */
+/** The registry serves every registered account to the browser and routes its operations to the account that owns them. */
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import ConnectorAccounts from '../src/index.ts'

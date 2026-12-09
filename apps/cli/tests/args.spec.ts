@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseDshArgs } from '../src/args.ts'
 
-const parse = (argv: string[], manageDesktopProfile = false) => parseDshArgs(argv, '1.2.3', manageDesktopProfile)
+const parse = (argv: string[]) => parseDshArgs(argv, '1.2.3')
 
 /** Capture the process exit code while muting Commander's output. */
-function exitCode(argv: string[], manageDesktopProfile = false): number {
+function exitCode(argv: string[]): number {
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit') })
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   try {
-    parse(argv, manageDesktopProfile)
+    parse(argv)
     throw new Error(`expected ${JSON.stringify(argv)} to exit`)
   } catch {
     return exit.mock.calls.at(-1)?.[0] as number
@@ -70,8 +70,9 @@ describe('parseDshArgs', () => {
     }
   })
 
-  it('reserves leading plugin for management and forwards later command names', () => {
+  it('treats plugin as an ordinary profile name and forwards later command names', () => {
     expect(parse(['--profile', 'plugin'])).toMatchObject({ mode: 'profile', profile: 'plugin' })
+    expect(parse(['plugin', 'add', 'y'])).toMatchObject({ mode: 'profile', profile: 'plugin', args: ['add', 'y'] })
     expect(parse(['--profile', 'x', 'plugin', 'add', 'y']))
       .toMatchObject({ mode: 'profile', profile: 'x', args: ['plugin', 'add', 'y'] })
     expect(parse(['headless', 'web'])).toMatchObject({ profile: 'headless', args: ['web'] })
@@ -98,7 +99,6 @@ describe('parseDshArgs', () => {
     ['web', '--profile', 'tui'],
     ['--profile', 'web', '--profile', 'tui'],
     ['--profile=web', '--profile=web'],
-    ['plugin', '--profile', 'web', '--profile', 'tui', 'add', 'x'],
   ])('rejects repeated profile selection %j', (...argv: string[]) => {
     const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
     expect(exitCode(argv)).toBe(1)
@@ -110,49 +110,12 @@ describe('parseDshArgs', () => {
       .toMatchObject({ profile: 'web', args: ['task', '--profile', 'tui'] })
   })
 
-  it('routes the plugin pnpm forwarder', () => {
-    expect(parse(['plugin', '--profile', 'tui', 'add', 'turtle-ui']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', 'turtle-ui'] })
-    expect(parse(['plugin', '--profile', 'tui', 'remove', 'turtle-ui']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['remove', 'turtle-ui'] })
-    expect(parse(['plugin', '--profile', 'tui', 'why', '@deepseek-ai/cordis']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['why', '@deepseek-ai/cordis'] })
-    // Unknown pnpm flags forward verbatim.
-    expect(parse(['plugin', '--profile', 'tui', 'add', '--save-dev', 'x']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '--save-dev', 'x'] })
-    // Options after the pnpm command belong to pnpm, including the forwarder's own names.
-    expect(parse(['plugin', '--profile', 'tui', 'add', '--help']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '--help'] })
-    expect(parse(['plugin', '--profile', 'tui', 'add', '-h', '--profile', 'x']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '-h', '--profile', 'x'] })
-    // A leading pnpm option starts the forwarded arguments before the pnpm command.
-    expect(parse(['plugin', '--profile', 'tui', '--filter', 'x', '--profile', 'y', 'add', 'z']))
-      .toEqual({ mode: 'plugin', profile: 'tui', args: ['--filter', 'x', '--profile', 'y', 'add', 'z'] })
-    expect(exitCode(['plugin', 'add', 'x', '--profile', 'tui'])).toBe(1)
-    expect(exitCode(['plugin', '--filter', 'x', 'add', '--profile', 'tui'])).toBe(1)
-  })
-
-  it.each([
-    ['plugin', '--help'], ['plugin', '-h'], ['plugin', '--profile', 'tui', '--help'],
-    ['plugin', '--profile', 'tui', '--filter', 'x', 'add', '--help'],
-  ])('prints the plugin forwarder help for %j', (...argv: string[]) => {
-    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
-    expect(exitCode(argv)).toBe(0)
-    expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('Usage: dsh plugin [options] [args...]')
-  })
-
-  it.each(['desktop', 'Desktop', 'DESKTOP'])('permits installed Desktop plugin commands for %s', (profile) => {
-    expect(parse(['plugin', '--profile', profile, 'add', 'example-plugin'], true))
-      .toEqual({ mode: 'plugin', profile: 'desktop', args: ['add', 'example-plugin'] })
-    expect(exitCode(['plugin', '--profile', profile, 'add', 'example-plugin'])).toBe(1)
-  })
-
   it.each([
     ['desktop'], ['--profile', 'Desktop'],
     ['desktop', '--dump-config'], ['DESKTOP', '--dump-default-config'],
     ['desktop', '--dump-config-schema'],
   ])('keeps Desktop boot and inspection reserved in its installed CLI: %j', (...argv: string[]) => {
-    expect(exitCode(argv, true)).toBe(1)
+    expect(exitCode(argv)).toBe(1)
   })
 
   it('routes profile and web config dumps', () => {
@@ -235,16 +198,10 @@ describe('parseDshArgs', () => {
     // invocation's boot would mislead.
     expect(exitCode(['web', '--dump-config', '--port', '8080'])).toBe(1)
     expect(exitCode(['--profile', 'web', '--dump-config', '-h'])).toBe(1)
-    expect(exitCode(['plugin', 'add', 'x'])).toBe(1) // --profile required
-    expect(exitCode(['plugin', '--profile', 'tui'])).toBe(1) // nothing to forward
-    expect(exitCode(['plugin', '--profile', ''])).toBe(1)
     expect(exitCode(['--profile', 'desktop'])).toBe(1)
     expect(exitCode(['--profile', 'Desktop'])).toBe(1)
     expect(exitCode(['--profile', 'DESKTOP'])).toBe(1)
     expect(exitCode(['--profile', 'desktop', '--dump-config'])).toBe(1)
-    expect(exitCode(['plugin', '--profile', 'desktop', 'add', 'x'])).toBe(1)
-    expect(exitCode(['plugin', '--profile', 'Desktop', 'add', 'x'])).toBe(1)
-    expect(exitCode(['--from-default-profile', 'web', 'plugin', '--profile', 'x', 'add', 'y'])).toBe(1)
   })
 
   it('keeps its own help for an invocation with no app to hand it to', () => {

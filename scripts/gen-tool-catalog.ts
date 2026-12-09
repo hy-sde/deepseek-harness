@@ -80,10 +80,6 @@ import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import TeamService from '@deepseek-ai/dsh-agent-team'
 import * as ToolTeam from '@deepseek-ai/dsh-tool-agent-team'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
-import type PluginManager from '@deepseek-ai/dsh-plugin-manager'
-import * as PluginManagerTools from '@deepseek-ai/dsh-plugin-manager/tools'
-import type PluginMarket from '@deepseek-ai/dsh-plugin-market'
-import * as PluginMarketTools from '@deepseek-ai/dsh-plugin-market/tools'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import McpResources from '@deepseek-ai/dsh-mcp-resources'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
@@ -259,31 +255,6 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolSessionControl)
     },
     note: 'The dsh-web-app bundle mounts this package on a disabled row; the Web Session controller activates each target.',
-  },
-  {
-    pkg: '@deepseek-ai/dsh-plugin-manager',
-    dir: 'plugin-manager',
-    source: 'packages/boot/plugin-manager/src/tools.ts',
-    requires: ['ctx.tools', 'ctx.pluginManager', 'ctx.sandboxPolicy'],
-    writes: ['tool/call', 'tool/result', 'user/message'],
-    async mount(ctx) {
-      // Schema harvest never executes a management method or opens a profile.
-      ctx.provide('pluginManager', {} as PluginManager)
-      await ctx.plugin(SandboxPolicy)
-      await ctx.plugin(PluginManagerTools)
-    },
-  },
-  {
-    pkg: '@deepseek-ai/dsh-plugin-market',
-    dir: 'plugin-market',
-    source: 'packages/boot/plugin-market/src/tools.ts',
-    requires: ['ctx.tools', 'ctx.pluginMarket'],
-    writes: ['tool/call', 'tool/result'],
-    async mount(ctx) {
-      // Schema harvest never fetches an index.
-      ctx.provide('pluginMarket', {} as PluginMarket)
-      await ctx.plugin(PluginMarketTools)
-    },
   },
   {
     pkg: '@deepseek-ai/dsh-mcp-resources',

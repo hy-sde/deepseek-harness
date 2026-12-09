@@ -1,12 +1,11 @@
-/** Folded Conversation Views, plugin discovery while reachable, and creation. */
+/** Folded Conversation Views and Creator drafts. */
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
-import { atomRead } from '@deepseek-ai/dsh-client-store'
 import {
-  Button, IconCheckOutlineRegular, IconPinOutlineRegular, IconPluginPinwheelOutlineRegular, IconPlusOutlineRegular,
+  Button, IconCheckOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular,
   MenuItemButton, Tooltip, componentProps,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ComposedProps, HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import css from './EntryMenu.module.css'
 
@@ -17,12 +16,6 @@ export type EntryRegion = 'sidebar' | 'conversation' | 'rightbar'
 export interface EntryMenuInjected {
   /** Region of this registration; selects analytics attributes and the Creator prompt. */
   readonly region: EntryRegion
-  readonly sources: {
-    /** Whether the Plugins page navigation service is present; the discovery row shows only while it is. */
-    readonly pluginNavigation: HostObservable<boolean>
-  }
-  /** Open the Plugins main list. */
-  readonly browsePlugins: () => void
   /** Start a Creator draft with this region's prompt without sending it. */
   readonly createPlugin: () => void
 }
@@ -32,8 +25,6 @@ type EntryMenuContentProps = ComposedProps<
   'sidebar.panellist.actions', string, never, undefined, EntryMenuInjected, never, 'entryCustomization'
 >
 
-const PluginNavigationRead = atomRead('EntryMenuContent.pluginNavigation', (present: boolean) => present)
-
 /**
  * Render unpinned sidebar entries or folded Conversation Views, followed by discovery and Creator actions.
  */
@@ -42,20 +33,16 @@ export const EntryMenuContent = Html.component({
   props: componentProps<EntryMenuContentProps>(),
   model: Schema.Null,
   message: Schema.Never,
-  reads: {
-    pluginNavigation: { owner: PluginNavigationRead, select: (_model, props) => props.sources.pluginNavigation },
-  },
 }).make({
   init: () => null,
   update: $ => $.model,
   view: (h) => {
     const {
-      entries, onOpen, onPinnedChange, region, onDismiss, browsePlugins, createPlugin, t, renderFactorySlot,
+      entries, onOpen, onPinnedChange, region, onDismiss, createPlugin, t, renderFactorySlot,
     } = h.props
     const moreEntries = region === 'sidebar'
       ? entries.filter(entry => !entry.pinned)
       : region === 'conversation' ? entries : []
-    const browsable =  h.reads.pluginNavigation
     return h.span.style({ display: 'contents' }).children(
       moreEntries.map(entry => h.div.key(entry.id)
         .class(region === 'sidebar' ? css.sidebarEntry : undefined)
@@ -109,25 +96,11 @@ export const EntryMenuContent = Html.component({
             )
             : null,
         )),
-      browsable
-        ? MenuItemButton(h, {
-          key: 'install',
-          props: { label: t('install'), separatorBefore: moreEntries.length > 0 },
-          onEmit: (event: { _tag: string }) => {
-            if (event._tag === 'Selected') {
-              onDismiss()
-              browsePlugins()
-            }
-            return undefined
-          },
-          slots: { label: t('install'), icon: IconPluginPinwheelOutlineRegular(h, { key: 'install-icon', props: { size: 16 } }) },
-        } as never)
-        : null,
       MenuItemButton(h, {
         key: 'create',
         props: {
           label: t('create'),
-          separatorBefore: !browsable && moreEntries.length > 0,
+          separatorBefore: moreEntries.length > 0,
         },
         onEmit: (event: { _tag: string }) => {
           if (event._tag === 'Selected') {

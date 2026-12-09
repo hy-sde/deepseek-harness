@@ -1,4 +1,4 @@
-/** Browser-side state and face of the accounts the Plugins page shows. */
+/** Browser-side state and face of the registered accounts. */
 import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'

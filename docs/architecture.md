@@ -26,8 +26,6 @@ Layers apply to an empty entry list: the profile's ordered bundles, its `cordis.
 
 YAML controls HMR: base enables config-only `dsh-hmr`; headless disables it. Profile patches override these defaults. HMR coordinates watching and reloads; the launcher provides profile data and readiness.
 
-Base includes [Plugin Manager](../packages/boot/plugin-manager/README.md) for Web and agents.
-
 To see the tree your machine boots:
 
 ```sh

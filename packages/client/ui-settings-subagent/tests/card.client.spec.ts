@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The Subagent page as the Plugins page renders it: both sections on one page with one save. */
+/** The Subagent page as the Settings panel renders it: both sections on one page with one save. */
 
 import { act, cleanup, fireEvent, screen, mountNative, settle } from './native-mount.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -28,7 +28,7 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
   return { text, overridden: false, invalid: false, ...rest }
 }
 
-/** The Plugins page asks a configuration entry for its one-liner or its form; every page renders as `page` unless a test says otherwise. */
+/** The Settings panel asks a configuration entry for its one-liner or its form; every page renders as `page` unless a test says otherwise. */
 type ConfigView = 'summary' | 'page'
 
 async function renderSubagent(

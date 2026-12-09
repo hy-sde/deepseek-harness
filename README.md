@@ -22,7 +22,7 @@ What users actually feel:
 - **Curated project memory** — decisions, preferences, and lessons persist across sessions and are injected into future work.
 - **Lean prompts, heavy capability** — persistent Python/TypeScript kernels, a bot-capable stealth browser, a real debugger (DAP), and 26 specialist tools that load on demand.
 
-Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
+Documentation lives in the repository: [docs/architecture.md](docs/architecture.md) maps the composition, and [docs/](docs/) holds the subsystem, guide, and cookbook pages.
 
 ## Developer preview
 

@@ -51,7 +51,6 @@ const EXPECTED_TOOLS = [
   'office_convert',
   'office_recalculate',
   'office_render',
-  'plugin_manager',
   'present',
   'read',
   'read_image',

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The shell page as the Plugins page renders it: its one-liner, its two fields, and what a save does. */
+/** The shell page as the Settings panel renders it: its one-liner, its two fields, and what a save does. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsFieldState, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives'

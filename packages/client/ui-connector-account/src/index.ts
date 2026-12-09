@@ -1,6 +1,6 @@
 /**
  * Connector account surfaces, Host half. CLI app plugins and MCP connectors register their accounts with
- * `ctx.connectorAccounts`; the Plugins page follows every registered account through the `connectorAccounts` Remote and
+ * `ctx.connectorAccounts`; the browser follows every registered account through the `connectorAccounts` Remote and
  * starts or cancels operations through it, so the browser never learns how an account connects.
  * @module @deepseek-ai/dsh-client-ui-connector-account
  */
@@ -15,7 +15,7 @@ export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Connector accounts on the Plugins page. */
+    /** Connector accounts and their operations. */
     connectorAccounts: ConnectorAccounts
   }
 }
@@ -56,7 +56,7 @@ function registeredOf<View extends AnyConnectorAccountView>(registration: Connec
   }
 }
 
-/** Holds the registered accounts and serves them to the Plugins page. */
+/** Holds the registered accounts and serves them to the browser. */
 export default class ConnectorAccounts extends TypertRemoteService {
   private readonly accounts = new Map<string, Registered>()
   private readonly listeners = new Set<() => void>()
@@ -70,7 +70,7 @@ export default class ConnectorAccounts extends TypertRemoteService {
   }
 
   /**
-   * Show one account on the Plugins page for as long as the returned disposer has not run.
+   * Serve one account to the browser for as long as the returned disposer has not run.
    * @param registration - the account key, its bundle package, the account source, the page operations, and the
    *   presentation.
    * @returns an idempotent disposer that withdraws the account.

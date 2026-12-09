@@ -1,18 +1,17 @@
 /**
  * The shell executor's settings page, browser half: the command timeout and
  * the per-stream output cap over the `shell` namespace the executor
- * registers. The page registers into the Plugins page's `plugins.item` slot
+ * registers. The page registers into the Settings panel's `settings.section` slot
  * while the Host serves that namespace, so a deployment without a local shell
  * executor shows no trace of it.
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
-// goes through the service, never a value import (client bundle purity gate).
+// Type-only: the ctx.configForms Context merge and the settings shell's SlotMap
+// merge (the 'settings.section' entry). Cross-plugin collaboration goes through
+// the service, never a value import (client bundle purity gate).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: the Plugins page's SlotMap merge (the 'plugins.item' entry).
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { ShellCard } from './ShellCard.ts'
@@ -47,7 +46,7 @@ export function apply(ctx: ClientContext): void {
   const bash = new ShellCardController(ctx.configForms.get(BASH_NS))
   const pwsh = new ShellCardController(ctx.configForms.get(PWSH_NS))
   ctx.effect(() => () => { bash.dispose(); pwsh.dispose() }, 'ui-settings-shell: form subscriptions')
-  ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], served => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: 'shell', order: 40, label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject(),
+  ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], served => ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'shell', order: 40, label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject(),
   }, ShellCard))), 'ui-settings-shell: page')
 }

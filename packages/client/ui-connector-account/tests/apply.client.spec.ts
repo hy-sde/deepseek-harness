@@ -1,6 +1,6 @@
 /**
- * The browser plugin shows one tag and one notice entry for the page, and a section and activation prompt for each bundle
- * that owns an account, withdrawing them with the account or the plugin.
+ * The browser plugin follows the accounts a connector registers and shows one notice entry for the operations this
+ * browser started, withdrawing both the surface and the dictionary with the plugin.
  */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -8,37 +8,14 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import {
-  ConnectorAccountActivationEntry, ConnectorAccountBadgeEntry, ConnectorAccountSectionEntry, ConnectorAccountToastEntry,
-} from '../src/client/components.ts'
+import { ConnectorAccountToastEntry } from '../src/client/components.ts'
 import { NS } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
-import type { ConnectorAccountFace, ConnectorBundleAccountFace } from '../src/client/types.ts'
 import type { ConnectorAccountEntry, ConnectorAccountsView, ConnectorOperationId } from '../src/types.ts'
 
 const FIXTURE = '@acme/fixture'
 const OTHER = '@acme/other'
 const OP = 'op-1' as ConnectorOperationId
-
-function isFace(value: Record<string, unknown>): asserts value is Record<string, unknown> & ConnectorAccountFace {
-  assert(typeof value.resolveText === 'function' && typeof value.follow === 'function')
-  assert(typeof value.start === 'function' && typeof value.cancel === 'function')
-  assert(typeof value.hooks === 'object' && value.hooks !== null)
-}
-
-/** Read the face a slot entry injects. */
-function faceOf(item: { readonly inject?: (() => Record<string, unknown>) | undefined }): ConnectorAccountFace {
-  assert(item.inject !== undefined)
-  const face = item.inject()
-  isFace(face)
-  return face
-}
-
-function bundleFaceOf(item: { readonly inject?: (() => Record<string, unknown>) | undefined }): ConnectorBundleAccountFace {
-  const face = faceOf(item)
-  assert('account' in face && typeof face.account === 'string')
-  return face as ConnectorBundleAccountFace
-}
 
 function entry(key: string, packageName: string | null = key): ConnectorAccountEntry {
   return {
@@ -78,15 +55,10 @@ async function bench() {
   ctx.provide('locale', locale)
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({ name: 'root', children: {
-    'plugins.bundle.activation': { kind: 'keyed', scope: 'root' },
-    'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
-    'plugins.detail.badge': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   } } as never, () => null)
-  const bundles = (slot: 'plugins.bundle.config' | 'plugins.bundle.activation') =>
-    ctx.slots.entries(slot).map(item => [item.options.key, bundleFaceOf(item).account])
   return {
-    ctx, locale, start, cancel, closeStream, bundles,
+    ctx, locale, start, cancel, closeStream,
     mount: () => ctx.plugin({ inject: [...inject], apply }),
     async publish(...entries: ConnectorAccountEntry[]) {
       const target = accepted + 1
@@ -97,34 +69,18 @@ async function bench() {
   }
 }
 
-it('shows one tag and one notice entry for the page and each bundle\'s section and prompt under the shared dictionary', async () => {
+it('shows one notice entry and follows the registered accounts under the shared dictionary', async () => {
   const b = await bench()
   await b.mount()
   expect(b.locale.bind(NS)('action.cancel')).toBe('Cancel')
-  expect(b.ctx.slots.entries('plugins.detail.badge').map(item => [item.options.id, item.component])).toEqual([
-    ['connector-account.badge', ConnectorAccountBadgeEntry],
-  ])
   expect(b.ctx.slots.entries('shell.overlay').map(item => [item.options.id, item.component])).toEqual([
     ['connector-account.notice', ConnectorAccountToastEntry],
   ])
-  expect(b.bundles('plugins.bundle.config')).toEqual([])
-
-  // An account no bundle owns gets no bundle surfaces.
-  await b.publish(entry(FIXTURE), entry(OTHER), entry('mcp:custom', null))
-  expect(b.bundles('plugins.bundle.config')).toEqual([[FIXTURE, FIXTURE], [OTHER, OTHER]])
-  expect(b.bundles('plugins.bundle.activation')).toEqual([[FIXTURE, FIXTURE], [OTHER, OTHER]])
-  const [section] = b.ctx.slots.entries('plugins.bundle.config')
-  assert(section !== undefined)
-  expect(section).toMatchObject({ locale: NS, component: ConnectorAccountSectionEntry })
-  expect(b.ctx.slots.entries('plugins.bundle.activation')[0]).toMatchObject({ locale: NS, component: ConnectorAccountActivationEntry })
-  const face = bundleFaceOf(section)
-  const [badge] = b.ctx.slots.entries('plugins.detail.badge')
-  assert(badge !== undefined)
   const [toast] = b.ctx.slots.entries('shell.overlay')
-  assert(toast !== undefined)
-  expect(faceOf(badge).hooks.connectorAccounts).toBe(face.hooks.connectorAccounts)
-  expect(faceOf(toast).hooks.connectorAccounts).toBe(face.hooks.connectorAccounts)
-  expect([...face.hooks.connectorAccounts.getSnapshot().accounts.keys()]).toEqual([FIXTURE, OTHER, 'mcp:custom'])
+  assert(toast !== undefined && toast.inject !== undefined)
+  const face = toast.inject()
+  await b.publish(entry(FIXTURE), entry(OTHER), entry('mcp:custom', null))
+  expect([...face.sources.connectorAccounts.getSnapshot().accounts.keys()]).toEqual([FIXTURE, OTHER, 'mcp:custom'])
   expect(face.resolveText({ en: 'Connected', zh: '已连接' })).toBe('Connected')
   expect(await face.start(FIXTURE, 'connect')).toEqual({ ok: true, value: OP })
   expect(b.start).toHaveBeenCalledWith(FIXTURE, 'connect')
@@ -136,28 +92,18 @@ it('shows one tag and one notice entry for the page and each bundle\'s section a
   expect(await face.start(FIXTURE, 'connect')).toBe(refused)
   face.follow(FIXTURE, OP)
   face.failed()
-  expect(face.hooks.connectorAccounts.getSnapshot().notice).toEqual({ seq: 1, kind: 'action-failed' })
+  expect(face.sources.connectorAccounts.getSnapshot().notice).toEqual({ seq: 1, kind: 'action-failed' })
   face.dismissNotice()
-  expect(face.hooks.connectorAccounts.getSnapshot().notice).toBeUndefined()
-
-  // A dropped account withdraws its bundle's surfaces, and a bundle whose account changed key shows the new one.
-  await b.publish(entry(OTHER))
-  expect(b.bundles('plugins.bundle.config')).toEqual([[OTHER, OTHER]])
-  await b.publish(entry('mcp:other', OTHER))
-  expect(b.bundles('plugins.bundle.config')).toEqual([[OTHER, 'mcp:other']])
-  expect(b.bundles('plugins.bundle.activation')).toEqual([[OTHER, 'mcp:other']])
+  expect(face.sources.connectorAccounts.getSnapshot().notice).toBeUndefined()
 })
 
-it('withdraws every surface, the dictionaries, and the stream when the plugin unloads', async () => {
+it('withdraws the notice surface, the dictionary, and the stream when the plugin unloads', async () => {
   const b = await bench()
   const fiber = b.mount()
   await fiber
-  await b.publish(entry(FIXTURE), entry(OTHER))
-  expect(b.bundles('plugins.bundle.config')).toHaveLength(2)
+  expect(b.ctx.slots.entries('shell.overlay')).toHaveLength(1)
   await fiber.dispose()
-  for (const slot of ['plugins.bundle.config', 'plugins.bundle.activation', 'plugins.detail.badge', 'shell.overlay'] as const) {
-    expect(b.ctx.slots.entries(slot)).toEqual([])
-  }
+  expect(b.ctx.slots.entries('shell.overlay')).toEqual([])
   expect(b.locale.bind(NS)('action.cancel')).toBe('action.cancel')
   expect(b.closeStream).toHaveBeenCalledOnce()
 })

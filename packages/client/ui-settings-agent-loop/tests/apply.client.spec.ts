@@ -31,11 +31,11 @@ async function bench(served?: string[]) {
   return { ctx, slots: ctx.get('slots') as SlotRegistry, describeSettings, remote }
 }
 
-/** The Plugins page's item slot, as its owner declares it. */
+/** The Settings panel's section slot, as its owner declares it. */
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
-    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
+    children: { 'settings.section': { kind: 'list', scope: 'root' } },
   } as never, () => null)
 }
 
@@ -54,13 +54,13 @@ describe('ui-settings-agent-loop apply', () => {
 
     await ctx.plugin({ inject: [...inject], apply }).await()
 
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const entry = slots.entries('plugins.item')[0]!
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
+    const entry = slots.entries('settings.section')[0]!
     expect(entry.options).toMatchObject({ id: 'agent-loop', order: 30 })
     expect(resolveSlotLabel(entry.options.label)).toBe('Agent 循环')
     expect(entry.locale).toBe(NS)
-    const face = (entry.inject as () => Pick<AgentLoopCardFace, 'hooks'>)()
-    expect(Object.keys(face.hooks)).toEqual(['agentLoopCard'])
+    const face = (entry.inject as () => Pick<AgentLoopCardFace, 'sources'>)()
+    expect(Object.keys(face.sources)).toEqual(['agentLoopCard'])
   })
 
   it('registers nothing while the namespace is not served, and withdraws the page when the Host stops serving it', async () => {
@@ -68,17 +68,17 @@ describe('ui-settings-agent-loop apply', () => {
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
 
     describeSettings.mockResolvedValue({
       ok: true, value: { writable: true, hasDocument: true, namespaces: [view('agent-loop', 1)] },
     })
     remote.emit('settings/document-updated', ['agent-loop', 1])
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
 
     describeSettings.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } })
     remote.emit('settings/document-updated', ['agent-loop', 2])
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(0) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(0) })
   })
 
   it('collapses the page on teardown', async () => {
@@ -86,10 +86,10 @@ describe('ui-settings-agent-loop apply', () => {
     declareRoot(slots)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
 
     await fiber.dispose()
 
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
   })
 })

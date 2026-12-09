@@ -43,7 +43,6 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/client/ui-dockkit': { category: 'web-distribution', reason: 'Layout library bundled into the Web distribution.' },
   'packages/util/package-manifest': { category: 'declarations', reason: 'Shared package metadata declarations have no runtime mount.' },
   'packages/agentsview/tool-agentsview': { category: 'optional', reason: 'Model tools over the local agentsview archive, mounted by explicitly configured deployments.' },
-  'packages/util/plugin-market-index': { category: 'optional', reason: 'Market index validation backing the boot plugin-market host plugin; the fork keeps the host plugin without the generator app.' },
   'packages/av/tool-av': { category: 'optional', reason: 'Automic Vault tool mounted by explicitly configured deployments.' },
   'packages/browser/tool-browser': { category: 'optional', reason: 'Browser tool mounted by explicitly configured deployments.' },
   'packages/code-runtime/code-runtime-kernels': { category: 'optional', reason: 'Kernel provider mounted by explicitly configured deployments.' },

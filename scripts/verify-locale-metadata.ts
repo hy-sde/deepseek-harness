@@ -1,7 +1,7 @@
 /** Check shipped-language coverage of package metadata and plugin templates without loading plugins. */
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { basename, posix, join, resolve } from 'node:path'
-import { detailPath } from '../packages/util/plugin-detail/src/document.ts'
+import { detailDocumentPath } from './check-workspace-constraints.ts'
 import { PRODUCT_PACKAGE_POLICY } from './product-package-policy.ts'
 import { SHIPPED_LOCALE_IDS, localeTokens, hasInvisibleLocaleCharacters } from './shipped-locales.ts'
 import { collectConfigCatalog } from './gen-config-catalog.ts'
@@ -39,7 +39,7 @@ export function localeMetadataProblems(root: string): string[] {
         if (hasInvisibleLocaleCharacters(source) || /\\u(?:200b|feff)/iu.test(source)) throw new Error(`${language}.json: invisible locale character`)
         const value: unknown = JSON.parse(source)
         const dictionary = strings(value)
-        const detail = detailPath(dictionary['meta.detail'], `${directory}/${language}.json: meta.detail`)
+        const detail = detailDocumentPath(dictionary['meta.detail'], `${directory}/${language}.json: meta.detail`)
         const packageDir = directory.slice(0, directory.lastIndexOf('/locale'))
         if (detail !== undefined && !existsSync(resolve(root, packageDir, detail))) {
           throw new Error(`missing detail resource ${detail}`)

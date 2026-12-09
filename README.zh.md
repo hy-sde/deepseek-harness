@@ -22,7 +22,7 @@ DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的�
 - **精心维护的项目记忆**——决策、偏好与经验跨会话留存，并注入后续工作。
 - **提示词精简，能力不缩水**——持久化 Python/TypeScript 内核、可过反爬检测的隐身浏览器、真正的 DAP 调试器，以及 26 个按需加载的专用工具。
 
-文档：[https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
+文档位于仓库内：[docs/architecture.zh.md](docs/architecture.zh.md) 描述组合结构，[docs/](docs/) 收存子系统、指南与操作手册页面。
 
 ## 开发者预览
 

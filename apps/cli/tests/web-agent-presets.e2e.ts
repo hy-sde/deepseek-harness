@@ -328,7 +328,7 @@ describe('the shipped Web composition', () => {
       // depend on ripgrep being present on the machine.
       expect(toolNames(ctx, handle.agent).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
         'ask_user_question', 'bash', 'cordis_inspect', 'create_goal', 'edit', 'exit_plan_mode',
-        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'office_convert', 'office_recalculate', 'office_render', 'plugin_manager', 'present', 'read', 'read_image',
+        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'office_convert', 'office_recalculate', 'office_render', 'present', 'read', 'read_image',
         'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
         'send_message', 'skill',
         'subagent', 'subagent_fork', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
@@ -599,16 +599,6 @@ describe('the shipped Web composition', () => {
           event.type === 'user/message' && event.data.source.kind === 'skill-catalog'
             ? event.data.source.entries.map(entry => entry.name) : [])
         expect(names).toContain('dsh-doc')
-        for (const name of ['official-plugins', 'personalized-pages']) {
-          expect(names.includes(name)).toBe(preset === 'standard')
-          const load = await executeToolFixture(ctx, {
-            name: 'skill', arguments: { name }, agent: handle.agent,
-            signal: new AbortController().signal, callId: brandString<ToolCallId>(`${model}-${name}`),
-          })
-          expect(load.isError).toBe(preset === 'cordis')
-          const output = load.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
-          expect(output).toContain(preset === 'cordis' ? `skill "${name}" is unknown or no longer available` : `<skill_content name="${name}">`)
-        }
       } finally { await handle.dispose() }
     } finally { unregister() }
   })
@@ -621,7 +611,7 @@ describe('the shipped Web composition', () => {
     try {
       const tools = toolNames(ctx, handle.agent)
       expect(tools).toEqual(expect.arrayContaining([
-        'cordis_inspect', 'plugin_manager',
+        'cordis_inspect',
       ]))
       for (const removed of ['cordis_define', 'cordis_run', 'cordis_stop', 'cordis_undefine', 'cordis_inspect_self']) {
         expect(tools).not.toContain(removed)
@@ -729,9 +719,6 @@ describe('the shipped Web composition', () => {
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
       expect(sdk).not.toContain('str_replace_editor')
       expect(sdk).toContain('web_search')
-      // Like `standard`, PTC manages plugins when the Host provides an editable profile.
-      expect(toolNames(ctx, coded.agent)).toContain('plugin_manager')
-      expect(sdk).toContain('plugin_manager')
 
       // The presentation is this agent's alone: the deployment default is
       // native, and the session composed from `standard` still sees it.
@@ -787,7 +774,7 @@ describe('the shipped Web composition', () => {
       // The host (global) view carries the deployment-level providers alone:
       // local discovery moved behind the presets with `skill-filesystem`.
       expect((await ctx.skills.list({ cwd: proj })).map(skill => skill.name)).toEqual([
-        'deployment-advice', 'office', 'official-plugins', 'personalized-pages',
+        'deployment-advice', 'office',
       ])
 
       // The standard agent's view merges the global layer with its preset's
@@ -1068,7 +1055,7 @@ describe('a user preset declared from the shipped cordis rows', () => {
       try {
         for (const handle of [shipped, copied]) {
           expect(toolNames(copyCtx, handle.agent)).toEqual(expect.arrayContaining([
-            'cordis_inspect', 'plugin_manager',
+            'cordis_inspect',
           ]))
         }
         const signal = new AbortController().signal
@@ -1099,7 +1086,7 @@ describe('a user preset declared from the shipped cordis rows', () => {
         expect(queried.isError).toBe(false)
         // The tool catalog may exceed the inline budget; assert its complete stored text.
         const queriedText = spills.mock.calls.at(-1)?.[0].content ?? resultText(queried)
-        for (const toolName of ['bash', 'cordis_inspect', 'plugin_manager']) {
+        for (const toolName of ['bash', 'cordis_inspect']) {
           expect(queriedText).toContain(`"name": "${toolName}"`)
         }
 

@@ -50,15 +50,6 @@
       "@deepseek-ai/dsh-client-ui-entry-customization/src/*": [
         "./packages/client/ui-entry-customization/lib/types/*"
       ],
-      "@deepseek-ai/dsh-experimental-session-search": [
-        "./packages/experimental/session-search/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-ralph-bundle": [
-        "./packages/experimental/ralph-bundle/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-terminal-bundle": [
-        "./packages/experimental/terminal-bundle/src/index.ts"
-      ],
       "@deepseek-ai/dsh-client-product-analytics": [
         "./packages/client/product-analytics/src/index.ts"
       ],
@@ -79,78 +70,6 @@
       ],
       "@deepseek-ai/dsh-api-gateway/stream-protocol": [
         "./packages/api/gateway/src/stream-protocol.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-translator": [
-        "./packages/experimental/translator/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-translator/types": [
-        "./packages/experimental/translator/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-cot-translation": [
-        "./packages/experimental/client-ui-cot-translation/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-action-cards": [
-        "./packages/interaction/action-cards/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-action-cards/types": [
-        "./packages/interaction/action-cards/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-action-cards": [
-        "./packages/client/ui-action-cards/lib/types/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-action-cards/client": [
-        "./packages/client/ui-action-cards/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-creation-recommendations": [
-        "./packages/extensions/creation-recommendations/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-creation-recommendations/types": [
-        "./packages/extensions/creation-recommendations/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-creation-recommendations": [
-        "./packages/client/ui-creation-recommendations/lib/types/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-creation-recommendations/client": [
-        "./packages/client/ui-creation-recommendations/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-recommendations": [
-        "./packages/extensions/plugin-recommendations/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-recommendations/types": [
-        "./packages/extensions/plugin-recommendations/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-plugin-recommendations": [
-        "./packages/client/ui-plugin-recommendations/lib/types/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-plugin-recommendations/client": [
-        "./packages/client/ui-plugin-recommendations/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-cot-translation/types": [
-        "./packages/experimental/client-ui-cot-translation/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-cot-translation/client": [
-        "./packages/experimental/client-ui-cot-translation/src/client/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-cot-translation-bundle": [
-        "./packages/experimental/cot-translation-bundle/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-voice-input": [
-        "./packages/experimental/client-ui-voice-input/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-voice-input-bundle": [
-        "./packages/experimental/voice-input-bundle/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-plugin-market-bundle": [
-        "./packages/experimental/plugin-market-bundle/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-voice-input/client": [
-        "./packages/experimental/client-ui-voice-input/src/client/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-claude-code-mods": [
-        "./packages/experimental/client-ui-claude-code-mods/src/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-client-ui-claude-code-mods/client": [
-        "./packages/experimental/client-ui-claude-code-mods/src/client/index.ts"
       ],
       "@deepseek-ai/dsh/profile-boot": [
         "./apps/cli/src/profile-boot.ts"
@@ -182,12 +101,6 @@
       "@deepseek-ai/dsh-client-ui-sidebar-terminal/client": [
         "./packages/client/ui-sidebar-terminal/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-ssh/protocol": [
-        "./packages/ssh/ssh/src/protocol.ts"
-      ],
-      "@deepseek-ai/dsh-ssh/schemas": [
-        "./packages/ssh/ssh/src/schemas.ts"
-      ],
       "@deepseek-ai/dsh-subprocess-local/output": [
         "./packages/subprocess/subprocess-local/src/output.ts"
       ],
@@ -196,9 +109,6 @@
       ],
       "@deepseek-ai/dsh-computer-use/types": [
         "./packages/computer-use/computer-use/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-cua-macos": [
-        "./packages/experimental/cua-macos/src/index.ts"
       ],
       "@deepseek-ai/cordis": [
         "./vendor/cordis/src"
@@ -404,9 +314,6 @@
       "@deepseek-ai/dsh-session/types": [
         "./packages/core/session/src/types.ts"
       ],
-      "@deepseek-ai/dsh-session/chunk-rows": [
-        "./packages/core/session/src/chunk-rows.ts"
-      ],
       "@deepseek-ai/dsh-session/surface": [
         "./packages/core/session/src/surface.ts"
       ],
@@ -467,9 +374,6 @@
       "@deepseek-ai/dsh-plan-mode/client": [
         "./packages/plan/plan-mode/src/client.ts"
       ],
-      "@deepseek-ai/dsh-agent-preset-registry/tools": [
-        "./packages/preset/agent-preset-registry/src/tools.ts"
-      ],
       "@deepseek-ai/dsh-agent-preset-registry/types": [
         "./packages/preset/agent-preset-registry/src/types.ts"
       ],
@@ -490,9 +394,6 @@
       ],
       "@deepseek-ai/dsh-cordis-host-runner/types": [
         "./packages/extensions/cordis-host-runner/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-command-feedback/types": [
-        "./packages/feedback/command-feedback/src/types.ts"
       ],
       "@deepseek-ai/dsh-goal/types": [
         "./packages/goal/goal/src/types.ts"
@@ -587,9 +488,6 @@
       "@deepseek-ai/dsh-agent/types": [
         "./packages/core/agent/src/types.ts"
       ],
-      "@deepseek-ai/dsh-agent/brand": [
-        "./packages/core/agent/src/brand.ts"
-      ],
       "@deepseek-ai/dsh-headless/startup": [
         "./packages/bundle/headless/src/startup.ts"
       ],
@@ -650,53 +548,14 @@
       "@deepseek-ai/dsh-host-authentication-token/src/*": [
         "./packages/host/authentication-token/src/*"
       ],
-      "@deepseek-ai/dsh-plugin-manager": [
-        "./packages/boot/plugin-manager/src"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/catalog": [
-        "./packages/boot/plugin-manager/src/catalog.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/diagnostic": [
-        "./packages/boot/plugin-manager/src/diagnostic.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/types": [
-        "./packages/boot/plugin-manager/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/registry": [
-        "./packages/boot/plugin-manager/src/registry.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/operations": [
-        "./packages/boot/plugin-manager/src/operations.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-manager/tools": [
-        "./packages/boot/plugin-manager/src/tools.ts"
-      ],
       "@deepseek-ai/dsh-mcp-client/types": [
         "./packages/mcp/mcp-client/src/types.ts"
       ],
       "@deepseek-ai/dsh-mcp-manager/types": [
         "./packages/mcp/mcp-manager/src/types.ts"
       ],
-      "@deepseek-ai/dsh-plugin-market/types": [
-        "./packages/boot/plugin-market/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-market/tools": [
-        "./packages/boot/plugin-market/src/tools.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-market-index/source": [
-        "./packages/util/plugin-market-index/src/source.ts"
-      ],
-      "@deepseek-ai/dsh-plugin-detail/types": [
-        "./packages/util/plugin-detail/src/types.ts"
-      ],
       "@deepseek-ai/dsh-tool-cordis/host": [
         "./packages/extensions/tool-cordis/src/host.ts"
-      ],
-      "@deepseek-ai/dsh-host-plugin-inventory": [
-        "./packages/host/plugin-inventory/src"
-      ],
-      "@deepseek-ai/dsh-host-plugin-inventory/types": [
-        "./packages/host/plugin-inventory/src/types.ts"
       ],
       "@deepseek-ai/dsh-client-ui-slots": [
         "./packages/client/ui-slots/lib/types"
@@ -929,9 +788,6 @@
       "@deepseek-ai/dsh-client-ui-goal": [
         "./packages/client/ui-goal/lib/types"
       ],
-      "@deepseek-ai/dsh-client-ui-message-feedback": [
-        "./packages/client/ui-message-feedback/src"
-      ],
       "@deepseek-ai/dsh-client-ui-agent-preset": [
         "./packages/client/ui-agent-preset/lib/types"
       ],
@@ -1010,21 +866,6 @@
       "@deepseek-ai/dsh-client-ui-settings-models": [
         "./packages/client/ui-settings-models/lib/types"
       ],
-      "@deepseek-ai/dsh-client-ui-plugin-manager": [
-        "./packages/client/ui-plugin-manager/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-feishu": [
-        "./packages/client/ui-feishu/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-plugin-market": [
-        "./packages/client/ui-plugin-market/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-wecom": [
-        "./packages/client/ui-wecom/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-tencent-meeting": [
-        "./packages/client/ui-tencent-meeting/src"
-      ],
       "@deepseek-ai/dsh-client-locale": [
         "./packages/client/locale/src"
       ],
@@ -1055,35 +896,14 @@
       "@deepseek-ai/dsh-agent-team/types": [
         "./packages/team/agent-team/src/types.ts"
       ],
-      "@deepseek-ai/dsh-experimental-auto-review": [
-        "./packages/experimental/auto-review/src"
-      ],
       "@deepseek-ai/dsh-tool-agent-team": [
         "./packages/team/tool-agent-team/src"
-      ],
-      "@deepseek-ai/dsh-experimental-tool-worktree": [
-        "./packages/experimental/tool-worktree/src"
-      ],
-      "@deepseek-ai/dsh-experimental-forge-bundle": [
-        "./packages/experimental/forge-bundle/src/index.ts"
       ],
       "@deepseek-ai/dsh-experimental-webworker-runtime": [
         "./packages/experimental/webworker-runtime/src"
       ],
       "@deepseek-ai/dsh-experimental-webworker-packer": [
         "./packages/experimental/webworker-packer/src"
-      ],
-      "@deepseek-ai/dsh-experimental-liveshare": [
-        "./packages/experimental/liveshare/src"
-      ],
-      "@deepseek-ai/dsh-experimental-liveshare/client": [
-        "./packages/experimental/liveshare/src/client/index.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-liveshare/viewer-declarations": [
-        "./packages/experimental/liveshare/src/viewer-declarations.ts"
-      ],
-      "@deepseek-ai/dsh-experimental-liveshare-protocol": [
-        "./packages/experimental/liveshare-protocol/src"
       ],
       "@deepseek-ai/dsh-util-crypto": [
         "./packages/util/crypto/src"
@@ -1124,12 +944,6 @@
       "@deepseek-ai/dsh-ptc-runtime-node/configuration": [
         "./packages/ptc-runtime/ptc-runtime-node/src/configuration.ts"
       ],
-      "@deepseek-ai/dsh-message-feedback/types": [
-        "./packages/feedback/message-feedback/src/types.ts"
-      ],
-      "@deepseek-ai/dsh-webhook/types": [
-        "./packages/experimental/webhook/src/types.ts"
-      ],
       "@deepseek-ai/dsh-api-wiki-controller": [
         "./packages/api/wiki-controller/src"
       ],
@@ -1149,6 +963,9 @@
         "./node_modules/effect/dist/*.d.ts",
         "./node_modules/effect/dist/*/index.d.ts"
       ],
+      "@effect/ui/*": [
+        "/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"
+      ],
       "@effect/ui": [
         "/Users/hui/Documents/github/ui/packages/ui/dist/index.d.ts"
       ],
@@ -1157,9 +974,6 @@
       ],
       "@effect/ui/html/testing": [
         "/Users/hui/Documents/github/ui/packages/ui/dist/html/testing/index.d.ts"
-      ],
-      "@effect/ui/*": [
-        "/Users/hui/Documents/github/ui/packages/ui/dist/*.d.ts"
       ],
       "@effect/ui-kit": [
         "/Users/hui/Documents/github/ui/packages/ui-kit/dist/index.d.ts"
@@ -1442,15 +1256,6 @@
       ],
       "@deepseek-ai/dsh-plan-mode": [
         "./packages/plan/plan-mode/src"
-      ],
-      "@deepseek-ai/dsh-plugin-detail": [
-        "./packages/util/plugin-detail/src"
-      ],
-      "@deepseek-ai/dsh-plugin-market": [
-        "./packages/boot/plugin-market/src"
-      ],
-      "@deepseek-ai/dsh-plugin-market-index": [
-        "./packages/util/plugin-market-index/src"
       ],
       "@deepseek-ai/dsh-ptc-runtime": [
         "./packages/ptc-runtime/ptc-runtime/src"
@@ -2047,15 +1852,6 @@
   },
   "references": [
     {
-      "path": "./packages/interaction/action-cards"
-    },
-    {
-      "path": "./packages/extensions/creation-recommendations"
-    },
-    {
-      "path": "./packages/extensions/plugin-recommendations"
-    },
-    {
       "path": "./packages/client/product-analytics/tsconfig.host.json"
     },
     {
@@ -2188,12 +1984,6 @@
       "path": "./packages/util/package-manifest"
     },
     {
-      "path": "./packages/util/plugin-detail"
-    },
-    {
-      "path": "./packages/util/plugin-market-index"
-    },
-    {
       "path": "./packages/util/http-proxy"
     },
     {
@@ -2213,9 +2003,6 @@
     },
     {
       "path": "./packages/util/home-paths"
-    },
-    {
-      "path": "./packages/client/ui-plugin-manager/tsconfig.host.json"
     },
     {
       "path": "./packages/client/ui-trajectory/tsconfig.host.json"
@@ -2792,15 +2579,6 @@
     },
     {
       "path": "./packages/host/open-in-app"
-    },
-    {
-      "path": "./packages/host/plugin-inventory"
-    },
-    {
-      "path": "./packages/boot/plugin-manager"
-    },
-    {
-      "path": "./packages/boot/plugin-market"
     },
     {
       "path": "./packages/host/webserver"

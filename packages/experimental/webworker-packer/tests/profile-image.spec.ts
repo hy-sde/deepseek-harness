@@ -23,7 +23,7 @@ describe('profile roster', () => {
     expect(roster).toEqual(expect.arrayContaining([
       ...bundles,
       // Rows inserted by the base and Web bundles.
-      '@deepseek-ai/dsh-plugin-manager', '@deepseek-ai/dsh-host-webserver',
+      '@deepseek-ai/dsh-host-webserver',
       // The fork trims the optional bundles whose rows would insert
       // session-title/inspector/session-query packages (fork delta).
     ]))

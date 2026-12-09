@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The plugin fills each region's More menu with the discovery and Creator actions. */
+/** The plugin fills each region's More menu with the Creator action. */
 import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, within } from '@testing-library/dom'
@@ -42,14 +42,11 @@ const EMPTY_SOURCE = createSnapshotStore<never>(undefined as never)
 function content(overrides: Record<string, unknown> = {}) {
   const callbacks = {
     onOpen: vi.fn(), onPinnedChange: vi.fn(),
-    onDismiss: vi.fn(), browsePlugins: vi.fn(),
+    onDismiss: vi.fn(),
     createPlugin: vi.fn(),
   }
-  const navigation = (overrides.sources as { pluginNavigation?: ReturnType<typeof createSnapshotStore<boolean>> } | undefined)
-    ?.pluginNavigation ?? createSnapshotStore(true)
   const atoms = new SnapshotAtoms()
   const sources = {
-    pluginNavigation: navigation,
     panelInfo: EMPTY_SOURCE, sessions: EMPTY_SOURCE,
     sessionStatus: EMPTY_SOURCE, workspaces: EMPTY_SOURCE,
     ...(overrides.sources as Record<string, never> | undefined),
@@ -62,7 +59,7 @@ function content(overrides: Record<string, unknown> = {}) {
     ...callbacks,
     ...overrides,
   }
-  return { props, navigation, ...callbacks }
+  return { props, ...callbacks }
 }
 
 async function mountContent(overrides: Record<string, unknown> = {}) {
@@ -105,19 +102,15 @@ const MenuHarness = Html.component({
 })
 
 describe('More menu rows', () => {
-  it.each(['rightbar'] as const)('shows only discovery and creation in %s regardless of entries', async (region) => {
+  it.each(['rightbar'] as const)('shows only creation in %s regardless of entries', async (region) => {
     const b = await mountContent({ region })
     const menu = within(b.view.container)
-    expect(menu.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Browse other plugins', 'Create your plugin'])
+    expect(menu.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Create your plugin'])
     expect(menu.queryByRole('separator')).toBeNull()
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Browse other plugins' }))
-    await flush()
-    expect(b.browsePlugins).toHaveBeenCalledExactlyOnceWith()
-    expect(b.onDismiss.mock.invocationCallOrder[0]).toBeLessThan(b.browsePlugins.mock.invocationCallOrder[0]!)
     fireEvent.click(menu.getByRole('menuitem', { name: 'Create your plugin' }))
     await flush()
     expect(b.createPlugin).toHaveBeenCalledExactlyOnceWith()
-    expect(b.onDismiss.mock.invocationCallOrder[1]).toBeLessThan(b.createPlugin.mock.invocationCallOrder[0]!)
+    expect(b.onDismiss.mock.invocationCallOrder[0]).toBeLessThan(b.createPlugin.mock.invocationCallOrder[0]!)
     expect(b.onOpen).not.toHaveBeenCalled()
     expect(b.onPinnedChange).not.toHaveBeenCalled()
   })
@@ -153,11 +146,9 @@ describe('More menu rows', () => {
     expect(b.onOpen).not.toHaveBeenCalled()
   })
 
-  it.each([true, false])('opens folded Views and marks the active View with plugin navigation present=%s', async (browsable) => {
+  it('opens folded Views and marks the active View', async () => {
     const b = await mountContent({
       region: 'conversation',
-      sources: { pluginNavigation: createSnapshotStore(browsable), panelInfo: EMPTY_SOURCE, sessions: EMPTY_SOURCE,
-        sessionStatus: EMPTY_SOURCE, workspaces: EMPTY_SOURCE },
       entries: [
         { id: 'notes', label: 'Notes', pinned: true, active: true },
         { id: 'tasks', label: 'Tasks', pinned: true, active: false },
@@ -165,7 +156,7 @@ describe('More menu rows', () => {
     })
     const menu = within(b.view.container)
     expect(menu.getAllByRole('menuitem').map(row => row.textContent))
-      .toEqual(['Notes', 'Tasks', ...(browsable ? ['Browse other plugins'] : []), 'Create your plugin'])
+      .toEqual(['Notes', 'Tasks', 'Create your plugin'])
     const currentRow = menu.getByRole('menuitem', { name: 'Notes' })
     expect(currentRow.getAttribute('aria-current')).toBe('page')
     expect(currentRow.querySelector('svg')?.previousElementSibling?.textContent).toBe('Notes')
@@ -178,24 +169,15 @@ describe('More menu rows', () => {
     expect(b.onPinnedChange).not.toHaveBeenCalled()
   })
 
-  it.each([true, false])('keeps actions unseparated for an empty roster with plugin navigation present=%s', async (browsable) => {
-    const b = await mountContent({
-      region: 'conversation', entries: [],
-      sources: { pluginNavigation: createSnapshotStore(browsable), panelInfo: EMPTY_SOURCE, sessions: EMPTY_SOURCE,
-        sessionStatus: EMPTY_SOURCE, workspaces: EMPTY_SOURCE },
-    })
+  it('keeps the action unseparated for an empty roster', async () => {
+    const b = await mountContent({ region: 'conversation', entries: [] })
     const menu = within(b.view.container)
-    expect(menu.getAllByRole('menuitem').map(row => row.textContent))
-      .toEqual([...(browsable ? ['Browse other plugins'] : []), 'Create your plugin'])
+    expect(menu.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Create your plugin'])
     expect(menu.queryByRole('separator')).toBeNull()
   })
 
-  it.each(['sidebar', 'rightbar'] as const)('keeps only creation in %s without plugin navigation', async (region) => {
-    const b = await mountContent({
-      region, entries: [],
-      sources: { pluginNavigation: createSnapshotStore(false), panelInfo: EMPTY_SOURCE, sessions: EMPTY_SOURCE,
-        sessionStatus: EMPTY_SOURCE, workspaces: EMPTY_SOURCE },
-    })
+  it.each(['sidebar', 'rightbar'] as const)('keeps only creation in %s', async (region) => {
+    const b = await mountContent({ region, entries: [] })
     const menu = within(b.view.container)
     expect(menu.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Create your plugin'])
     expect(menu.queryByRole('separator')).toBeNull()
@@ -209,11 +191,11 @@ describe('More menu rows', () => {
 
 async function bench(
   language: 'en' | 'zh' = 'en',
-  { analytics = true, navigation = true }: { analytics?: boolean; navigation?: boolean } = {},
+  { analytics = true }: { analytics?: boolean } = {},
 ) {
   const runtime = await SlotTestRuntime.create()
   runtimes.add(runtime)
-  const openList = vi.fn(), startSession = vi.fn(), track = vi.fn<TrackProductEvent>()
+  const startSession = vi.fn(), track = vi.fn<TrackProductEvent>()
   await runtime.mount({
     inject: ['slots'],
     apply(ctx: Context) {
@@ -221,7 +203,6 @@ async function bench(
       locale.setLocale(language)
       ctx.provide('locale', locale)
       ctx.slots.installLocale(locale)
-      if (navigation) ctx.provide('pluginNavigation', { openList } as never)
       ctx.provide('uiWorkspace', { startSession } as never)
       if (analytics) ctx.provide('productAnalytics', { track } as never)
     },
@@ -233,11 +214,9 @@ async function bench(
   })
   const plugin = await runtime.mount({ inject: [...inject], apply })
   const face = (seat: Seat) => (runtime.slots.entries(seat)[0]!.inject as unknown as () => {
-    browsePlugins: () => void
     createPlugin: () => void
-    sources: { pluginNavigation: { getSnapshot(): boolean } }
   })()
-  return { runtime, openList, startSession, track, plugin, face }
+  return { runtime, startSession, track, plugin, face }
 }
 
 describe('More menu registrations', () => {
@@ -249,26 +228,6 @@ describe('More menu registrations', () => {
     expect(b.runtime.slots.entries('sidebar.panellist.actions')).toHaveLength(1)
     await b.plugin.dispose()
     for (const seat of SEATS) expect(b.runtime.slots.entries(seat)).toEqual([])
-  })
-
-  it('shows plugin discovery only while the Plugins page navigation is present', async () => {
-    const b = await bench('en', { navigation: false })
-    const sidebar = b.face('sidebar.panellist.actions')
-    expect(sidebar.sources.pluginNavigation.getSnapshot()).toBe(false)
-    expect(() => { sidebar.browsePlugins() }).not.toThrow()
-
-    const navigation = await b.runtime.mount({
-      inject: [],
-      apply(ctx: Context) { ctx.provide('pluginNavigation', { openList: b.openList } as never) },
-    })
-    await flush()
-    expect(sidebar.sources.pluginNavigation.getSnapshot()).toBe(true)
-    sidebar.browsePlugins()
-    expect(b.openList).toHaveBeenCalledExactlyOnceWith()
-
-    await navigation.dispose()
-    await flush()
-    expect(sidebar.sources.pluginNavigation.getSnapshot()).toBe(false)
   })
 
   it.each([
@@ -290,24 +249,16 @@ describe('More menu registrations', () => {
     ['sidebar.panellist.actions', 'sidebar'],
     ['conversation.session.header.views.actions', 'conversation'],
     ['sidebar.right.tab.guide.actions', 'rightbar'],
-  ] as const)('reports both footer actions of %s as the %s region before acting', async (seat, region) => {
+  ] as const)('reports the footer action of %s as the %s region before acting', async (seat, region) => {
     const b = await bench()
-    const face = b.face(seat)
-    face.browsePlugins()
-    expect(b.track).toHaveBeenCalledExactlyOnceWith('more_menu_item_click', { region, action: 'browse_plugins' })
-    expect(b.track.mock.invocationCallOrder[0]).toBeLessThan(b.openList.mock.invocationCallOrder[0]!)
-    face.createPlugin()
-    expect(b.track).toHaveBeenLastCalledWith('more_menu_item_click', { region, action: 'create_plugin' })
-    expect(b.track.mock.invocationCallOrder[1]).toBeLessThan(b.startSession.mock.invocationCallOrder[0]!)
-    expect(b.track).toHaveBeenCalledTimes(2)
+    b.face(seat).createPlugin()
+    expect(b.track).toHaveBeenCalledExactlyOnceWith('more_menu_item_click', { region, action: 'create_plugin' })
+    expect(b.track.mock.invocationCallOrder[0]).toBeLessThan(b.startSession.mock.invocationCallOrder[0]!)
   })
 
-  it('keeps both footer actions working without the analytics service', async () => {
+  it('keeps the footer action working without the analytics service', async () => {
     const b = await bench('en', { analytics: false })
-    const face = b.face('sidebar.right.tab.guide.actions')
-    face.browsePlugins()
-    face.createPlugin()
-    expect(b.openList).toHaveBeenCalledExactlyOnceWith()
+    b.face('sidebar.right.tab.guide.actions').createPlugin()
     expect(b.startSession).toHaveBeenCalledOnce()
     expect(b.track).not.toHaveBeenCalled()
   })

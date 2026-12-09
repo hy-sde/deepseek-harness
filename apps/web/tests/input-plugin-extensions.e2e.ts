@@ -39,7 +39,7 @@ it('shows shortcuts, a Plan outline, and Session review steps before restoring t
   const scopeDir = join(installedReview, 'node_modules', '@deepseek-ai')
   await mkdir(scopeDir, { recursive: true })
   await symlink(schemastery, join(scopeDir, 'schemastery'), 'junction')
-  const { scaffold, browser, page, tripwire } = await fixture([
+  const { scaffold, page, tripwire } = await fixture([
     { dir: shortcutsBundle, enabled: true },
     { dir: installedReview, enabled: true },
   ])
@@ -101,12 +101,13 @@ it('shows shortcuts, a Plan outline, and Session review steps before restoring t
   await configureReviewSession(session)
   await reviewInput.waitFor()
 
-  const plugins = await newEnglishPage(browser)
-  await plugins.goto(scaffold.authenticatedUrl)
-  await plugins.getByRole('button', { name: 'Plugins', exact: true }).click()
-  await plugins.getByRole('switch', { name: 'Enable @fixture/composer-review-session', exact: true, checked: true }).click()
-  await input.waitFor()
-  await plugins.getByRole('switch', { name: 'Enable @fixture/composer-shortcuts', exact: true, checked: true }).click()
+  // The two contributions are Loader rows the profile selects, so disabling them in
+  // the profile's own patch layer retires them and the built-in placeholder returns.
+  await writeFile(patchFile, stringifyEntryYaml([
+    ...profilePatches,
+    { id: 'demo-composer-review-session', disabled: true },
+    { id: 'demo-composer-shortcuts', disabled: true },
+  ]))
   const homePrompt = 'Describe what you want to build, / commands, @ files or sessions'
   await page.getByRole('textbox', { name: homePrompt, exact: true }).waitFor()
   expect(await placeholder.innerText()).toBe(homePrompt)
@@ -149,26 +150,5 @@ it('expands an input activity and inserts one undoable result without overwritin
   expect(await input.innerText()).toBe('Newer draft')
   await page.getByRole('button', { name: 'Cancel activity', exact: true }).click()
   expect(await model.isVisible()).toBe(true)
-  expect(tripwire.pageErrors).toEqual([])
-})
-
-it('offers bundle guidance only after explicit activation and navigates to its configuration', async () => {
-  const { page, tripwire } = await fixture([{ dir: bundle, enabled: false }])
-  await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-  const toggle = page.getByRole('switch', { name: 'Enable @fixture/input-extension', exact: true })
-  await toggle.waitFor()
-  const dialog = page.getByRole('dialog', { name: 'Input plugin setup', exact: true })
-  expect(await dialog.count()).toBe(0)
-  await toggle.click()
-  await dialog.waitFor()
-  await dialog.getByRole('button', { name: 'Later', exact: true }).last().click()
-  await dialog.waitFor({ state: 'hidden' })
-  expect(await toggle.getAttribute('aria-checked')).toBe('true')
-  await toggle.click()
-  await page.getByRole('switch', { name: 'Enable @fixture/input-extension', exact: true, checked: false }).waitFor()
-  await toggle.click()
-  await dialog.getByRole('button', { name: 'Open setup', exact: true }).click()
-  await page.getByText('Input plugin configuration', { exact: true }).waitFor()
-  expect(await dialog.count()).toBe(0)
   expect(tripwire.pageErrors).toEqual([])
 })

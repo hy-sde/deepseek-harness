@@ -1,6 +1,7 @@
 /** The agent loop's settings page: how many tool calls one step may run at once. */
 
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+// Type-only: the settings shell's SlotMap merge (the 'settings.section' entry).
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { Component, Mount } from '@effect/ui'
 import { Effect, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
@@ -27,7 +28,7 @@ export interface AgentLoopCardInjected {
 }
 
 /** Props the renderer binds for the agent-loop page. */
-export type AgentLoopCardProps = ComposedProps<'plugins.item', string, never, undefined, AgentLoopCardInjected, never, 'settings.agentLoop'>
+export type AgentLoopCardProps = ComposedProps<'settings.section', string, never, undefined, AgentLoopCardInjected, never, 'settings.agentLoop'>
 
 const CardState = atomRead('AgentLoopCard.state', (state: AgentLoopCardState) => state)
 

@@ -10,23 +10,14 @@ import { getDshRuntimeVersion, loadLayeredEnv, StartupError } from '@deepseek-ai
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { parseDshArgs } from './args.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
-import type { RunProfileOptions } from './profile-boot.ts'
-
-/** Installation-owned dependencies supplied by a packaged CLI launcher. */
-export type RunCliOptions = Pick<RunProfileOptions, 'packageManager'> & {
-  /** Permit plugin commands for Desktop's existing profile; reserved for its installed carrier. */
-  manageDesktopProfile?: boolean
-}
 
 /**
  * Run the public dsh command-line interface.
- * @param options - Package runtime and Desktop profile access supplied by the installation.
  * @returns a promise that settles when the selected command mode finishes.
  */
-export async function runCli(options: RunCliOptions = {}): Promise<void> {
+export async function runCli(): Promise<void> {
   const version = getDshRuntimeVersion()
-  const { manageDesktopProfile, ...profileOptions } = options
-  const invocation = parseDshArgs(process.argv.slice(2), version, manageDesktopProfile)
+  const invocation = parseDshArgs(process.argv.slice(2), version)
 
   switch (invocation.mode) {
     case 'profile': {
@@ -42,18 +33,12 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
           // operator-only conveniences such as the web app's default-browser
           // handoff. Embedding hosts that call runProfile directly stay silent.
           interactive: true,
-          ...profileOptions,
         })
       } catch (error) {
         if (!(error instanceof StartupError)) throw error
         await reportStartupFailure(error, { home: resolveDshHome(), version, profile: invocation.profile })
         process.exit(1)
       }
-      break
-    }
-    case 'plugin': {
-      const { runPlugin } = await import('./plugin.ts')
-      process.exit(await runPlugin(invocation.profile, invocation.args, options.packageManager))
       break
     }
     case 'dump-config': {

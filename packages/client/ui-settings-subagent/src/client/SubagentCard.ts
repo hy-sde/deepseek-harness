@@ -1,6 +1,7 @@
 /** One settings card for Subagent delegation limits and model authorization. */
 
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+// Type-only: the settings shell's SlotMap merge (the 'settings.section' entry).
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { Component, Mount } from '@effect/ui'
 import { Effect, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
@@ -20,7 +21,7 @@ import fieldsStyles from './SubagentModelSelectionFields.module.css'
 import limitsStyles from './SubagentLimitsFields.module.css'
 
 /** Framework-derived props for the shared Subagent settings card. */
-export type SubagentCardProps = ComposedProps<'plugins.item', string, never, undefined, SubagentCardFace, never, 'settings.subagent'>
+export type SubagentCardProps = ComposedProps<'settings.section', string, never, undefined, SubagentCardFace, never, 'settings.subagent'>
 
 const LimitsState = atomRead('SubagentCard.limits', (state: SubagentLimitsCardState) => state)
 const ModelsState = atomRead('SubagentCard.models', (state: SubagentModelSelectionCardState) => state)

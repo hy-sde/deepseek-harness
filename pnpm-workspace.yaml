@@ -5,7 +5,6 @@ packages:
   - native/system/packages/*
   # Product assemblies over the package tier; apps/cli owns the `dsh` bin.
   - apps/*
-  - website
 # Global virtual store (pnpm 12, experimental): node_modules/.pnpm is replaced by
 # symlinks into <store-path>/links/ shared by every checkout/worktree, so each
 # worktree slot no longer materializes its own 1.9G virtual-store projection.

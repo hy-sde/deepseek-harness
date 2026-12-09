@@ -2,17 +2,16 @@
  * The Subagent settings page, browser half: the delegation limits over the
  * `subagent` namespace and the models agents may choose over the
  * `subagent-model-selection` namespace, on one page with one save. The page
- * registers into the Plugins page's `plugins.item` slot while the Host serves
+ * registers into the Settings panel's `settings.section` slot while the Host serves
  * either namespace and shows the sections it serves.
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
-// goes through the service, never a value import (client bundle purity gate).
+// Type-only: the ctx.configForms Context merge and the settings shell's SlotMap
+// merge (the 'settings.section' entry). Cross-plugin collaboration goes through
+// the service, never a value import (client bundle purity gate).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: the Plugins page's SlotMap merge (the 'plugins.item' entry).
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the ctx.remote Context merge and the forwarded-event key face.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
@@ -82,8 +81,8 @@ export function apply(ctx: ClientContext): void {
     'ui-settings-subagent: connection generation',
   )
   ctx.effect(() => () => { models.dispose() }, 'ui-settings-subagent: model preference')
-  ctx.effect(() => ctx.configForms.whileServed([SUBAGENT_NS, SUBAGENT_MODEL_SELECTION_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item',
+  ctx.effect(() => ctx.configForms.whileServed([SUBAGENT_NS, SUBAGENT_MODEL_SELECTION_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
     id: 'subagent',
     order: 10,
     label: () => t('subagentTitle'),

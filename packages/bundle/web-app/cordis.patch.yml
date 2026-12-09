@@ -125,10 +125,6 @@
     - id: directory-picker
       name: '@deepseek-ai/dsh-host-directory-picker-auto'
 
-    # Read-only projection of current Loader entries for trusted client RPCs.
-    - id: plugin-inventory
-      name: '@deepseek-ai/dsh-host-plugin-inventory'
-
     # Session commands, cold reads, and live control over Typert Remote.
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
@@ -371,12 +367,6 @@
     - id: ui-settings-models
       name: '@deepseek-ai/dsh-client-ui-settings-models'
 
-    # Plugin management: the sidebar Plugins page installs, enables, disables,
-    # and removes the profile's bundles through the `pluginManager` Remote.
-    # Without a profile-backed Host it reports itself unavailable.
-    - id: ui-plugin-manager
-      name: '@deepseek-ai/dsh-client-ui-plugin-manager'
-
     # Connector account sections on the Plugins page; CLI app plugins and MCP
     # connectors register their accounts with `ctx.connectorAccounts`.
     - id: ui-connector-account
@@ -424,23 +414,6 @@
     # snapshots; the changed-files card above renders its events.
     - id: workspace-changes
       name: '@deepseek-ai/dsh-workspace-changes'
-
-    # Personalized recommendations: one optional card below an answer that
-    # offers a new personalized page or an official plugin. The two kinds
-    # register into action-cards; its `enabled` field is the Settings switch.
-    - id: action-cards
-      name: '@deepseek-ai/dsh-action-cards'
-    - id: client-ui-action-cards
-      name: '@deepseek-ai/dsh-client-ui-action-cards'
-    - id: creation-recommendations
-      name: '@deepseek-ai/dsh-creation-recommendations'
-    - id: client-ui-creation-recommendations
-      name: '@deepseek-ai/dsh-client-ui-creation-recommendations'
-    - id: plugin-recommendations
-      name: '@deepseek-ai/dsh-plugin-recommendations'
-    - id: client-ui-plugin-recommendations
-      name: '@deepseek-ai/dsh-client-ui-plugin-recommendations'
-
 
     - id: ui-workspace
       name: '@deepseek-ai/dsh-client-ui-workspace'
@@ -567,9 +540,6 @@
 # the criterion for host-plane ownership — injection resolves before any session
 # exists, so there is no agent to key by. Behind a preset realm those variables
 # would never reach the model's shell at all.
-
-- id: tool-plugin-manager
-  disabled: true
 
 - id: tool-bash
   disabled: true

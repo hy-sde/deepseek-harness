@@ -26,8 +26,6 @@
 
 YAML 控制 HMR：base 启用仅监视配置的 `dsh-hmr`；headless 禁用它。Profile patch 覆盖这些默认值。HMR 协调监听和重载；启动器提供 profile 数据和就绪信号。
 
-base 提供用于 Web 和 Agent 的[插件管理器](../packages/boot/plugin-manager/README.zh.md)。
-
 要查看你的机器启动的配置树：
 
 ```sh

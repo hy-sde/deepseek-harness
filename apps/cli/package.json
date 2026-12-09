@@ -23,7 +23,6 @@
     "src"
   ],
   "scripts": {
-    "prepack": "tsx ../../scripts/stage-dsh-docs.ts",
     "postpack": "tsx ../../scripts/stage-dsh-docs.ts --clean"
   },
   "license": "MIT",
@@ -96,7 +95,6 @@
     "node-addon-require-builtin": "^0.1.10",
     "@deepseek-ai/dsh-http-proxy": "workspace:*",
     "@deepseek-ai/dsh-mcp-resources": "workspace:*",
-    "@deepseek-ai/dsh-plugin-manager": "workspace:*",
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/dsh-agent-preset": "workspace:*",
     "@deepseek-ai/dsh-dap": "workspace:*",

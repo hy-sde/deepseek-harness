@@ -10,8 +10,7 @@
  * `dsh --profile tui --resume abc` boots the tui profile with `--resume abc`,
  * and `dsh --profile web -h` prints the web app's help, not this one's.
  *
- * `dsh <name>` abbreviates `dsh --profile <name>`; `plugin` manages a profile's
- * plugin dependencies by forwarding to pnpm.
+ * `dsh <name>` abbreviates `dsh --profile <name>`.
  * @module @deepseek-ai/dsh/args
  */
 
@@ -49,14 +48,6 @@ interface DumpConfigSchemaInvocation {
   patches: string[]
 }
 
-/** Manage a profile's plugins: forward `args` to pnpm inside the profile directory. */
-interface PluginInvocation {
-  mode: 'plugin'
-  profile: string
-  /** Raw pnpm arguments, verbatim. */
-  args: string[]
-}
-
 export interface SessionsInvocation {
   mode: 'sessions'
   action: 'ls' | 'prune' | 'recompress'
@@ -77,7 +68,7 @@ export interface SessionsInvocation {
 }
 
 /** The resolved `dsh` invocation. Help, version, and errors exit inside {@link parseDshArgs}. */
-export type DshInvocation = ProfileInvocation | DumpConfigInvocation | DumpConfigSchemaInvocation | PluginInvocation | SessionsInvocation
+export type DshInvocation = ProfileInvocation | DumpConfigInvocation | DumpConfigSchemaInvocation | SessionsInvocation
 
 /** Launcher flags for profile boot and configuration dumps. */
 interface BootOptions {
@@ -115,7 +106,6 @@ Examples:
   dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
   dsh tui --resume <session>                arguments after the launcher flags reach the app
   dsh web --help                            the web app's own flags and help
-  dsh plugin --profile tui add <package>    install a plugin into the tui profile
   dsh sessions ls                            list stored sessions and their on-disk sizes
   dsh sessions prune --older-than 30 --archive  archive sessions older than 30 days
   dsh sessions recompress --level 19 --exec  losslessly pack old session logs into few frames
@@ -162,10 +152,9 @@ function resolveBoot(program: Command, profile: string, options: BootOptions, ar
  * error.
  * @param argv - arguments after the Node binary and script.
  * @param version - version string printed by `--version`.
- * @param manageDesktopProfile - permit Desktop's installed carrier to manage its reserved profile's plugins.
  * @returns the resolved invocation.
  */
-export function parseDshArgs(argv: readonly string[], version: string, manageDesktopProfile = false): DshInvocation {
+export function parseDshArgs(argv: readonly string[], version: string): DshInvocation {
   const first = argv[0]
   let resolved: DshInvocation | undefined
   // Annotated, not inferred: the actions below call back into `program`, and an
@@ -174,7 +163,7 @@ export function parseDshArgs(argv: readonly string[], version: string, manageDes
   program
     .name('dsh')
     .version(version, '-V, --version', 'output the version number')
-    .usage('[--profile] <name> [options] [app-args...]\n       dsh plugin --profile <name> <pnpm-args...>')
+    .usage('[--profile] <name> [options] [app-args...]')
     .description('dsh: boot a DeepSeek Harness profile — an ordered stack of plugin-bundle patch layers under your own overrides.')
     .addHelpText('after', HELP_EXAMPLES)
     .exitOverride()
@@ -271,26 +260,8 @@ export function parseDshArgs(argv: readonly string[], version: string, manageDes
     return resolved
   }
 
-  if (first === 'plugin') {
-    const plugin = program.command('plugin').description('manage a profile\'s plugins by forwarding the remaining arguments to pnpm in the profile directory')
-    plugin
-      // Commander copies the launcher's disabled help option into subcommands. The
-      // forwarder restores its own help and stops reading options at forwarded pnpm input.
-      .helpOption('-h, --help', 'show this help')
-      .passThroughOptions()
-      .requiredOption('--profile <name>', 'the profile whose plugins to manage (initialized on first use)', selectProfile)
-      .allowUnknownOption()
-      .argument('[args...]', 'pnpm arguments, forwarded verbatim (add <pkg>, remove <pkg>, why <pkg>, ...)')
-      .action((args: string[], options: { profile: string }) => {
-        if (options.profile === '') program.error('error: --profile needs a name')
-        if (!manageDesktopProfile) rejectElectronProfile(plugin, options.profile)
-        if (args.length === 0) program.error('error: plugin needs pnpm arguments to forward (e.g. add <package>)')
-        resolved = { mode: 'plugin', profile: options.profile.toLowerCase() === 'desktop' ? 'desktop' : options.profile, args }
-      })
-  }
-
   try {
-    const expanded = first !== undefined && !first.startsWith('-') && first !== 'plugin' && first !== 'sessions'
+    const expanded = first !== undefined && !first.startsWith('-') && first !== 'sessions'
       ? ['--profile', ...argv]
       : argv
     program.parse(expanded, { from: 'user' })

@@ -38,11 +38,11 @@ async function bench(served?: string[]) {
   return { ctx, slots: ctx.get('slots') as SlotRegistry, describeSettings, remote }
 }
 
-/** The Plugins page's item slot, as its owner declares it. */
+/** The Settings panel's section slot, as its owner declares it. */
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
-    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
+    children: { 'settings.section': { kind: 'list', scope: 'root' } },
   } as never, () => null)
 }
 
@@ -61,8 +61,8 @@ describe('ui-settings-shell apply', () => {
 
     await ctx.plugin({ inject: [...inject], apply }).await()
 
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const entry = slots.entries('plugins.item')[0]!
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
+    const entry = slots.entries('settings.section')[0]!
     expect(entry.options).toMatchObject({ id: 'shell', order: 40 })
     expect(resolveSlotLabel(entry.options.label)).toBe('终端')
     expect(entry.locale).toBe(NS)
@@ -77,25 +77,25 @@ describe('ui-settings-shell apply', () => {
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
 
     describeSettings.mockResolvedValue({
       ok: true, value: { writable: true, hasDocument: true, namespaces: [view('bash-sandbox', 1)] },
     })
     remote.emit('settings/document-updated', ['bash-sandbox', 1])
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
 
     describeSettings.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } })
     remote.emit('settings/document-updated', ['bash-sandbox', 2])
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(0) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(0) })
   })
 
   it('binds the page to the PowerShell executor entry when that is the composed shell', async () => {
     const { ctx, slots } = await bench(['pwsh-sandbox'])
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const face = (slots.entries('plugins.item')[0]!.inject as () => Pick<ShellCardFace, 'sources'>)()
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
+    const face = (slots.entries('settings.section')[0]!.inject as () => Pick<ShellCardFace, 'sources'>)()
     expect(Object.keys(face.sources)).toEqual(['shellCard'])
   })
 
@@ -105,7 +105,7 @@ describe('ui-settings-shell apply', () => {
 
     declareRoot(slots)
 
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
   })
 
   it('collapses the page on teardown', async () => {
@@ -113,10 +113,10 @@ describe('ui-settings-shell apply', () => {
     declareRoot(slots)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
 
     await fiber.dispose()
 
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
   })
 })

@@ -1,6 +1,7 @@
 /** The shell executor's settings page: the limits every command the agent runs is bound by. */
 
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+// Type-only: the settings shell's SlotMap merge (the 'settings.section' entry).
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { Component, Mount } from '@effect/ui'
 import { Effect, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
@@ -27,7 +28,7 @@ export interface ShellCardInjected {
 }
 
 /** Props the renderer binds for the shell page. */
-export type ShellCardProps = ComposedProps<'plugins.item', string, never, undefined, ShellCardInjected, never, 'settings.shell'>
+export type ShellCardProps = ComposedProps<'settings.section', string, never, undefined, ShellCardInjected, never, 'settings.shell'>
 
 const ShellState = atomRead('ShellCard.state', (state: ShellCardState) => state)
 

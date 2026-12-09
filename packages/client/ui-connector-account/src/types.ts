@@ -1,5 +1,5 @@
 /**
- * Credential-free account views of connector plugins, and what the Plugins page receives about them. Each registrant
+ * Credential-free account views of connector plugins, and what the browser receives about them. Each registrant
  * supplies its own account, operation, phase, and failure types and maps its views to the page's display, so CLI app
  * plugins and MCP connectors share one registry and one page.
  */
@@ -44,7 +44,7 @@ export type AnyConnectorAccountView = ConnectorAccountView<unknown, string, stri
 /** The operation kinds a view reports. */
 export type ConnectorOperationKindOf<View extends AnyConnectorAccountView> = NonNullable<View['result']>['kind']
 
-/** What the Plugins page shows about an account; each registrant maps its own account states onto these phases. */
+/** What a client shows about an account; each registrant maps its own account states onto these phases. */
 export type ConnectorAccountPhase = 'checking' | 'connecting' | 'connected' | 'disconnected' | 'unavailable'
 
 /** What a section button does. */
@@ -111,7 +111,7 @@ export interface ConnectorAccountCopy {
   readonly activation: { readonly title: LocalizedText; readonly body: LocalizedText; readonly connect: LocalizedText }
 }
 
-/** One registered account as the Plugins page receives it. */
+/** One registered account as the browser receives it. */
 export interface ConnectorAccountEntry {
   /** The registrant's stable account key, which the page passes back to start and cancel operations. */
   readonly key: string

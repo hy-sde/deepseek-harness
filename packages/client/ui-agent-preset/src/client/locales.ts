@@ -28,11 +28,6 @@ export type AgentPresetSettingsKey =
   | 'standardUnavailable'
   | 'close'
   | 'creatorDraft'
-  | 'createPlugin'
-  | 'createPluginDescription'
-  | 'createPluginChecking'
-  | 'createPluginUnavailable'
-  | 'createPluginMissing'
 
 /** English copy. */
 export const en: Record<AgentPresetSettingsKey, string> = {
@@ -71,11 +66,6 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   close: 'Close',
 
   creatorDraft: 'Let the agent help me create a preset',
-  createPlugin: 'Let the agent create a plugin',
-  createPluginDescription: 'Enter Creator mode and make your own DSH plugin',
-  createPluginChecking: 'Checking whether Creator mode is available',
-  createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
-  createPluginMissing: 'Creator mode is not included in this configuration',
 
 }
 
@@ -112,11 +102,6 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   close: '关闭',
 
   creatorDraft: '让 Agent 帮我创建预设模式',
-  createPlugin: '让 Agent 创建插件',
-  createPluginDescription: '进入创造模式，制作属于你的 DSH 插件',
-  createPluginChecking: '正在确认创造模式是否可用',
-  createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
-  createPluginMissing: '当前配置未提供创造模式',
 
 }
 
@@ -152,11 +137,6 @@ export const ja = {
   'standardUnavailable': '標準モードは利用できません。復元するか、利用可能な別のモードを選択してください。',
   'close': '閉じる',
   'creatorDraft': 'エージェントにプリセット作成を手伝ってもらう',
-  'createPlugin': 'エージェントにプラグインを作成してもらう',
-  'createPluginDescription': 'クリエイターモードに入り、独自の DSH プラグインを作成',
-  'createPluginChecking': 'クリエイターモードが利用可能か確認中',
-  'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
-  'createPluginMissing': 'この構成にはクリエイターモードが含まれていません',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -196,11 +176,6 @@ export const es = {
   close: 'Cerrar',
 
   creatorDraft: 'Deja que el agente me ayude a crear un preset',
-  createPlugin: 'Deje que el agente cree un complemento',
-  createPluginDescription: 'Ingrese al modo Creador y cree su propio complemento DSH',
-  createPluginChecking: 'Comprobando si el modo Creador está disponible',
-  createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
-  createPluginMissing: 'El modo creador no está incluido en esta configuración.',
 
 } satisfies Record<keyof typeof en, string>
 
@@ -241,11 +216,6 @@ export const fr = {
   close: 'Fermer',
 
   creatorDraft: "Laissez l'agent m'aider à créer un préréglage",
-  createPlugin: "Laissez l'agent créer un plugin",
-  createPluginDescription: 'Entrez en mode Créateur et créez votre propre plugin DSH',
-  createPluginChecking: 'Vérifier si le mode Créateur est disponible',
-  createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
-  createPluginMissing: "Le mode Créateur n'est pas inclus dans cette configuration",
 
 } satisfies Record<keyof typeof en, string>
 
@@ -286,11 +256,6 @@ export const de = {
   close: 'Schließen',
 
   creatorDraft: 'Lassen Sie sich vom Agenten beim Erstellen einer Voreinstellung helfen',
-  createPlugin: 'Lassen Sie den Agenten ein Plugin erstellen',
-  createPluginDescription: 'Wechseln Sie in den Erstellermodus und erstellen Sie Ihr eigenes DSH-Plugin',
-  createPluginChecking: 'Prüfen, ob der Creator-Modus verfügbar ist',
-  createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
-  createPluginMissing: 'Der Creator-Modus ist in dieser Konfiguration nicht enthalten',
 
 } satisfies Record<keyof typeof en, string>
 
@@ -331,11 +296,6 @@ export const ru = {
   close: 'Закрыть',
 
   creatorDraft: 'Позвольте агенту помочь мне создать пресет',
-  createPlugin: 'Позвольте агенту создать плагин',
-  createPluginDescription: 'Войдите в режим Creator и создайте свой собственный плагин DSH.',
-  createPluginChecking: 'Проверка доступности режима Creator',
-  createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
-  createPluginMissing: 'Режим Creator не включен в эту конфигурацию.',
 
 } satisfies Record<keyof typeof en, string>
 
@@ -376,10 +336,5 @@ export const pt = {
   close: 'Fechar',
 
   creatorDraft: 'Deixe o agente me ajudar a criar uma predefinição',
-  createPlugin: 'Deixe o agente criar um plugin',
-  createPluginDescription: 'Entre no modo Criador e crie seu próprio plug-in DSH',
-  createPluginChecking: 'Verificando se o modo Criador está disponível',
-  createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',
-  createPluginMissing: 'O modo criador não está incluído nesta configuração',
 
 } satisfies Record<keyof typeof en, string>

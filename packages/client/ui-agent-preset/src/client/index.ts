@@ -31,10 +31,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the Workspace UI navigation service merge (ctx.uiWorkspace).
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentPresetLabel } from './AgentPresetLabel.ts'
-import { CreatePluginMenuItem } from './CreatePluginMenuItem.ts'
 import type { AgentPresetLabelInjected } from './AgentPresetLabel.ts'
 import { AgentPresetSeat } from './AgentPresetSeat.ts'
 import type { AgentPresetSeatInjected } from './AgentPresetSeat.ts'
@@ -243,16 +241,6 @@ export function apply(ctx: ClientContext): void {
       }
     }, 'ui-agent-preset: new-session chip and header label')
 
-    scope.slots.inject('plugins.add.actions', () => scope.slots.register({
-      name: 'plugins.add.actions',
-      id: 'create-plugin',
-      locale: 'settings.agentPreset',
-      inject: () => ({
-        sources: { agentPresets: controller.store },
-        load: () => controller.load(),
-        startCreatorDraft,
-      }),
-    }, CreatePluginMenuItem))
   })
 
   /** Capture the exact blank Session one Settings action may update. */
