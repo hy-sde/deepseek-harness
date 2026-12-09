@@ -331,7 +331,6 @@ export function applyAgentsviewTools(ctx: Context, config: AgentsviewToolConfig 
 
   ctx.tools.register(defineTool({
     name: 'agentsview',
-    device: true,
     description:
       'Query the local agentsview archive of DeepSeek Harness sessions (the agentsview CLI already parses DSH session.jsonl.zstd logs): session list/get with health grades and outcome signals, windowed workspace analytics (`stats`), daily token/cost reports (`usage`), per-session cost (`sessionUsage`), transcript search including semantic/hybrid modes (`search`), the experimental recall query/brief over distilled session knowledge, and content-free analytics export. Reads the same session store the harness writes; the first call may sync the archive.',
     parameters: {

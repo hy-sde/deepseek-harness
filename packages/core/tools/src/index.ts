@@ -10,7 +10,6 @@ import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import { projectToolSchema } from './schema.ts'
 import { assertSupportedJsonSchema } from './json-schema.ts'
 import { RUN_CODE_NAME, ToolActivationError } from './contracts.ts'
-import { DYN_NAME } from './catalog.ts'
 import type {
   ToolDefinition, ToolRestriction, ToolExecution, ToolGuard, ToolGuardDenial,
   ResolvedToolSet, ToolActivationContext, ToolRegistrationOptions,
@@ -146,9 +145,6 @@ export class ToolsService extends Service {
     if (name === RUN_CODE_NAME) {
       throw new Error(`tool name "${RUN_CODE_NAME}" is reserved for the PTC mode presentation transport and cannot be registered or shadowed`)
     }
-    if (name === DYN_NAME) {
-      throw new Error(`tool name "${DYN_NAME}" is reserved for the catalog device transport and cannot be registered or shadowed`)
-    }
     return this.layers.effect(
       this.ctx,
       layer => layer.tools.insert(name, { definition, when: options.when }),
@@ -179,9 +175,6 @@ export class ToolsService extends Service {
     }
     if ([...allow ?? [], ...deny ?? []].includes(RUN_CODE_NAME)) {
       throw new Error(`tools.restrict() cannot name reserved PTC mode presentation transport "${RUN_CODE_NAME}"; restrict end-capability tools instead`)
-    }
-    if ([...allow ?? [], ...deny ?? []].includes(DYN_NAME)) {
-      throw new Error(`tools.restrict() cannot name reserved catalog device transport "${DYN_NAME}"; restrict end-capability tools instead`)
     }
     const known = this.view(scope).restrictableNames
     const unknown = [...allow ?? [], ...deny ?? []].filter(name => !known.has(name))
@@ -413,8 +406,6 @@ export class ToolsService extends Service {
 export default ToolsService
 
 export * from './contracts.ts'
-export { CATALOG_GUIDANCE, CATALOG_SEARCH_LIMIT, DEVICE_SUMMARY_CAP, DYN_NAME, catalogSummary, createDynTool, truncateUtf8 } from './catalog.ts'
-export type { CatalogEntry, DynBridgeOptions, DynOutput } from './catalog.ts'
 export * from './executor.ts'
 export * from './schema.ts'
 export * from './json-schema.ts'

@@ -26,14 +26,6 @@ export interface ToolOutputDefinition {
 
 /** A registered tool: its schema plus the execution function. */
 export interface ToolDefinition extends ToolSchema {
-  /**
-   * Mount this tool as a catalog DEVICE: under catalog presentation its full
-   * schema is withheld from the prompt and it is reachable only through the
-   * reserved `dyn` transport (`search` / `docs` / `invoke`) at zero schema
-   * slots. Inert under native/ptc presentation. Keep `description`'s
-   * first line short — the catalog renders it as the device's one-line summary.
-   */
-  readonly device?: boolean
   /** Mandatory canonical output declaration. */
   readonly output: ToolOutputDefinition
   /**
