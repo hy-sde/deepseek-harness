@@ -1,6 +1,6 @@
 # Locate documentation and sources
 
-Answer for the running installation, not an unrelated checkout in the current working directory. Keep lookups read-only and cite the files and version used. The Host file-read tool can read Desktop's `app.asar`; use offset and limit for long files.
+Answer for the running installation, not an unrelated checkout in the current working directory. Keep lookups read-only and cite the files and version used.
 
 ## Identify the installation
 
@@ -12,7 +12,7 @@ When `cordis_inspect` is available, its Host `Runtime` provider's `getVersion` r
 
 A source launch normally points `DSH_INSTALL_DIR` at `<root>/apps/cli`. Verify `<root>/pnpm-workspace.yaml`, `<root>/package.json` with name `@deepseek-ai/dsh-root`, and `<root>/apps/cli/package.json` with name `@deepseek-ai/dsh`. The loaded skill may instead locate the candidate root: its real directory is `<root>/packages/preset/agent-preset/skills/dsh-doc`, five parents below the root. Verify the same markers; a matching working-directory name is not evidence of the running installation.
 
-Read `<root>/docs/user/index.md` for user documentation and `<root>/docs/upgrade-guide/` for migration guides. The checkout's `apps/cli/docs` need not exist. Use `<root>/packages/README.md` to find the owning group, then `<root>/packages/<group>/<directory>/package.json` to verify the package name. Read that package's `README.md` and the owning file under `src/`; do not assume every package resolves from `apps/cli/node_modules`. Use the verified CLI manifest's version and identify the checkout used.
+Read `<root>/docs/user/index.md` for user documentation and `<root>/docs/upgrade-guide/` for migration guides. The checkout's `apps/cli/docs` need not exist. Use `<root>/packages/README.md` to find the owning group, then `<root>/packages/<group>/<directory>/package.json` to verify the package name. Read that package's `README.md` and the owning file under `src/`; do not assume every package resolves from `apps/cli/node_modules`.
 
 ## npm installation
 
@@ -22,9 +22,9 @@ Resolve a shipped package's exported `package.json` from this installation ancho
 
 ## Desktop
 
-For the packaged Desktop app, confirm that the installation or loaded skill path lies inside `app.asar` and the indicated runtime reports `process.versions.electron`. A Desktop development launch with verified checkout markers uses the source route above. Inside the archive, `DSH_INSTALL_DIR` still names the CLI package directory. Read its manifest, `docs/user/index.md`, and `docs/upgrade-guide/README.md` through the Host file-read tool. Resolve other packages from the same anchor and read their README and `src/` through that tool.
+For the packaged Desktop app, confirm that the installation or loaded skill path lies inside `app.asar` and the indicated runtime reports `process.versions.electron`. A Desktop development launch with verified checkout markers uses the source route above. Inside the archive, `DSH_INSTALL_DIR` still names the CLI package directory. Read its manifest, `docs/user/index.md`, and `docs/upgrade-guide/README.md`, and resolve other packages from the same anchor to read their README and `src/`, through the Host file-read tool.
 
-Native grep/glob, `ls`, `cat`, and a Node executable chosen from `PATH` cannot traverse ASAR files. Do not unpack the app to answer a question. For directory listing or bounded search, use `DSH_NODE_EXECUTABLE`, the running Electron executable, with `ELECTRON_RUN_AS_NODE=1` as below. It supplies ASAR-aware filesystem reads; an ordinary Node runtime ignores that environment setting.
+Native grep/glob, `ls`, `cat`, and a Node executable chosen from `PATH` cannot traverse ASAR files. Do not unpack the app to answer a question. For directory listing or bounded search, use `DSH_NODE_EXECUTABLE`, the running Electron executable, with `ELECTRON_RUN_AS_NODE=1` as below. It supplies ASAR-aware reads; an ordinary Node runtime ignores that setting.
 
 ## Resolve a package with the running runtime
 
@@ -63,4 +63,4 @@ If the executable or anchor is absent, do not substitute an unrelated Node from 
 
 ## Bounded lookup
 
-Read one file at a time. Outside ASAR, search only a narrow known directory. Inside ASAR, run `require('node:fs').readdirSync(dir).slice(0, 200)` through the runtime above to list one directory. For search, use that runtime's `fs.statSync(file).size` to reject files above a chosen bound (for example 1 MiB) before `fs.readFileSync(file, 'utf8')`; split into lines, match a literal term, and print the path once and at most 20 matching lines of 200 characters each with line numbers and a truncation notice. Do not scan or dump whole package trees. Use the file-read tool's offsets for larger files. Read the installed upgrade index before selecting guides as `references/upgrading.md` describes. If a file is missing, state that limitation rather than substituting another version's documentation or source.
+Read one file at a time. Outside ASAR, search only a narrow known directory. Inside ASAR, run `require('node:fs').readdirSync(dir).slice(0, 200)` through the runtime above to list one directory. For search, use that runtime's `fs.statSync(file).size` to reject files above a chosen bound (for example 1 MiB) before `fs.readFileSync(file, 'utf8')`; split into lines, match a literal term, and print the path once and at most 20 matching lines of 200 characters each with line numbers and a truncation notice. Use the file-read tool's offsets for larger files. Read the installed upgrade index before selecting guides as `references/upgrading.md` describes. If a file is missing, state that limitation rather than substituting another version's documentation or source.

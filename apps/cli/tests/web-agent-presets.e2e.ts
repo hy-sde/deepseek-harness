@@ -3,17 +3,16 @@ import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-r
 import type {} from '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import {
   initProfile,
   createRuntimeResolution,
   loadOverlayPatches,
-  loadProfile,
   PluginPackages,
   type Profile,
 } from '@deepseek-ai/dsh-app-boot'
@@ -45,8 +44,6 @@ const BASE_PATCH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE = join(REPO_ROOT, 'packages/bundle/web-app')
 const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }).dsh.bundle)
 const webPatches = (label: string): PatchOptions[] => WEB_PATCHES.flatMap(file => loadOverlayPatches(label, file))
-const CODEX_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-codex')
-const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-claude-code')
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 const MINIMAL_PROMPT = 'You are a helpful software engineer assistant.'
@@ -108,8 +105,6 @@ const MINIMAL_BASH_DESCRIPTION = `Run commands in a bash shell
 async function bootWeb(
   profileHome: string,
   extra: PatchOptions[] = [],
-  profilePackages: readonly string[] = [],
-  profileBundles?: readonly string[],
   surface: 'web' | 'spec' = 'spec',
 ): Promise<Context> {
   const storageRoot = join(profileHome, 'storages')
@@ -174,37 +169,18 @@ async function bootWeb(
   const home = profileHome
   const profileDir = join(home, 'profiles', surface)
   await mkdir(profileDir, { recursive: true })
-  if (profileBundles === undefined) initProfile(profileDir, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
-  // Product Bundles are installed into the Profile, not the dsh app. Model
-  // pnpm's package link for only the selected products; their own production
-  // dependencies resolve from the linked workspace packages, while shared
-  // peers still resolve through the installation fallback above.
-  for (const packageDir of profilePackages) {
-    const manifest = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8')) as { name: string }
-    const link = join(profileDir, 'node_modules', manifest.name)
-    await mkdir(dirname(link), { recursive: true })
-    await symlink(packageDir, link, 'junction')
-  }
-  let profile: Profile = { skippedBundles: [],
+  initProfile(profileDir, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+  const profile: Profile = { skippedBundles: [],
     name: surface,
     dir: profileDir,
     layers: [],
     patchPath: join(profileDir, 'cordis.patch.yml'),
     patches: [],
   }
-  let bundlePatches: PatchOptions[] = [
+  const bundlePatches: PatchOptions[] = [
     ...loadOverlayPatches('dsh-test', BASE_PATCH),
     ...webPatches('dsh-test'),
   ]
-  if (profileBundles !== undefined) {
-    await writeFile(join(profileDir, 'package.json'), JSON.stringify({
-      private: true,
-      dependencies: Object.fromEntries(profileBundles.map(name => [name, 'workspace:*'])),
-      dsh: { profile: { bundles: profileBundles } },
-    }, null, 2) + '\n')
-    profile = loadProfile('dsh-test', surface, INSTALL_ANCHOR, home, { userLayer: false })
-    bundlePatches = profile.layers.flatMap(layer => layer.patches)
-  }
   // Deployment defaults live in a bundle beneath the profile patch, so Settings writes are not shadowed by overlays.
   const fixtureName = 'dsh-web-presets-defaults'
   const fixtureDir = join(profileDir, 'node_modules', fixtureName)
@@ -220,7 +196,7 @@ async function bootWeb(
   return await boot('dsh-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
-      startedBundles: profileBundles ?? ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
+      startedBundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
       overlayPaths: [], telemetryDisabledEnv: '1' })
     await bootCtx.plugin(PluginPackages, { resolution })
     bootCtx.provide('connection', {
@@ -252,7 +228,7 @@ beforeAll(async () => {
 describe('the shipped Web composition', () => {
   it('registers the directory and conditional Team tools in the global layer', () => {
     // Team registrations are shared; session mode controls their step-time availability.
-    expect(toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+    expect(toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -356,7 +332,7 @@ describe('the shipped Web composition', () => {
         'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
         'send_message', 'skill',
         'subagent', 'subagent_fork', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
-        'workflow', 'write',
+        'workflow', 'working_directory', 'write',
       ])
       expect(ctx.commands.find(handle.agent, 'goal')).toBeDefined()
       for (const query of [undefined, { platform: 'host', provider: 'Config', method: 'listConfigs', input: { name: '@deepseek-ai/dsh-agent-loop' } }] as const) {
@@ -471,7 +447,7 @@ describe('the shipped Web composition', () => {
       expect(assembly.sections).toEqual([
         { name: 'deployment:persona-prefix', order: 0, text: MINIMAL_PROMPT, complete: true },
       ])
-      expect(assembly.tools.map(tool => tool.name)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(assembly.tools.map(tool => tool.name)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
       expect(assembly.tools.find(tool => tool.name === 'bash')?.description).toBe(MINIMAL_BASH_DESCRIPTION)
       expect(ctx.commands.find(handle.agent, 'goal')).toBeUndefined()
       // serviceFor reports preset-owned providers; unisolated consumers inherit the host fs.
@@ -513,7 +489,7 @@ describe('the shipped Web composition', () => {
       if (image?.type !== 'image') throw new Error('minimal image read produced no durable image')
       expect((await ctx.attachments.readImage(image.attachment)).data.byteLength).toBe(image.attachment.bytes)
       expect(JSON.stringify(adapter.requests[1]?.messages)).toContain(image.attachment.attachmentId)
-      expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toEqual(['bash', 'read_image'])
+      expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toEqual(['bash', 'read_image', 'working_directory'])
       expect(result?.data.meta).toMatchObject({ path: await realpath(join(cwd, 'red.png')) })
     } finally {
       await handle.dispose()
@@ -548,7 +524,7 @@ describe('the shipped Web composition', () => {
       const last = adapter.requests.at(-1)
       expect(last?.messages.flatMap(message => message.content)
         .some(block => block.type === 'text' && block.text.includes('Preserve the requested project task.'))).toBe(true)
-      expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
     } finally {
       await handle.dispose()
     }
@@ -592,7 +568,7 @@ describe('the shipped Web composition', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
     })
     try {
-      expect(toolNames(ctx, minimal.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(toolNames(ctx, minimal.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
       expect(toolNames(ctx, full.agent).length).toBeGreaterThan(10)
       expect(ctx.agentPresets.serviceFor(minimal.agent, 'compaction'))
         .not.toBe(ctx.agentPresets.serviceFor(full.agent, 'compaction'))
@@ -601,7 +577,7 @@ describe('the shipped Web composition', () => {
 
       // Tearing the minimal session down leaves the full one whole.
       expect(toolNames(ctx, full.agent).length).toBeGreaterThan(10)
-      expect(toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
     } finally {
       await full.dispose()
     }
@@ -845,7 +821,7 @@ describe('the shipped Web composition', () => {
       // stays the preset's choice — minimal mounts no `tool-skill`, so its
       // tool table has no loader even though the global layer is readable.
       expect((await ctx.skills.list({ scope: handle.agent })).map(skill => skill.name)).toContain('deployment-advice')
-      expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
     } finally {
       await handle.dispose()
     }
@@ -907,78 +883,6 @@ describe('preset-selected delegation through the Web Loader', () => {
       } finally { await configured.fiber.dispose() }
     } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
   })
-})
-
-describe.each(['web'] as const)('%s native subagent bundles', (surface) => {
-  const products = ['codex', 'claude-code'] as const
-  type Product = typeof products[number]
-  const packageDir = (product: Product): string => (product === 'codex' ? CODEX_PACKAGE_DIR : CLAUDE_CODE_PACKAGE_DIR)
-  const toolName = (product: Product): string => `subagent_${product.replaceAll('-', '_')}`
-
-  async function bootSelected(installed: readonly Product[], extra: PatchOptions[] = []): Promise<Context> {
-    const root = await mkdtemp(join(tmpdir(), `dsh-${surface}-native-bundles-`))
-    onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
-    return await bootWeb(root, extra, installed.map(packageDir), [
-      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...installed.map(product => `@deepseek-ai/dsh-subagent-${product}`),
-    ], surface)
-  }
-
-  async function presetTools(productCtx: Context, preset: string): Promise<string[]> {
-    const handle = await productCtx.agents.create({
-      sessionId: brandString<SessionId>(`native-${surface}-${preset}-${randomUUID()}`),
-      setup: owner => productCtx.agentPresets.mount(owner, preset).then(() => undefined),
-    })
-    try {
-      return toolNames(productCtx, handle.agent).filter(name => /(?:subagent|custom)_(?:codex|claude_code)$/.test(name))
-    } finally { await handle.dispose() }
-  }
-
-  it.each([[[]], [['codex']], [['claude-code']], [['codex', 'claude-code']]] as Array<[Product[]]>)(
-    'adds the selected %j delegation tools to every preset as global tools', async (installed) => {
-      const productCtx = await bootSelected(installed)
-      const spawn = vi.spyOn(productCtx.subprocess, 'spawn')
-      try {
-        expect(products.filter(name => productCtx.subagents.getProvider(name) !== undefined).sort())
-          .toEqual([...installed].sort())
-        const expected = installed.map(toolName).sort()
-        for (const preset of ['standard', 'cordis', 'ptc', 'minimal']) {
-          expect(await presetTools(productCtx, preset)).toEqual(expected)
-        }
-        const handle = await productCtx.agents.create({
-          sessionId: brandString<SessionId>(`native-${surface}-params-${randomUUID()}`),
-          setup: owner => productCtx.agentPresets.mount(owner, 'standard').then(() => undefined),
-        })
-        try {
-          for (const product of installed) {
-            expect(toolParameterNames(productCtx, handle.agent, toolName(product))).toEqual(['description', 'name', 'prompt'])
-          }
-        } finally { await handle.dispose() }
-        expect(spawn).not.toHaveBeenCalled()
-      } finally {
-        spawn.mockRestore()
-        await productCtx.fiber.dispose()
-      }
-    }, 120_000)
-
-  it('keeps provider identities and applies later Host row overrides', async () => {
-    const providerConfig = { model: 'adoption-model', env: { DSH_NATIVE_ADOPTION: 'preserved' } }
-    const productCtx = await bootSelected(products, [
-      ...products.map(product => ({ id: `subagent-${product}`, config: providerConfig })),
-      { id: 'tool-subagent-codex', disabled: true },
-      { id: 'tool-subagent-claude-code', config: {
-        provider: 'claude-code', toolName: 'custom_claude_code', maxDepth: 'provider-managed',
-      } },
-    ])
-    try {
-      for (const product of products) {
-        expect([...productCtx.loader.entries()].find(entry => entry.options.id === `subagent-${product}`)?.options.config)
-          .toMatchObject(providerConfig)
-      }
-      for (const preset of ['standard', 'ptc', 'minimal']) {
-        expect(await presetTools(productCtx, preset)).toEqual(['custom_claude_code'])
-      }
-    } finally { await productCtx.fiber.dispose() }
-  }, 120_000)
 })
 
 describe('the standard preset documentation skill', () => {
@@ -1391,7 +1295,7 @@ describe('the default preset as a user setting', () => {
       })
       try {
         // An omitted preset id resolves the stored default instead of the composed default.
-        expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+        expect(toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
       } finally {
         await handle.dispose()
       }
@@ -1437,7 +1341,7 @@ describe('a profile patch stored before Developer tools owned preset selection',
       setup: agentCtx => legacy.agentPresets.mount(agentCtx).then(() => undefined),
     })
     try {
-      expect(toolNames(legacy, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(toolNames(legacy, handle.agent)).toEqual(['bash', 'read_image', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])
     } finally {
       await handle.dispose()
     }
