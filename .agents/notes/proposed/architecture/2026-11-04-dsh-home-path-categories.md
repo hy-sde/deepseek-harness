@@ -56,7 +56,7 @@ These entries have no user-facing convention. Each row names the category it bel
 | `logs/` | `state` | CLI startup failure reports | Logs |
 | `llm-deepseek/files-v3.json` | `state` | [llm-deepseek](../../../../packages/llm/llm-deepseek/README.md) upload index | Derived index |
 | `office-kit/outputs/` | `state` | [office-kit](../../../../packages/document/office-kit/README.md) | Retained conversion outputs removed after their retention period |
-| `speech-to-text/sensevoice/` | `cache` | [speech-to-text-sensevoice](../../../../packages/experimental/speech-to-text-sensevoice/README.md) | Downloadable models |
+| `speech-to-text/sensevoice/` | `cache` | `speech-to-text-sensevoice` | Downloadable models |
 | `cache/attachments/` | `cache` | attachment-local request images | Already in `cache` |
 
 ### Outside the home

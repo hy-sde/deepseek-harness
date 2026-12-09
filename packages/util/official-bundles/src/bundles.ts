@@ -8,20 +8,11 @@ export interface ProfileTemplate {
 
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
-  acp: {
-    bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'],
-  },
   web: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
   },
   headless: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'],
-  },
-  sdk: {
-    bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'],
-  },
-  'sdk-minimal': {
-    bundles: ['@deepseek-ai/dsh-sdk-minimal'],
   },
 }
 
@@ -42,6 +33,14 @@ export const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts personalized recommendations itself
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.2-rc.5/personalized-recommendations-bundle-retired/guide.md)).
   '@deepseek-ai/dsh-personalized-recommendations',
+  // The trim's optional capability bundles, offered by no composition here.
+  '@deepseek-ai/dsh-cua-bundle',
+  '@deepseek-ai/dsh-cua-mcp',
+  '@deepseek-ai/dsh-timeline',
+  '@deepseek-ai/dsh-experimental-badge-skill-bundle',
+  '@deepseek-ai/dsh-experimental-session-titles-bundle',
+  '@deepseek-ai/dsh-experimental-inspector-profile',
+  '@deepseek-ai/dsh-deepseek-chat-import',
 ])
 
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
@@ -55,15 +54,7 @@ export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-bas
  * ([rationale](../../../../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md),
  * [admission](../../../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md)).
  */
-export const OPTIONAL_BUNDLES: readonly string[] = [
-  '@deepseek-ai/dsh-cua-bundle',
-  '@deepseek-ai/dsh-cua-mcp',
-  '@deepseek-ai/dsh-timeline',
-  '@deepseek-ai/dsh-experimental-badge-skill-bundle',
-  '@deepseek-ai/dsh-experimental-session-titles-bundle',
-  '@deepseek-ai/dsh-experimental-inspector-profile',
-  '@deepseek-ai/dsh-deepseek-chat-import',
-]
+export const OPTIONAL_BUNDLES: readonly string[] = []
 
 /** Public DSH release members available through the ordinary on-demand bundle installer. */
-export const ON_DEMAND_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-cua-bundle']
+export const ON_DEMAND_BUNDLES: readonly string[] = []

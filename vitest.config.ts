@@ -32,9 +32,6 @@ const windowsUnsupportedPackages = process.platform === 'win32'
       'packages/shell/bash-local',
       'packages/shell/bash-sandbox',
       'packages/shell/tool-bash',
-      'packages/experimental/hook-protocol',
-      'packages/experimental/hooks-claude-code',
-      'packages/experimental/hooks-codex',
       'packages/terminal/terminal-bash',
       'packages/sandbox/sandbox-local',
       // OpenSSH multiplexing and Unix-socket helper streams require POSIX endpoints.
@@ -118,9 +115,7 @@ const windowsRunnerCoverageExclusions = process.platform === 'win32'
       // The GitHub CLI runner's suite stands in for `gh` with POSIX shell
       // scripts and skips on Windows: the Linux and macOS lanes hold its
       // per-file 100%, while the provider suite pins its callers everywhere.
-      'packages/experimental/forge-github/src/gh.ts',
       // The GitLab CLI runner's suite does the same with a POSIX `glab` stand-in.
-      'packages/experimental/forge-gitlab/src/glab.ts',
       // The panel's Git failure and environment cases stand in for `git` with
       // POSIX shell scripts and skip on Windows: the Linux and macOS lanes hold
       // its per-file 100%, while its real-Git cases run everywhere.
@@ -206,26 +201,16 @@ const processBoundTests = [
   'packages/ptc-runtime/ptc-runtime-node/tests/imports.spec.ts',
 ]
 
-// Claude Code's test-kit module names, served by the mods bridge's test support so the example mods' tests import them unchanged.
-const claudeCodeTestingAliases = {
-  'claude-code/testing': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code-testing.ts', import.meta.url)),
-  'claude-code': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code.ts', import.meta.url)),
-}
-
 // These client entries statically import their generated `./remote` contribution, which exists
 // only in built `lib/` output. On a clean checkout Vite resolves that import while transforming the
 // entry, before `vi.mock` can answer it, so the jsdom assembly suites need a resolvable stand-in.
-const chatImportRemoteBuild = fileURLToPath(new URL('./packages/experimental/deepseek-chat-import/lib/typert.remote-client.js', import.meta.url))
 const hmrRemoteBuild = fileURLToPath(new URL('./packages/client/hmr/lib/typert.remote-client.js', import.meta.url))
 const generatedRemoteAliases = {
   ...existsSync(hmrRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-client-hmr/remote': fileURLToPath(new URL('./packages/client/hmr/tests/generated-remote-stub.ts', import.meta.url)),
   },
-  ...existsSync(chatImportRemoteBuild) ? {} : {
-    '@deepseek-ai/dsh-deepseek-chat-import/remote': fileURLToPath(new URL('./packages/experimental/deepseek-chat-import/tests/generated-remote-stub.ts', import.meta.url)),
-  },
 }
-const testingAliases = { ...claudeCodeTestingAliases, ...generatedRemoteAliases }
+const testingAliases = { ...generatedRemoteAliases }
 const testPlugins = () => [
   singleEffectPlugin(),
   pathsPlugin(),
@@ -355,25 +340,6 @@ export default defineConfig({
         // coverage lane exists.
         'packages/experimental/webworker-runtime/src/**',
         'packages/experimental/webworker-packer/src/*',
-        // Inspector execution adapters run in a Node Worker, the Host native
-        // inspector session, or a browser realm, outside attributable parent
-        // Vitest coverage.
-        'packages/experimental/inspector/src/client/**',
-        'packages/experimental/inspector/src/host/bridge/**',
-        'packages/experimental/inspector/src/host/cdp/**',
-        'packages/experimental/inspector/src/worker/bridge/**',
-        'packages/experimental/inspector/src/worker/cdp/**',
-        'packages/experimental/inspector/src/worker/realms/**',
-        'packages/experimental/inspector/src/worker/{entry,server}.ts',
-        // Keep already-complete Inspector modules under the per-file gate and
-        // enumerate the remaining direct-test debt instead of exempting src/**.
-        // TODO(inspector): close these branch gaps and remove the entries.
-        'packages/experimental/inspector/src/shared/bridge/{control-codec,rpc}.ts',
-        'packages/experimental/inspector/src/shared/bridge/messages/observation.ts',
-        'packages/experimental/inspector/src/shared/bridge/messages/query/codec.ts',
-        'packages/experimental/inspector/src/shared/bridge/messages/runtime/{command-codec,console-frames,frames,value-codec}.ts',
-        'packages/experimental/inspector/src/shared/bridge/messages/sources/{codec,frames}.ts',
-        'packages/experimental/inspector/src/worker/inspection/{cordis-store,query-router,realm-store}.ts',
         // Web config-tree boot round: the new host-side web-transport halves
         // whose remaining branches need real-composition/process harnesses.
         // TODO(gui): cover and remove with the client test lane above.
@@ -390,12 +356,7 @@ export default defineConfig({
         // The Team browser entry binds its source-covered mount lifecycle to
         // the generated Team Remote contribution, which likewise exists only in lib.
         'packages/client/ui-agent-team/src/client/index.ts',
-        // The speech entry also imports generated Remote definitions; voice-input.e2e.ts
-        // exercises the built entry, while source tests cover mountVoiceInput.
         'packages/experimental/client-ui-voice-input/src/client/index.ts',
-        // The permission entry binds generated Remote code; cua-permissions.e2e.ts covers
-        // its built entry, while source tests exercise mountCuaPermissions and its UI.
-        'packages/experimental/cua/src/client/index.ts',
         // The mods band entry imports the bridge's generated Remote contribution, which exists only in lib;
         // the Web snapshot exercises the built entry, while source tests cover mountModsBand.
         'packages/experimental/client-ui-claude-code-mods/src/client/index.ts',

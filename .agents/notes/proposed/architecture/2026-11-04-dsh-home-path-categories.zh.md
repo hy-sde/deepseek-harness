@@ -56,7 +56,7 @@ profile 目录内的文件，例如 `node_modules/`、`pnpm-lock.yaml`、`compat
 | `logs/` | `state` | CLI 启动失败报告 | 日志 |
 | `llm-deepseek/files-v3.json` | `state` | [llm-deepseek](../../../../packages/llm/llm-deepseek/README.zh.md) 上传索引 | 派生索引 |
 | `office-kit/outputs/` | `state` | [office-kit](../../../../packages/document/office-kit/README.zh.md) | 保留的转换输出，超过保留期后删除 |
-| `speech-to-text/sensevoice/` | `cache` | [speech-to-text-sensevoice](../../../../packages/experimental/speech-to-text-sensevoice/README.zh.md) | 可下载的模型 |
+| `speech-to-text/sensevoice/` | `cache` | `speech-to-text-sensevoice` | 可下载的模型 |
 | `cache/attachments/` | `cache` | attachment-local 请求图片 | 已位于 `cache` 中 |
 
 ### home 之外

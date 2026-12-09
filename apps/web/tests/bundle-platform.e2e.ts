@@ -41,17 +41,7 @@ it('disables unsupported bundles, shows the Host restriction, and refuses direct
   const beforeRuntime = runtimeId()
   expect(beforeRuntime).toBeTypeOf('number')
   expect(scaffold.ctx.ptcRuntime.programFormat).toBe('scoped-repl')
-  const names = [name]
-  await page.locator('[data-plugin-panel]').getByRole('button', { name: '更多', exact: true }).click()
-  const cua = page.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]')
-  const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
-  expect(await cua.count()).toBe(cuaSupported ? 1 : 0)
-  if (!cuaSupported) {
-    expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === '@deepseek-ai/dsh-cua-bundle'))
-      .toMatchObject({ listedByDefault: false, enabled: false, error: { code: 'unsupported-platform' } })
-    names.push('@deepseek-ai/dsh-cua-bundle')
-  }
-  for (const bundle of names) {
+  for (const bundle of [name]) {
     expect(await scaffold.ctx.pluginManager.setBundleEnabled(bundle, true)).toMatchObject({
       changed: false, application: 'failed', error: { code: 'unsupported-platform' },
     })

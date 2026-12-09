@@ -56,7 +56,6 @@ const KIND_TEMPLATES: Readonly<Record<string, string>> = {
  */
 const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/util/file-drag': 'File naming and native transfer declarations without a plugin entry.',
-  'packages/experimental/browser-use-runtime': 'Provider-owned browser resource management and MCP integration helpers; no plugin entry.',
   'packages/boot/app-boot': 'Boot library the app bins import; plain helper exports.',
   'packages/boot/cmdline': 'Command-line library the app bins import; plain module exports.',
   'packages/util/official-bundles': 'Bundle-list data library the launcher and plugin manager import; plain constant exports.',
@@ -67,11 +66,8 @@ const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/core/scope': 'Scoped-context primitives; exports functions and types without a plugin entry.',
   'packages/experimental/webworker-packer': 'Build-time VFS image packer and command library.',
   'packages/experimental/webworker-runtime': 'Browser worker runtime library with explicit host entry points.',
-  'packages/experimental/hook-protocol': 'Shared wire-protocol library between the hook bridges.',
   'packages/identity/anonymous-user-id': 'Harness-home identity helper with no plugin registration.',
   'packages/sandbox/sandbox-windows-acl': 'Windows ACL sandbox library consumed by sandbox-local.',
-  'packages/sdk/client': 'Client-process library; the spawned runtime owns plugin behavior.',
-  'packages/sdk/protocol': 'Wire-protocol library with type declarations only.',
   'packages/session/session-format': 'Pure Session format planning, codec dispatch, and lossless JSON library.',
   'packages/session/session-format-catalog': 'Generated build-static Session format inventory with no plugin registration.',
   'packages/session/session-format-v0-to-v1': 'Pure released-v0 codec and adjacent migration library.',

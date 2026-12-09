@@ -7,7 +7,6 @@
  * the domain owner's confirmation for it.
  */
 export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
-  '@deepseek-ai/dsh-acp-app': ['ACP_APP_STARTUP_SERVICE'],
   '@deepseek-ai/dsh-action-cards': ['isPluginStopping'],
   '@deepseek-ai/dsh-agent': [
     'AgentModel', 'agentCarrier', 'agentEvents', 'assembleContextFor', 'emitAgentEvent', 'foldConsumedWork',
@@ -77,18 +76,12 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-credentials-local': [
     'CREDENTIALS_FILENAME', 'DOCUMENT_VERSION', 'parseCredentialsDocument', 'renderFlatLayoutMigration', 'resolveSpec',
   ],
-  '@deepseek-ai/dsh-cua': ['CuaConfig', 'installCua'],
   '@deepseek-ai/dsh-dap': [
     'DEFAULT_ADAPTERS', 'DapClient', 'DapSessionManager', 'MessageFramer', 'NON_INTERACTIVE_ENV',
     'classifyProgram', 'encodeDapMessage', 'getAdapterConfigs', 'getAvailableAdapters',
     'hasRootMarkers', 'isErrnoException', 'resolveAdapter', 'resolveLaunchOverrides',
     'selectAttachAdapter', 'selectLaunchAdapter', 'sleepMs',
   ],
-  '@deepseek-ai/dsh-experimental-claude-code-mods': [
-    'DEFAULT_TOOL_ALIASES', 'KNOWN_EVENTS', 'MODS_API_VERSION', 'SERVED_EVENTS', 'defineMod',
-  ],
-  '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
-  '@deepseek-ai/dsh-experimental-inspector': ['resolveInspectorOptions', 'startInspector'],
   '@deepseek-ai/dsh-experimental-ptc-runtime-python': [
     'checkDoneValue', 'detachResidual', 'encodeJsonPlain', 'hasNonLosslessNumber',
     'hasUnsafeIntegerToken', 'hostFrameParseCeiling', 'logTruncationMarker', 'readProcessStart',
@@ -229,8 +222,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'resolveCronOccurrence', 'resolveDailyOccurrence', 'resolveEveryOccurrence', 'resolveRecurringOccurrence',
     'resolveWeeklyOccurrence', 'scheduleDomain', 'scheduleTitle', 'weeklyTime',
   ],
-  '@deepseek-ai/dsh-sdk-app': ['SDK_APP_STARTUP_SERVICE'],
-  '@deepseek-ai/dsh-sdk-jsonrpc-server': ['HarnessSdkJsonRpcServer'],
   '@deepseek-ai/dsh-session': [
     'KNOWN_SESSION_EVENT_TYPES', 'SESSION_FORMAT_VERSION', 'Session', 'SessionId', 'SessionLogOffset',
     'SessionPreparation', 'SessionSeq', 'TOOL_NOT_STARTED', 'TOOL_OUTCOME_UNKNOWN', 'ToolCallRecovery',
@@ -374,9 +365,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'mineScoreOf', 'mineSignalsOf', 'readProjectMemoryBlock', 'resolveSessionQuery',
     'searchSessionHistory', 'sessionCwd', 'sessionLabel',
   ],
-  '@deepseek-ai/dsh-tool-session-query': ['DEFAULT_MAX_SEARCH_RESULTS', 'DEFAULT_SEARCH_TIMEOUT_MS'],
   '@deepseek-ai/dsh-tool-subagent-report': ['installReportTool'],
-  '@deepseek-ai/dsh-tool-terminal': ['DEFAULT_MAX_RESULT_BYTES', 'MIN_MAX_RESULT_BYTES'],
   '@deepseek-ai/dsh-tool-web': [
     'DEFAULT_FETCH_MAX_OUTPUT_CHARS', 'DEFAULT_WEB_TOOL_TIMEOUT_MS', 'WEB_SEARCH_MAX_QUERIES', 'WEB_SEARCH_MAX_RESULTS',
     'applyWebFetchTool', 'applyWebSearchTool', 'fetchMetaFromResult', 'fetchMetaFromValue', 'formatFetchOutput',

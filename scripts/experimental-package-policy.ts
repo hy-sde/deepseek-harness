@@ -5,48 +5,13 @@
  * belongs here so that promotion keeps its name; isolation checks and plugin-record ownership recognize an unprefixed
  * experimental name only through this map.
  */
-export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'packages/experimental/cua': '@deepseek-ai/dsh-cua',
-  'packages/experimental/cua-bundle': '@deepseek-ai/dsh-cua-bundle',
-  'packages/experimental/cua-mcp': '@deepseek-ai/dsh-cua-mcp',
-  'packages/experimental/cua-windows': '@deepseek-ai/dsh-cua-windows',
-  'packages/experimental/timeline': '@deepseek-ai/dsh-timeline',
-  'packages/experimental/tool-session-query': '@deepseek-ai/dsh-tool-session-query',
-  'packages/experimental/session-title-all-prompts-llm': '@deepseek-ai/dsh-session-title-all-prompts-llm',
-  'packages/experimental/tool-terminal': '@deepseek-ai/dsh-tool-terminal',
-  'packages/experimental/tool-ralph': '@deepseek-ai/dsh-tool-ralph',
-  'packages/experimental/skill-badge': '@deepseek-ai/dsh-skill-badge',
-  'packages/experimental/hook-protocol': '@deepseek-ai/dsh-hook-protocol',
-  'packages/experimental/hooks-claude-code': '@deepseek-ai/dsh-hooks-claude-code',
-  'packages/experimental/hooks-codex': '@deepseek-ai/dsh-hooks-codex',
-  'packages/experimental/forge-gitlab': '@deepseek-ai/dsh-forge-gitlab',
-  'packages/experimental/deepseek-chat-import': '@deepseek-ai/dsh-deepseek-chat-import',
-} satisfies Record<`packages/experimental/${string}`, `@deepseek-ai/dsh-${string}`>
+export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {} satisfies Record<`packages/experimental/${string}`, `@deepseek-ai/dsh-${string}`>
 
 /** Legacy npm namespace, allowed only in `LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES`. */
 export const EXPERIMENTAL_PACKAGE_NAME_PREFIX = '@deepseek-ai/dsh-experimental-'
 
 /** Existing experimental packages that keep the legacy prefix until a rename; this list must not grow. */
 export const LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[] = [
-  'packages/experimental/api-speech-to-text',
-  'packages/experimental/browser-use-chrome-devtools-mcp',
-  'packages/experimental/browser-use-playwright-mcp',
-  'packages/experimental/browser-use-runtime',
-  'packages/experimental/browser-use-stagehand-native',
-  'packages/experimental/claude-code-mods',
-  'packages/experimental/client-ui-stats',
-  'packages/experimental/computer-use-cua-driver-mcp',
-  'packages/experimental/computer-use-cua-driver-native',
-  'packages/experimental/forge',
-  'packages/experimental/forge-github',
-  'packages/experimental/forge-session',
-  'packages/experimental/inspector',
-  'packages/experimental/inspector-profile',
-  'packages/experimental/session-inspector',
-  'packages/experimental/speech-to-text',
-  'packages/experimental/speech-to-text-sensevoice',
-  'packages/experimental/subagent-oar',
-  'packages/experimental/tool-subagent-oar',
   'packages/experimental/webworker-packer',
   'packages/experimental/webworker-runtime',
 ]

@@ -207,7 +207,7 @@ if (pluginName === 'ui-attachment') { /* business branch inside the manager */ }
 
 基线是被测路径**不带本次改动**的形态——通常是不挂测量 hook 的原生实现，而不是旧实现。新旧两侧挂着同一个 hook、共同开销把真实差值稀释掉，测量就会报告「没变化」，而实际上两边一起慢。
 
-测量的正家是 [benchmarks/](../../benchmarks/AGENTS.md)，按被测用户路径分目录，它的场景就是入口：
+测量的正家是 `benchmarks/`，按被测用户路径分目录，它的场景就是入口：
 
 ```sh
 # Run the owning scenario before and after the change; the numbers go into the PR.

@@ -36,45 +36,45 @@ Promotion requires a named product role, documented public behavior and limitati
 
 | Package | Role | ctx key |
 |---|---|---|
-| [`tool-session-query`](tool-session-query/README.md) | Workspace-authorized model session search, trace, and event reads | — |
-| [`hook-protocol`](hook-protocol/README.md) | Hook bridge wire types and durable events | — |
-| [`hooks-claude-code`](hooks-claude-code/README.md) | Claude Code hook bridge | — |
-| [`hooks-codex`](hooks-codex/README.md) | Codex hook bridge | — |
-| [`session-title-all-prompts-llm`](session-title-all-prompts-llm/README.md) | Session titles from all human prompts | — |
-| [`session-titles-bundle`](session-titles-bundle/README.md) | Optional titles following human prompts in a conversation | — |
-| [`deepseek-chat-import`](deepseek-chat-import/README.md) | Optional upload of DeepSeek website chat exports as Sessions in a chosen Workspace | `ctx.deepseekChatImport` |
-| [`tool-terminal`](tool-terminal/README.md) | Persistent terminal tools | — |
-| [`tool-ralph`](tool-ralph/README.md) | Bounded repeated delegated tasks | — |
-| [`skill-badge`](skill-badge/README.md) | The powered-by-dsh badge skill | — |
-| [`badge-skill-bundle`](badge-skill-bundle/README.md) | Optional powered-by-dsh badge skill | — |
-| [`speech-to-text`](speech-to-text/README.md) | Named speech recognition providers | `ctx.speechToText` |
-| [`speech-to-text-sensevoice`](speech-to-text-sensevoice/README.md) | Managed local SenseVoice inference | — |
-| [`api-speech-to-text`](api-speech-to-text/README.md) | Authenticated transient transcription Remote | `ctx.speechController` |
-| [`client-ui-stats`](client-ui-stats/README.md) | Per-turn and per-step context, timing, cache, and tool cost for Web | — |
-| [`subagent-oar`](subagent-oar/README.md) | Run standalone external coding-agent tasks through OAR | `ctx.subagents` |
-| [`tool-subagent-oar`](tool-subagent-oar/README.md) | Select a configured external agent for each delegated task | `ctx.tools` |
-| [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
+| ``tool-session-query`` | Workspace-authorized model session search, trace, and event reads | — |
+| ``hook-protocol`` | Hook bridge wire types and durable events | — |
+| ``hooks-claude-code`` | Claude Code hook bridge | — |
+| ``hooks-codex`` | Codex hook bridge | — |
+| ``session-title-all-prompts-llm`` | Session titles from all human prompts | — |
+| ``session-titles-bundle`` | Optional titles following human prompts in a conversation | — |
+| ``deepseek-chat-import`` | Optional upload of DeepSeek website chat exports as Sessions in a chosen Workspace | `ctx.deepseekChatImport` |
+| ``tool-terminal`` | Persistent terminal tools | — |
+| ``tool-ralph`` | Bounded repeated delegated tasks | — |
+| ``skill-badge`` | The powered-by-dsh badge skill | — |
+| ``badge-skill-bundle`` | Optional powered-by-dsh badge skill | — |
+| ``speech-to-text`` | Named speech recognition providers | `ctx.speechToText` |
+| ``speech-to-text-sensevoice`` | Managed local SenseVoice inference | — |
+| ``api-speech-to-text`` | Authenticated transient transcription Remote | `ctx.speechController` |
+| ``client-ui-stats`` | Per-turn and per-step context, timing, cache, and tool cost for Web | — |
+| ``subagent-oar`` | Run standalone external coding-agent tasks through OAR | `ctx.subagents` |
+| ``tool-subagent-oar`` | Select a configured external agent for each delegated task | `ctx.tools` |
+| ``claude-code-mods`` | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | `client-ui-claude-code-mods` | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |
-| [CUA](cua/README.md) | Application/window objects, authorized execution, and permission controls. | `ctx.cuaAccess` |
-| [Windows CUA](cua-windows/README.md) | Native application and window operations through Windows UI Automation. | `ctx.computerUse` |
-| [`cua-bundle`](cua-bundle/README.md) | Optional Computer Use switch for PTC sessions | — |
-| [`cua-mcp`](cua-mcp/README.md) | Computer Use as an MCP stdio server for external agent harnesses, served by the `cua-mcp` profile | — |
-| [`timeline`](timeline/README.md) | Task trees, progress bars, and interval reports for the current session | `ctx.timeline` |
-| [`computer-use-cua-driver-mcp`](computer-use-cua-driver-mcp/README.md) | Use an installed Cua Driver through MCP | `ctx.computerUse` |
-| [`computer-use-cua-driver-native`](computer-use-cua-driver-native/README.md) | Embed the Cua Driver native npm runtime | `ctx.computerUse` |
-| [`browser-use-playwright-mcp`](browser-use-playwright-mcp/README.md) | Playwright browser tools over MCP | `ctx.browserUse` |
-| [`browser-use-chrome-devtools-mcp`](browser-use-chrome-devtools-mcp/README.md) | Chrome DevTools inspection and browser control over MCP | `ctx.browserUse` |
-| [`browser-use-stagehand-native`](browser-use-stagehand-native/README.md) | Stagehand browser operations with explicitly configured native models | `ctx.browserUse` |
-| [`browser-use-runtime`](browser-use-runtime/README.md) | Session-owned browser resources shared by experimental providers | — |
-| [`inspector`](inspector/README.md) | Cross-realm CDP hub for Host debugging, Client Runtime inspection, network capture, and Cordis trees | `ctx.inspector` |
-| [`session-inspector`](session-inspector/README.md) | Sidebar tables for raw Session logs and Chat nodes | — |
-| [`inspector-profile`](inspector-profile/README.md) | Optional Web bundle for Session log and Chat node inspection | — |
+| `CUA` | Application/window objects, authorized execution, and permission controls. | `ctx.cuaAccess` |
+| Windows CUA | Native application and window operations through Windows UI Automation. | `ctx.computerUse` |
+| ``cua-bundle`` | Optional Computer Use switch for PTC sessions | — |
+| ``cua-mcp`` | Computer Use as an MCP stdio server for external agent harnesses, served by the `cua-mcp` profile | — |
+| ``timeline`` | Task trees, progress bars, and interval reports for the current session | `ctx.timeline` |
+| ``computer-use-cua-driver-mcp`` | Use an installed Cua Driver through MCP | `ctx.computerUse` |
+| ``computer-use-cua-driver-native`` | Embed the Cua Driver native npm runtime | `ctx.computerUse` |
+| ``browser-use-playwright-mcp`` | Playwright browser tools over MCP | `ctx.browserUse` |
+| ``browser-use-chrome-devtools-mcp`` | Chrome DevTools inspection and browser control over MCP | `ctx.browserUse` |
+| ``browser-use-stagehand-native`` | Stagehand browser operations with explicitly configured native models | `ctx.browserUse` |
+| ``browser-use-runtime`` | Session-owned browser resources shared by experimental providers | — |
+| ``inspector`` | Cross-realm CDP hub for Host debugging, Client Runtime inspection, network capture, and Cordis trees | `ctx.inspector` |
+| ``session-inspector`` | Sidebar tables for raw Session logs and Chat nodes | — |
+| ``inspector-profile`` | Optional Web bundle for Session log and Chat node inspection | — |
 | [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |
-| [`forge`](forge/README.md) | Code host provider registry with shared change request polling | `ctx.forge` |
-| [`forge-github`](forge-github/README.md) | GitHub provider that reads pull requests through the host GitHub CLI | registers a provider on `ctx.forge` |
-| [`forge-gitlab`](forge-gitlab/README.md) | GitLab provider that reads and writes merge requests through the host GitLab CLI | registers a provider on `ctx.forge` |
-| [`forge-session`](forge-session/README.md) | Binds change requests to the Sessions that created, pushed, or tracked them | `ctx.forgeSession` |
+| ``forge`` | Code host provider registry with shared change request polling | `ctx.forge` |
+| ``forge-github`` | GitHub provider that reads pull requests through the host GitHub CLI | registers a provider on `ctx.forge` |
+| ``forge-gitlab`` | GitLab provider that reads and writes merge requests through the host GitLab CLI | registers a provider on `ctx.forge` |
+| ``forge-session`` | Binds change requests to the Sessions that created, pushed, or tracked them | `ctx.forgeSession` |
 
 -----
 
@@ -82,7 +82,6 @@ Promotion requires a named product role, documented public behavior and limitati
 ## Related documentation
 
 - [Experimental publication reference](../../scripts/experimental-package-policy.ts) — public defaults and private exceptions.
-- [Forges](../../docs/subsystems/forge.md) — change request providers, status polling, and Session bindings.
 - [Computer use](../../docs/subsystems/computer-use.md) — desktop provider choices.
 - [Browser use](../../docs/subsystems/browser-use.md) — browser provider choices and Session ownership.
 - [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — durable Team types and the `ctx.agentTeams` service API.

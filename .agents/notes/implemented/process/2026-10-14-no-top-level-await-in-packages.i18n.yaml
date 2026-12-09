@@ -6,8 +6,8 @@
   en: d7409565b91b608c
   zh: 855807c10ac7e44a
 /agent-note-package-sources-must-not-use-top-level-await/problem:
-  en: 1735c60cec478b06
-  zh: 85ed83b2b804b39e
+  en: 5833bf8c1583c79d
+  zh: 29401ef242648a3d
 /agent-note-package-sources-must-not-use-top-level-await/decision:
   en: 7459c979b58be927
   zh: 569c68e1476f0129
@@ -18,5 +18,5 @@
   en: d609ff0b1ce0c99a
   zh: d60aa801ea72c2dd
 /agent-note-package-sources-must-not-use-top-level-await/testing:
-  en: 1293288b5215b95a
-  zh: 23e6c2fcfd591d74
+  en: b9cd8e1f8a3b16de
+  zh: 1212ac2326a71cb5

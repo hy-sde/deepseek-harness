@@ -129,13 +129,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Reads the current catalog text of an official plugin card and enables the plugin through the profile plugin manager after a click.',
   },
   {
-    key: 'deepseekChatImport',
-    pkg: 'deepseek-chat-import',
-    title: 'DeepSeek chat export import',
-    mode: 'service',
-    note: 'Serves the owner-only upload route that imports each conversation of a DeepSeek chat export as a Session, and the upload limits the browser checks first.',
-  },
-  {
     key: 'headlessStartup',
     pkg: 'headless',
     title: 'Headless invocation options',
@@ -245,13 +238,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Holds the accounts CLI app plugins and MCP connectors register and serves their Host-computed displays to the Plugins page through one Remote; authorization pages and notices stay in the browser that started the operation.',
   },
   {
-    key: 'cliAccounts',
-    pkg: 'cli-account',
-    title: 'Vendor CLIs and accounts of CLI app plugins',
-    mode: 'service',
-    note: 'Holds what each CLI app plugin registers: adds the CLI\'s absolute path to required runtime context, runs the plugin\'s account operations one at a time through bounded commands, and registers the account with `ctx.connectorAccounts` while that registry is loaded.',
-  },
-  {
     key: 'pluginMarket',
     pkg: 'plugin-market',
     title: 'Plugin market index reader',
@@ -283,22 +269,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: ['host-authentication-token', 'host-authentication-desktop'],
     consumers: ['client-connection'],
     note: 'Tries scope-owned credential verifiers in registration order and returns the first live Peer; transport source policy and business authorization stay with their consumers.',
-  },
-  {
-    key: 'forge',
-    pkg: 'experimental-forge',
-    title: 'Code host change requests',
-    mode: 'seam',
-    implementations: ['experimental-forge-github'],
-    consumers: ['experimental-forge-session'],
-    note: 'Providers map remote and change request URLs, look up change requests by head branch, and read status in batches; watchers of one change request share one polling loop.',
-  },
-  {
-    key: 'forgeSession',
-    pkg: 'experimental-forge-session',
-    title: 'Session change request bindings',
-    mode: 'service',
-    note: 'A Session projection derives bindings from shell results and binding records and publishes their URLs without status to clients; push results trigger head-branch discovery, and Session watchers poll bound change requests through the forge registry.',
   },
   {
     key: 'workingDirectory',
@@ -335,16 +305,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: ['experimental-computer-use-cua-driver-mcp', 'experimental-computer-use-cua-driver-native'],
     consumers: ['experimental-computer-use-cua-driver-mcp', 'experimental-computer-use-cua-driver-native'],
     note: 'One provider-owned name per service instance. Each provider also owns its model tools; the service has no common action API, runtime selection, or Session workflow lock.',
-  },
-  {
-    key: 'cuaAccess', pkg: 'cua', title: 'Computer Use permission controls',
-    mode: 'core', consumers: ['cua'],
-    note: 'The native provider owns application consent and cancellation; the optional Client page queries and changes those decisions through its Remote.',
-  },
-  {
-    key: 'cuaPrograms', pkg: 'cua', title: 'Computer Use program environments',
-    mode: 'core', consumers: ['cua-mcp'],
-    note: 'The provider owns the retained cua_run_code runtime; a host without a model releases one Agent\'s environment and reads the configured screenshot request target through it.',
   },
   {
     key: 'officeKit', pkg: 'office-kit', title: 'Office rendering, conversion, and recalculation',
@@ -409,13 +369,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['agent-loop', 'agent', 'session-persistence', 'session-query', 'session-query-sqlite', 'subagent'],
     note: 'Owns append-only Session instances and emits the durable session event feed.',
-  },
-  {
-    key: 'speechController',
-    pkg: 'experimental-api-speech-to-text',
-    title: 'Experimental transcription Remote',
-    mode: 'core',
-    note: 'Validates bounded browser audio before provider dispatch.',
   },
   {
     key: 'sessionStatus',
@@ -727,13 +680,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Merges provider skill catalogs; tool-skill renders the session-prefix catalog and loads complete skill bodies.',
   },
   {
-    key: 'upstreamSkills',
-    pkg: 'upstream-skills',
-    title: 'Upstream skills of CLI app plugins',
-    mode: 'service',
-    note: 'Holds what each CLI app plugin registers: downloads the pinned upstream files its entry skill indexes from the vendor\'s GitHub repository, verifies and caches them, and lists the entry skill through `ctx.skills` once they are in place.',
-  },
-  {
     key: 'agents',
     pkg: 'agent',
     title: 'Agent service',
@@ -901,35 +847,12 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results.',
   },
   {
-    key: 'speechToText',
-    pkg: 'experimental-speech-to-text',
-    title: 'Experimental speech recognition providers',
-    mode: 'seam',
-    implementations: ['experimental-speech-to-text-sensevoice'],
-    consumers: ['experimental-api-speech-to-text'],
-    note: 'Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission.',
-  },
-  {
     key: 'agentTeams',
     pkg: 'agent-team',
     title: 'Agent Teams coordination domain',
     mode: 'core',
     consumers: ['tool-agent-team'],
     note: 'Owns the shared task DAG for a subagent tree; tool-agent-team contributes task controls.',
-  },
-  {
-    key: 'claudeCodeMods',
-    pkg: 'experimental-claude-code-mods',
-    title: 'Claude Code mods bridge',
-    mode: 'core',
-    note: 'Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote.',
-  },
-  {
-    key: 'inspector',
-    pkg: 'inspector',
-    title: 'Cross-realm runtime inspection',
-    mode: 'core',
-    note: 'Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API.',
   },
   {
     key: 'jobs',

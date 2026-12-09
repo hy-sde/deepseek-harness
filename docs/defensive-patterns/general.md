@@ -185,7 +185,7 @@ The judged condition: under one environment and one input, any of the three metr
 
 The baseline is the same path without the change under measurement — normally the native implementation that carries no measurement hook, not the previous implementation. Comparing old against new with the same hook attached on both sides dilutes the difference until it disappears: both sides pay the same overhead, so the measurement reports "no change" while both are slow.
 
-Measurement is owned by [benchmarks/](../../benchmarks/AGENTS.md), one directory per measured user path, and its scenarios are the entry point:
+Measurement is owned by `benchmarks/`, one directory per measured user path, and its scenarios are the entry point:
 
 ```sh
 # Run the owning scenario before and after the change; the numbers go into the PR.
