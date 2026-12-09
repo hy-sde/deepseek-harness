@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-cordis` 渲染历史生成插件卡片，并为进程内定义提供控制面板。用户可以操作程序消费者提供的定义；重启后持久化卡片仍可读取，但不会重建定义。新建 Creator 插件使用 Plugin Manager。
+`dsh-client-ui-cordis` 渲染历史生成插件卡片，并为进程内定义提供控制面板。用户可以操作程序消费者提供的定义；重启后持久化卡片仍可读取，但不会重建定义。已安装的 Creator 插件通过 profile 组合进入 profile；本包不提供安装入口。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本包与 Host 和 Client runner 组合，可渲染历史工具卡片，并在面板中操作程序注册的定义。新建 agent 插件使用 Plugin Manager；本包不提供模型变更工具。
+将本包与 Host 和 Client runner 组合，可渲染历史工具卡片，并在面板中操作程序注册的定义。agent 编写的插件通过 profile 组合进入 profile；本包不提供模型变更工具。
 
 ### 面板显示什么
 

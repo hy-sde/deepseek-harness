@@ -101,7 +101,7 @@ export function apply(ctx: Context): void {
 }
 ```
 
-`register(name, entry)` accepts every configured-entry field except `enabled` and applies the same validation. A registration lasts for the calling plugin's lifetime: disabling or uninstalling the plugin through the plugin manager unloads it, and the registration's disposal unmounts the server and withdraws its tools before the plugin's disposal settles. Values the server resolved stay in the credentials provider. A registered name must differ from every configured entry and every other registration; the registration and a later settings write both refuse a collision. Settings does not edit registered entries.
+`register(name, entry)` accepts every configured-entry field except `enabled` and applies the same validation. A registration lasts for the calling plugin's lifetime: disabling or uninstalling the plugin unloads it, and the registration's disposal unmounts the server and withdraws its tools before the plugin's disposal settles. Values the server resolved stay in the credentials provider. A registered name must differ from every configured entry and every other registration; the registration and a later settings write both refuse a collision. Settings does not edit registered entries.
 
 ### Observing and recovering
 

@@ -3,29 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/cli/reference/README.md
 /dsh-cli-behavior-reference:
-  en: abffba1bcc44698c
-  zh: d58c479481cfa5fe
+  en: dac2015591c02cfc
+  zh: b0621cec0de43960
 /dsh-cli-behavior-reference/profile-boot:
-  en: bbc7840b6eab6f06
-  zh: 9ee64b04095e13fe
+  en: a580c7e47822416e
+  zh: a3f083661bf16646
 /dsh-cli-behavior-reference/profile-boot/app-arguments:
-  en: aa7943e19df6a260
-  zh: 5b871ec621967977
+  en: 32b6026faaad8bb7
+  zh: 6bb6e64a30f38801
 /dsh-cli-behavior-reference/profile-boot/config-schema-dump:
   en: a356f8a68f3b3685
   zh: c718713b5d709295
 /dsh-cli-behavior-reference/startup-diagnostics:
   en: d6368bf97a02bd57
   zh: 2ab7888a108961ce
-/dsh-cli-behavior-reference/plugin-management:
-  en: 3e1f58f3f20e2a6c
-  zh: 62dadf6a19d01981
 /dsh-cli-behavior-reference/web-profile:
   en: ef88195bb5ba2e33
   zh: 6e40cae148d507ca
 /dsh-cli-behavior-reference/shared-deployment-behavior:
-  en: 939de96d778f6a33
-  zh: b408398666192052
+  en: ba4936f7d178eedf
+  zh: afc1aef7a7380180
 /dsh-cli-behavior-reference/source-execution:
   en: 0fd6c72ba9a7eb3b
   zh: 011c0ac4008ee480
