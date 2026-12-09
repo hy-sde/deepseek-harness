@@ -362,18 +362,21 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const continueButton = page.getByRole('button', { name: 'Continue' })
     await continueButton.waitFor({ timeout: HERO_TIMEOUT_MS })
     await continueButton.click()
-    // The credential onboarding paints over the tunnel like every other boot
-    // surface; the default 30 s locator timeout loses that race under load.
-    // The seeded preview has no DeepSeek credential, so the takeover dialog
-    // appears; dismissing it with "Configure later" reveals the composer.
+    // The credential step paints over the tunnel like every other boot surface;
+    // the default 30 s locator timeout loses that race under load. It need not
+    // appear at all, because the step ends itself when its readiness rules out a
+    // credential prompt, so the composer is what proves the notice is behind us
+    // and the takeover is dismissed only when the step did take its turn.
     const onboardingDialog = page.getByRole('dialog', { name: 'Add an API key to get started' })
     const configureLater = page.getByRole('button', { name: 'Configure later' })
-    await configureLater.or(onboardingDialog).first().waitFor({ timeout: HERO_TIMEOUT_MS })
+    const composer = page.locator(
+      '[data-composer-input][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]',
+    )
+    await configureLater.or(composer).first().waitFor({ timeout: HERO_TIMEOUT_MS })
     if ((await onboardingDialog.count()) > 0) {
       await configureLater.click()
     }
-    await page.locator('[data-composer-input][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')
-      .waitFor({ timeout: 30_000 })
+    await composer.waitFor({ timeout: 30_000 })
 
     const exercised = await page.evaluate(async ({ seededSessionId, seededSessionTitle }) => {
       type Result<T> = { result: { ok: true; value: T } | { ok: false; error: { code: string; message: string } } }
