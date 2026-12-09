@@ -28,6 +28,13 @@ import * as gitTransport from '../src/git-transport.ts'
 import { parse, parseDocument } from 'yaml'
 import { isolateGitCommandLineConfig } from './git-environment.ts'
 
+// No on-demand bundle ships in this fork, so the catalog is empty; the cases below
+// drive one by name and take it from this fixture instead.
+vi.mock('@deepseek-ai/dsh-official-bundles', async importOriginal => ({
+  ...(await importOriginal<typeof import('@deepseek-ai/dsh-official-bundles')>()),
+  OFFICIAL_ON_DEMAND_CATALOG: (await import('./official-catalog.fixture.ts')).FIXTURE_OFFICIAL_ON_DEMAND_CATALOG,
+}))
+
 // These cases install through real Git and pnpm, so the host's command-line configuration group must not reach their children.
 let restoreGitCommandLineConfig: () => void
 beforeAll(() => { restoreGitCommandLineConfig = isolateGitCommandLineConfig() })
