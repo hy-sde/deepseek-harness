@@ -1665,9 +1665,6 @@
       "@deepseek-ai/dsh-client-ui-plan/client": [
         "./packages/client/ui-plan/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-ui-plugin-manager/client": [
-        "./packages/client/ui-plugin-manager/lib/types/client/index.d.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-reference/client": [
         "./packages/client/ui-reference/lib/types/client/index.d.ts"
       ],

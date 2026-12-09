@@ -602,7 +602,6 @@
       "@deepseek-ai/dsh-client-ui-open-in-app/client": ["./packages/client/ui-open-in-app/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-permission-presets/client": ["./packages/client/ui-permission-presets/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-plan/client": ["./packages/client/ui-plan/src/client/index.ts"],
-      "@deepseek-ai/dsh-client-ui-plugin-manager/client": ["./packages/client/ui-plugin-manager/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-reference/client": ["./packages/client/ui-reference/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-secret-mask/client": ["./packages/client/ui-secret-mask/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-settings-agent-loop/client": ["./packages/client/ui-settings-agent-loop/src/client/index.ts"],
