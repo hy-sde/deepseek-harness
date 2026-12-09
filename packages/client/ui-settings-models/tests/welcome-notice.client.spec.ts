@@ -54,6 +54,11 @@ async function mount(
   const { mountComponent } = await import('@deepseek-ai/dsh-client-test-runtime')
   const appRoot = document.createElement('div')
   appRoot.id = 'root'
+  // The notice renders inside the product it blocks, so the fixture puts the
+  // composer behind it in the same root rather than beside a detached mount.
+  const composer = document.createElement('button')
+  composer.textContent = 'Composer'
+  appRoot.append(composer)
   document.body.append(appRoot)
   const mutate = vi.fn(mutateImpl)
   const api = {
@@ -83,9 +88,11 @@ async function mount(
     sources: { welcome: controller.store },
     t: (key: keyof typeof en) => zh[key],
   } as never as WelcomeNoticeProps
-  const mounted = await mountComponent(WelcomeNotice, props)
+  const mounted = await mountComponent(WelcomeNotice, props, { container: appRoot })
   await settle()
-  return { container: mounted.container, dispose: () => mounted.dispose(), complete, controller, mirror, mutate, appRoot }
+  return {
+    container: mounted.container, dispose: () => mounted.dispose(), complete, controller, mirror, mutate, appRoot, composer,
+  }
 }
 describe('WelcomeNotice', () => {
   it('uses the exact owner copy in both GUI locales', () => {
@@ -109,12 +116,26 @@ describe('WelcomeNotice', () => {
     expect(dialog.querySelectorAll('button')).toHaveLength(1)
     expect(screen.getByRole('button', { name: WELCOME_NOTICE_COPY.zh.continueLabel })).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: WELCOME_NOTICE_COPY.zh.title }))
-    expect(h.appRoot.inert).toBe(true)
 
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(document.querySelector('[class*="mask"]')!)
     expect(h.complete).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('blocks the product behind the notice without inerting its own action', async () => {
+    const h = await mount()
+    const button = await screen.findByRole('button', { name: WELCOME_NOTICE_COPY.zh.continueLabel })
+    await settle()
+    // jsdom does not enforce inert, so the ancestor attribute that made the
+    // browser deliver the click to the body is what this pins.
+    expect(button.closest('[inert]')).toBeNull()
+    expect(h.composer.hasAttribute('inert')).toBe(true)
+
+    fireEvent.click(button)
+    await settle()
+    expect(h.complete).toHaveBeenCalledOnce()
+    expect(h.composer.hasAttribute('inert')).toBe(false)
   })
 
   it('requires a fresh acknowledgement after the 0.1 notice', async () => {
