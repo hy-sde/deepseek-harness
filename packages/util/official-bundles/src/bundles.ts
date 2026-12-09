@@ -33,6 +33,11 @@ export const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts personalized recommendations itself
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.2-rc.5/personalized-recommendations-bundle-retired/guide.md)).
   '@deepseek-ai/dsh-personalized-recommendations',
+  // The trim's removed profile bundles, so a profile an earlier release created
+  // for one of those templates loses the rows instead of failing to start.
+  '@deepseek-ai/dsh-acp-app',
+  '@deepseek-ai/dsh-sdk-app',
+  '@deepseek-ai/dsh-sdk-minimal',
   // The trim's optional capability bundles, offered by no composition here.
   '@deepseek-ai/dsh-cua-bundle',
   '@deepseek-ai/dsh-cua-mcp',

@@ -56,7 +56,6 @@ Every package lives in exactly one group; new packages join existing groups, and
 | [`debug/`](debug/README.md) | DAP capability family: `ctx.dap` seam + the model-facing `debug` tool (breakpoints, stepping, evaluation) |
 | [`codebase-memory/`](codebase-memory/README.md) | Model-facing codebase-memory CLI tools: indexed knowledge-graph queries, traces, and ADRs over the local daemon |
 | [`skill/`](skill/README.md) | Skill capability family: provider registry, local provider, model-facing catalog/loader |
-| [`connector/`](connector/README.md) | Plugins connecting third-party services through existing capabilities |
 | [`compaction/`](compaction/README.md) | Compaction capability family: Service Definition + basic provider + command Consumer |
 | [`context/`](context/README.md) | Model-visible request context: workspace instructions, time context, references |
 | [`memory/`](memory/README.md) | Long-horizon memory family: `ctx.memory` bank, compaction-time extraction, and retain/recall tools |

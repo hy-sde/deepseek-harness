@@ -57,8 +57,56 @@ export interface RetiredDeepSeekSearchLlmRequestEventData {
   }
 }
 
+/**
+ * Payload of a retained `hook/invoked` event, kept field for field as the
+ * removed hook protocol declared it. `dialect` names the removed bridges that
+ * stamped it; no plugin in this repository writes the event.
+ */
+export interface RetiredHookInvokedEventData {
+  /** The open turn the invocation lived inside. */
+  turn: number
+  /** The hook point the bridge ran (`PreToolUse`, `Stop`, …). */
+  point: string
+  /** The removed bridge that ran it. */
+  dialect: 'claude-code' | 'codex'
+  /** The matcher-group pattern; absent means the group matched everything. */
+  matcher?: string
+  /** Stable id correlating the invocation with its `hook/result`. */
+  handlerId: string
+}
+
+/** Payload of a retained `hook/result` event, kept field for field as the removed hook protocol declared it. */
+export interface RetiredHookResultEventData {
+  /** The open turn the invocation lived inside. */
+  turn: number
+  /** The hook point the bridge ran (`PreToolUse`, `Stop`, …). */
+  point: string
+  /** Stable id correlating the result with its `hook/invoked`. */
+  handlerId: string
+  /** The parsed decision, `stop` for `continue:false`, or `pass`. */
+  decision: string
+  /** Process exit code of the hook command; absent when it did not run. */
+  exitCode?: number
+  /** Bounded, trimmed stderr summary; absent when the command wrote none. */
+  stderrSummary?: string
+  /** Wall-clock runtime of the hook command. */
+  durationMs: number
+}
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
+    /**
+     * A hook command ran at a hook point, recorded by the removed hook
+     * protocol as a log-only audit event. Retained so Sessions written before
+     * that producer was removed still decode.
+     */
+    'hook/invoked': RetiredHookInvokedEventData
+    /**
+     * The outcome of the `hook/invoked` it pairs with by `handlerId`, recorded
+     * by the removed hook protocol. Retained so Sessions written before that
+     * producer was removed still decode.
+     */
+    'hook/result': RetiredHookResultEventData
     /**
      * Records that the removed `session-log-deepseek` producer's endpoint
      * accepted one delivery through `throughSeq`. Retained so Sessions written

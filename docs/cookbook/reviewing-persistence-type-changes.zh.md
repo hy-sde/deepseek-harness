@@ -57,14 +57,14 @@ pnpm --silent run persistence-review --before .artifacts/base.schema.json --afte
 ```json
 {
   "en": {
-    "summary": "Makes the persisted hook audit decision optional.",
-    "compatibility": "Existing records remain valid. Hook execution consumes HookOutput instead of replaying this audit field. Producers still write decisions, and absence does not imply pass.",
-    "verification": "pnpm exec vitest run packages/experimental/hook-protocol/tests/events.spec.ts: 10 tests passed."
+    "summary": "Makes a persisted audit decision optional.",
+    "compatibility": "Existing records remain valid. The consumer recomputes the decision from its own output instead of replaying this audit field. Producers still write decisions, and absence does not imply pass.",
+    "verification": "pnpm exec vitest run packages/session/session-format-v0-to-v1/tests/validation.spec.ts: 24 tests passed."
   },
   "zh": {
-    "summary": "将持久化的钩子审计决策改为可选。",
-    "compatibility": "已有记录仍然有效。钩子执行消费 HookOutput，不回放此审计字段。写入方仍然记录决策，缺失不代表 pass。",
-    "verification": "pnpm exec vitest run packages/experimental/hook-protocol/tests/events.spec.ts：10 个测试通过。"
+    "summary": "将持久化的审计决策改为可选。",
+    "compatibility": "已有记录仍然有效。消费方根据自身输出重新计算决策，不回放此审计字段。写入方仍然记录决策，缺失不代表 pass。",
+    "verification": "pnpm exec vitest run packages/session/session-format-v0-to-v1/tests/validation.spec.ts：24 个测试通过。"
   }
 }
 ```

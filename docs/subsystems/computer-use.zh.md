@@ -4,8 +4,6 @@
 
 计算机操作让模型通过配置的提供方观察并操作本地桌面。DSH 的共享能力称为 **computer use（计算机操作）**；**Cua Driver** 是上游实现的名称。
 
-Computer Use 是适用于 macOS 和 Windows 的可选实验性插件组合。
-
 两个原生提供方都通过共享 CUA 库检查配置中指定或已保存的应用授权。需要用户决定时，共享库通过 User Questions 询问用户。
 
 CUA provider 通过 `ctx.cuaAccess` 提供系统权限状态、用户主动申请和应用授权撤销。`权限页面`投影这些控件；app/window 操作在分派前执行 provider 的授权检查。
@@ -19,21 +17,9 @@ CUA provider 通过 `ctx.cuaAccess` 提供系统权限状态、用户主动申�
 
 调用共享对象 API 时，通过 `connectCua` 连接，选择应用后用 `app.getWindows()` 和 `app.getWindow(windowId)` 选择要截图或进行鼠标操作的窗口。辅助功能操作使用该应用句柄最近一次读取的树中的元素 ID。提供方通过 `getCapabilities()` 声明键盘输入支持的范围，以及是否支持应用级辅助功能。
 
-## 向其他 harness 提供 Computer Use
-
-Computer Use MCP 服务器是随安装提供的可选组合包，独立组成 `cua-mcp` profile；只选它的 profile manifest 就是全部设置。`dsh --profile cua-mcp` 向一个 MCP 客户端（如 Codex 或 Claude Code）提供 `cua_get_api_reference`、`cua_run_code` 和 `cua_reset`；每个连接拥有一个 Agent，其程序保留应用与窗口对象，授权可无人值守放行或作为 elicitation 转发给客户端。该 profile 不运行模型回合，其 Session 中不记录根工具调用。
-
 ## 选择提供方
 
-在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。Computer Use 组合在原生 Windows 上选择 Windows 提供方。自定义组合也可以直接挂载提供方。
-
-| 提供方 | 运行时 |
-|---|---|
-| Windows CUA | 使用 Windows UI Automation 的 .NET helper |
-| Cua Driver MCP | 通过 MCP 连接已安装的 `cua-driver` 可执行文件 |
-| Cua Driver 原生 | 随 npm 依赖安装的平台原生运行时 |
-
-两个 Cua Driver 提供方都是公开发布到 npm 的实验性包。显式挂载其中一个即可使用它的上游工具目录。共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
+在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。本交付不随附任何提供方：CUA 组合包、两个原生 Cua Driver 提供方以及 `cua-mcp` profile 都不在其中。需要该能力的部署自行向共享服务挂载提供方；共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
 
 ## 生命周期和桌面共享
 

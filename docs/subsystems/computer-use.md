@@ -4,8 +4,6 @@ English | [中文](computer-use.zh.md)
 
 Computer use lets a model observe and operate the local desktop through a configured provider. The shared DSH capability is called **computer use**; **Cua Driver** names the upstream implementation.
 
-Computer Use is an optional experimental bundle for macOS and Windows.
-
 Both native providers use the shared CUA library to check configured and saved application grants. When a decision is needed, the library asks the user through User Questions.
 
 The CUA provider owns `ctx.cuaAccess` for system-permission status, explicit system requests, and application revocation. Its permission page projects these controls; app/window operations enforce the provider's consent policy before dispatch.
@@ -19,21 +17,9 @@ The CUA provider owns `ctx.cuaAccess` for system-permission status, explicit sys
 
 The shared object API uses `connectCua` to select an application, then `app.getWindows()` and `app.getWindow(windowId)` to select a window for screenshots and pointer input. Accessibility operations use element IDs from the latest tree for that application handle. Providers declare keyboard scopes and application-level accessibility in `getCapabilities()`.
 
-## Serve Computer Use to another harness
-
-Computer use MCP server is a shipped optional bundle that composes the standalone `cua-mcp` profile; a profile manifest that selects it alone is the whole setup. `dsh --profile cua-mcp` serves `cua_get_api_reference`, `cua_run_code`, and `cua_reset` to one MCP client such as Codex or Claude Code; each connection owns one Agent whose programs retain application and window objects, and consent is granted unattended or forwarded to the client as an elicitation. The profile runs no model turn and records no root tool calls in its Session.
-
 ## Choose a provider
 
-Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. The Computer Use bundle selects the Windows provider on native Windows. Custom compositions can also mount a provider directly.
-
-| Provider | Runtime |
-|---|---|
-| Windows CUA | .NET helper using Windows UI Automation |
-| Cua Driver MCP | An already installed `cua-driver` executable connected through MCP |
-| Cua Driver native | The platform-native runtime installed with the npm dependency |
-
-The two Cua Driver providers are public experimental npm packages. Mount one explicitly to expose its upstream tool catalog. The shared service registers only a name and rejects any second provider, including another instance with the same name. It has no common desktop-operation methods or model-controlled selector.
+Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. No provider ships with this distribution: the CUA bundle, the native Cua Driver providers, and the `cua-mcp` profile are not included. A deployment that needs one mounts its own provider against the shared service, which registers only a name and rejects any second provider, including another instance with the same name. It has no common desktop-operation methods or model-controlled selector.
 
 ## Lifetime and desktop sharing
 

@@ -39,7 +39,12 @@ export type { SystemSurfaceNode, SessionSurface, SurfaceFoldReplacement, Surface
 export { deriveEventMessage, foldSurface, isAppendSurfaceEvent, isReplacementSurfaceEvent, isSurfaceEvent, isSurfaceEligibleType } from './surface.ts'
 export { canonicalHeader, foldRequestHeader, headerEquals } from './request-header.ts'
 export { KNOWN_SESSION_EVENT_TYPES } from './known-event-types.ts'
-export type { RetiredSessionLogDeliveryAcceptedEventData, RetiredDeepSeekSearchLlmRequestEventData } from './retired-events.ts'
+export type {
+  RetiredSessionLogDeliveryAcceptedEventData,
+  RetiredDeepSeekSearchLlmRequestEventData,
+  RetiredHookInvokedEventData,
+  RetiredHookResultEventData,
+} from './retired-events.ts'
 export { buildSessionHeader, needsInheritedSeedMarker, validateSessionLog } from './validation.ts'
 
 declare module '@deepseek-ai/cordis' {

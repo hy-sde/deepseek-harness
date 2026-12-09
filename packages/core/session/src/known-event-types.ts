@@ -41,6 +41,8 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'feedback/record',
   'goal/change',
   'graph/change',
+  'hook/invoked',
+  'hook/result',
   'image/offload',
   'job/registered',
   'job/settled',

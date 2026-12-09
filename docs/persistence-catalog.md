@@ -43,6 +43,8 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:feedback/record` | event | `b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8` | [`{ type: "feedback/record" }`](#persistence-type-sha256-b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8) |
 | `event:goal/change` | event | `763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d` | [`{ type: "goal/change" }`](#persistence-type-sha256-763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d) |
 | `event:graph/change` | event | `d38454ae5ba07b11a92a88ce553df6781853437d4913f4a4020298af3b8e3263` | [`{ type: "graph/change" }`](#persistence-type-sha256-d38454ae5ba07b11a92a88ce553df6781853437d4913f4a4020298af3b8e3263) |
+| `event:hook/invoked` | event | `8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0` | [`{ type: "hook/invoked" }`](#persistence-type-sha256-8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0) |
+| `event:hook/result` | event | `e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4` | [`{ type: "hook/result" }`](#persistence-type-sha256-e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4) |
 | `event:image/offload` | event | `b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e` | [`{ type: "image/offload" }`](#persistence-type-sha256-b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e) |
 | `event:job/registered` | event | `f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1` | [`{ type: "job/registered" }`](#persistence-type-sha256-f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1) |
 | `event:job/settled` | event | `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf` | [`{ type: "job/settled" }`](#persistence-type-sha256-edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf) |
@@ -603,6 +605,38 @@ Source: [`packages/goal/goal/src/domain.ts:66`](../packages/goal/goal/src/domain
 
 Source: [`packages/graph/graph-projection/src/types.ts:102`](../packages/graph/graph-projection/src/types.ts)
 
+### `hook/*`
+
+<a id="hookinvoked--log-only"></a>
+
+#### `hook/invoked` — log-only
+
+```ts persistence-catalog
+/**
+ * A hook command ran at a hook point, recorded by the removed hook
+ * protocol as a log-only audit event. Retained so Sessions written before
+ * that producer was removed still decode.
+ */
+'hook/invoked': RetiredHookInvokedEventData
+```
+
+Source: [`packages/core/session/src/retired-events.ts:103`](../packages/core/session/src/retired-events.ts)
+
+<a id="hookresult--log-only"></a>
+
+#### `hook/result` — log-only
+
+```ts persistence-catalog
+/**
+ * The outcome of the `hook/invoked` it pairs with by `handlerId`, recorded
+ * by the removed hook protocol. Retained so Sessions written before that
+ * producer was removed still decode.
+ */
+'hook/result': RetiredHookResultEventData
+```
+
+Source: [`packages/core/session/src/retired-events.ts:109`](../packages/core/session/src/retired-events.ts)
+
 ### `image/*`
 
 <a id="imageoffload--log-only"></a>
@@ -885,7 +919,7 @@ Source: [`packages/session/session-title-llm/src/index.ts:63`](../packages/sessi
 'session-log-deepseek/delivery-accepted': RetiredSessionLogDeliveryAcceptedEventData
 ```
 
-Source: [`packages/core/session/src/retired-events.ts:67`](../packages/core/session/src/retired-events.ts)
+Source: [`packages/core/session/src/retired-events.ts:115`](../packages/core/session/src/retired-events.ts)
 
 ### `step/*`
 
@@ -1316,7 +1350,7 @@ Source: [`packages/core/session/src/types.ts:326`](../packages/core/session/src/
 'web/deepseek-search-llm-request': RetiredDeepSeekSearchLlmRequestEventData
 ```
 
-Source: [`packages/core/session/src/retired-events.ts:73`](../packages/core/session/src/retired-events.ts)
+Source: [`packages/core/session/src/retired-events.ts:121`](../packages/core/session/src/retired-events.ts)
 
 ### `working-directory/*`
 
@@ -1625,6 +1659,14 @@ SHA-256: `9f1b07ed49bb8f50b6fe3c2357f88357a473e4b5889c7afc327caca8df37d659`
 
 `"claimed"`
 
+<a id="persistence-type-sha256-aff60ef947c18b012644852bdd0d5bfe72065e061dd563787c76c646b4a10f6b"></a>
+
+### `"claude-code"`
+
+SHA-256: `aff60ef947c18b012644852bdd0d5bfe72065e061dd563787c76c646b4a10f6b`
+
+`"claude-code"`
+
 <a id="persistence-type-sha256-e7e154d47d5fbc5366330fb4dade1f108c6dfe4335044d21ded14b7bf1dce084"></a>
 
 ### `"clear"`
@@ -1640,6 +1682,14 @@ SHA-256: `e7e154d47d5fbc5366330fb4dade1f108c6dfe4335044d21ded14b7bf1dce084`
 SHA-256: `9df8d793138536bf45660b8371e8f438ea8c64ab8fb0d84ad96464b26eb7b8be`
 
 `"closed"`
+
+<a id="persistence-type-sha256-15495614ccfa9cbdeefb0ec2abd76406435f4c6ff3dae42acae8e09ef42025c9"></a>
+
+### `"codex"`
+
+SHA-256: `15495614ccfa9cbdeefb0ec2abd76406435f4c6ff3dae42acae8e09ef42025c9`
+
+`"codex"`
 
 <a id="persistence-type-sha256-8cdd3fdd295cee53035de16a1b23411716f75e9f994fe9510cac5d7fef605c76"></a>
 
@@ -2000,6 +2050,22 @@ SHA-256: `20e35cdfaea47e84376bc5ff18308961e44ddfe5905f40277c7782dfc38a88f1`
 SHA-256: `dbdafceb9a900183cccc80596498d386f3bf7bddead2b8cfde68453aa4739edc`
 
 `"hook"`
+
+<a id="persistence-type-sha256-b9305f0ea75ccd6a6061c27fde19f2ab85534f9f3c1a717b573b077ebae0f611"></a>
+
+### `"hook/invoked"`
+
+SHA-256: `b9305f0ea75ccd6a6061c27fde19f2ab85534f9f3c1a717b573b077ebae0f611`
+
+`"hook/invoked"`
+
+<a id="persistence-type-sha256-a3a259a1aa5401af786ce08c4a8419681d3000d73467991b5fc563389bc4ebd2"></a>
+
+### `"hook/result"`
+
+SHA-256: `a3a259a1aa5401af786ce08c4a8419681d3000d73467991b5fc563389bc4ebd2`
+
+`"hook/result"`
 
 <a id="persistence-type-sha256-fb8b6a2e53cb9cf44c551176de0fb77d1ddc60037b99a891ff8a860b6d5c29a0"></a>
 
@@ -4750,6 +4816,48 @@ Sources: [`packages/core/session/src/retired-events.ts:29`](../packages/core/ses
 | `body` | required | [`{ max_tokens, messages, model, thinking?, … }`](#persistence-type-sha256-9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee) |
 | `endpoint` | required | `string` |
 
+<a id="persistence-type-sha256-119abe2b9c0b2f46ecb31d82b9acba4d4b30e049f655e2475e8b4ae12d5a9e25"></a>
+
+<a id="persistence-type-packagescoresessionsrcretired-eventstsretiredhookinvokedeventdata"></a>
+
+<a id="persistence-type-retiredhookinvokedeventdata"></a>
+
+### `RetiredHookInvokedEventData`
+
+SHA-256: `119abe2b9c0b2f46ecb31d82b9acba4d4b30e049f655e2475e8b4ae12d5a9e25`
+
+Sources: [`packages/core/session/src/retired-events.ts:65`](../packages/core/session/src/retired-events.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `dialect` | required | [`union (2 variants)`](#persistence-type-sha256-a6b41f5bede8094d7bf635be5d69b1bd7a25e006ca9cf9415bceb9322f1a7feb) |
+| `handlerId` | required | `string` |
+| `matcher` | optional | `string` |
+| `point` | required | `string` |
+| `turn` | required | `number` |
+
+<a id="persistence-type-sha256-8ad45ad053b4d89f8865c17cc9ff3b8748e86045f3f0fb816269a34af2619141"></a>
+
+<a id="persistence-type-packagescoresessionsrcretired-eventstsretiredhookresulteventdata"></a>
+
+<a id="persistence-type-retiredhookresulteventdata"></a>
+
+### `RetiredHookResultEventData`
+
+SHA-256: `8ad45ad053b4d89f8865c17cc9ff3b8748e86045f3f0fb816269a34af2619141`
+
+Sources: [`packages/core/session/src/retired-events.ts:79`](../packages/core/session/src/retired-events.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `decision` | required | `string` |
+| `durationMs` | required | `number` |
+| `exitCode` | optional | `number` |
+| `handlerId` | required | `string` |
+| `point` | required | `string` |
+| `stderrSummary` | optional | `string` |
+| `turn` | required | `number` |
+
 <a id="persistence-type-sha256-8bb8c3751a6ce64b61aba1ec7ae798c00a5803c4d868a0430873216c6569ed52"></a>
 
 <a id="persistence-type-packagescoresessionsrcretired-eventstsretiredsessionlogdeliveryacceptedeventdata"></a>
@@ -4843,7 +4951,7 @@ Sources: [`packages/schedule/schedule/src/types.ts:206`](../packages/schedule/sc
 
 <a id="persistence-type-sha256-5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphprojection"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphprojection"></a>
 
 <a id="persistence-type-sessiongraphprojection"></a>
 
@@ -4851,7 +4959,7 @@ Sources: [`packages/schedule/schedule/src/types.ts:206`](../packages/schedule/sc
 
 SHA-256: `5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:29`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4867,7 +4975,7 @@ Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/g
 
 <a id="persistence-type-sha256-7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkentry"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkentry"></a>
 
 <a id="persistence-type-sessiongraphworkentry"></a>
 
@@ -4875,7 +4983,7 @@ Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/g
 
 SHA-256: `7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:25`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:15`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4895,7 +5003,7 @@ Array of [`SessionGraphWorkEntry`](#persistence-type-sha256-7af44dcb72f46385fd62
 
 <a id="persistence-type-sha256-156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkstatus"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkstatus"></a>
 
 <a id="persistence-type-sessiongraphworkstatus"></a>
 
@@ -4903,7 +5011,7 @@ Array of [`SessionGraphWorkEntry`](#persistence-type-sha256-7af44dcb72f46385fd62
 
 SHA-256: `156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:16`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:13`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 One of:
 
@@ -6050,6 +6158,17 @@ One of:
 - [`{ compactionId, llmStreamCall, maxTokens?, model, … }`](#persistence-type-sha256-a99ec0993c62c058e50af9f68922202a3b54f5e259bc2abf1915a73381d2316d)
 - [`{ compactionId, maxTokens?, model, provider, … }`](#persistence-type-sha256-576a2de8355eb09850963ff5953420b172e274d9283666eb7d889097db120796)
 
+<a id="persistence-type-sha256-a6b41f5bede8094d7bf635be5d69b1bd7a25e006ca9cf9415bceb9322f1a7feb"></a>
+
+### `union (2 variants)`
+
+SHA-256: `a6b41f5bede8094d7bf635be5d69b1bd7a25e006ca9cf9415bceb9322f1a7feb`
+
+One of:
+
+- `"claude-code"`
+- `"codex"`
+
 <a id="persistence-type-sha256-5776e5553ff2dfe3f5bc202dbb1e7c9f93e35a531aebb7764c23b2b6153b2ccc"></a>
 
 <a id="persistence-type-sessioneventenvelope"></a>
@@ -6701,7 +6820,7 @@ Sources: [`packages/llm/llm/src/types.ts:168`](../packages/llm/llm/src/types.ts)
 
 SHA-256: `d6ef5e94d2494ba08a7abef6a0d6dc6c0b3aae756b83d713f30c4d8fd90593c1`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:102`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:88`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6824,7 +6943,7 @@ Sources: [`packages/core/session/src/types.ts:443`](../packages/core/session/src
 
 SHA-256: `2974e643cf25df760e9d69198ec1c83d6a965d517d8d4185ceced2033875f1bd`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:49`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:38`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8814,6 +8933,38 @@ SHA-256: `d38454ae5ba07b11a92a88ce553df6781853437d4913f4a4020298af3b8e3263`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"graph/change"` |
+
+<a id="persistence-type-sha256-8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0"></a>
+
+<a id="persistence-type-eventhookinvoked"></a>
+
+### `{ type: "hook/invoked" }`
+
+SHA-256: `8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`RetiredHookInvokedEventData`](#persistence-type-sha256-119abe2b9c0b2f46ecb31d82b9acba4d4b30e049f655e2475e8b4ae12d5a9e25) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"hook/invoked"` |
+
+<a id="persistence-type-sha256-e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4"></a>
+
+<a id="persistence-type-eventhookresult"></a>
+
+### `{ type: "hook/result" }`
+
+SHA-256: `e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`RetiredHookResultEventData`](#persistence-type-sha256-8ad45ad053b4d89f8865c17cc9ff3b8748e86045f3f0fb816269a34af2619141) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"hook/result"` |
 
 <a id="persistence-type-sha256-b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e"></a>
 
