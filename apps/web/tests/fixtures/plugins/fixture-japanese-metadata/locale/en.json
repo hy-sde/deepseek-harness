@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Japanese metadata fixture",
+    "description": "Test bundle whose plugin card reads its Japanese title and description from package locale resources."
+  }
+}

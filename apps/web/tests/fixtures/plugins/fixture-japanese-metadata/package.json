@@ -1,0 +1,16 @@
+{
+  "name": "@fixture/japanese-metadata",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Fixture bundle that carries Japanese package metadata.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}
