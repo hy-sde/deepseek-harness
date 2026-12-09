@@ -150,7 +150,9 @@ describe('AppFrameEffect', () => {
     const mask = container.querySelector(`.${cssFrame.drawerMask}`)
     expect(mask?.getAttribute('data-sidebar-mask')).toBe('')
     expect(mask?.getAttribute('aria-hidden')).toBe('true')
-    expect(container.querySelector(`.${cssFrame.sidebarCol}`)?.hasAttribute('inert')).toBe(true)
+    // A dialog hosted inside the drawer (Settings) must stay usable: an inert column blocks hit
+    // testing for top-layer descendants, so the collapsed drawer relies on visibility alone.
+    expect(container.querySelector(`.${cssFrame.sidebarCol}`)?.hasAttribute('inert')).toBe(false)
   })
 
   it('mounts the DocumentTitle child and forwards the product title', async () => {

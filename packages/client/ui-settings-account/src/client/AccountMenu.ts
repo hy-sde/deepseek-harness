@@ -27,9 +27,10 @@ export const AccountMenu = Html.component({
   init: () => false,
   update: ($, message) => {
     if (message._tag === 'Toggle') return !$.model
-    if (message._tag === 'Focused') return $.model
     if (message._tag === 'Close') return false
-    $.props.openSettings()
+    // The panel records the launcher as the focus it restores when it closes, so the
+    // launcher must own focus before the panel mounts rather than after it.
+    if (message._tag === 'Focused') { $.props.openSettings(); return $.model }
     return $.set(false).run(HtmlCommand.focus(TriggerRef, () => Message.Focused()))
   },
   view: (h, open) => {

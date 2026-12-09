@@ -163,7 +163,7 @@ function settingsPanel<Msg>(
           ),
         ),
         h.div.class(css.options).children(
-          active === undefined ? null : props.renderFactorySlot(h, 'settings.section.view', { id: active, close: () => onClose }),
+          active === undefined ? null : props.renderFactorySlot(h, 'settings.section.view', { id: active, close: props.actions.close }),
         ),
       ),
   )

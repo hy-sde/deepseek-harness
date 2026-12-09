@@ -289,11 +289,14 @@ export const AppFrameEffect = Html.component({
         .on('click', () => ({ _tag: 'ToggleSidebar' }))
         .children()
       : undefined
+    // The collapsed drawer is hidden with `visibility: hidden`, which already removes it from the
+    // accessibility tree and the tab order. Marking the column inert as well makes every top-layer
+    // dialog hosted inside it unusable: the Settings panel lives in the drawer, and an inert ancestor
+    // blocks its hit testing even though the popover paints above the page.
     const sidebarCol = h
       .div
       .class(css.sidebarCol)
       .style(props.drawer ? { width: `${props.sidebarWidth}px` } : {})
-      .attr('inert', props.drawer && props.sidebarCollapsed ? '' : undefined)
       .children(props.renderSidebar(h, undefined, {
         collapsed: props.sidebarCollapsed,
         width: props.drawer ? props.sidebarWidth : cols.sidebar,

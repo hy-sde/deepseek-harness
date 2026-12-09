@@ -156,7 +156,12 @@ describe('web e2e: settings modal and General preferences', () => {
     await linkPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(linkPage, 'zh')
     const dialog = linkPage.getByRole('dialog', { name: '设置', exact: true })
-    const sections = await dialog.getByRole('navigation').getByRole('button').allTextContents()
+    const cells = dialog.getByRole('navigation').getByRole('button')
+    // The navigation fills from the Host's section registry after the panel opens, so
+    // read the labels only once the entries this scenario names have arrived.
+    await expect.poll(() => cells.allTextContents(), { timeout: 10_000 })
+      .toEqual(expect.arrayContaining(['模型', '插件管理', 'Agent 预设']))
+    const sections = await cells.allTextContents()
     // The entry holds the position between Models and Agent presets.
     expect(sections.indexOf('插件管理')).toBe(sections.indexOf('模型') + 1)
     expect(sections.indexOf('Agent 预设')).toBe(sections.indexOf('插件管理') + 1)
@@ -1041,7 +1046,9 @@ describe('web e2e: Host-backed collapse timing preference', () => {
       .toBe(copy.theme === 'dark')
     const timing = dialog.getByText(copy.title, { exact: true }).locator('../..')
     expect(await timing.count()).toBe(1)
-    expect(await timing.evaluate(element => element.previousElementSibling?.textContent)).toContain(copy.details)
+    // Each row sits in its own `display: contents` wrapper, so adjacency is read between the wrappers.
+    expect(await timing.locator('..').evaluate(wrapper => wrapper.previousElementSibling?.textContent))
+      .toContain(copy.details)
     await timing.getByText(copy.description, { exact: true }).waitFor()
     await timing.getByRole('button', { name: copy.completion, exact: true }).waitFor()
     let screenshotDir: string | undefined

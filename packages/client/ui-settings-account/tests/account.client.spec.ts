@@ -41,6 +41,21 @@ it.each([en, zh, ja])('offers only Settings from the launcher menu', async (copy
   expect(document.activeElement).toBe(screen.getByRole('button', { name: copy.menu }))
 })
 
+it('hands focus back to the launcher before it opens Settings', async () => {
+  // The panel records the launcher as the focus it restores when it closes, so a
+  // selection that opens the panel must move focus first and open second.
+  const focusedAtOpen: (Element | null)[] = []
+  const openSettings = vi.fn(() => { focusedAtOpen.push(document.activeElement) })
+  await mountMenu(propsOf(en, { openSettings }))
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  await settle()
+  fireEvent.click(screen.getAllByRole('menuitem')[0]!)
+  await settle()
+  expect(openSettings).toHaveBeenCalledOnce()
+  expect(focusedAtOpen).toHaveLength(1)
+  expect(focusedAtOpen[0]).toBe(screen.getByRole('button', { name: en.menu }))
+})
+
 it.each([false, true])('keeps the rail flag on the icon-only trigger (wide: %s)', async (wide) => {
   await mountMenu(propsOf(en, { wide }))
   const trigger = screen.getByRole('button', { name: en.menu })

@@ -77,14 +77,31 @@
 }
 
 /* Full-viewport layer (figma Mask 501:29946 #000@24%): mask tokens match the
-   Modal primitive (--dsw-alias-bg-mask-1 + --dsw-mask-blur). */
+   Modal primitive (--dsw-alias-bg-mask-1 + --dsw-mask-blur). The element is a
+   popover, whose user-agent rule adds a border, padding, margin and an opaque
+   fill; without these resets the layer shrinks its content box by 13px at the
+   default font size, so the panel stops filling a phone viewport. */
 .overlay {
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
+  /* A narrow window's collapsed sidebar hides its drawer with `visibility:
+     hidden`, which the panel inherits even though the popover paints in the top
+     layer; the panel states its own so a drawer collapse cannot hide it. */
+  visibility: visible;
 }
 
 /* The full-viewport overlay blocks background clicks above the painted mask too. */
