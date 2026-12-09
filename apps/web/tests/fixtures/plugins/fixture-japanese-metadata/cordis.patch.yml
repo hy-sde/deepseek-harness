@@ -1,0 +1,4 @@
+# Web e2e fixture bundle whose package resources carry Japanese display metadata.
+- insert:
+    - id: fixture-japanese-metadata
+      name: '@fixture/japanese-metadata'
