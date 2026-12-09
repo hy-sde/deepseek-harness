@@ -1784,6 +1784,264 @@
       ],
       "@deepseek-ai/dsh-yaml": [
         "./packages/util/yaml/src"
+      ],
+      "@deepseek-ai/dsh-app-boot/worker/profile-resolution-bootstrap": [
+        "./packages/boot/app-boot/src/profile-resolution/worker-bootstrap.ts"
+      ],
+      "@deepseek-ai/dsh-av/service": [
+        "./packages/av/av/src/service.ts"
+      ],
+      "@deepseek-ai/dsh-av/types": [
+        "./packages/av/av/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-browser/aria": [
+        "./packages/browser/browser/src/aria.ts"
+      ],
+      "@deepseek-ai/dsh-browser/relay": [
+        "./packages/browser/browser/src/relay/index.ts"
+      ],
+      "@deepseek-ai/dsh-browser/stealth": [
+        "./packages/browser/browser/src/stealth.ts"
+      ],
+      "@deepseek-ai/dsh-browser/types": [
+        "./packages/browser/browser/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-client-connection/client": [
+        "./packages/client/connection/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-locale/client": [
+        "./packages/client/locale/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-modules/client": [
+        "./packages/client/modules/src/client/index.ts"
+      ],
+      "@deepseek-ai/dsh-client-shortcuts/client": [
+        "./packages/client/shortcuts/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-agent-preset/client": [
+        "./packages/client/ui-agent-preset/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-attachment/client": [
+        "./packages/client/ui-attachment/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-brand-official/client": [
+        "./packages/client/ui-brand-official/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-commands/client": [
+        "./packages/client/ui-commands/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-connector-account/client": [
+        "./packages/client/ui-connector-account/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-deliverables/client": [
+        "./packages/client/ui-deliverables/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-directory-picker-browse/client": [
+        "./packages/client/ui-directory-picker-browse/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-directory-picker-native/client": [
+        "./packages/client/ui-directory-picker-native/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-goal/client": [
+        "./packages/client/ui-goal/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-input-trigger/client": [
+        "./packages/client/ui-input-trigger/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-model-selection/client": [
+        "./packages/client/ui-model-selection/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-open-in-app/client": [
+        "./packages/client/ui-open-in-app/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-permission-presets/client": [
+        "./packages/client/ui-permission-presets/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-plan/client": [
+        "./packages/client/ui-plan/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-plugin-manager/client": [
+        "./packages/client/ui-plugin-manager/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-reference/client": [
+        "./packages/client/ui-reference/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-secret-mask/client": [
+        "./packages/client/ui-secret-mask/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings-agent-loop/client": [
+        "./packages/client/ui-settings-agent-loop/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings-general/client": [
+        "./packages/client/ui-settings-general/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings-models/client": [
+        "./packages/client/ui-settings-models/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings-shell/client": [
+        "./packages/client/ui-settings-shell/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings-subagent/client": [
+        "./packages/client/ui-settings-subagent/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-settings/client": [
+        "./packages/client/ui-settings/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-shortcuts/client": [
+        "./packages/client/ui-shortcuts/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-sidebar/client": [
+        "./packages/client/ui-sidebar/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-skill/client": [
+        "./packages/client/ui-skill/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-subagent/client": [
+        "./packages/client/ui-subagent/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-theme/client": [
+        "./packages/client/ui-theme/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-tool/client": [
+        "./packages/client/ui-tool/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-trajectory/client": [
+        "./packages/client/ui-trajectory/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-user-questions/client": [
+        "./packages/client/ui-user-questions/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-wiki/client": [
+        "./packages/client/ui-wiki/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-workflow-run/client": [
+        "./packages/client/ui-workflow-run/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-workspace/client": [
+        "./packages/client/ui-workspace/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-experimental-webworker-runtime/worker": [
+        "./packages/experimental/webworker-runtime/src/worker.ts"
+      ],
+      "@deepseek-ai/dsh-git/conventional": [
+        "./packages/git/git/src/conventional/index.ts"
+      ],
+      "@deepseek-ai/dsh-git/diff": [
+        "./packages/git/git/src/diff.ts"
+      ],
+      "@deepseek-ai/dsh-git/lock-files": [
+        "./packages/git/git/src/lock-files.ts"
+      ],
+      "@deepseek-ai/dsh-git/repo-lock": [
+        "./packages/git/git/src/repo-lock.ts"
+      ],
+      "@deepseek-ai/dsh-git/service": [
+        "./packages/git/git/src/service.ts"
+      ],
+      "@deepseek-ai/dsh-git/topo-sort": [
+        "./packages/git/git/src/topo-sort.ts"
+      ],
+      "@deepseek-ai/dsh-git/types": [
+        "./packages/git/git/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-git/vcs": [
+        "./packages/git/git/src/vcs.ts"
+      ],
+      "@deepseek-ai/dsh-git/worktree": [
+        "./packages/git/git/src/worktree.ts"
+      ],
+      "@deepseek-ai/dsh-host-directory-picker-native/worker": [
+        "./packages/host/directory-picker-native/src/win32-dialog-worker.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/conflict": [
+        "./packages/fs/internal-urls/src/conflict.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/gh": [
+        "./packages/fs/internal-urls/src/gh.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/issue-pr": [
+        "./packages/fs/internal-urls/src/issue-pr.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/parse": [
+        "./packages/fs/internal-urls/src/parse.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/router": [
+        "./packages/fs/internal-urls/src/router.ts"
+      ],
+      "@deepseek-ai/dsh-internal-urls/types": [
+        "./packages/fs/internal-urls/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-mcp-account/types": [
+        "./packages/mcp/mcp-account/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-memory/local": [
+        "./packages/memory/memory/src/local.ts"
+      ],
+      "@deepseek-ai/dsh-memory/types": [
+        "./packages/memory/memory/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-ptc-runtime-node/process": [
+        "./packages/ptc-runtime/ptc-runtime-node/src/process-entry.ts"
+      ],
+      "@deepseek-ai/dsh-sandbox-windows-acl/runner": [
+        "./packages/sandbox/sandbox-windows-acl/src/runner.ts"
+      ],
+      "@deepseek-ai/dsh-session-url/handler": [
+        "./packages/session-query/session-url/src/handler.ts"
+      ],
+      "@deepseek-ai/dsh-subagent/internal": [
+        "./packages/subagent/subagent/src/internal.ts"
+      ],
+      "@deepseek-ai/dsh-subprocess-local/runner": [
+        "./packages/subprocess/subprocess-local/src/bin.ts"
+      ],
+      "@deepseek-ai/dsh-tool-agentsview/agentsview": [
+        "./packages/agentsview/tool-agentsview/src/agentsview.ts"
+      ],
+      "@deepseek-ai/dsh-tool-agentsview/prompt": [
+        "./packages/agentsview/tool-agentsview/src/prompt.ts"
+      ],
+      "@deepseek-ai/dsh-tool-av/av": [
+        "./packages/av/tool-av/src/av.ts"
+      ],
+      "@deepseek-ai/dsh-tool-av/prompt": [
+        "./packages/av/tool-av/src/prompt.ts"
+      ],
+      "@deepseek-ai/dsh-tool-browser/browser": [
+        "./packages/browser/tool-browser/src/browser.ts"
+      ],
+      "@deepseek-ai/dsh-tool-codebase-memory/codebase-memory": [
+        "./packages/codebase-memory/tool-codebase-memory/src/codebase-memory.ts"
+      ],
+      "@deepseek-ai/dsh-tool-codebase-memory/prompt": [
+        "./packages/codebase-memory/tool-codebase-memory/src/prompt.ts"
+      ],
+      "@deepseek-ai/dsh-tool-git/commit": [
+        "./packages/git/tool-git/src/commit.ts"
+      ],
+      "@deepseek-ai/dsh-tool-git/ledger": [
+        "./packages/git/tool-git/src/ledger.ts"
+      ],
+      "@deepseek-ai/dsh-tool-git/review": [
+        "./packages/git/tool-git/src/review.ts"
+      ],
+      "@deepseek-ai/dsh-tool-git/worktree": [
+        "./packages/git/tool-git/src/worktree.ts"
+      ],
+      "@deepseek-ai/dsh-tool-graph/controller": [
+        "./packages/graph/tool-graph/src/controller.ts"
+      ],
+      "@deepseek-ai/dsh-tool-graph/tools": [
+        "./packages/graph/tool-graph/src/tools.ts"
+      ],
+      "@deepseek-ai/dsh-tool-logseq/logseq": [
+        "./packages/logseq/tool-logseq/src/logseq.ts"
+      ],
+      "@deepseek-ai/dsh-tool-logseq/prompt": [
+        "./packages/logseq/tool-logseq/src/prompt.ts"
+      ],
+      "@deepseek-ai/dsh-typert-generator/tsdown": [
+        "./packages/typert/generator/src/tsdown-plugin.ts"
       ]
     }
   },

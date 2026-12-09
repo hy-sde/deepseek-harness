@@ -15,12 +15,18 @@
  * package that needs an alias fails a gate rather than silently resolving
  * through a fallback that no longer exists.
  *
+ * It also maps every export subpath the package publishes from source, such as
+ * `@deepseek-ai/dsh-subagent/internal`. Without the entry that specifier falls
+ * through to the package's `exports`, which names built `lib/` output, so a
+ * suite that imports it cannot resolve on a checkout where nothing was built.
+ *
  * @module scripts/gen-tsconfig-paths
  */
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONFIG = join(ROOT, 'tsconfig.base.json')
@@ -30,12 +36,28 @@ const END = '      // END generated package aliases'
 /** Package-name prefix the expanded aliases cover. */
 const PREFIX = '@deepseek-ai/dsh-'
 
-/** One workspace package the generated region maps. */
+/** One alias the generated region maps. */
 interface PackageAlias {
-  /** Bare specifier, e.g. `@deepseek-ai/dsh-session`. */
+  /** Specifier, e.g. `@deepseek-ai/dsh-session` or `@deepseek-ai/dsh-session/types`. */
   readonly specifier: string
-  /** Repository-relative source directory, e.g. `./packages/session/session/src`. */
+  /** Repository-relative source directory or file, e.g. `./packages/core/session/src`. */
   readonly source: string
+}
+
+/**
+ * Read a workspace manifest.
+ * @param manifest - absolute path to a `package.json`.
+ * @returns The parsed manifest, or undefined when the file is absent or does not hold a JSON object.
+ */
+function readManifest(manifest: string): Record<string, unknown> | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(manifest, 'utf8'))
+  } catch (_absentOrUnreadableManifest) {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  return parsed as Record<string, unknown>
 }
 
 /**
@@ -44,14 +66,7 @@ interface PackageAlias {
  * @returns The declared name, or undefined when the file is absent or nameless.
  */
 function packageName(manifest: string): string | undefined {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(readFileSync(manifest, 'utf8'))
-  } catch (_absentOrUnreadableManifest) {
-    return undefined
-  }
-  if (typeof parsed !== 'object' || parsed === null) return undefined
-  const name: unknown = (parsed as { name?: unknown }).name
+  const name = readManifest(manifest)?.name
   return typeof name === 'string' ? name : undefined
 }
 
@@ -60,6 +75,8 @@ interface WorkspacePackage {
   readonly group: string
   readonly directory: string
   readonly name: string
+  /** Absolute path of the package's `package.json`. */
+  readonly manifest: string
 }
 
 /**
@@ -74,9 +91,10 @@ function workspacePackages(): WorkspacePackage[] {
     if (!statSync(groupDir).isDirectory()) continue
     for (const directory of readdirSync(groupDir).sort()) {
       const packageDir = join(groupDir, directory)
-      const name = packageName(join(packageDir, 'package.json'))
+      const manifest = join(packageDir, 'package.json')
+      const name = packageName(manifest)
       if (name === undefined || !name.startsWith(PREFIX)) continue
-      if (existsSync(join(packageDir, 'src'))) found.push({ group, directory, name })
+      if (existsSync(join(packageDir, 'src'))) found.push({ group, directory, name, manifest })
     }
   }
   return found
@@ -133,13 +151,161 @@ export function collectPackageNames(): string[] {
 }
 
 /**
- * Read the bare package specifiers a config maps, generated region included.
+ * Collect every export subpath that resolves to a source file.
+ *
+ * A package publishes its own modules through `exports`, whose targets are built
+ * `lib/` paths. Resolving such a specifier through `exports` therefore needs
+ * build output that a clean checkout does not have, so the alias points at the
+ * source file the target is compiled from instead. Subpaths whose target has no
+ * source file — the Typert-generated `/remote` and `/typert` faces — stay
+ * unmapped, because there is no source for them to resolve to.
+ *
+ * A Host subpath that Client source imports stays unmapped too. Nothing
+ * redirects Client projects to declarations the way `tsconfig.host.check.json`
+ * redirects the Host aggregate, so such an alias would make a Client project
+ * compile Host source that its own project does not list — TS6307 — instead of
+ * resolving through `exports` to the built declaration.
+ *
+ * @returns Aliases sorted by specifier.
+ */
+export function collectSubpathAliases(): PackageAlias[] {
+  const aliases: PackageAlias[] = []
+  const clientProjects = clientDirectories()
+  const clientImports = clientImportedSubpaths(clientProjects)
+  for (const { group, directory, name, manifest } of workspacePackages()) {
+    const exportsField = readManifest(manifest)?.exports
+    if (typeof exportsField !== 'object' || exportsField === null) continue
+    const packageDir = `packages/${group}/${directory}`
+    const clientOwned = clientProjects.some(project => packageDir === project || packageDir.startsWith(`${project}/`))
+    for (const [subpath, entry] of Object.entries(exportsField as Record<string, unknown>)) {
+      // A pattern names a family of files, which one alias cannot express.
+      if (!subpath.startsWith('./') || subpath === './' || subpath.includes('*')) continue
+      const specifier = `${name}/${subpath.slice('./'.length)}`
+      if (!clientOwned && clientImports.has(specifier)) continue
+      const target = exportTarget(entry)
+      if (target === undefined) continue
+      const source = sourceFileOf(join(ROOT, packageDir), target)
+      if (source === undefined) continue
+      aliases.push({ specifier, source: `./${packageDir}/${source}` })
+    }
+  }
+  return aliases.sort((left, right) => left.specifier.localeCompare(right.specifier))
+}
+
+/** Config listing every project the Client aggregate compiles. */
+const CLIENT_AGGREGATE = join(ROOT, 'tsconfig.client.json')
+
+/**
+ * Read the directories the Client aggregate compiles.
+ * @returns Repository-relative project directories, such as `packages/client/ui-chat` or `apps/web`.
+ */
+function clientDirectories(): string[] {
+  const parsed = ts.parseConfigFileTextToJson(CLIENT_AGGREGATE, readFileSync(CLIENT_AGGREGATE, 'utf8'))
+  if (parsed.error !== undefined) {
+    throw new Error(`gen-tsconfig-paths: ${CLIENT_AGGREGATE}: ${ts.flattenDiagnosticMessageText(parsed.error.messageText, '\n')}`)
+  }
+  const references: unknown = (parsed.config as { references?: unknown } | undefined)?.references
+  if (!Array.isArray(references)) return []
+  const directories: string[] = []
+  for (const reference of references as ReadonlyArray<{ path?: unknown }>) {
+    if (typeof reference.path !== 'string') continue
+    directories.push(reference.path.replace(/^\.\//, '').replace(/\/tsconfig[^/]*\.json$/, ''))
+  }
+  return directories
+}
+
+/** Specifier forms a source file may import a workspace subpath with. */
+const IMPORT_SPECIFIER = /(?:from\s*|import\s*\(?\s*|require\s*\(\s*)['"](@deepseek-ai\/dsh-[^'"]+\/[^'"]+)['"]/g
+
+/**
+ * Collect the workspace subpaths Client projects import.
+ * @param clientProjects - repository-relative directories the Client aggregate compiles.
+ * @returns Specifiers that include a subpath, such as `@deepseek-ai/dsh-graph-projection/types`.
+ */
+export function clientImportedSubpaths(clientProjects: readonly string[]): Set<string> {
+  const imported = new Set<string>()
+  for (const project of clientProjects) {
+    for (const file of sourceFiles(join(ROOT, project))) {
+      const text = readFileSync(file, 'utf8')
+      for (const match of text.matchAll(IMPORT_SPECIFIER)) {
+        const specifier = match[1]
+        if (specifier !== undefined) imported.add(specifier)
+      }
+    }
+  }
+  return imported
+}
+
+/** Source file extensions the import scan reads. */
+const SOURCE_EXTENSIONS = ['.ts', '.tsx'] as const
+
+/**
+ * Walk one project directory for the source files it may import from.
+ * @param directory - absolute project directory, absent when the project has no source tree of its own.
+ * @returns Absolute paths of its TypeScript sources, in a stable order.
+ */
+function sourceFiles(directory: string): string[] {
+  if (!existsSync(directory)) return []
+  const found: string[] = []
+  for (const entry of readdirSync(directory).sort()) {
+    if (entry === 'node_modules' || entry === 'lib') continue
+    const path = join(directory, entry)
+    if (statSync(path).isDirectory()) found.push(...sourceFiles(path))
+    else if (SOURCE_EXTENSIONS.some(extension => entry.endsWith(extension))) found.push(path)
+  }
+  return found
+}
+
+/** Condition keys an `exports` entry nests its file under, in the order this generator reads them. */
+const TARGET_CONDITIONS = ['types', 'default', 'import', 'node', 'browser'] as const
+
+/**
+ * Pick the file one `exports` entry names.
+ * @param entry - one `exports` member's value.
+ * @returns The target path, or undefined when the entry names no file.
+ */
+function exportTarget(entry: unknown): string | undefined {
+  if (typeof entry === 'string') return entry
+  if (typeof entry !== 'object' || entry === null) return undefined
+  const record = entry as Record<string, unknown>
+  for (const condition of TARGET_CONDITIONS) {
+    const target = exportTarget(record[condition])
+    if (target !== undefined) return target
+  }
+  return undefined
+}
+
+/** Build-output prefixes an `exports` target uses before the source-relative path. */
+const BUILD_PREFIXES = ['./lib/types/', './lib/'] as const
+
+/** Source file suffixes probed for the module one build target compiles from, in resolution order. */
+const SOURCE_PROBES = ['.ts', '.tsx', '/index.ts', '/index.tsx'] as const
+
+/**
+ * Locate the source file one built export target compiles from.
+ * @param packageDir - absolute package directory.
+ * @param target - the entry's file path, relative to the package.
+ * @returns The package-relative source file, or undefined when the target names generated output.
+ */
+function sourceFileOf(packageDir: string, target: string): string | undefined {
+  const prefix = BUILD_PREFIXES.find(candidate => target.startsWith(candidate))
+  if (prefix === undefined) return undefined
+  const relative = target.slice(prefix.length).replace(/\.(d\.ts|js|mjs|cjs)$/, '')
+  for (const probe of SOURCE_PROBES) {
+    const candidate = `src/${relative}${probe}`
+    if (existsSync(join(packageDir, candidate))) return candidate
+  }
+  return undefined
+}
+
+/**
+ * Read every `@deepseek-ai` specifier a config maps, generated region included.
  * @param text - `tsconfig.base.json` contents.
- * @returns Specifiers mapped without a subpath.
+ * @returns Mapped specifiers, pattern keys that carry a `*` among them.
  */
 export function mappedSpecifiers(text: string): Set<string> {
   const keys = new Set<string>()
-  for (const match of text.matchAll(/^\s*"(@deepseek-ai\/dsh-[^"/]+)":/gm)) {
+  for (const match of text.matchAll(/^\s*"(@deepseek-ai\/[^"]+)":/gm)) {
     const key = match[1]
     if (key !== undefined) keys.add(key)
   }
@@ -155,7 +321,7 @@ export function mappedSpecifiers(text: string): Set<string> {
  * Naming it here turns that into a gate failure instead of a silent difference.
  *
  * @param packages - every workspace package that needs an alias.
- * @param mapped - bare specifiers the config maps.
+ * @param mapped - specifiers the config maps.
  * @returns Unmapped package names, in the order given.
  */
 export function uncoveredPackages(
@@ -163,6 +329,43 @@ export function uncoveredPackages(
   mapped: ReadonlySet<string>,
 ): string[] {
   return packages.filter(name => !mapped.has(name))
+}
+
+/**
+ * Report export subpaths that no alias maps.
+ *
+ * A subpath missing from `paths` resolves through the package's own `exports`
+ * to built `lib/` output, so a suite that imports it cannot run on a checkout
+ * where nothing was built. Naming it here fails the gate instead.
+ *
+ * @param subpaths - every source-backed subpath specifier.
+ * @param mapped - specifiers the config maps, pattern keys included.
+ * @returns Unmapped subpath specifiers, in the order given.
+ */
+export function uncoveredSubpaths(
+  subpaths: readonly string[],
+  mapped: ReadonlySet<string>,
+): string[] {
+  return subpaths.filter(specifier => !mapped.has(specifier) && !patternMaps(specifier, mapped))
+}
+
+/**
+ * Decide whether one of the config's pattern keys maps a specifier.
+ * @param specifier - subpath specifier to resolve.
+ * @param mapped - specifiers the config maps, pattern keys included.
+ * @returns Whether a `*` key matches and substitutes the specifier's suffix.
+ */
+function patternMaps(specifier: string, mapped: ReadonlySet<string>): boolean {
+  for (const key of mapped) {
+    const star = key.indexOf('*')
+    if (star < 0) continue
+    const prefix = key.slice(0, star)
+    const suffix = key.slice(star + 1)
+    if (specifier.startsWith(prefix) && specifier.endsWith(suffix) && specifier.length >= prefix.length + suffix.length) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -218,13 +421,30 @@ function handWrittenSpecifiers(text: string): Set<string> {
 if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
   const check = process.argv.includes('--check')
   const current = readFileSync(CONFIG, 'utf8')
-  const next = writeRegion(current, renderAliases(collectPackageAliases(), handWrittenSpecifiers(current)))
+  const subpathAliases = collectSubpathAliases()
+  const subpaths = subpathAliases.map(({ specifier }) => specifier)
+  const next = writeRegion(
+    current,
+    renderAliases([...collectPackageAliases(), ...subpathAliases], handWrittenSpecifiers(current)),
+  )
+  // Packages are judged against the config this run would write, because a
+  // package the generator cannot map needs a hand-written alias, not a rewrite.
   const uncovered = uncoveredPackages(collectPackageNames(), mappedSpecifiers(next))
+  // Subpaths are judged against the committed config, because regeneration is
+  // exactly what repairs one and a plain drift report would not say which.
+  const uncoveredExportSubpaths = uncoveredSubpaths(subpaths, mappedSpecifiers(current))
   if (uncovered.length > 0) {
     console.error(
       'gen-tsconfig-paths: no alias maps '
       + `${uncovered.join(', ')}; add a hand-written entry, because a package named after `
       + 'something other than its directory cannot be generated.',
+    )
+    process.exitCode = 1
+  } else if (uncoveredExportSubpaths.length > 0) {
+    console.error(
+      'gen-tsconfig-paths: no alias maps the export subpaths '
+      + `${uncoveredExportSubpaths.join(', ')}; run \`pnpm run gen-tsconfig-paths\`, because a `
+      + 'subpath without one resolves to built output that a clean checkout does not have.',
     )
     process.exitCode = 1
   } else if (current === next) {

@@ -26,6 +26,8 @@ TypeScript 与 tsx 按顺序逐个尝试这些候选、取第一个存在的，�
 
 保留四条通配符，每条只有一个候选：`dsh-host-*/invariant`、`dsh-client-*/invariant`、`dsh-client-*/client`，以及五条 `dsh-host-<name>/*` 子路径映射。一个候选只花一次探测，展开它们只会换来文件变大而无收益。
 
+包自己的导出子路径也以同样方式生成。`exports` 指向的是构建出来的 `lib/` 文件，因此像 `@deepseek-ai/dsh-subagent/internal` 这样的说明符之前是经包解析到干净检出上并不存在的产物；生成器现在把每个这类子路径映射到其构建目标所编译自的源文件，`--check` 会点名提交配置里遗漏的任何一条。有两类仍然不生成。目标没有对应源文件的子路径——Typert 生成的 `/remote` 与 `/typert` 两个面——没有可供别名指向的文件。被 Client 源码引用的 Host 子路径继续保持解析到构建出的声明，因为只有 `tsconfig.host.check.json` 才会把聚合重定向到声明；把这样一条别名放进 Client 项目，会把 Host 源码塞进一个并未列出它的 program（TS6307）。
+
 ## Resolution differences this change makes
 
 仓库源码中出现的每个 `@deepseek-ai/dsh-*` 说明符——共 1,023 个互不相同——解析目标与改动前完全一致，只有十一个例外：它们现在能解析，而此前不能。这十一个此前都是经 workspace 软链解析到构建产物 `lib/`，而不是源码。
@@ -39,6 +41,8 @@ TypeScript 与 tsx 按顺序逐个尝试这些候选、取第一个存在的，�
 ## Testing
 
 `scripts/gen-tsconfig-paths.spec.ts` 钉住：收集器把包映射到它自己的目录、跳过带手写别名的包、返回有序列表；渲染器让位于手写说明符，且区域收尾不带多余逗号；区域写入器只替换标记范围，并在缺少标记时拒绝；以及提交后的配置里两条分组通配符都不复存在。另有两条用例钉住覆盖断言：它会点名未被映射的包，且对提交后的配置报告为空。
+
+子路径收集器以同样方式钉住：它把 `dsh-subagent/internal` 映射到 `src/internal.ts`，把目录模块经其 index 文件解析，并让 Typert 生成的 `/remote` 与 `/typert` 子路径保持未映射。另有一条用例钉住面规则：`dsh-graph-projection/types` 被某个 Client 项目引用，因此保持未映射；而 Client 自有的 `dsh-client-ui-tool/client` 仍然被映射。覆盖断言针对子路径另有一组用例：它会点名未被映射的子路径、认可通配符别名，并对提交后的配置报告为空。
 
 门禁的拒绝路径被直接验证过：删掉一条生成的别名会让 `verify-tsconfig-paths` 以非零码退出，恢复后检查通过。
 
@@ -58,4 +62,4 @@ CLI 入口守卫采用仓库既有的比较方式 `import.meta.filename === reso
 
 **收益仅限于 tsx 源码启动这一条路径。** Vitest 走 `vite-tsconfig-paths`，它在进程内做匹配与文件存在性检查，从不构造 Node 模块错误，因此从未付过那笔装饰代价：对某个包的整套用例做 A/B，实测 5,934 / 5,829 / 5,908 ms 对 5,878 / 5,851 / 5,905 ms，属于噪声。仓库的门禁脚本只 import 少数几个 `@deepseek-ai/dsh-*` 包，同样测不出可分离的差异。发布用户在裸 Node 下跑构建好的 `lib/`，本来就不受影响。
 
-`paths` 从 188 个 key 增长到 523 个，新增包时必须运行生成器。`--check` 门禁把这件事变成一次具名失败而非静默失败，而生成区域让这类改动的 diff 只有一行。
+`paths` 从 188 个 key 增长到 662 个，新增包或新增有源文件的导出子路径时必须运行生成器。`--check` 门禁把这件事变成一次具名失败而非静默失败，而生成区域让这类改动的 diff 只有一行。

@@ -26,6 +26,8 @@ This partly supersedes the [package-inventory discovery proposal](../../proposed
 
 Four wildcards remain, each with a single candidate: `dsh-host-*/invariant`, `dsh-client-*/invariant`, `dsh-client-*/client`, and the five `dsh-host-<name>/*` subpath maps. One candidate costs one probe, so expanding them would trade file size for nothing.
 
+A package's own export subpaths are generated the same way. `exports` names built `lib/` files, so a specifier such as `@deepseek-ai/dsh-subagent/internal` resolved through the package to output that a clean checkout does not have; the generator maps each such subpath to the source file its build target is compiled from, and `--check` names any subpath the committed config leaves out. Two kinds stay unmapped. A subpath whose target has no source file — the Typert-generated `/remote` and `/typert` faces — has nothing for an alias to point at. A Host subpath that Client source imports stays on its built declaration, because only `tsconfig.host.check.json` redirects an aggregate to declarations; aliasing one into a Client project would put Host source into a program whose project does not list it (TS6307).
+
 ## Resolution differences this change makes
 
 Every `@deepseek-ai/dsh-*` specifier appearing in repository sources — 1,023 distinct — resolves to the same target as before, with eleven exceptions that now resolve where they previously did not. All eleven previously reached built `lib/` output through the workspace symlink rather than source.
@@ -39,6 +41,8 @@ The other four are whole packages the coverage assertion surfaced: `dsh-client-u
 ## Testing
 
 `scripts/gen-tsconfig-paths.spec.ts` pins that the collector maps a package to its own directory, skips packages carrying hand-written aliases, and returns a sorted list; that the renderer yields to a hand-written specifier and closes the region without a trailing comma; that the region writer replaces only the marked span and refuses a config without markers; and that neither group wildcard survives in the committed config. Two further cases pin the coverage assertion: it names an unmapped package, and it reports none against the committed config.
+
+The subpath collector is pinned the same way: it maps `dsh-subagent/internal` to `src/internal.ts`, resolves a directory module through its index file, and leaves the Typert-generated `/remote` and `/typert` subpaths unmapped. A further case pins the face rule: `dsh-graph-projection/types` is imported from a Client project and stays unmapped, while the Client-owned `dsh-client-ui-tool/client` is still mapped. The coverage assertion is pinned a second time for subpaths: it names an unmapped one, honours a pattern alias, and reports none against the committed config.
 
 The gate's rejection path is exercised directly: deleting one generated alias makes `verify-tsconfig-paths` exit non-zero, and restoring it makes the check pass.
 
@@ -58,4 +62,4 @@ A source-launch boot of the `headless` profile drops from a 2,157/2,182/2,153 ms
 
 The win is confined to the tsx source launch. Vitest resolves through `vite-tsconfig-paths`, which matches in-process and checks file existence without ever constructing a Node module error, so it never paid the decoration cost: an A/B over one package's suite measured 5,934/5,829/5,908 ms against 5,878/5,851/5,905 ms, which is noise. Repository gate scripts import few `@deepseek-ai/dsh-*` packages and likewise show no separable difference. Shipped users run built `lib/` under plain Node and were never affected.
 
-`paths` grows from 188 keys to 523, and adding a package now requires running the generator. The `--check` gate makes that a named failure rather than a silent one, and the generated region keeps the diff of such a change to a single line.
+`paths` grows from 188 keys to 662, and adding a package or a source-backed export subpath now requires running the generator. The `--check` gate makes that a named failure rather than a silent one, and the generated region keeps the diff of such a change to a single line.
