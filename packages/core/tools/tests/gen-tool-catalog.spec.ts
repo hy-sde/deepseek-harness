@@ -42,7 +42,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'list_session', 'list_subagent_models', 'list_workspace', 'load_workspace_dependencies', 'logseq_graph',
       'logseq_list', 'logseq_query', 'logseq_remove', 'logseq_search', 'logseq_server',
       'logseq_show', 'logseq_upsert', 'lsp', 'memory_edit', 'mine_sessions',
-      'office_convert', 'office_recalculate', 'office_render', 'plugin_manager', 'plugin_market',
+      'office_convert', 'office_recalculate', 'office_render',
       'present', 'pwsh', 'pwsh', 'read', 'read_image',
       'read_mcp_resource', 'recall', 'reflect', 'report', 'retain',
       'review', 'run_code', 'run_kernel_code', 'schedule_create', 'schedule_edit',

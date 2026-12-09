@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
+import { openSettings } from './support.ts'
 
 async function geometry(page: Page) {
   return page.evaluate(() => {
@@ -58,8 +59,11 @@ it('reserves bottom content height without remounting it on main-panel navigatio
       expected.push(`open: ${JSON.stringify(await check(240))}`)
       await page.getByRole('button', { name: 'Grow bottom', exact: true }).click()
       expected.push(`grown: ${JSON.stringify(await check(360))}`)
-      await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-      await page.locator('[data-plugin-panel]').waitFor()
+      // A main-area takeover keeps the bottom row's input and its element.
+      await openSettings(page, 'en')
+      await page.getByRole('dialog', { name: 'Settings', exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog', { name: 'Settings', exact: true }).waitFor({ state: 'detached' })
       expect(await input.inputValue()).toBe('Retained across main panels')
       expect(await input.evaluate((element, previous) => element === previous, original)).toBe(true)
       await original?.dispose()

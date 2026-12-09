@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Connector plugins register their account on the Host with `ctx.connectorAccounts`: CLI app plugins register the account their vendor CLI keeps, and MCP connectors their OAuth server's account. The Host owns the state: each registrant maps its account to a display, and the registry starts or cancels only the operations the account lists. The browser half follows those accounts, opens an operation's authorization page, and reports the operation's outcome as a Shell notice, all only in the browser that started the operation. The Web composition loads both halves through [`dsh-web-app`](../../bundle/web-app/README.md).
+Connector plugins register their account on the Host with `ctx.connectorAccounts`: CLI app plugins register the account their vendor CLI keeps, and MCP connectors their OAuth server's account. The Host owns the state: each registrant maps its account to a display, and the registry starts or cancels only the operations the account lists. The browser half follows those accounts, draws one Settings page per account, opens an operation's authorization page, and reports the operation's outcome as a Shell notice, all only in the browser that started the operation. The Web composition loads both halves through [`dsh-web-app`](../../bundle/web-app/README.md).
 
 ## Table of Contents
 
@@ -59,7 +59,7 @@ The registrant imports the registry's types with `import type` from the package 
 
 `present(view)` maps the account view to a `ConnectorAccountDisplay`: the phase, the status line, buttons, detail, notes, and failure with its untranslated diagnostic items. The registry calls it for every stream on each change, so it only maps the view. Every string is `LocalizedText`, which each browser resolves in its active language. A button carries a command: `start` with one of the registered operation kinds, `cancel` for the operation in progress, which the source ignores in a phase that is not cancellable, or `open` to reopen its authorization page. A button with `confirm` asks first and runs only after the user accepts.
 
-The browser half renders the notice of every account whose operation it started; the account's richer display stays in the Host record for a client that draws one.
+The browser half draws one Settings page per registered account, titled with the account's own `copy.title` and withdrawn with the account, and renders the notice of every account whose operation it started.
 
 ### Following operations
 
@@ -79,7 +79,7 @@ The `connectorAccount` dictionary holds the copy every account shares: Close, Ca
 
 The Host half, `ConnectorAccounts`, is a Remote service. `register()` observes the account's source, and each `watch` stream reads every account's entry after each change, coalescing changes that arrive before the next read: the key and package, the copy, `present(view)`, the operation in progress, and the latest result with its success text. `start` and `cancel` route by key to the account's source.
 
-[`dsh-api-remotes`](../../api/remotes/README.md) mounts the generated `connectorAccounts` Remote. The browser half opens one `watch` stream through `BrowserAccounts`, whose one store holds the Host's accounts by key, whether the stream is delivering, and the latest notice; it also remembers the operations this browser started. It registers one `shell.overlay` notice under the `connectorAccount` namespace. The notice calls the Remote's `start` and `cancel` and returns their result; a successful start is reported to `BrowserAccounts`, and a failed result or a rejected call becomes the failure notice. Unloading withdraws the notice and the stream.
+[`dsh-api-remotes`](../../api/remotes/README.md) mounts the generated `connectorAccounts` Remote. The browser half opens one `watch` stream through `BrowserAccounts`, whose one store holds the Host's accounts by key, whether the stream is delivering, and the latest notice; it also remembers the operations this browser started. It registers one `shell.overlay` notice under the `connectorAccount` namespace, and one `settings.section` page per registered account, whose id is `connector-account:<key>`; the notice calls the Remote's `start` and `cancel` and returns their result, while a successful start is reported to `BrowserAccounts`, and a failed result or a rejected call becomes the failure notice. Unloading withdraws the pages, the notice, and the stream.
 
 | File | Role |
 |---|---|
@@ -87,7 +87,7 @@ The Host half, `ConnectorAccounts`, is a Remote service. `register()` observes t
 | [`src/types.ts`](src/types.ts) | Registration, source, view, display, and entry types |
 | [`src/client/index.ts`](src/client/index.ts) | The browser entry: the dictionary and the slot registrations |
 | [`src/client/state.ts`](src/client/state.ts) | The stream store, the operations this browser started, and their pages and notices |
-| [`src/client/components.ts`](src/client/components.ts) | The Shell notice entry and its Remote calls |
+| [`src/client/components.ts`](src/client/components.ts) | The Settings page entry, the Shell notice entry, and their Remote calls |
 | [`src/client/locales.ts`](src/client/locales.ts) | The shared dictionary |
 | [`src/client/types.ts`](src/client/types.ts) | Browser state, notice, and face types |
 
@@ -118,7 +118,7 @@ None; registering or removing an account changes no model-visible text.
 - The five display phases are fixed; a registrant maps any further account state onto one of them.
 - A registrant whose Host row fails to load reports nothing; the account is absent from the stream.
 - Each browser that loads the Web app starts a check of every idle account.
-- The Web composition loads the registry whether or not a connector plugin is installed.
+- The Web composition loads the registry whether or not a connector plugin is installed; with no registered account, Settings holds no account page and the stream shows nothing.
 - An authorization page that opens after the call answers can be blocked by the browser; starting the operation again reopens it.
 
 <a id="dev-note"></a>

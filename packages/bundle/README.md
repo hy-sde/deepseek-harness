@@ -26,7 +26,7 @@ This group maps the installable patch layers used by `dsh --profile`. Each packa
 | [`web-app`](web-app/README.md) | Browser application layer over base | mounts Web rows |
 | [`headless`](headless/README.md) | One-shot command-line task application over base | `headless-runner` |
 
-In-box bundles resolve from the dsh installation; out-of-tree bundles install into a profile through `dsh plugin --profile <name> add <package>`.
+In-box bundles resolve from the dsh installation; out-of-tree bundles install into a profile with `pnpm add` in the profile directory.
 
 <a id="related-documentation"></a>
 ## Related documentation

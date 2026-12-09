@@ -44,7 +44,7 @@ Write a bundle directory in the workspace with exactly two files, then install i
             name: '@deepseek-ai/dsh-tool-bash'
 ```
 
-Install with `plugin_manager`, `action: install_bundle`, `target` set to the absolute bundle directory. It runs package installation and bundle selection itself; do not reproduce those steps with shell commands. Without `plugin_manager`, follow the fallback in `references/plugin-development.md`.
+Mount it by adding its patch to the profile composition as `references/plugin-development.md` describes; the profile resolves a workspace package without installation.
 
 ## Change a shipped preset
 
@@ -66,7 +66,7 @@ Before declaration rows, a user preset was a directory `$DSH_HOME/.agent-presets
 
 ## Verify
 
-`plugin_manager` `list_bundles` lists the installed bundle and `list_plugins` the `preset-<id>` row with its activation state; without `plugin_manager`, **Plugins** shows both. A declaration whose activation fails stays on the roster with its diagnostic and cannot compose a session until the bundle is fixed and reinstalled. Existing sessions and their children keep the plugin revision they started with; validate changed behavior in a new session. Installing a bundle executes plugin code in the Host process, so it requires Full access or approval.
+`cordis_inspect` reports the `preset-<id>` row and its activation state. A declaration whose activation fails keeps its diagnostic and cannot compose a session until the package is fixed. Existing sessions and their children keep the plugin revision they started with; validate changed behavior in a new session. Installing a bundle executes plugin code in the Host process, so it requires Full access or approval.
 
 ## Choose plugin placement
 
@@ -76,4 +76,4 @@ A preset plugin that supplies a service must isolate the provider and all its co
 
 ## Extend the Host
 
-For new plugin code or profile-wide capabilities, follow `references/plugin-development.md`, author a workspace bundle, and install it with `plugin_manager`. When `cordis_inspect` is available, inspect APIs and a mounted plugin's Config schema through the Host `Config` provider; the tool does not invoke Remote methods. Verify the installed capability before reporting completion.
+For new plugin code or profile-wide capabilities, follow `references/plugin-development.md`, author a workspace package, and mount its rows in the profile composition. When `cordis_inspect` is available, inspect APIs and a mounted plugin's Config schema through the Host `Config` provider; the tool does not invoke Remote methods. Verify the installed capability before reporting completion.

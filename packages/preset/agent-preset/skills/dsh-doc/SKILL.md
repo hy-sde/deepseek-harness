@@ -7,7 +7,7 @@ description: Use when a task needs facts about DeepSeek Harness (DSH) itself, su
 
 Answer questions about DSH from the documentation and source of the installed version, not from memory, and extend DSH through bundles installed in the current profile.
 
-Loading this skill does not authorize changes. Write bundle files, run mutating `plugin_manager` actions such as installing, enabling, disabling, or removing, or change a preset only when the user asks to change DSH or its profile. For a question, design, or review, read-only lookups, including `list_plugins` and `list_bundles` within your tool permissions, remain available; report findings and leave files and the profile unchanged. A request for an image, widget, or decoration that does not target DSH, such as its Web UI or profile, is not a request for a DSH plugin; deliver the ordinary artifact the task asks for.
+Loading this skill does not authorize changes. Write plugin files, edit the profile's Cordis composition, or change a preset only when the user asks to change DSH or its profile. For a question, design, or review, read-only lookups remain available; report findings and leave files and the profile unchanged. A request for an image, widget, or decoration that does not target DSH, such as its Web UI or profile, is not a request for a DSH plugin; deliver the ordinary artifact the task asks for.
 
 ## Find facts in this order
 

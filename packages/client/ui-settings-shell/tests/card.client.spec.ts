@@ -16,12 +16,12 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
   return { text, overridden: false, invalid: false, ...rest }
 }
 
-async function renderCard(state: Partial<ShellCardState> = {}, view: 'summary' | 'page' = 'page') {
+async function renderCard(state: Partial<ShellCardState> = {}) {
   const store = createSnapshotStore<ShellCardState>({
     ...settled, timeoutMs: field('60000'), maxOutputBytes: field('64000'), ...state,
   })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
-  const props = { ...actions, view, t, sources: { shellCard: store } } as never as ShellCardProps
+  const props = { ...actions, t, sources: { shellCard: store } } as never as ShellCardProps
   const mount = await mountNative(ShellCard, props)
   mounts.push(mount)
   await settle()
@@ -40,12 +40,6 @@ function button(container: HTMLElement, name: string): HTMLButtonElement | undef
 afterEach(async () => { for (const mount of mounts.splice(0)) await mount.dispose() })
 
 describe('ShellCard', () => {
-  it('renders its one-liner alone in the summary view', async () => {
-    const { container } = await renderCard({}, 'summary')
-    expect(container.textContent).toBe(en.description)
-    expect(input(container, en.timeoutMs)).toBeUndefined()
-  })
-
   it('says the plugin is not loaded in place of its fields while its namespace is unavailable', async () => {
     const { container } = await renderCard({ available: false })
     expect(container.querySelector('[role="status"]')?.textContent).toBe(en.unavailable)

@@ -15,7 +15,7 @@ Most people need no migration: app boot rewrites a shipped `web` or `headless` p
 
 ## Migration
 
-1. Remove every row for a package this distribution no longer carries from your profile's bundle list and plugin table. `dsh plugin list` shows what the profile still resolves.
+1. Remove every row for a package this distribution no longer carries from your profile's bundle list and plugin table. Run `pnpm ls` in the profile directory to see what it still resolves.
 2. Replace an editor workflow that used the `acp` profile with the headless profile: `dsh --profile headless "<task>"` runs one task and prints its turn, and `--json` adds the machine-readable events an external tool needs.
 3. Replace a TypeScript SDK integration with a headless run or with the Web host's HTTP API, which the Web client itself uses. `dsh-sdk-client`, `dsh-sdk-protocol`, and `dsh-sdk-jsonrpc-server` are gone, along with `dsh-subagent-dsh-sdk` and the `sdk`/`sdk-minimal` profiles.
 4. Replace a hosted connector plugin with its Model Context Protocol server where the vendor publishes one; the generic MCP client and the MCP catalog stay.

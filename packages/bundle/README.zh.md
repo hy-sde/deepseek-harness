@@ -26,7 +26,7 @@ kind: "package-group"
 | [`web-app`](web-app/README.zh.md) | 基于 base 的浏览器应用层 | 挂载多条 Web 配置行 |
 | [`headless`](headless/README.zh.md) | 基于 base 的一次性命令行任务应用 | `headless-runner` |
 
-内置组合包从 dsh 安装目录解析；树外（out-of-tree）组合包通过 `dsh plugin --profile <name> add <package>` 安装进 profile。
+内置组合包从 dsh 安装目录解析；树外（out-of-tree）组合包在 profile 目录中通过 `pnpm add` 安装。
 
 <a id="related-documentation"></a>
 ## 相关文档

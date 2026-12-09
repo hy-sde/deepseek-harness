@@ -9,26 +9,14 @@
   en: 473004e7670c8b24
   zh: b34897aa4fbdf226
 /tool-schema-catalog/tool-package-map:
-  en: e74b2c82738af440
-  zh: d88fa4391c62c539
+  en: 083e9271eaf7c4ab
+  zh: 729450cf48de36cf
 /tool-schema-catalog/deepseek-ai-dsh-tool-session-control:
   en: 79ab575ea6da86e2
   zh: 79ab575ea6da86e2
 /tool-schema-catalog/deepseek-ai-dsh-tool-session-control/session-send-message:
-  en: 63bd86a58eed2cb6
-  zh: e0b6fcdcfb5487e1
-/tool-schema-catalog/deepseek-ai-dsh-plugin-manager:
-  en: e0143916bb634762
-  zh: e0143916bb634762
-/tool-schema-catalog/deepseek-ai-dsh-plugin-manager/plugin-manager:
-  en: 8ad01461754a9c3b
-  zh: 67eb5c02a821643a
-/tool-schema-catalog/deepseek-ai-dsh-plugin-market:
-  en: 1ec7b4cbc3d98e28
-  zh: 1ec7b4cbc3d98e28
-/tool-schema-catalog/deepseek-ai-dsh-plugin-market/plugin-market:
-  en: ecb8ee73c7bc68b8
-  zh: 59af75c81d7d529d
+  en: 35d15dc8752cf630
+  zh: 1db84336784658d3
 /tool-schema-catalog/deepseek-ai-dsh-mcp-resources:
   en: dd78bd55ec83a539
   zh: dd78bd55ec83a539
@@ -93,8 +81,8 @@
   en: 76c7c62f9029b6f5
   zh: 76c7c62f9029b6f5
 /tool-schema-catalog/deepseek-ai-dsh-tool-cordis/cordis-inspect:
-  en: f804c4e7fccc1c45
-  zh: 7538d8201ef16ed9
+  en: bf199ef2c40f9ab8
+  zh: 05c444c78b2a7bae
 /tool-schema-catalog/deepseek-ai-dsh-tool-bash-persistent:
   en: bdd9e88c49029e05
   zh: bdd9e88c49029e05

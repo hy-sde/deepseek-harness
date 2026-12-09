@@ -1,4 +1,4 @@
-/** The Plugins page account a connector registers for its MCP server. */
+/** The Settings page account a connector registers for its MCP server. */
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 
 /**

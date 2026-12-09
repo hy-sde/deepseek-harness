@@ -12,10 +12,8 @@
  * verifies its tool/subagent/history examples, then writes through the
  * settings and credentials providers. That keeps the upstream Chokidar
  * instances exercised over the Worker filesystem implementation. The same
- * page then proves the boot is the served profile boot: the Plugins page lists
- * the installation's optional bundles, enabling one applies its patch layer
- * after the base layers, and a page chunk's lazy archive is fetched only when
- * that chunk is requested.
+ * page then proves the boot is the served profile boot: a client chunk's lazy
+ * archive is fetched only when that chunk is requested.
  *
  * The site is served the way a static host serves it: bytes from `dist/` with
  * no rewrite rules, so a missing file is a 404 rather than the index page.

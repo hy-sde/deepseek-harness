@@ -14,10 +14,10 @@ const mounts: { dispose(): Promise<void> }[] = []
 const field = (text: string, rest: Partial<SettingsFieldState> = {}): SettingsFieldState => ({ text, overridden: false, invalid: false,
   ...rest })
 
-async function renderCard(state: Partial<AgentLoopCardState> = {}, view: 'summary' | 'page' = 'page') {
+async function renderCard(state: Partial<AgentLoopCardState> = {}) {
   const store = createSnapshotStore<AgentLoopCardState>({ ...settled, maxParallelToolCalls: field('10'), ...state })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
-  const mount = await mountNative(AgentLoopCard, { ...actions, view, t, sources: { agentLoopCard: store } })
+  const mount = await mountNative(AgentLoopCard, { ...actions, t, sources: { agentLoopCard: store } })
   mounts.push(mount)
   await settle()
   return { ...actions, container: mount.container }
@@ -30,11 +30,6 @@ const button = (container: HTMLElement, name: string) =>
 afterEach(async () => { for (const mount of mounts.splice(0)) await mount.dispose() })
 
 describe('AgentLoopCard', () => {
-  it('renders its one-liner alone in the summary view', async () => {
-    const { container } = await renderCard({}, 'summary')
-    expect(container.textContent).toBe(en.description)
-    expect(input(container, en.maxParallel)).toBeUndefined()
-  })
   it('stages and saves the only field it owns', async () => {
     const actions = await renderCard({ dirty: true })
     const fieldInput = input(actions.container, en.maxParallel)!

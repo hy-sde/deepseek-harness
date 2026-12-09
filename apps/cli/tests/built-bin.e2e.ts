@@ -354,7 +354,6 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     expect(help.code).toBe(0)
     await expect(help.stdout).toMatchFileSnapshot('./expected/launcher-help.txt')
     expect(help.stdout).toContain('dsh --profile web')
-    expect(help.stdout).toContain('dsh plugin --profile')
     expect(help.stdout).not.toMatch(/^\s+(?:tui|meta|upgrade)\b/mu)
     for (const removed of [['--config', 'x.yml'], ['-p', 'task'], ['web', '--profile', 'tui']]) {
       const result = await runBuiltBin(removed)
@@ -467,7 +466,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       const result = await runBuiltBin(['nope'], { DSH_HOME: home })
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('profile "nope" does not exist')
-      expect(result.stderr).toContain('dsh plugin --profile nope add')
+      expect(result.stderr).toContain('does not exist')
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -846,146 +845,6 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       rmSync(fixture.home, { recursive: true, force: true })
     }
   }, SPAWN_TIMEOUT_MS + 30_000)
-
-  it('forwards CLI authentication and stdin through pnpm while preserving its exit code', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-interaction-'))
-    try {
-      const child = await execa(process.execPath, [dshBin, 'plugin', '--profile', 'interactive', 'exec', process.execPath, '-e',
-        "const fs = require('node:fs'); const input = fs.readFileSync(0, 'utf8'); const auth = ['NPM_TOKEN','NODE_AUTH_TOKEN','GH_TOKEN','GITHUB_TOKEN'].every(name => process.env[name] === 'fixture-auth'); process.stdout.write(JSON.stringify({ input, auth })); process.exit(42)",
-      ], {
-        input: 'fixture-input', timeout: SPAWN_TIMEOUT_MS, killSignal: 'SIGKILL', reject: false,
-        env: { DSH_HOME: home, NPM_TOKEN: 'fixture-auth', NODE_AUTH_TOKEN: 'fixture-auth', GH_TOKEN: 'fixture-auth', GITHUB_TOKEN: 'fixture-auth' },
-      })
-      expect(child.exitCode).toBe(42)
-      expect(child.stdout).toContain('{"input":"fixture-input","auth":true}')
-    } finally { rmSync(home, { recursive: true, force: true }) }
-  }, SPAWN_TIMEOUT_MS + 30_000)
-
-  it('anchors a relative add spec to the invoking directory, not the profile', async () => {
-    // `dsh plugin --profile x add .` from a plugin checkout must install THAT
-    // checkout — pnpm's cwd is the profile directory, so an un-anchored `.`
-    // would self-link the profile.
-    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-anchor-'))
-    const checkout = mkdtempSync(join(tmpdir(), 'dsh-plugin-checkout-'))
-    try {
-      writeFileSync(join(checkout, 'package.json'), JSON.stringify({
-        name: 'anchored-bundle',
-        version: '1.0.0',
-        dsh: { bundle: { patch: './cordis.patch.yml' } },
-      }))
-      writeFileSync(join(checkout, 'cordis.patch.yml'), '[]\n')
-      const result = await execa(process.execPath, [dshBin, 'plugin', '--profile', 'anchor', 'add', '.'], {
-        cwd: checkout,
-        input: '',
-        timeout: SPAWN_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-        reject: false,
-        env: { DSH_HOME: home },
-      })
-      expect(result.exitCode).toBe(0)
-      const manifest = JSON.parse(readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8')) as {
-        dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
-      }
-      expect(Object.keys(manifest.dependencies)).toEqual(['anchored-bundle'])
-      expect(manifest.dsh.profile.bundles).toContain('anchored-bundle')
-
-      const removed = await runBuiltBin(
-        ['plugin', '--profile', 'anchor', 'remove', 'anchored-bundle'],
-        { DSH_HOME: home },
-        checkout,
-      )
-      expect(removed.code).toBe(0)
-      const afterRemove = JSON.parse(
-        readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8'),
-      ) as {
-        dependencies?: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
-      }
-      expect(Object.keys(afterRemove.dependencies ?? {})).toEqual([])
-      expect(afterRemove.dsh.profile.bundles).not.toContain('anchored-bundle')
-    } finally {
-      rmSync(home, { recursive: true, force: true })
-      rmSync(checkout, { recursive: true, force: true })
-    }
-  }, SPAWN_TIMEOUT_MS * 2 + 30_000)
-
-  it('reconciles a real pnpm alias without reactivating it and keeps ordinary dependencies outside the bundle list', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-alias-'))
-    try {
-      const bundle = join(home, 'bundle-source')
-      const library = join(home, 'library-source')
-      mkdirSync(bundle)
-      mkdirSync(library)
-      writeFileSync(join(bundle, 'package.json'), JSON.stringify({
-        name: 'original-bundle-name', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
-      }))
-      writeFileSync(join(bundle, 'cordis.patch.yml'), '[]\n')
-      writeFileSync(join(library, 'package.json'), JSON.stringify({ name: 'ordinary-library', version: '1.0.0' }))
-      const added = await runBuiltBin([
-        'plugin', '--profile', 'alias', 'add', `bundle-alias@file:${bundle}`, `file:${library}`,
-      ], { DSH_HOME: home }, home)
-      expect(added.code).toBe(0)
-      expect(added.stderr).toContain('ordinary-library declares no dsh.bundle — installed as a plain dependency, not a profile layer')
-      const manifestPath = join(home, 'profiles', 'alias', 'package.json')
-      const installed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-        dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
-      }
-      expect(Object.keys(installed.dependencies).sort()).toEqual(['bundle-alias', 'ordinary-library'])
-      expect(installed.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base', 'bundle-alias'])
-      installed.dsh.profile.bundles = ['@deepseek-ai/dsh-base']
-      writeFileSync(manifestPath, JSON.stringify(installed))
-      const refreshed = await runBuiltBin(['plugin', '--profile', 'alias', 'root'], { DSH_HOME: home }, home)
-      expect(refreshed.code).toBe(0)
-      expect(refreshed.stderr).not.toContain('declares no dsh.bundle')
-      const active = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(active.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base'])
-      const removed = await runBuiltBin(['plugin', '--profile', 'alias', 'remove', 'bundle-alias'], { DSH_HOME: home }, home)
-      expect(removed.code).toBe(0)
-      const remaining = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-        dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
-      }
-      expect(Object.keys(remaining.dependencies)).toEqual(['ordinary-library'])
-      expect(remaining.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base'])
-    } finally {
-      rmSync(home, { recursive: true, force: true })
-    }
-  })
-
-  it('keeps existing dependencies inactive when package metadata gains a bundle declaration', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-update-'))
-    try {
-      const profileDir = join(home, 'profiles', 'up')
-      const installed = join(profileDir, 'node_modules', 'late-bundle')
-      mkdirSync(installed, { recursive: true })
-      writeFileSync(join(profileDir, 'package.json'), JSON.stringify({
-        name: 'dsh-profile-up',
-        private: true,
-        dependencies: { 'late-bundle': 'file:./late-bundle' },
-        dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
-      }))
-      writeFileSync(join(profileDir, 'cordis.patch.yml'), '[]\n')
-      // v1: no dsh manifest — a plain dependency.
-      writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'late-bundle', version: '1.0.0' }))
-      const first = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
-      expect(first.code).toBe(0)
-      let manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(manifest.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base'])
-      // v2: the installed package now declares dsh.bundle (an update landed).
-      writeFileSync(join(installed, 'package.json'), JSON.stringify({
-        name: 'late-bundle', version: '2.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
-      }))
-      writeFileSync(join(installed, 'cordis.patch.yml'), '[]\n')
-      const second = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
-      expect(second.code).toBe(0)
-      manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(manifest.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base'])
-    } finally {
-      rmSync(home, { recursive: true, force: true })
-    }
-  }, SPAWN_TIMEOUT_MS * 2 + 30_000)
 
   describe('config dump', () => {
     let home: string

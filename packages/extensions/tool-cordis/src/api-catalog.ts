@@ -902,12 +902,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'connectorAccounts',
-    summary: 'Holds the registered accounts and serves them to the Plugins page.',
-    description: 'Holds the registered accounts and serves them to the Plugins page.',
+    summary: 'Holds the registered accounts and serves them to the browser.',
+    description: 'Holds the registered accounts and serves them to the browser.',
     methods: [
       {
         signature: 'register<View extends AnyConnectorAccountView>(registration: ConnectorAccountRegistration<View>): () => void',
-        description: 'Show one account on the Plugins page for as long as the returned disposer has not run.',
+        description: 'Serve one account to the browser for as long as the returned disposer has not run.',
         parameters: [{ name: 'registration', description: 'the account key, its bundle package, the account source, the page operations, and the presentation.' }],
         returns: 'an idempotent disposer that withdraws the account.',
         throws: ['when another account already uses the key or the package.'],

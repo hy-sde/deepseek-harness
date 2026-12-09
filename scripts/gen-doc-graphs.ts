@@ -679,7 +679,7 @@ const SERVICE_ROLES: ServiceRole[] = [
   {
     key: 'mcpAccounts',
     pkg: 'mcp-account',
-    title: 'MCP connector accounts on the Plugins page',
+    title: 'MCP connector accounts on the Settings page',
     mode: 'service',
     note: 'Shows the OAuth server account each MCP connector plugin registers through the connector account registry; the page\'s operations run through the manager.',
   },

@@ -1,5 +1,5 @@
 ---
-description: "Show the OAuth server account of each MCP connector plugin on the Plugins page: `ctx.mcpAccounts` registers it with the connector account registry and maps the MCP manager's status and authorization to its section, with authorization, sign-out, and restart running on the Host."
+description: "Show the OAuth server account of each MCP connector plugin as a Settings page: `ctx.mcpAccounts` registers it with the connector account registry and maps the MCP manager's status and authorization to its section, with authorization, sign-out, and restart running on the Host."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-MCP connector plugins such as Linear and Notion register their OAuth server with `ctx.mcpAccounts` to show its account on the Plugins page. The service registers the account with the [connector account registry](../../client/ui-connector-account/README.md) and maps the [MCP manager](../mcp-manager/README.md)'s view of the server to the section: its status, the authorization in progress, and the buttons that apply. Connecting, cancelling, signing out, and retrying run through the manager on the Host. Each connector supplies only the text that names its service. The Web and Desktop compositions load it through [`dsh-web-app`](../../bundle/web-app/README.md).
+MCP connector plugins such as Linear and Notion register their OAuth server with `ctx.mcpAccounts` to show its account as a Settings page. The service registers the account with the [connector account registry](../../client/ui-connector-account/README.md) and maps the [MCP manager](../mcp-manager/README.md)'s view of the server to the section: its status, the authorization in progress, and the buttons that apply. Connecting, cancelling, signing out, and retrying run through the manager on the Host. Each connector supplies only the text that names its service. The Web and Desktop compositions load it through [`dsh-web-app`](../../bundle/web-app/README.md).
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ import type {} from '@deepseek-ai/dsh-mcp-account'
 
 export function apply(ctx: Context): void {
   ctx.inject(['mcpAccounts'], (scope) => {
-    scope.effect(() => scope.mcpAccounts.register({ server: 'acme', packageName: '@acme/connector', copy }), 'acme: Plugins page account')
+    scope.effect(() => scope.mcpAccounts.register({ server: 'acme', packageName: '@acme/connector', copy }), 'acme: account page')
   })
 }
 ```
@@ -83,7 +83,7 @@ After a failed authorization, a disconnected or unavailable section also shows t
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Connector account surfaces](../../client/ui-connector-account/README.md) — the registry and the Plugins page that render the account.
+- [Connector account surfaces](../../client/ui-connector-account/README.md) — the registry and the Settings pages that render the account.
 - [MCP manager](../mcp-manager/README.md) — server status, authorization, and sign-out.
 - [MCP package group](../README.md) — adjacent MCP packages.
 
@@ -92,7 +92,7 @@ After a failed authorization, a disconnected or unavailable section also shows t
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as the account is Plugins page UI and adds no model input. Each connector and the MCP client document the tools a grant exposes.
+None, as the account is Settings UI and adds no model input. Each connector and the MCP client document the tools a grant exposes.
 
 #### KV Cache effect
 
@@ -103,7 +103,7 @@ None; registering or withdrawing an account changes no model-visible text.
 <a id="known-limitations-and-deferred-work"></a>
 
 - An account that needs reconnection shows as disconnected; only its status and detail tell it apart from an account that never connected.
-- A connector whose Host row fails to load shows no account section; the Plugins page still lists the bundle with its load failure.
+- A connector whose Host row fails to load shows no account page, because no account is registered.
 
 <a id="dev-note"></a>
 ### Dev Note

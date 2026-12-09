@@ -15,7 +15,7 @@ description: "交付不再包含 ACP 编辑器集成、TypeScript SDK 及其服�
 
 ## 迁移
 
-1. 从 profile 的 bundle 列表与插件表中删掉本交付不再包含的每一行。`dsh plugin list` 显示该 profile 仍能解析出什么。
+1. 从 profile 的 bundle 列表与插件表中删掉本交付不再包含的每一行。在 profile 目录中运行 `pnpm ls` 可以看到它仍能解析出什么。
 2. 曾经使用 `acp` profile 的编辑器流程改用 headless profile：`dsh --profile headless "<task>"` 跑一个任务并打印其回合，`--json` 再加上外部工具需要的机器可读事件。
 3. 曾经使用 TypeScript SDK 的集成改用 headless 运行，或改用 Web 主机自身的 HTTP API，Web 客户端正是用它。`dsh-sdk-client`、`dsh-sdk-protocol`、`dsh-sdk-jsonrpc-server` 已移除，`dsh-subagent-dsh-sdk` 与 `sdk`、`sdk-minimal` profile 也一并移除。
 4. 厂商发布了 Model Context Protocol 服务端的托管连接器插件，改用该服务端；通用 MCP 客户端与 MCP 目录保留不变。

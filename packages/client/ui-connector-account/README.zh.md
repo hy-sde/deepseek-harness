@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-连接器插件在 Host 上通过 `ctx.connectorAccounts` 注册账号：CLI 应用插件注册其厂商 CLI 保存的账号，MCP 连接器注册其 OAuth 服务器的账号。状态由 Host 拥有：每个注册方把自己的账号映射为展示内容，注册表只启动或取消该账号列出的操作。浏览器一半跟随这些账号，打开操作的授权页，并把操作结果作为 Shell 提示呈现，且都只发生在发起操作的浏览器中。Web 组合通过 [`dsh-web-app`](../../bundle/web-app/README.zh.md) 加载这两半。
+连接器插件在 Host 上通过 `ctx.connectorAccounts` 注册账号：CLI 应用插件注册其厂商 CLI 保存的账号，MCP 连接器注册其 OAuth 服务器的账号。状态由 Host 拥有：每个注册方把自己的账号映射为展示内容，注册表只启动或取消该账号列出的操作。浏览器一半跟随这些账号，为每个账号绘制一个设置页，打开操作的授权页，并把操作结果作为 Shell 提示呈现，且都只发生在发起操作的浏览器中。Web 组合通过 [`dsh-web-app`](../../bundle/web-app/README.zh.md) 加载这两半。
 
 ## 目录
 
@@ -59,7 +59,7 @@ export function apply(ctx: Context): void {
 
 `present(view)` 把账号视图映射为 `ConnectorAccountDisplay`：阶段、状态行、按钮、说明、附加行，以及带不翻译诊断项的失败信息。注册表在每次变化时为每条流调用它，因此它只做视图映射。所有文案都是 `LocalizedText`，由各浏览器按当前语言解析。按钮携带一个命令：`start` 启动某个已注册的操作类型，`cancel` 取消进行中的操作（处于不可取消的阶段时来源会忽略），`open` 重新打开其授权页。带 `confirm` 的按钮会先询问，用户确认后才执行。
 
-浏览器一半只绘制它发起过操作的账号的提示；账号更完整的展示保留在 Host 记录中，供绘制该展示的客户端使用。
+浏览器一半为每个已注册账号绘制一个设置页，页名取自该账号自己的 `copy.title`，并随账号一起撤下；它只绘制本浏览器发起过操作的账号的提示。
 
 ### 跟随操作
 
@@ -79,7 +79,7 @@ export function apply(ctx: Context): void {
 
 Host 一半 `ConnectorAccounts` 是一个 Remote 服务。`register()` 观察账号来源，每条 `watch` 流在每次变化后读取每个账号的条目，并合并在下一次读取前到达的变化：键和包、文案、`present(view)`、进行中的操作，以及带成功文本的最新结果。`start` 和 `cancel` 按键路由到该账号的来源。
 
-[`dsh-api-remotes`](../../api/remotes/README.zh.md) 挂载生成的 `connectorAccounts` Remote。浏览器一半通过 `BrowserAccounts` 打开一条 `watch` 流；它的一个 store 保存按键索引的 Host 账号、流是否在推送，以及最新提示，同时记住本浏览器发起的操作。它在 `connectorAccount` 命名空间下注册一个 `shell.overlay` 提示。该提示调用 Remote 的 `start` 和 `cancel` 并返回其结果；启动成功会报告给 `BrowserAccounts`，结果为失败或调用被 reject 时则成为失败提示。卸载时撤下提示和流。
+[`dsh-api-remotes`](../../api/remotes/README.zh.md) 挂载生成的 `connectorAccounts` Remote。浏览器一半通过 `BrowserAccounts` 打开一条 `watch` 流；它的一个 store 保存按键索引的 Host 账号、流是否在推送，以及最新提示，同时记住本浏览器发起的操作。它在 `connectorAccount` 命名空间下注册一个 `shell.overlay` 提示，并为每个已注册账号注册一个 `settings.section` 设置页（id 为 `connector-account:<key>`）。该提示调用 Remote 的 `start` 和 `cancel` 并返回其结果；启动成功会报告给 `BrowserAccounts`，结果为失败或调用被 reject 时则成为失败提示。卸载时撤下这些设置页、提示和流。
 
 | 文件 | 职责 |
 |---|---|
@@ -87,7 +87,7 @@ Host 一半 `ConnectorAccounts` 是一个 Remote 服务。`register()` 观察账
 | [`src/types.ts`](src/types.ts) | 注册、来源、视图、display 和条目类型 |
 | [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：字典和插槽注册 |
 | [`src/client/state.ts`](src/client/state.ts) | 流的 store、本浏览器发起的操作，以及它们的页面和提示 |
-| [`./src/client/components.ts`](./src/client/components.ts) | 各界面的插槽条目，以及按钮的 Remote 调用 |
+| [`src/client/components.ts`](src/client/components.ts) | 设置页条目、Shell 提示条目，以及按钮的 Remote 调用 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 共用字典 |
 | [`src/client/types.ts`](src/client/types.ts) | 浏览器状态、提示和 face 类型 |
 

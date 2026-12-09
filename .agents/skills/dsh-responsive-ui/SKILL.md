@@ -27,7 +27,7 @@ Use a viewport width of 390 CSS px as the primary acceptance minimum. There must
 
 ## 4. Titles
 
-1. Prefer displaying page titles in full. Move the action area onto another line when necessary. Example: the Plugins page's title wrapping behavior.
+1. Prefer displaying page titles in full. Move the action area onto another line when necessary. Example: the Settings page's title wrapping behavior.
 2. Prefer natural wrapping for card titles. If the number of lines is limited, the full title must remain available to view.
 
 ## 5. Icon-only controls
@@ -49,7 +49,7 @@ Use a viewport width of 390 CSS px as the primary acceptance minimum. There must
 ## 7. Mobile tooltips
 
 1. Do not show tooltips that only provide auxiliary information such as action names or keyboard shortcuts on mobile. For example, omit the “Copy” tooltip on a copy button; tapping still performs the original action directly.
-2. Tooltips that provide supplementary explanations must support tap-to-show on mobile. For example, the information tooltip beside the Plugins page description.
+2. Tooltips that provide supplementary explanations must support tap-to-show on mobile. For example, the information tooltip beside the Settings page description.
 
 ## 8. Mobile keyboard
 

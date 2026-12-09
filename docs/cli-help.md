@@ -10,7 +10,6 @@ Run `pnpm run gen-cli-help` to regenerate; run `pnpm run verify-cli-help` to che
 ## Contents
 
 - [`dsh`](#dsh)
-- [`dsh plugin`](#dsh-plugin)
 - [`dsh headless`](#dsh-headless)
 - [`dsh web`](#dsh-web)
 
@@ -21,7 +20,6 @@ Invocations: `dsh --help`
 
 ```text
 Usage: dsh [--profile] <name> [options] [app-args...]
-       dsh plugin --profile <name> <pnpm-args...>
 
 dsh: boot a DeepSeek Harness profile — an ordered stack of plugin-bundle patch
 layers under your own overrides.
@@ -51,32 +49,10 @@ Examples:
   dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
   dsh tui --resume <session>                arguments after the launcher flags reach the app
   dsh web --help                            the web app's own flags and help
-  dsh plugin --profile tui add <package>    install a plugin into the tui profile
   dsh sessions ls                            list stored sessions and their on-disk sizes
   dsh sessions prune --older-than 30 --archive  archive sessions older than 30 days
   dsh sessions recompress --level 19 --exec  losslessly pack old session logs into few frames
 
-```
-
-<a id="dsh-plugin"></a>
-## `dsh plugin`
-
-Invocations: `dsh plugin --help`
-
-```text
-Usage: dsh plugin [options] [args...]
-
-manage a profile's plugins by forwarding the remaining arguments to pnpm in the
-profile directory
-
-Arguments:
-  args              pnpm arguments, forwarded verbatim (add <pkg>, remove <pkg>,
-                    why <pkg>, ...)
-
-Options:
-  --profile <name>  the profile whose plugins to manage (initialized on first
-                    use)
-  -h, --help        show this help
 ```
 
 <a id="dsh-headless"></a>

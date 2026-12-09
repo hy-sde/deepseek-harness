@@ -307,10 +307,14 @@ describe('package payload constraints', () => {
   })
 
   it('accepts a packaged icon payload and rejects its omission', () => {
-    const dir = 'packages/extensions/creation-recommendations'
-    const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    const dir = 'packages/util/values'
+    const base = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    // The manifest declares the exported icon in `files`; the directory need not ship one for the pattern check.
+    const manifest = {
+      ...base, exports: { ...base.exports, './icon': './icon.svg' }, files: ['icon.svg', ...base.files ?? []],
+    }
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
-    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files: manifest.files!.filter(file => file !== 'icon.svg') } }))
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files: manifest.files.filter(file => file !== 'icon.svg') } }))
       .toEqual([expect.stringContaining('package.json files must be')])
   })
 

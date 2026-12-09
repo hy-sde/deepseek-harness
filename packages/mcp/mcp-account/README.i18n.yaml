@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/mcp/mcp-account/README.md
 /:
-  en: 70a732877b62b2ce
-  zh: 8b0603f007dcb53e
+  en: 20bac3d26b2c6e38
+  zh: 5f20cf0f63df201f
 /deepseek-ai-dsh-mcp-account:
   en: 242b31ad72982f4c
   zh: 28217fb48fbb80d6
 /deepseek-ai-dsh-mcp-account/summary:
-  en: e6d15981d2185957
-  zh: 21fb93bc5feee4c2
+  en: 7319e72f396b4128
+  zh: cf9eafdccb29a24d
 /deepseek-ai-dsh-mcp-account/table-of-contents:
   en: d152484eb41ac6b4
   zh: 5b6bd00fce5371c3
@@ -24,17 +24,17 @@
   en: 018642ea2f9b80fb
   zh: 4354a1bbbcc0c39f
 /deepseek-ai-dsh-mcp-account/further-exploration:
-  en: f5234aa65b221346
-  zh: bc864c87acee3562
+  en: 4568906e5b45fdd6
+  zh: a88b0f03cd096c9e
 /deepseek-ai-dsh-mcp-account/model-experience:
-  en: 6a165deca1c0ba7f
-  zh: c39a92c3be7c7d0a
+  en: a9d422800ab56026
+  zh: f310a6d8615b524d
 /deepseek-ai-dsh-mcp-account/model-experience/kv-cache-effect:
   en: 6f892e97e5702f38
   zh: 8313f317ae847a4e
 /deepseek-ai-dsh-mcp-account/known-limitations-and-deferred-work:
-  en: 317096eba7461d0e
-  zh: f1e0b412fce3cc16
+  en: 6e36adec767526c9
+  zh: b268a352fac4ab6b
 /deepseek-ai-dsh-mcp-account/known-limitations-and-deferred-work/dev-note:
   en: df33b77a86b1d1cb
   zh: 6936bb9d4704a10b

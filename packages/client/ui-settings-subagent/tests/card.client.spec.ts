@@ -28,13 +28,9 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
   return { text, overridden: false, invalid: false, ...rest }
 }
 
-/** The Settings panel asks a configuration entry for its one-liner or its form; every page renders as `page` unless a test says otherwise. */
-type ConfigView = 'summary' | 'page'
-
 async function renderSubagent(
   limitState: Partial<SubagentLimitsCardState> = {},
   modelState: Partial<SubagentModelSelectionCardState> = {},
-  view: ConfigView = 'page',
 ) {
   const limits = createSnapshotStore<SubagentLimitsCardState>({
     ...settled,
@@ -60,7 +56,7 @@ async function renderSubagent(
     save: vi.fn(),
     discard: vi.fn(),
   }
-  const props = { ...actions, view, t, sources: { subagentLimitsCard: limits,
+  const props = { ...actions, t, sources: { subagentLimitsCard: limits,
     subagentModelSelectionCard: models } } as never as SubagentCardProps
   const mountedCard = await mountNative(SubagentCard, props)
   mounts.push(mountedCard)
@@ -68,8 +64,8 @@ async function renderSubagent(
   return { actions, limits, models }
 }
 
-async function renderSubagentModelSelection(state: Partial<SubagentModelSelectionCardState> = {}, view: ConfigView = 'page') {
-  const result = await renderSubagent({ available: false }, state, view)
+async function renderSubagentModelSelection(state: Partial<SubagentModelSelectionCardState> = {}) {
+  const result = await renderSubagent({ available: false }, state)
   return result.actions
 }
 
@@ -159,11 +155,7 @@ describe('Subagent model selection fields', () => {
     expect(screen.queryByText(en.saveFailed)).toBeNull()
   })
 
-  it('renders its one-liner in the summary view, says so when unavailable, and disables writes when read-only', async () => {
-    await renderSubagentModelSelection({}, 'summary')
-    expect(document.body.textContent).toBe(en.subagentDescription)
-
-    await cleanup()
+  it('says so when unavailable and disables writes when read-only', async () => {
     await renderSubagentModelSelection({ available: false })
     expect(screen.getByRole('status').textContent).toBe(en.unavailable)
 

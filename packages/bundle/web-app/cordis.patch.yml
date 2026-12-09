@@ -53,7 +53,7 @@
         enabled: true
         appVersion: !!js process.env.DSH_CLIENT_VERSION
 
-    # Host-owned authorization sampled at Agent creation. The Plugins page
+    # Host-owned authorization sampled at Agent creation. The Settings page
     # edits this settings namespace independently of the selected preset.
     - id: subagent-model-selection-settings
       name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
@@ -169,7 +169,7 @@
       name: '@deepseek-ai/dsh-mcp-manager'
       inject: [credentials]
 
-    # MCP connector accounts on the Plugins page; connectors register their
+    # MCP connector accounts on the Settings page; connectors register their
     # OAuth server with `ctx.mcpAccounts`.
     - id: mcp-account
       name: '@deepseek-ai/dsh-mcp-account'
@@ -367,7 +367,7 @@
     - id: ui-settings-models
       name: '@deepseek-ai/dsh-client-ui-settings-models'
 
-    # Connector account sections on the Plugins page; CLI app plugins and MCP
+    # Connector account sections on the Settings page; CLI app plugins and MCP
     # connectors register their accounts with `ctx.connectorAccounts`.
     - id: ui-connector-account
       name: '@deepseek-ai/dsh-client-ui-connector-account'
@@ -485,7 +485,7 @@
       name: '@deepseek-ai/dsh-client-ui-entry-customization'
 
     # The official settings pages: one companion package per host-plane
-    # namespace, each registering its page into the Plugins page while the
+    # namespace, each registering its page into the Settings page while the
     # Host serves the namespace.
     - id: ui-settings-shell
       name: '@deepseek-ai/dsh-client-ui-settings-shell'

@@ -34,7 +34,7 @@
   --dsh-scrollbar-thumb-border: 2px;
 }
 
-/* Matches the Plugins page's 960px column and responsive inline insets. */
+/* Matches the Settings page's 960px column and responsive inline insets. */
 .pageContent {
   max-width: calc(960px + 2 * clamp(24px, 4vw, 48px));
   margin: 0 auto;
@@ -66,13 +66,13 @@
   margin-bottom: 24px;
 }
 
-/* macOS hiddenInset titlebar: the Plugins page's head carries the frame's top
+/* macOS hiddenInset titlebar: the Settings page's head carries the frame's top
    clearance above its own 28px inset, so both pages keep the same 76px total. */
 :global([data-platform='darwin']) .pageHeading {
   padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
 }
 
-/* The first-level page title, on the Plugins page's own `pageTitle` step
+/* The first-level page title, on the Settings page's own `pageTitle` step
    (20px/28px/500): this page and that page are sibling first-level entries, so
    their titles share one size. The theme carries no size token for this step,
    which is why every first-level page states the same literal. */
@@ -104,7 +104,7 @@
   border-radius: var(--dsw-radius-md);
 }
 
-/* The existing Plugins page's adjacent creation menu. */
+/* The existing Settings page's adjacent creation menu. */
 .createGroup { display: inline-flex; align-items: stretch; }
 .createPrimary { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .createMore {
@@ -294,7 +294,7 @@
   flex: 1 0 auto;
 }
 
-/* The Plugins page's `.cards` column: 2px between rows. */
+/* The Settings page's `.cards` column: 2px between rows. */
 .listRows {
   display: flex;
   flex-direction: column;

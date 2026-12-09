@@ -1,5 +1,5 @@
 ---
-description: "在插件页显示每个 MCP 连接器插件的 OAuth 服务器账号：`ctx.mcpAccounts` 把账号注册到连接器账号注册表，并把 MCP 管理器的状态和授权映射为其区块；授权、退出登录和重启都在 Host 上执行。"
+description: "把每个 MCP 连接器插件的 OAuth 服务器账号显示为一个设置页：`ctx.mcpAccounts` 把账号注册到连接器账号注册表，并把 MCP 管理器的状态和授权映射为其区块；授权、退出登录和重启都在 Host 上执行。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-Linear、Notion 等 MCP 连接器插件通过 `ctx.mcpAccounts` 注册其 OAuth 服务器，在插件页显示账号。本服务把账号注册到[连接器账号注册表](../../client/ui-connector-account/README.zh.md)，并把 [MCP 管理器](../mcp-manager/README.zh.md)对该服务器的视图映射为区块：状态、进行中的授权，以及适用的按钮。连接、取消、退出登录和重试都通过 Host 上的管理器执行。每个连接器只提供点出其服务名称的文案。Web 与桌面端组合通过 [`dsh-web-app`](../../bundle/web-app/README.zh.md) 加载本包。
+Linear、Notion 等 MCP 连接器插件通过 `ctx.mcpAccounts` 注册其 OAuth 服务器，把账号显示为一个设置页。本服务把账号注册到[连接器账号注册表](../../client/ui-connector-account/README.zh.md)，并把 [MCP 管理器](../mcp-manager/README.zh.md)对该服务器的视图映射为区块：状态、进行中的授权，以及适用的按钮。连接、取消、退出登录和重试都通过 Host 上的管理器执行。每个连接器只提供点出其服务名称的文案。Web 与桌面端组合通过 [`dsh-web-app`](../../bundle/web-app/README.zh.md) 加载本包。
 
 ## 目录
 
@@ -32,7 +32,7 @@ import type {} from '@deepseek-ai/dsh-mcp-account'
 
 export function apply(ctx: Context): void {
   ctx.inject(['mcpAccounts'], (scope) => {
-    scope.effect(() => scope.mcpAccounts.register({ server: 'acme', packageName: '@acme/connector', copy }), 'acme: Plugins page account')
+    scope.effect(() => scope.mcpAccounts.register({ server: 'acme', packageName: '@acme/connector', copy }), 'acme: account page')
   })
 }
 ```
@@ -83,7 +83,7 @@ export function apply(ctx: Context): void {
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- [连接器账号界面](../../client/ui-connector-account/README.zh.md)——渲染账号的注册表和插件页。
+- [连接器账号界面](../../client/ui-connector-account/README.zh.md)——渲染账号的注册表和设置页。
 - [MCP 管理器](../mcp-manager/README.zh.md)——服务器状态、授权和退出登录。
 - [MCP 包分组](../README.zh.md)——相邻的 MCP 包。
 
@@ -92,7 +92,7 @@ export function apply(ctx: Context): void {
 <a id="model-experience"></a>
 ## 模型体验
 
-无，账号属于插件页 UI，不增加模型输入。各连接器和 MCP 客户端自行说明授权开放的工具。
+无，账号属于设置 UI，不增加模型输入。各连接器和 MCP 客户端自行说明授权开放的工具。
 
 #### KV Cache 影响
 
@@ -103,7 +103,7 @@ export function apply(ctx: Context): void {
 <a id="known-limitations-and-deferred-work"></a>
 
 - 需要重新连接的账号显示为未连接，只有其状态和说明能把它与从未连接的账号区分开。
-- Host 行加载失败的连接器不显示账号区块；插件页仍会列出该插件包及其加载失败。
+- Host 行加载失败的连接器不显示账号页，因为没有账号被注册。
 
 <a id="dev-note"></a>
 ### 开发备注

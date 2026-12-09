@@ -1942,11 +1942,5 @@
   },
   "scripts/smoke-plugin-boot.ts": {
     "9a2b873e04debd62b7132199bacfec5d1dbca1d6f24d201aeb321d7322224106": 1
-  },
-  "website/tests/page-markdown-actions.spec.ts": {
-    "ea14e4cf19829fb573c9f3378cdf4333aedbedb0675596d8c873d284036ba9a5": 1
-  },
-  "website/tests/raw-markdown.spec.ts": {
-    "016337c62f55ffcdfc006da693aaf9bb20c3bb49260939c0d50191117c48934e": 1
   }
 }

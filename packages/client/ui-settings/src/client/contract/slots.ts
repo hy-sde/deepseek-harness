@@ -14,10 +14,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots'
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /**
-     * One `settings.section` entry, rendered wherever a surface shows that
-     * page: the Settings panel and the Plugins page. Props: `id` (the entry's
-     * id) and `close` (the surface's leave action, passed to the entry).
-     * Registered by the settings shell, which therefore declares
+     * One `settings.section` entry, rendered by the Settings panel. Props: `id`
+     * (the entry's id) and `close` (the surface's leave action, passed to the
+     * entry). Registered by the settings shell, which therefore declares
      * `settings.section`.
      */
     'settings.section.view': {
@@ -67,13 +66,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     /**
      * One settings page per list entry, rendered through the
      * `settings.section.view` Factory. Settings lists every entry in its
-     * navigation; the Plugins page also shows an entry on the listed bundle row
-     * (or bundle) whose module is the registering package, when that row (or
-     * bundle) registers no configuration of its own. Registrant options carry the nav
-     * identity: `id` (section key, drives `only` filtering), `order` (nav
-     * position), `label` (registrant-localized display text, usually a thunk
-     * that each projection re-reads on locale change). An entry renders
-     * wherever a caller renders `settings.section.view` with its id.
+     * navigation. Registrant options carry the nav identity: `id` (section key,
+     * drives `only` filtering), `order` (nav position), `label`
+     * (registrant-localized display text, usually a thunk that each projection
+     * re-reads on locale change). An entry renders wherever a caller renders
+     * `settings.section.view` with its id.
      * (`settings.general.item`, declared by ui-settings-general's General
      * entry, is typed in the locale package — the common dependency of every
      * item registrant; the shell neither declares nor renders it.)
@@ -150,7 +147,7 @@ export interface SettingsHeaderOwnerProps {
  * onboarding coordinator's `openSection`/`complete` precedent, inverted.
  */
 export interface SettingsSectionOwnerProps {
-  /** Leave the page: close the settings panel, or on the Plugins page return to the view the page was opened from. */
+  /** Leave the page: close the settings panel. */
   close: () => void
 }
 

@@ -80,7 +80,6 @@ native/      @deepseek-ai/node-addon-system source (native/README.md)
 .agents/     Agent workflows/notes
 docs/        Documentation (docs/AGENTS.md)
 scripts/     gates and generators
-website/     VitePress documentation projection
 ```
 
 Package groups: [packages/README.md](packages/README.md). [Experimental status](packages/experimental/README.md#status) is independent of optional delivery; nonexperimental packages need product use or an explicit [classification](scripts/product-package-policy.ts).
@@ -103,7 +102,6 @@ pnpm run build:check    # typecheck aggregate tests/scripts against current buil
 pnpm run hygiene        # publint + workspace/package/dependency checks + NodeNext consumer check
 pnpm run doc-sync       # documentation gates (scripts/run-gates.ts)
 pnpm run test:docs      # quick documentation checks (no build; doc-quick aggregate)
-pnpm run website:build  # VitePress build (doubles as dead-link check)
 pnpm dsh --profile headless "task"  # run one task from source (needs DEEPSEEK_API_KEY)
 pnpm run demo:ptc -- "task"  # headless PTC mode run (needs key)
 pnpm run dev:web  # build:artifacts, then launch; Web also rebuilds client bundles on edits. start:web skips the build

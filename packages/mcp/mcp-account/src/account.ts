@@ -1,5 +1,5 @@
 /**
- * One connector's MCP server account as the Plugins page shows it: the manager's view of the server, with its running
+ * One connector's MCP server account as Settings shows it: the manager's view of the server, with its running
  * authorization as the operation, and the page's operations run through the manager.
  */
 import { randomUUID } from 'node:crypto'

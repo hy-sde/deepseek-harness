@@ -1,5 +1,5 @@
 /**
- * MCP connector accounts on the Plugins page. A connector plugin registers its OAuth server with `ctx.mcpAccounts`, and
+ * MCP connector accounts in Settings. A connector plugin registers its OAuth server with `ctx.mcpAccounts`, and
  * this service shows the server's account through `ctx.connectorAccounts`: the MCP manager's status and authorization
  * decide what the section shows, and the page's operations authorize, cancel, sign out, and restart through the manager
  * on the Host.
@@ -15,7 +15,7 @@ export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** MCP connector accounts on the Plugins page. */
+    /** MCP connector accounts in Settings. */
     mcpAccounts: McpAccounts
   }
 }

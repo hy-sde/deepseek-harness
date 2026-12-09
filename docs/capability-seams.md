@@ -187,7 +187,7 @@ flowchart LR
   svc_mcpManager["ctx.mcpManager<br/>Settings-driven MCP server fleet"]
   svc_mcpClientHost["ctx.mcpClientHost<br/>MCP client host for a server manager"]
   pkg_mcp_account["mcp-account"]
-  svc_mcpAccounts["ctx.mcpAccounts<br/>MCP connector accounts on the Plugins page"]
+  svc_mcpAccounts["ctx.mcpAccounts<br/>MCP connector accounts on the Settings page"]
   pkg_schedule["schedule"]
   svc_schedule["ctx.schedule<br/>Host scheduled messages"]
   pkg_goal["goal"]

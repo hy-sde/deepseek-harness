@@ -1,8 +1,8 @@
 /**
- * One plugin's settings form as its page on the Plugins page shows it: the
- * read-only notice when the deployment stores settings read-only, the
- * plugin's controls, and the save that writes every staged edit. The page
- * draws the plugin's title and one-liner itself.
+ * One plugin's settings form as a Settings section shows it: the read-only
+ * notice when the deployment stores settings read-only, the plugin's controls,
+ * and the save that writes every staged edit. The section draws the plugin's
+ * title and one-liner itself.
  *
  * Only a save writes. Leaving the page drops every staged edit, so the form
  * discards on unmount and offers no discard control. A form whose namespace

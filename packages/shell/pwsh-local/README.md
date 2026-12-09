@@ -72,7 +72,7 @@ Resolve with `onExpiry: 'none'` and await `execute` to run a command in the back
 <a id="adjusting-budgets-at-runtime"></a>
 ### Adjusting budgets at runtime
 
-Execution budgets are volatile Config fields sampled when resolving each command. The Plugins page edits the active executor’s profile entry. Complete Config validation rejects invalid numbers and timer limits before a form write reaches disk.
+Execution budgets are volatile Config fields sampled when resolving each command. The Shell page in Settings edits the active executor’s profile entry. Complete Config validation rejects invalid numbers and timer limits before a form write reaches disk.
 
 -----
 
