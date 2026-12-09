@@ -397,7 +397,17 @@ describe('loadProfile', () => {
     ])
   })
 
-  it.each(['@deepseek-ai/dsh-experimental-schedule-bundle', '@deepseek-ai/dsh-experimental-agent-team-profile'])('removes retired %s and keeps the rest of an application-owned manifest', (retired) => {
+  // The trim removed every optional and on-demand bundle, so a profile that had switched one on lists a package
+  // the installation no longer carries; each row goes instead of becoming a skip diagnostic on every start.
+  it.each([
+    '@deepseek-ai/dsh-experimental-schedule-bundle', '@deepseek-ai/dsh-experimental-agent-team-profile',
+    '@deepseek-ai/dsh-experimental-auto-review', '@deepseek-ai/dsh-experimental-terminal-bundle',
+    '@deepseek-ai/dsh-experimental-voice-input-bundle', '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+    '@deepseek-ai/dsh-experimental-cot-translation-bundle', '@deepseek-ai/dsh-experimental-session-search',
+    '@deepseek-ai/dsh-experimental-ralph-bundle', '@deepseek-ai/dsh-experimental-liveshare',
+    '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-experimental-forge-bundle',
+    '@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code',
+  ])('removes retired %s and keeps the rest of an application-owned manifest', (retired) => {
     const anchor = stageInstallation({
       '@deepseek-ai/dsh-base': { patch: '[]\n' },
       'custom-bundle': { patch: '[]\n' },

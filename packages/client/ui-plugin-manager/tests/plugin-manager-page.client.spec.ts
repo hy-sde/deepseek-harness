@@ -9,7 +9,6 @@ import type { SettingsMirrorSnapshot } from '@deepseek-ai/dsh-client-ui-settings
 import type { ClientEntryState } from '@deepseek-ai/dsh-client-modules/client'
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import { en, INSTALL_GIT_EXAMPLE, type PluginManagerLocaleKey } from '../src/client/locales.ts'
-import { MORE_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import type { ConfigLedger } from '../src/client/config-ledger.ts'
 import type { BundleDetailsState } from '../src/client/detail-store.ts'
 import type { PluginTab } from '../src/client/tab-ledger.ts'
@@ -396,21 +395,22 @@ describe('PluginManagerPage (native)', () => {
     expect(detail!.textContent).toContain('detail section')
   })
 
-  it('offers held-back official bundles on the More list and returns to the main list', async () => {
-    const held = MORE_BUNDLES[0]!
+  it('opens the More list and returns to the main list', async () => {
+    const name = 'dsh-official-bundle'
     const page = await mount({
       state: {
-        packages: [pkg({ name: held, official: true, optional: true, installed: false, availability: 'installation', removable: false, enabled: false })],
+        packages: [pkg({ name, official: true, optional: true, installed: false, availability: 'installation', removable: false, enabled: false })],
       },
     })
     const more = Array.from(page.root.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.includes(en.moreAction))
     more!.click()
     await settle()
-    expect(page.root.querySelector(`[data-plugin-package="${held}"]`)).not.toBeNull()
+    expect(page.root.textContent).toContain(en.moreTitle)
+    expect(page.root.querySelector(`[data-plugin-package="${name}"]`)).not.toBeNull()
     const back = page.root.querySelector<HTMLButtonElement>(`button[aria-label="${en.backToList}"]`)
     back!.click()
     await settle()
-    expect(page.root.querySelector(`[data-plugin-package="${held}"]`)).toBeNull()
+    expect(page.root.querySelector(`button[aria-label="${en.backToList}"]`)).toBeNull()
   })
 
   it('renders contributed detail actions, badges, and sections for a bundle page', async () => {

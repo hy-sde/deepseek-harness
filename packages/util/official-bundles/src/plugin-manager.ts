@@ -18,49 +18,32 @@ export const PROTECTED_PLUGINS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Built-in profile bundles and the standalone worktree tool, which have no
- * plugin manager page. Their Host availability and activation stay intact.
+ * Built-in profile bundles, which have no plugin manager page. Their Host
+ * availability and activation stay intact.
  */
 export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-base',
   '@deepseek-ai/dsh-web-app',
   '@deepseek-ai/dsh-headless',
-  '@deepseek-ai/dsh-experimental-tool-worktree',
 ])
 
 /**
  * The optional bundles the plugin manager's main and More lists rank first, in this order. {@link MORE_BUNDLES}, not
- * this list, decides whether a bundle appears on the main list.
+ * this list, decides whether a bundle appears on the main list. The distribution ships no optional bundle, so the
+ * list is empty
+ * ([trim](../../../../docs/upgrade-guide/v0.2.3-alpha.2/remove-editor-sdk-and-experimental-plugins/guide.md)).
  */
-export const EXTENSION_BUNDLES: readonly string[] = [
-  '@deepseek-ai/dsh-experimental-voice-input-bundle',
-  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
-  '@deepseek-ai/dsh-experimental-auto-review',
-]
+export const EXTENSION_BUNDLES: readonly string[] = []
 
 /**
  * The optional bundles the plugin manager's main list leaves out until the profile enables them; its More list,
- * which includes every eligible bundle, ranks them last in this order.
+ * which includes every eligible bundle, ranks them last in this order. Empty for the same reason as
+ * {@link EXTENSION_BUNDLES}.
  */
-export const MORE_BUNDLES: readonly string[] = [
-  '@deepseek-ai/dsh-experimental-terminal-bundle',
-  '@deepseek-ai/dsh-experimental-cot-translation-bundle',
-  '@deepseek-ai/dsh-experimental-session-search',
-  '@deepseek-ai/dsh-experimental-ralph-bundle',
-  '@deepseek-ai/dsh-subagent-codex',
-  '@deepseek-ai/dsh-subagent-claude-code',
-]
+export const MORE_BUNDLES: readonly string[] = []
 
-/** Official bundles the plugin manager marks with the Experimental badge. */
-export const EXPERIMENTAL_BUNDLES: ReadonlySet<string> = new Set([
-  '@deepseek-ai/dsh-experimental-terminal-bundle',
-  '@deepseek-ai/dsh-experimental-voice-input-bundle',
-  '@deepseek-ai/dsh-experimental-auto-review',
-  '@deepseek-ai/dsh-experimental-forge-bundle',
-  '@deepseek-ai/dsh-experimental-tool-worktree',
-  '@deepseek-ai/dsh-experimental-cot-translation-bundle',
-  '@deepseek-ai/dsh-experimental-session-search',
-  '@deepseek-ai/dsh-experimental-ralph-bundle',
-  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
-  '@deepseek-ai/dsh-experimental-liveshare',
-])
+/**
+ * Official bundles the plugin manager marks with the Experimental badge; empty for the same reason as
+ * {@link EXTENSION_BUNDLES}.
+ */
+export const EXPERIMENTAL_BUNDLES: ReadonlySet<string> = new Set<string>()

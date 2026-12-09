@@ -1659,12 +1659,12 @@ function rowsRunning(pkg: PackageView): boolean {
  * `MORE_BUNDLES`, and any held-back one the profile enabled.
  */
 function pinnedToMainList(pkg: PackageView): boolean {
-  return !MORE_BUNDLES.includes(pkg.name) || pkg.enabled
+  return pkg.enabled || !MORE_BUNDLES.includes(pkg.name)
 }
 
 /**
  * Where an optional bundle sits on both lists: the `EXTENSION_BUNDLES` in their order, then the bundles neither list
- * ranks, then the held-back ones in theirs, so Codex and Claude Code stay last on the More list.
+ * ranks, then the held-back ones in `MORE_BUNDLES` order.
  */
 function optionalBundleRank(name: string): number {
   const ranked = EXTENSION_BUNDLES.indexOf(name)

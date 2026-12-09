@@ -46,6 +46,21 @@ export const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-experimental-session-titles-bundle',
   '@deepseek-ai/dsh-experimental-inspector-profile',
   '@deepseek-ai/dsh-deepseek-chat-import',
+  // The trim's shipped optional and on-demand bundles, so a profile that switched one on loses the row instead of
+  // reporting it skipped on every start
+  // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.3-alpha.2/remove-editor-sdk-and-experimental-plugins/guide.md)).
+  '@deepseek-ai/dsh-experimental-auto-review',
+  '@deepseek-ai/dsh-experimental-terminal-bundle',
+  '@deepseek-ai/dsh-experimental-voice-input-bundle',
+  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+  '@deepseek-ai/dsh-experimental-cot-translation-bundle',
+  '@deepseek-ai/dsh-experimental-session-search',
+  '@deepseek-ai/dsh-experimental-ralph-bundle',
+  '@deepseek-ai/dsh-experimental-liveshare',
+  '@deepseek-ai/dsh-experimental-tool-worktree',
+  '@deepseek-ai/dsh-experimental-forge-bundle',
+  '@deepseek-ai/dsh-subagent-codex',
+  '@deepseek-ai/dsh-subagent-claude-code',
 ])
 
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
