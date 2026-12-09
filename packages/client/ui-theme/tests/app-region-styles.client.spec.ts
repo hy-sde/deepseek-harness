@@ -55,7 +55,7 @@ interface ChromeRow {
   readonly file: string
   /** Class selector of the row's rule, in the sheet's source form. */
   readonly selector: string
-  /** TSX file marking the row's element `data-window-drag`, relative to packages/. */
+  /** Markup module that builds the row's element with `data-window-drag`, relative to packages/. */
   readonly markup: string
   /** Height declaration to read, as `[property, value]` exactly as authored; omitted for content-sized rows. */
   readonly height?: readonly [property: string, value: string]

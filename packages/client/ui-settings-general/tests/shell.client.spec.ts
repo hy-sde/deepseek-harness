@@ -40,8 +40,11 @@ const CHILD_SPECS = {
 const CHILD_NAMES = Object.keys(CHILD_SPECS) as Array<keyof typeof CHILD_SPECS>
 
 /**
- * Section ids the web-app roster registers, in nav order: this package, then
- * ui-settings-models, ui-agent-preset and remote-connection. A plugin adding a
+ * Section ids the roster registers, in nav order, that need no served config
+ * namespace: this package, then ui-settings-models, ui-agent-preset and
+ * remote-connection. The harness answers `namespaces: []`, so the Shell, Agent
+ * loop and Subagent pages, which register through `configForms.whileServed`,
+ * cannot appear here; the Host's served documents add them. A plugin adding a
  * section changes this list.
  */
 const PRODUCT_SECTIONS: readonly string[] = ['general', 'models', 'agent-presets', 'remote-connection']
