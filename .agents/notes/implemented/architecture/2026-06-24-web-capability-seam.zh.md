@@ -144,7 +144,7 @@ interface WebRuntime {
   name: '@deepseek-ai/dsh-tool-web'
 ```
 
-运维覆盖走同一条显式选择路径：`DSH_WEB_SEARCH_PROVIDER=http` 等同于配置 `searchProvider: http`，而非 `dsh-tool-web` 内部的隐式优先级链。
+运维覆盖走同一条显式选择路径：`DSH_WEB_SEARCH_PROVIDER=public` 等同于配置 `searchProvider: public`，而非 `dsh-tool-web` 内部的隐式优先级链。
 
 每次搜索或抓取在执行时读取配置的 id，因此保存的设置变更无需重新挂载 `dsh-web` 即可让下一次操作选用新提供方。「网页搜索与获取」设置页的 Search 和 Fetch 下拉框借此分别切换各能力的提供方（包括插件注册的提供方）；[Web 提供方选择决策](2026-10-29-web-provider-selection.zh.md)负责内置默认值。
 
@@ -191,7 +191,7 @@ interface WebSearchSource {
 
 `content` 是可选的提供方生成的回答文本、搜索上下文或摘要。`sources[]` 是可移植的引用结构。source 必有 URL；title、snippet、summary 和 `publishedAt` 可选，因为并非每个提供方都返回它们。`snippet` 是用于展示的短摘录，`summary` 是供模型阅读的较长摘录，其长度由消费方限制。`title` 不是必填：Perplexity 风格的引用可能只提供 URL，强制适配器编造标题会让 seam 说谎。`dsh-tool-web` 渲染 `title ?? hostname(url)` 风格的回退标签用于展示。`publishedAt` 是可选的发布/抓取时间戳，为 ISO-8601 字符串——DeepSeek Search API 在每条结果上以可为 null 的 `date` 返回它，Exa 以 `publishedDate` 返回，Perplexity 以 `date` 返回，因此它是真实的提供方数据而非派生值；seam 以字符串形式传递，日期解析留给消费方。
 
-DeepSeek Search API 提供方将响应 `results[]` 的每一项映射为 `WebSearchSource`：`url` ← `url`、`title` ← `title`、`snippet` ← `snippet`、`summary` ← `summary`、`publishedAt` ← `date`，空值省略。它不返回提供方生成的回答，因此 `content` 省略。如果提供方返回的结构化字段少于 seam 支持的，适配器省略那些可选字段。
+适配器把提供方响应映射为 `WebSearchSource`，并省略其提供方不返回的可选字段。随附的 `web-search-public` 把每条引擎结果映射为一个带 `url`、`title` 与 `snippet` 的 source，引擎报告日期时补上 `publishedAt`，并省略 `content`，因为公共引擎不返回生成的回答。结构化字段少于 seam 所支持范围的提供方会省略这些字段，而不是编造它们。
 
 完整页面获取仍是 `web_fetch(url)` 的职责。搜索 snippet 是发现上下文，不是获取到的页面正文。
 
