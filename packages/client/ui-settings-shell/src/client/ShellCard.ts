@@ -56,7 +56,6 @@ export const ShellCard = Html.component({
   view: (h) => {
     const { t } = h.props
     const state = h.reads.state
-    if (h.props.view === 'summary') return h.span.children(t('description'))
     const disabled = !state.writable
     return settingsFormFrame(h, {
       labels: formLabels(t),

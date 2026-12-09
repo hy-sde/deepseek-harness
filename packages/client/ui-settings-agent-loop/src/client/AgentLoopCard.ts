@@ -56,7 +56,6 @@ export const AgentLoopCard = Html.component({
   view: (h) => {
     const { t } = h.props
     const state = h.reads.state
-    if (h.props.view === 'summary') return h.span.children(t('description'))
     return settingsFormFrame(h, {
       labels: formLabels(t),
       state,

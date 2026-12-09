@@ -103,7 +103,6 @@ export const SubagentCard = Html.component({
     const { t } = h.props
     const limits = h.reads.limits
     const models = h.reads.models
-    if (h.props.view === 'summary') return h.span.children(t('subagentDescription'))
     const disabled = !limits.writable || limits.saving
 
     const limitFields = h.div.class(limitsStyles.limits).children(
