@@ -53,9 +53,7 @@ One private name owns the slot. Cordis effects remove contributions when their p
 ## Further Exploration
 
 - [Browser use](../../../docs/subsystems/browser-use.md) — provider selection and Session ownership.
-- Playwright MCP provider — Playwright browser tools.
-- Chrome DevTools MCP provider — Chromium inspection and control.
-- Stagehand provider — native browser operations with AI assistance.
+- No provider ships here; a deployment mounts its own against the shared service.
 
 -----
 

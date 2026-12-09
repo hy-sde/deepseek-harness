@@ -53,9 +53,7 @@ kind: "package-reference"
 ## 延伸阅读
 
 - [浏览器操作](../../../docs/subsystems/browser-use.zh.md) — 提供方 选择与 Session 所有权。
-- Playwright MCP 提供方 — Playwright 浏览器工具。
-- Chrome DevTools MCP 提供方 — Chromium 检查与控制。
-- Stagehand 提供方 — 支持 AI（人工智能）辅助的原生浏览器操作。
+- 此处不随附任何提供方；由部署自行挂载到共享服务。
 
 -----
 

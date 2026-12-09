@@ -143,8 +143,6 @@ A YAML include can deduplicate config but cannot own a bin or provide entry-poin
 Read these pages when the package-level contract is not enough. They move from the sibling demo apps to the subsystems this spine mounts and the exhaustive configuration.
 
 - [Examples group map](../README.md) — sibling demo bundles and how the runnable leaves consume them.
-- ACP application bundle — the `dsh --profile acp` application that composes this spine without pre-created agents.
-- SDK application bundle — the `dsh --profile sdk` application that composes this spine for JSON-RPC clients.
 - [Core subsystem](../../../docs/subsystems/core.md) — the services this spine mounts and the agent-loop contract.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-spine-demo) — every accepted config field and its source declaration.
 - [Service Definition / Service Provider / Consumer separation](../../../.agents/notes/implemented/architecture/2026-06-13-capability-seams.md) — why the bundle owns the shared spine while leaves own the backends.

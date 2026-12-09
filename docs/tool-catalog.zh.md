@@ -294,7 +294,7 @@ dsh-web-app bundle 以禁用行挂载本包；Web Session controller 负责激�
 
 来源： [`packages/mcp/mcp-resources/src/tools.ts`](../packages/mcp/mcp-resources/src/tools.ts)
 
-<a id="deepseek-aidsh-experimental-browser-use-stagehand-native"></a>
+<a id="deepseek-aidsh-tool-ask-user"></a>
 
 ## `@deepseek-ai/dsh-tool-ask-user`
 
@@ -1668,7 +1668,7 @@ ast_grep（结构化搜索）与 ast_edit（预览／应用结构化重写）由
 
 retain、recall、reflect、memory_edit、learn 与 mine_sessions 基于宿主的 `ctx.memory` 服务，外加一个 `memory:project` 系统提示区段，在下一会话开始时重新载入该会话的项目记忆（摘要＋教训＋工作条目）（port_omp.md 第 4 项）。同时挂载 `sessionQuery` 服务（tool-session-query 行）时，`recall`/`reflect` 合并过往会话命中（source `session`、只读、带 sessionId/seq 溯源），`mine_sessions` 从最富教训的近期会话日志中收割教训——候选按回合失败、工具失败、压缩摘要与全部完成的待办排序（以新近度作平局裁决）——以 `learn` 条目存储并以会话作为溯源、按运行去重，并标注会话结局（`completed`、`errored: N failed turns`、`aborted`）；没有该服务时所有会话特性降级为无操作，`mine_sessions` 报告 `available: false`。本移植仅内置 local；注册表为后续 Hindsight/Mnemopi 提供方保留接缝。
 
-<a id="deepseek-aidsh-tool-terminal"></a>
+<a id="deepseek-aidsh-tool-goal"></a>
 
 ## `@deepseek-ai/dsh-tool-goal`
 
@@ -2224,7 +2224,7 @@ run_kernel_code 在持久化 kernel（python3 或 node 子进程，仅标准库�
 
 lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@deepseek-ai/dsh-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。
 
-<a id="deepseek-aidsh-tool-ralph"></a>
+<a id="deepseek-aidsh-tool-skill"></a>
 
 ## `@deepseek-ai/dsh-tool-skill`
 
@@ -2307,7 +2307,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 选择启用后，可读取已挂载运行时中全部 Workspace 和 Session 的列表元数据。冷会话的标题和活动时间使用可选的投影缓存；值缺失时，标题为 null，最近活动时间取创建时间。不会激活 Agent。
 
-<a id="deepseek-aidsh-tool-session-query"></a>
+<a id="deepseek-aidsh-tool-subagent"></a>
 
 ## `@deepseek-ai/dsh-tool-subagent`
 

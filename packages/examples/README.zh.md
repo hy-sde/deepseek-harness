@@ -33,9 +33,6 @@ examples 组提供可复用 agent 主干，供需要具体组合但不想手工�
 <a id="related-documentation"></a>
 ## 相关文档
 
-- ACP 应用组合包——面向程序化客户端的 `dsh --profile acp` 应用。
-- SDK 应用组合包——面向 JSON-RPC 客户端的 `dsh --profile sdk` 应用。
-- 极简 SDK 组合包——Python 示例使用的独立双工具 SDK profile。
 
 <a id="dev-note"></a>
 ## 开发备注

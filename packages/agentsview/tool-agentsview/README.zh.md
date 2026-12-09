@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-agentsview` 把本地 [agentsview](https://github.com/kenn-io/agentsview) 存档暴露为一个模型侧 `agentsview` 工具，含十个动作。每次调用派发一次 `agentsview <command> --format json` 并解析 JSON 文档。agentsview CLI 本身就解析 DeepSeek Harness 会话日志（多帧、撕裂尾部、压缩去重），因此该接缝对 harness 写出的同一批文件只读。它是 `tool-session-query`（进程内转录翻页器）的分析补充：健康等级、窗口统计、token 成本报告、转录搜索、recall 简报与无内容导出。边界是手工维护的 argv 映射：agentsview 发布改动标志时本包需要更新。
+`dsh-tool-agentsview` 把本地 [agentsview](https://github.com/kenn-io/agentsview) 存档暴露为一个模型侧 `agentsview` 工具，含十个动作。每次调用派发一次 `agentsview <command> --format json` 并解析 JSON 文档。agentsview CLI 本身就解析 DeepSeek Harness 会话日志（多帧、撕裂尾部、压缩去重），因此该接缝对 harness 写出的同一批文件只读。它是 harness 进程内会话读取的分析补充：健康等级、窗口统计、token 成本报告、转录搜索、recall 简报与无内容导出。边界是手工维护的 argv 映射：agentsview 发布改动标志时本包需要更新。
 
 ## 目录
 
@@ -40,7 +40,7 @@ kind: "package-reference"
 <a id="why-a-cli-wrapper-over-dsh-native-session-tools"></a>
 ## 为什么用 CLI 包装而非 DSH 原生会话工具
 
-`tool-session-query` 在进程内读取实时会话存储，仍是翻页转录、按 DSH 语义搜索消息的正确工具。它不计算的是派生分析：健康等级与结局分类、窗口统计、token/成本记账、基于嵌入索引的语义搜索、recall 语料与无内容导出。AgentsView 用 Go（MIT）实现全部这些，且已理解 DSH 格式——包括多帧 `.zstd` 与压缩重复——因此包装其 CLI 为零移植地给 fork 带来整个分析面，沿用的正是 `tool-codebase-memory` 与 `tool-logseq` 得以成立的 CLI-first 模式。包装器让模型面保持小巧：一个带动作枚举的工具替代十个冗长子命令、一个 JSON schema、可按 preset 配置 `cliPath`/`sessionDirs`，以及二进制缺失时带安装提示快速失败的激活不变量。
+harness 在进程内读取实时会话存储，仍是翻页转录、按 DSH 语义搜索消息的正确方式。这些读取不计算的是派生分析：健康等级与结局分类、窗口统计、token/成本记账、基于嵌入索引的语义搜索、recall 语料与无内容导出。AgentsView 用 Go（MIT）实现全部这些，且已理解 DSH 格式——包括多帧 `.zstd` 与压缩重复——因此包装其 CLI 为零移植地给 fork 带来整个分析面，沿用的正是 `tool-codebase-memory` 与 `tool-logseq` 得以成立的 CLI-first 模式。包装器让模型面保持小巧：一个带动作枚举的工具替代十个冗长子命令、一个 JSON schema、可按 preset 配置 `cliPath`/`sessionDirs`，以及二进制缺失时带安装提示快速失败的激活不变量。
 
 <a id="configuration"></a>
 ## 配置

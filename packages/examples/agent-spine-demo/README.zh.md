@@ -143,8 +143,6 @@ YAML include 可以去重配置，却无法拥有 bin 或提供入口默认值�
 当包级约定不够用时阅读以下页面。它们从同级演示应用逐步进入本主干挂载的子系统与穷尽式配置。
 
 - [examples 组映射](../README.zh.md)——同级演示组合包，以及可运行叶节点如何消费它们。
-- ACP 应用组合包——不预创建 agent、组合本主干的 `dsh --profile acp` 应用。
-- SDK 应用组合包——为 JSON-RPC 客户端组合本主干的 `dsh --profile sdk` 应用。
 - [核心子系统](../../../docs/subsystems/core.zh.md)——本主干挂载的服务与 agent loop 约定。
 - [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-spine-demo)——每个受支持配置字段及其源声明。
 - [Service Definition／Service Provider／Consumer 职责分离](../../../.agents/notes/implemented/architecture/2026-06-13-capability-seams.zh.md)——为何组合包拥有共享主干，而叶节点拥有后端。

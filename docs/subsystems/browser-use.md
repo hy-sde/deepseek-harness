@@ -6,13 +6,7 @@ Browser use lets a model inspect and operate web pages through a configured back
 
 ## Choose a provider
 
-Mount [`dsh-browser-use`](../../packages/browser-use/browser-use/README.md) and one provider in the same composition. The providers are experimental public npm packages and require explicit activation. Their initial browser engine is Chromium.
-
-| Provider | Integration |
-|---|---|
-| Playwright MCP | Playwright's browser-control MCP tools |
-| Chrome DevTools MCP | Chrome DevTools inspection and control through MCP |
-| `Stagehand` | Native browser operations with AI-assisted actions, observation, and extraction |
+Mount [`dsh-browser-use`](../../packages/browser-use/browser-use/README.md) and one provider in the same composition. No provider ships with this distribution: the Playwright MCP, Chrome DevTools MCP and Stagehand providers are not included. A deployment that needs one mounts its own provider, whose initial browser engine is Chromium.
 
 The shared service registers only a name and rejects any second provider, including another instance with the same name. It has no common browser-operation methods, browser resources, or model-controlled selector. Provider configuration in a profile or preset selects launch or attachment for that activation.
 

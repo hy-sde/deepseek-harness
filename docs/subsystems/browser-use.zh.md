@@ -6,13 +6,7 @@
 
 ## 选择提供方
 
-在同一组合中挂载 [`dsh-browser-use`](../../packages/browser-use/browser-use/README.zh.md) 和一个提供方。这些提供方是实验性公共 npm 包，需要显式激活。它们最初支持的浏览器引擎是 Chromium。
-
-| 提供方 | 集成方式 |
-|---|---|
-| Playwright MCP | Playwright 的浏览器控制 MCP 工具 |
-| Chrome DevTools MCP | 通过 MCP 进行 Chrome DevTools 检查与控制 |
-| `Stagehand` | 原生浏览器操作，支持 AI（人工智能）辅助的动作、观测与提取 |
+在同一组合中挂载 [`dsh-browser-use`](../../packages/browser-use/browser-use/README.zh.md) 和一个提供方。此发行版不随附任何提供方：Playwright MCP、Chrome DevTools MCP 与 Stagehand 提供方均未包含。需要时由部署自行挂载提供方，其最初支持的浏览器引擎是 Chromium。
 
 共享服务只注册名称，并拒绝任何第二次提供方注册，包括同名实例。它不包含通用浏览器操作方法、浏览器资源或模型控制的选择器。Profile 或 preset 中的提供方配置为此次激活选择启动或附加模式。
 

@@ -33,9 +33,6 @@ The examples group provides the reusable agent spine for tests and custom deploy
 <a id="related-documentation"></a>
 ## Related documentation
 
-- ACP application bundle — the `dsh --profile acp` application for programmatic clients.
-- SDK application bundle — the `dsh --profile sdk` application for JSON-RPC clients.
-- Minimal SDK bundle — the standalone two-tool SDK profile used by the Python example.
 
 <a id="dev-note"></a>
 ## Dev Note

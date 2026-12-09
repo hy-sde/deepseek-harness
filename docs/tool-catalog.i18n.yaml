@@ -40,7 +40,7 @@
   zh: 82f4f749dcabc89f
 /tool-schema-catalog/deepseek-ai-dsh-mcp-resources/read-mcp-resource:
   en: a595ba3e86a3ac58
-  zh: 2d6f0cb8116cf567
+  zh: 7b1db188e8ea9c99
 /tool-schema-catalog/deepseek-ai-dsh-tool-ask-user:
   en: e713a4a11a15d13c
   zh: e713a4a11a15d13c
@@ -187,7 +187,7 @@
   zh: 7c9aedf9058b6cb5
 /tool-schema-catalog/deepseek-ai-dsh-tool-memory/retain:
   en: 097dfb2af3edb4c2
-  zh: aa436a78d405fdfc
+  zh: 4aefdcfc2b298a96
 /tool-schema-catalog/deepseek-ai-dsh-tool-goal:
   en: 74fff3741e7c13de
   zh: 74fff3741e7c13de
@@ -232,7 +232,7 @@
   zh: 32982123b1f0e5bc
 /tool-schema-catalog/deepseek-ai-dsh-tool-lsp/lsp:
   en: 9677cd49a827adac
-  zh: b594b343f4ac9c8f
+  zh: 87f579bdc28fc823
 /tool-schema-catalog/deepseek-ai-dsh-tool-skill:
   en: 927a5ac0974b7642
   zh: 927a5ac0974b7642
@@ -247,7 +247,7 @@
   zh: 06e93b69aa95c6e9
 /tool-schema-catalog/deepseek-ai-dsh-tool-session-list/list-workspace:
   en: 0f050dbe70b17994
-  zh: c907d8ff78f54268
+  zh: 5044e51312965495
 /tool-schema-catalog/deepseek-ai-dsh-tool-subagent:
   en: 841abe0dd5913ea7
   zh: 841abe0dd5913ea7
