@@ -3,8 +3,7 @@
  * it as a loopback npm registry.
  *
  * A packaged application installs an Official bundle as `name@<running DSH
- * version>`, and the plugin manager asks a custom registry *alone*
- * ([registry plan](../packages/boot/plugin-manager/src/registry.ts)). Every
+ * version>` from a custom registry. Every
  * transitive dependency of the packed bundles must therefore be answerable by
  * this process: repository-owned packages come from the run's own artifacts,
  * and genuinely external packages keep npm's real metadata and bytes through a

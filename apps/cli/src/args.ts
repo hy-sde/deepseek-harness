@@ -156,6 +156,12 @@ function resolveBoot(program: Command, profile: string, options: BootOptions, ar
  */
 export function parseDshArgs(argv: readonly string[], version: string): DshInvocation {
   const first = argv[0]
+  // `plugin` used to be a subcommand; without this tombstone the removed
+  // command would silently boot a profile of that name.
+  if (first === 'plugin') {
+    process.stderr.write('error: `dsh plugin` was removed; install a package with pnpm in the profile directory\n')
+    return process.exit(1)
+  }
   let resolved: DshInvocation | undefined
   // Annotated, not inferred: the actions below call back into `program`, and an
   // inferred type would be circular through its own chain.

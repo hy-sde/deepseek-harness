@@ -14,7 +14,6 @@ const NEXT = 'op-2' as ConnectorOperationId
 const COPY = {
   title: { en: 'Fixture account', zh: '演示账号' },
   hint: 'Shared with the terminal.',
-  activation: { title: 'Connect Fixture', body: 'The plugin is on.', connect: 'Connect' },
 }
 
 function source(initial: View = { account: { state: 'out' } }) {
@@ -32,7 +31,7 @@ function source(initial: View = { account: { state: 'out' } }) {
 
 function display(view: View): ConnectorAccountDisplay {
   return view.account.state === 'in'
-    ? { phase: 'connected', status: 'Connected', badge: 'Connected', buttons: [], notes: [] }
+    ? { phase: 'connected', status: 'Connected', buttons: [], notes: [] }
     : { phase: 'disconnected', status: 'Not connected', buttons: [{ label: 'Connect', command: { kind: 'start', operation: 'connect' }, variant: 'primary' }], notes: [] }
 }
 

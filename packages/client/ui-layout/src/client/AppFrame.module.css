@@ -93,8 +93,8 @@
 
 /* The constant step below the window's top strip (traffic lights, sidebar
    toggle, shell.leading controls), the same in both sidebar states. Entry
-   pages in the main panel (plugin manager, settings-like pages — not the
-   conversation, which owns its header) pad their top by it so their leading
+   pages in the main panel (settings-like pages — not the conversation,
+   which owns its header) pad their top by it so their leading
    content clears the strip, and overlay primitives add their own safe inset.
    Declared on the root element rather than the frame so
    overlays portalled to document.body inherit it too. */

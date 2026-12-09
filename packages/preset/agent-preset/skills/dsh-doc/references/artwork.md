@@ -1,17 +1,17 @@
 # Plugin artwork
 
-Draw an icon that is recognizable at row size and belongs beside the icons of installed DSH plugins, and, when it helps, a feature image for the detail document. The display checklist in `references/host-plugin.md` owns manifest exports, accepted formats, size limits, and installed-display checks.
+Draw an icon that is recognizable at row size and belongs beside the icons of installed DSH plugins. The display checklist in `references/host-plugin.md` owns manifest exports, accepted formats, size limits, and installed-display checks.
 
 ## Establish the subject
 
 - Inspect the feature, its output, and its manifest before drawing. A badge-producing skill may need a tag, not a medal. Reuse assets the user supplies; do not invent a brand mark for a third-party product or copy one whose license does not permit redistribution.
-- Read the icons of two or three installed plugins with related purposes. `references/locate-docs.md` finds each package directory; for a package-root plugin, a top-level `package.json` `icon`, else its `./icon` export, names the file; a subpath plugin uses only `./<subpath>/icon`. Plugins that Plugin Manager draws itself have no icon file. Borrow one coherent treatment, not every reference's effects.
-- Plugin Manager resolves the icon and display metadata separately for the bundle package and for each plugin its patch inserts; a subpath plugin or another package does not inherit the bundle's icon. Update every one you intend to change, and only those.
+- Read the icons of two or three installed plugins with related purposes. `references/locate-docs.md` finds each package directory; for a package-root plugin, a top-level `package.json` `icon`, else its `./icon` export, names the file; a subpath plugin uses only `./<subpath>/icon`. Plugins that the Client draws itself have no icon file. Borrow one coherent treatment, not every reference's effects.
+- The metadata reader resolves the icon and display metadata separately for the bundle package and for each plugin its patch inserts; a subpath plugin or another package does not inherit the bundle's icon. Update every one you intend to change, and only those.
 
 ## Draw and refine
 
 1. **Start simple.** Use one dominant subject and only the detail needed to explain it. Related capabilities can share a subject; distinguish them through proportions, silhouette, or palette rather than extra panels, symbols, or badges.
-2. **Judge optical size.** Use `width="36" height="36" viewBox="0 0 36 36"`. Center the artwork with deliberate margins; 18–22 units is a useful starting extent, not a requirement for every silhouette or wide text tag. Plugin Manager chooses display sizes and draws the surrounding tile, so do not draw a tile or background in the SVG or enlarge a toolbar glyph to fill it.
+2. **Judge optical size.** Use `width="36" height="36" viewBox="0 0 36 36"`. Center the artwork with deliberate margins; 18–22 units is a useful starting extent, not a requirement for every silhouette or wide text tag. The Client chooses display sizes and draws the surrounding tile, so do not draw a tile or background in the SVG or enlarge a toolbar glyph to fill it.
 3. **Keep geometry consistent.** Balance the main subject and secondary element. Align repeated marks and corners; keep tails and handles intentional. Refine one requested dimension at a time without changing approved parts.
 4. **Use restrained color.** Match the saturation and brightness of neighboring installed icons. Reserve unusually vivid, bright, or neon colors for brand requirements, essential contrast, or explicit user direction. Tune saturation separately from hue and lightness; do not make artwork gray or muddy merely to reduce saturation. Keep flat fills or short gradients and limited layering; avoid glow, drop shadows, glossy highlights, and emoji.
 5. **Align lettering by visible ink.** Use consistent letterforms, cap height, baseline, weight, and spacing. Compare rendered stroke edges, not just path coordinates: stroke caps and joins can make equal coordinates appear unequal. Draw lettering as paths and keep it readable at actual size.
@@ -19,12 +19,8 @@ Draw an icon that is recognizable at row size and belongs beside the icons of in
 
 ## Export
 
-- Plugin Manager loads icons as images; an image that cannot decode falls back to the panel's default artwork. Export self-contained SVG geometry with local, uniquely named gradient, mask, and clip references. For these icons, omit scripts, event handlers, `<style>`, animation, `<image>`, and `foreignObject` to keep the asset self-contained. Draw lettering as paths rather than `<text>` so browser font substitution cannot change it.
+- The metadata reader loads icons as images; an image that cannot decode produces a diagnostic instead of blocking activation. Export self-contained SVG geometry with local, uniquely named gradient, mask, and clip references. For these icons, omit scripts, event handlers, `<style>`, animation, `<image>`, and `foreignObject` to keep the asset self-contained. Draw lettering as paths rather than `<text>` so browser font substitution cannot change it.
 - Do not change assets the feature itself produces merely to change its icon.
-
-## Feature image
-
-For an optional feature image, follow `references/plugin-details.md`: the document contains only that image, while `meta.description` explains functionality and usage. That reference owns preview composition, language variants, export rules, and verification; the icon rules above remain specific to small icons. Draw the feature image after the plugin works. Each image must fit `pluginManager.detailImageMaxBytes` (5 MiB by default).
 
 ## Review
 

@@ -28,34 +28,34 @@ A Host-only bundle needs no dependencies, install scripts, or build tool:
 
 To declare the DSH versions the bundle supports in `engines.dsh`, read `references/dsh-version.md` first.
 
-## Display metadata, detail document, and icon
+## Display metadata and icon
 
-Plugin Manager and Settings read `meta.title` and `meta.description` from exported locale JSON and an icon from exported resources without activating plugins. The bundle's page in Plugin Manager shows the detail document that `meta.detail` names, otherwise the package README. Complete this checklist before installation:
+Settings reads no plugin inventory, so display metadata informs the profile's own composition and any later tooling: `meta.title`, `meta.description`, and the exported icon are validated by the metadata reader without activating the plugin. Complete this checklist before installation:
 
 - Write a recognizable title and a description of the capability in `locale/en.json` under `meta.title` and `meta.description`. Add the same fields for the user's language and other supported locales, such as `locale/zh.json`; do not leave template copy unrelated to the delivered plugin. Write English titles and other UI labels in sentence case: capitalize only the first word and proper nouns, as in `Git worktrees`.
-- For the bundle's detail page, keep functionality, usage, and essential limitations in `meta.description`; follow `references/plugin-details.md` for an optional single-image document, locale paths, packaging, and verification. State only behavior you implemented and verified. The page omits raw HTML and renders relative links as plain text. A malformed `meta.detail`, a missing named file, or a document exceeding `pluginManager.detailMaxBytes` (1 MiB by default) makes the detail section show the failure with **Retry** instead of falling back to the README.
+- Keep functionality, usage, and essential limitations in `meta.description`, including where to find or trigger the capability with exact UI labels. State only behavior you implemented and verified.
 - Create an original icon or use artwork whose license permits redistribution, retaining any required attribution. Read `references/artwork.md` before drawing or revising an icon.
-- Export `./locale/*.json` and `./icon`; retain existing runtime exports. Keep the patch, locales, the detail document's directory, icon, and every runtime file in `files`, updating it whenever you add modules or assets. For a packed or published bundle, verify the actual packed file list. Local directory installation links the checkout instead, so check the files directly; `files` does not filter a linked directory.
+- Export `./locale/*.json` and `./icon`; retain existing runtime exports. Keep the patch, locales, icon, and every runtime file in `files`, updating it whenever you add modules or assets. For a packed or published bundle, verify the actual packed file list. Local directory installation links the checkout instead, so check the files directly; `files` does not filter a linked directory.
 - Check that the icon is a valid image of the declared format and satisfies the path and size limits below. An accepted filename alone does not establish that its bytes render.
 
 For example, the locale file contains:
 
 ```json
-{ "meta": { "title": "My decoration", "description": "Draws a badge under the composer.", "detail": "docs/DETAIL.md" } }
+{ "meta": { "title": "My decoration", "description": "Draws a badge under the composer." } }
 ```
 
 ```json
 {
   "exports": { "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
-  "files": ["index.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"]
+  "files": ["index.js", "cordis.patch.yml", "locale/*.json", "icon.svg"]
 }
 ```
 
-A package-root plugin may instead declare a top-level `icon` in `package.json`; it takes priority over `./icon` and is a path relative to the manifest directory. A subpath plugin such as `my-plugins/search` is not a package and never reads a `package.json`; it exports `./search/locale/*.json` and `./search/icon` instead. Icons may be SVG, PNG, JPEG, or WebP up to 256 KiB and must stay inside the package; absolute paths, URLs, and symlinks leaving it are rejected. Missing fields of a package-root plugin fall back to `package.json` `name` and `description`, and missing images use the panel's default artwork; malformed metadata produces a diagnostic and keeps the valid text.
+A package-root plugin may instead declare a top-level `icon` in `package.json`; it takes priority over `./icon` and is a path relative to the manifest directory. A subpath plugin such as `my-plugins/search` is not a package and never reads a `package.json`; it exports `./search/locale/*.json` and `./search/icon` instead. Icons may be SVG, PNG, JPEG, or WebP up to 256 KiB and must stay inside the package; absolute paths, URLs, and symlinks leaving it are rejected. Missing fields of a package-root plugin fall back to `package.json` `name` and `description`; malformed metadata produces a diagnostic and keeps the valid text.
 
-After installation, verify the intended title, description, and detail document in bundle details and plugin rows, plus the rendered icons, in English and the user's locale where supplied. Check for metadata diagnostics and unintended fallbacks, and that each plugin row shows its own exported icon or, when it has none, the generic artwork. Without browser control, inspect the installed resources and report that rendered display remains unverified; do not claim visual success from installation alone.
+After installation, verify the resources the metadata reader accepts, in English and the user's locale where supplied, and that the icon decodes. Without browser control, inspect the installed resources and report that rendered display remains unverified; do not claim visual success from installation alone.
 
-An existing plugin's metadata may remain unchanged when it still describes the requested result. A disposable test fixture or an explicitly requested metadata-free package may omit resources, but explain each omission in the delivery report. A Host-only or configuration-only bundle still has a visible inventory entry; neither is an exception by itself.
+An existing plugin's metadata may remain unchanged when it still describes the requested result. A disposable test fixture or an explicitly requested metadata-free package may omit resources, but explain each omission in the delivery report.
 
 ## Host plugin export forms
 

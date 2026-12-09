@@ -1,6 +1,6 @@
 /* Wiki panel: DSH design tokens throughout (design-platform.css), no
    fixed palette so the page tracks light/dark themes. Docked main-column
-   page like the plugin manager: transparent over the app background. */
+   page like Settings: transparent over the app background. */
 
 .page {
   display: flex;

@@ -11,7 +11,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { fileURLToPath } from 'node:url'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { codePointLength } from '@deepseek-ai/dsh-compaction-tool-result-pruner'
-import { detailImage, languageChain, localFiles, readPackageDocument } from '@deepseek-ai/dsh-plugin-detail'
 import SkillRegistry, { renderSkillContent } from '@deepseek-ai/dsh-skill'
 import * as SkillFileSystem from '@deepseek-ai/dsh-skill-filesystem'
 import { describe, expect, it, type TestContext } from 'vitest'
@@ -25,8 +24,6 @@ const skills = fileURLToPath(new URL('../skills/', import.meta.url))
  * code points; a skill result below it reaches the model intact.
  */
 const PRUNER_THRESHOLD_CHARS = 8192
-/** Fixture read budget, independent of Plugin Manager deployment limits. */
-const TEST_DOCUMENT_MAX_BYTES = 1 << 20
 
 /** The body the `skill` tool returns: the file without its YAML frontmatter. */
 function body(name: string): string {
@@ -105,7 +102,6 @@ describe('the shipped dsh-doc skill', () => {
         dsh: { bundle: { patch: string } }
       }
       expect(manifest).not.toHaveProperty('icon')
-      expect(manifest.files).toContain('docs')
       const runtimeFiles = [manifest.dsh.bundle.patch, manifest.exports['.'], manifest.exports['./client']]
         .filter((file): file is string => file !== undefined).map(file => file.replace(/^\.\//u, ''))
       for (const file of runtimeFiles) expect(manifest.files, file).toContain(file)
@@ -115,19 +111,16 @@ describe('the shipped dsh-doc skill', () => {
       const locales = readdirSync(join(dir, 'locale')).map(file => `locale/${file}`)
       expect(locales).toContain('locale/en.json')
       const english = JSON.parse(readFileSync(join(dir, 'locale', 'en.json'), 'utf8')) as { meta: Record<string, string> }
-      const details: string[] = []
       for (const file of locales) {
         const locale = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
-          meta: { title: string; description: string; detail: string }
+          meta: { title: string; description: string }
         }
         expect(Object.keys(locale.meta).sort(), file).toEqual(Object.keys(english.meta).sort())
         expect(locale.meta.title).toMatch(/\S/u)
         expect(locale.meta.description).toMatch(/\S/u)
-        expect(locale.meta.detail, file).toMatch(/^[^/]+\/.+\.md$/u)
-        details.push(locale.meta.detail)
       }
       const resources = new Set([...Object.values(manifest.exports).filter(file => !file.includes('*')),
-        ...locales, ...details, manifest.dsh.bundle.patch])
+        ...locales, manifest.dsh.bundle.patch])
       for (const resource of resources) {
         const file = resource.replace(/^\.\//u, '')
         expect(body('dsh-doc'), file).toContain(`\`templates/${name}/${file.startsWith('locale/') ? 'locale' : file}\``)
@@ -159,34 +152,6 @@ describe('the shipped dsh-doc skill', () => {
         expect(svg.getAttribute('viewBox'), name).toBe('0 0 36 36')
       }
     } finally { window.close() }
-  })
-
-  it.for(readdirSync(join(skills, 'dsh-doc', 'templates')))('shows one packaged SVG in the %s template detail document', async (name, test) => {
-    const dir = join(templates, name)
-    const files = localFiles(dir, '1.0.0')
-    const locale = JSON.parse(readFileSync(join(dir, 'locale', 'en.json'), 'utf8')) as { meta: { detail: string } }
-    for (const file of readdirSync(join(dir, 'locale'))) {
-      const document = await readPackageDocument(files, '', languageChain(file.replace(/\.json$/u, '')), TEST_DOCUMENT_MAX_BYTES, AbortSignal.timeout(10_000))
-      expect(document, file).toMatchObject({ origin: 'locale', path: locale.meta.detail })
-      expect(document?.markdown, file).toMatch(/^!\[[^\]\r\n]+\]\(preview\.svg\)\n$/u)
-    }
-    const image = detailImage(locale.meta.detail, 'preview.svg')
-    expect(image).toEqual({ path: 'docs/preview.svg', mediaType: 'image/svg+xml' })
-    const bytes = await files.read(image!.path, TEST_DOCUMENT_MAX_BYTES, AbortSignal.timeout(10_000))
-    expect(bytes).toBeDefined()
-    const { window } = new JSDOM()
-    test.onTestFinished(() => { window.close() })
-    const document = new window.DOMParser().parseFromString(new TextDecoder().decode(bytes), 'image/svg+xml')
-    expect(document.querySelector('parsererror')).toBeNull()
-    const svg = document.documentElement
-    expect(svg.localName).toBe('svg')
-    expect(svg.getAttribute('width')).toBe('640')
-    expect(svg.getAttribute('height')).toBe('300')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 640 300')
-    expect(svg.querySelector('script, style, text, foreignObject, image, animate, animateTransform')).toBeNull()
-    for (const node of [svg, ...svg.querySelectorAll('*')]) {
-      expect([...node.attributes].some(attribute => /^on|href$/iu.test(attribute.name))).toBe(false)
-    }
   })
 
   it('names only shipped files and no retired skill in any of its documents', () => {

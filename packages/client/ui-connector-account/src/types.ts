@@ -92,11 +92,7 @@ export interface ConnectorAccountFailure {
 export interface ConnectorAccountDisplay {
   readonly phase: ConnectorAccountPhase
   readonly status: LocalizedText
-  /** The tag beside the bundle title; absent while nothing is settled. */
-  readonly badge?: LocalizedText
   readonly buttons: readonly ConnectorAccountButton[]
-  /** What Connect in the activation prompt starts after opening the bundle page; absent, Connect only opens the page. */
-  readonly connect?: Extract<ConnectorAccountCommand, { readonly kind: 'start' }>
   readonly detail?: LocalizedText
   readonly notes: readonly ConnectorAccountNote[]
   readonly failure?: ConnectorAccountFailure
@@ -107,15 +103,13 @@ export interface ConnectorAccountCopy {
   readonly title: LocalizedText
   /** The line under the section, such as where the account is shared or authorized. */
   readonly hint: LocalizedText
-  /** The prompt after the bundle is switched on while the account is disconnected. */
-  readonly activation: { readonly title: LocalizedText; readonly body: LocalizedText; readonly connect: LocalizedText }
 }
 
 /** One registered account as the browser receives it. */
 export interface ConnectorAccountEntry {
   /** The registrant's stable account key, which the page passes back to start and cancel operations. */
   readonly key: string
-  /** npm package whose bundle page carries the section and tag; absent for an account no bundle owns. */
+  /** npm package that owns the account; absent for an account no package owns. */
   readonly packageName?: string
   readonly copy: ConnectorAccountCopy
   readonly display: ConnectorAccountDisplay
@@ -151,12 +145,12 @@ export interface ConnectorAccountOperation<Kind extends string> {
 
 /** One connector account, registered with the Host's `ctx.connectorAccounts`. */
 export interface ConnectorAccountRegistration<View extends AnyConnectorAccountView> {
-  /** Stable key, unique among registered accounts, such as the bundle's package name. */
+  /** Stable key, unique among registered accounts, such as the connector's package name. */
   readonly key: string
-  /** npm package whose bundle page carries the section and tag; at most one account per package. */
+  /** npm package that owns the account; at most one account per package. */
   readonly packageName?: string
   readonly source: ConnectorAccountSource<View>
-  /** The operations a page button may start; the registry rejects any other. */
+  /** The operations a section button may start; the registry rejects any other. */
   readonly operations: readonly ConnectorAccountOperation<ConnectorOperationKindOf<View>>[]
   readonly copy: ConnectorAccountCopy
   /** Map the current view to what the section shows; called on each change for each subscriber. */

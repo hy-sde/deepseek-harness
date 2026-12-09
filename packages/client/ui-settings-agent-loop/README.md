@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Open **Plugins** in the sidebar and select **Agent loop** in the Official group to set how many parallel-safe tool calls one step may run at once. The page stages what is typed and writes it only on save, marks a value the user overrode, and offers to reset it to the deployment's default. The page exists while the Host serves the `agent-loop` namespace.
+Open **Settings** and select **Agent loop** to set how many parallel-safe tool calls one step may run at once. The page stages what is typed and writes it only on save, marks a value the user overrode, and offers to reset it to the deployment's default. The page exists while the Host serves the `agent-loop` namespace.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Open **Plugins** in the sidebar and select **Agent loop** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
-The **Agent loop** card in the Official group opens the page. **Parallel tool calls** bounds the calls the loop runs at once within one step; the field renders the effective value, and once overridden carries an **Overridden** badge with **Reset to default** beside it. Nothing is written until **Save**; leaving the page drops the draft, an empty field saves as a reset, and text that is not a number blocks the save and says so under the field.
+The **Agent loop** section in Settings opens the page. **Parallel tool calls** bounds the calls the loop runs at once within one step; the field renders the effective value, and once overridden carries an **Overridden** badge with **Reset to default** beside it. Nothing is written until **Save**; leaving the page drops the draft, an empty field saves as a reset, and text that is not a number blocks the save and says so under the field.
 
 -----
 
@@ -44,8 +44,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-settings](../ui-settings/README.md) — the `settings.section` slot contract this page registers into.
-- [ui-settings](../ui-settings/README.md) — the settings scope and the served-namespace watch the page rides.
+- [ui-settings](../ui-settings/README.md) — the `settings.section` slot contract this page registers into, the settings scope, and the served-namespace watch the page rides.
 - [ui-primitives](../ui-primitives/README.md) — the settings form model and fields the page renders.
 - [agent-loop](../../core/agent-loop/README.md) — the loop that registers the `agent-loop` namespace.
 

@@ -7,14 +7,14 @@ import { acknowledgeReloadConnectionLoss, launchWebScaffold, watchConsole, type 
 import { saveFailureShot } from './support.ts'
 
 const languages = [
-  ['es', 'es-MX', 'Menú de cuenta', 'Configuración', 'Complementos', 'Idioma', 'Español'],
-  ['fr', 'fr-CA', 'Menu du compte', 'Paramètres', 'Plugins', 'Langue', 'Français'],
-  ['de', 'de-DE', 'Kontomenü', 'Einstellungen', 'Plugins', 'Sprache', 'Deutsch'],
-  ['ru', 'ru-RU', 'Меню аккаунта', 'Настройки', 'Плагины', 'Язык', 'Русский'],
-  ['pt', 'pt-BR', 'Menu da conta', 'Configurações', 'Plug-ins', 'Idioma', 'Português'],
+  ['es', 'es-MX', 'Menú de cuenta', 'Configuración', 'Idioma', 'Español'],
+  ['fr', 'fr-CA', 'Menu du compte', 'Paramètres', 'Langue', 'Français'],
+  ['de', 'de-DE', 'Kontomenü', 'Einstellungen', 'Sprache', 'Deutsch'],
+  ['ru', 'ru-RU', 'Меню аккаунта', 'Настройки', 'Язык', 'Русский'],
+  ['pt', 'pt-BR', 'Menu da conta', 'Configurações', 'Idioma', 'Português'],
 ] as const
 
-it.each(languages)('selects %s from the browser and persists an explicit choice', async (id, tag, accountMenu, settings, plugins, language, label) => {
+it.each(languages)('selects %s from the browser and persists an explicit choice', async (id, tag, accountMenu, settings, language, label) => {
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
     try { await resources.browser?.close() } finally { await resources.scaffold?.close() }
@@ -28,7 +28,6 @@ it.each(languages)('selects %s from the browser and persists an explicit choice'
   onTestFailed(() => saveFailureShot(page, `additional-locale-${id}`))
   await page.goto(scaffold.authenticatedUrl)
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe(id)
-  await page.getByRole('button', { name: plugins, exact: true }).click()
   await page.getByRole('button', { name: accountMenu, exact: true }).click()
   await page.getByRole('menuitem', { name: settings, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: settings, exact: true })

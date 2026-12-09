@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在侧栏打开**插件**，在官方分组里选择**子智能体**，即可设置委派可以多深、多宽，以及 Agent 可以为子智能体选择哪些模型。页面把 Host 的两个命名空间 `subagent` 与 `subagent-model-selection` 收在一次保存之下；Host 服务其中任一命名空间时页面就存在，并只显示被服务的部分。
+打开**设置**并选择**子智能体**，即可设置委派可以多深、多宽，以及 Agent 可以为子智能体选择哪些模型。页面把 Host 的两个命名空间 `subagent` 与 `subagent-model-selection` 收在一次保存之下；Host 服务其中任一命名空间时页面就存在，并只显示被服务的部分。
 
 ## 目录
 
@@ -48,8 +48,7 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [ui-settings](../ui-settings/README.zh.md)——本页注册进去的 `settings.section` slot 契约。
-- [ui-settings](../ui-settings/README.zh.md)——本页依赖的设置 scope 与"命名空间被服务期间"的监视。
+- [ui-settings](../ui-settings/README.zh.md)——本页注册进去的 `settings.section` slot 契约、本页依赖的设置 scope，以及"命名空间被服务期间"的监视。
 - [ui-primitives](../ui-primitives/README.zh.md)——运行限制部分渲染的设置表单模型与字段。
 - [tool-subagent](../../subagent/tool-subagent/README.zh.md)——注册这两个命名空间的委派工具。
 

@@ -1063,7 +1063,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
-  ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
+  ConnectorAccountRegistration: 'Settings account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',
   ConnectorOperationId: 'account operation id is owned by packages/client/ui-connector-account/README.md',
   SyncedConfig: 'packages/client/config/README.md',
@@ -1085,7 +1085,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   Profile: 'resolved profile layers are owned by packages/boot/app-boot/README.md',
   PatchOptions: 'Include patch entries are owned by vendor/include (vendored upstream)',
   McpResourceProvider: 'scoped resource provider is owned by packages/mcp/mcp-resources/README.md',
-  McpAccountRegistration: 'Plugins page account registration is owned by packages/mcp/mcp-account/README.md',
+  McpAccountRegistration: 'Settings account registration is owned by packages/mcp/mcp-account/README.md',
   'z.ZodType': 'Zod response validation API is owned by https://zod.dev/packages/zod',
   Socket: 'Node.js byte stream API is owned by https://nodejs.org/api/net.html#class-netsocket',
   z: 'schemastery schema constructor is owned by vendor/schemastery (vendored upstream)',

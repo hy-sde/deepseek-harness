@@ -22,11 +22,6 @@ const zh = {
   'action.signOut': '退出登录',
   'action.reauthorize': '重新授权',
   'action.retry': '重试',
-  'badge.connected': '已连接',
-  'badge.disconnected': '未连接',
-  'badge.reconnect': '需要重新连接',
-  'badge.unavailable': '暂时无法连接',
-  'badge.connecting': '连接中',
 }
 
 /** Every key of the shared copy. */
@@ -53,11 +48,6 @@ const en: Record<McpAccountKey, string> = {
   'action.signOut': 'Sign out',
   'action.reauthorize': 'Authorize again',
   'action.retry': 'Retry',
-  'badge.connected': 'Connected',
-  'badge.disconnected': 'Not connected',
-  'badge.reconnect': 'Reconnect',
-  'badge.unavailable': 'Unavailable',
-  'badge.connecting': 'Connecting',
 }
 
 /** Japanese dictionary. */
@@ -81,11 +71,6 @@ const ja: Record<McpAccountKey, string> = {
   'action.signOut': 'サインアウト',
   'action.reauthorize': '再認可',
   'action.retry': '再試行',
-  'badge.connected': '接続済み',
-  'badge.disconnected': '未接続',
-  'badge.reconnect': '要再接続',
-  'badge.unavailable': '利用不可',
-  'badge.connecting': '接続中',
 }
 
 /** Spanish dictionary. */
@@ -109,11 +94,6 @@ const es: Record<McpAccountKey, string> = {
   'action.signOut': 'Cerrar sesión',
   'action.reauthorize': 'Volver a autorizar',
   'action.retry': 'Reintentar',
-  'badge.connected': 'Conectado',
-  'badge.disconnected': 'No conectado',
-  'badge.reconnect': 'Reconectar',
-  'badge.unavailable': 'No disponible',
-  'badge.connecting': 'Conectando',
 }
 
 /** French dictionary. */
@@ -137,11 +117,6 @@ const fr: Record<McpAccountKey, string> = {
   'action.signOut': 'Se déconnecter',
   'action.reauthorize': 'Autoriser à nouveau',
   'action.retry': 'Réessayer',
-  'badge.connected': 'Connecté',
-  'badge.disconnected': 'Non connecté',
-  'badge.reconnect': 'À reconnecter',
-  'badge.unavailable': 'Indisponible',
-  'badge.connecting': 'Connexion en cours',
 }
 
 /** German dictionary. */
@@ -165,11 +140,6 @@ const de: Record<McpAccountKey, string> = {
   'action.signOut': 'Abmelden',
   'action.reauthorize': 'Erneut autorisieren',
   'action.retry': 'Erneut versuchen',
-  'badge.connected': 'Verbunden',
-  'badge.disconnected': 'Nicht verbunden',
-  'badge.reconnect': 'Neu verbinden',
-  'badge.unavailable': 'Nicht verfügbar',
-  'badge.connecting': 'Wird verbunden',
 }
 
 /** Russian dictionary. */
@@ -193,11 +163,6 @@ const ru: Record<McpAccountKey, string> = {
   'action.signOut': 'Выйти',
   'action.reauthorize': 'Авторизовать заново',
   'action.retry': 'Повторить',
-  'badge.connected': 'Подключено',
-  'badge.disconnected': 'Не подключено',
-  'badge.reconnect': 'Переподключить',
-  'badge.unavailable': 'Недоступно',
-  'badge.connecting': 'Подключение',
 }
 
 /** Portuguese dictionary. */
@@ -221,11 +186,6 @@ const pt: Record<McpAccountKey, string> = {
   'action.signOut': 'Sair',
   'action.reauthorize': 'Autorizar novamente',
   'action.retry': 'Tentar novamente',
-  'badge.connected': 'Conectado',
-  'badge.disconnected': 'Não conectado',
-  'badge.reconnect': 'Reconectar',
-  'badge.unavailable': 'Indisponível',
-  'badge.connecting': 'Conectando',
 }
 
 /**

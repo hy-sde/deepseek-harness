@@ -38,10 +38,10 @@ export function apply(ctx: Context): void {
 ```
 
 - `server` is the name the connector registers with the manager; the account's key in the registry is `mcp:<server>`. A second account for the same server or the same package throws.
-- `packageName` is the npm package whose bundle page carries the section and tag.
-- `copy` is the `McpAccountCopy` that names the service: the section title, the Connect label, the activation prompt, the detail line of each state, the sign-out confirmation, and the connected and signed-out notices.
+- `packageName` is the npm package that owns the account.
+- `copy` is the `McpAccountCopy` that names the service: the section title, the Connect label, the detail line of each state, the sign-out confirmation, and the connected and signed-out notices.
 
-The returned disposer withdraws the account from every page.
+The returned disposer withdraws the account from Settings.
 
 ### What the section shows
 
@@ -52,7 +52,7 @@ The returned disposer withdraws the account from every page.
 | Authorization starting, exchanging, or saving the grant | Connecting | Cancel |
 | Connected | Connected | Authorize again, which changes the account or workspace and keeps the saved grant until the new one is saved; Sign out, after a confirmation |
 | Connecting or reconnecting | Connecting | None |
-| Waiting for authorization because no grant exists | Disconnected | Connect; the activation prompt's Connect starts it too |
+| Waiting for authorization because no grant exists | Disconnected | Connect |
 | Waiting for authorization because the grant expired, no longer matches the settings, was rejected, or lacks a scope | Disconnected, with the reason in the detail | Connect again |
 | Closed | Unavailable | Retry, which restarts the server |
 | Waiting for credentials, disabled, or failed | Unavailable | Retry only when a restart recovers the failure |

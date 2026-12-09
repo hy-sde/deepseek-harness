@@ -8,10 +8,8 @@ import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 export interface McpAccountCopy<Text extends LocalizedText = LocalizedText> {
   /** The section title, such as the service's account. */
   readonly title: Text
-  /** The connect button's label, which the activation prompt also uses. */
+  /** The connect button's label. */
   readonly connect: Text
-  /** The prompt after the bundle is switched on while no account is connected. */
-  readonly activation: { readonly title: Text; readonly body: Text }
   /** The detail line of each state that names the service. */
   readonly detail: {
     readonly disconnected: Text
@@ -34,7 +32,7 @@ export interface McpAccountCopy<Text extends LocalizedText = LocalizedText> {
 export interface McpAccountRegistration {
   /** The name the connector registers its server under with the MCP manager; it also keys the account. */
   readonly server: string
-  /** npm package whose bundle page carries the section and tag. */
+  /** npm package that owns the account. */
   readonly packageName: string
   readonly copy: McpAccountCopy
 }

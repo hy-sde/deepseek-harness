@@ -443,7 +443,7 @@ describe('web e2e: agent-preset selection', () => {
   })
 })
 
-it.each([false, true])('starts Creator from Plugins with Coding Tools=%s without changing drafts or defaults', async (developerTools) => {
+it.each([false, true])('starts Creator from Settings with Coding Tools=%s without changing drafts or defaults', async (developerTools) => {
   const scaffold = await launchWebScaffold({ developerTools, agentPresets: { default: 'standard' } })
   let browser: Browser | undefined
   try {
@@ -462,12 +462,12 @@ it.each([false, true])('starts Creator from Plugins with Coding Tools=%s without
     const draft = 'Keep this unsent plugin idea.'
     await writeComposerDraft(page, composerOf(standard.id), draft)
 
-    await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-    await page.getByRole('button', { name: 'Choose how to add a plugin', exact: true }).click()
+    await openSettings(page, 'en')
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Agent presets', exact: true }).click()
     // The draft's blank lists Standard, so the Creator entry names no blank and the Host creates a separate Creator Session.
     const [creation] = await Promise.all([
       page.waitForResponse('**/api/session/create'),
-      page.getByRole('menuitem', { name: /^Let the agent create a plugin/ }).click(),
+      page.getByRole('button', { name: 'Let the agent help me create a preset', exact: true }).click(),
     ])
     expect(creation.request().postDataJSON()).toHaveProperty('payload.args.request.agentPreset', 'cordis')
     expect(creation.request().postDataJSON()).not.toHaveProperty('payload.args.request.sessionId')
@@ -482,7 +482,6 @@ it.each([false, true])('starts Creator from Plugins with Coding Tools=%s without
     await creatorComposer.waitFor()
     expect((await creatorComposer.innerText()).trim()).toBe('')
     expect(await picker.getAttribute('aria-haspopup')).toBe('menu')
-    expect(await page.getByRole('dialog', { name: 'Add plugin', exact: true }).count()).toBe(0)
     expect(creator.session.header.agentPreset).toBe('cordis')
     expect(scaffold.ctx.sessionProjections.checkpoint(creator.session).agentPreset?.val).toBe('cordis')
     expect(scaffold.ctx.agentPresets.composedPreset(creator.ctx)).toBe('cordis')

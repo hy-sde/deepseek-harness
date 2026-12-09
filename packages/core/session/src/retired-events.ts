@@ -58,6 +58,23 @@ export interface RetiredDeepSeekSearchLlmRequestEventData {
 }
 
 /**
+ * Payload of a retained `action-cards/decision` event, kept field for field as
+ * the removed action-cards package declared it. The phase names the kind's own
+ * progress, `dismissed` being the shared one; no plugin in this repository
+ * writes the event.
+ */
+export interface RetiredActionCardsDecisionEventData {
+  /** Id of the card in its Session. */
+  readonly cardId: import('@deepseek-ai/dsh-brand').Branded<'ActionCardId'>
+  /** Registered action kind the card names. */
+  readonly action: string
+  /** Latest recorded phase of that card. */
+  readonly phase: string
+  /** Kind-defined fields such as a chosen location or a created package. */
+  readonly data?: Readonly<Record<string, import('@deepseek-ai/dsh-util-values').JsonValue>> | undefined
+}
+
+/**
  * Payload of a retained `hook/invoked` event, kept field for field as the
  * removed hook protocol declared it. `dialect` names the removed bridges that
  * stamped it; no plugin in this repository writes the event.
@@ -95,6 +112,12 @@ export interface RetiredHookResultEventData {
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
+    /**
+     * A card was dismissed or its kind recorded progress, recorded by the
+     * removed action-cards package. Retained so Sessions written before that
+     * producer was removed still decode.
+     */
+    'action-cards/decision': RetiredActionCardsDecisionEventData
     /**
      * A hook command ran at a hook point, recorded by the removed hook
      * protocol as a log-only audit event. Retained so Sessions written before

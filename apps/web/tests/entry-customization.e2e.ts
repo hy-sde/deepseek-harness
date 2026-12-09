@@ -25,7 +25,7 @@ describe('default navigation entry customization', () => {
     try { await browser?.close() } finally { await scaffold?.close() }
   })
 
-  it('keeps navigation outside More and offers only browsing and creation after reload', async () => {
+  it('keeps navigation outside More and offers only creation after reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'entry-customization'))
     const nav = page.getByRole('navigation', { name: 'Global panels' })
     const tasks = nav.getByRole('button', { name: 'Automation tasks', exact: true })
@@ -42,13 +42,12 @@ describe('default navigation entry customization', () => {
       await tasks.waitFor()
       await more.click()
       const menu = page.getByRole('menu')
-      await menu.getByRole('menuitem', { name: 'Browse other plugins', exact: true }).waitFor()
-      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Browse other plugins', 'Create your plugin'])
+      await menu.getByRole('menuitem', { name: 'Create your plugin', exact: true }).waitFor()
+      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Create your plugin'])
       expect(await menu.getByRole('separator').count()).toBe(0)
       expect(await tasks.getAttribute('aria-current')).toBe('page')
-      await menu.getByRole('menuitem', { name: 'Browse other plugins', exact: true }).click()
+      await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'detached' })
-      expect(await nav.getByRole('button', { name: 'Plugins', exact: true }).getAttribute('aria-current')).toBe('page')
       await tasks.click()
       await page.getByRole('heading', { name: 'Automation tasks', exact: true }).waitFor()
     }

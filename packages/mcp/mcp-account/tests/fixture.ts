@@ -10,7 +10,6 @@ export const OPERATION = 'attempt-1' as ConnectorOperationId
 
 export const COPY: McpAccountCopy = {
   title: 'Acme account', connect: 'Connect Acme',
-  activation: { title: 'Connect Acme?', body: 'The connector is on.' },
   detail: {
     disconnected: 'Connect to use Acme.', waitingBrowser: 'Confirm in the Acme page.', authorizing: 'Saving the Acme grant.',
     connecting: 'Connecting to Acme.', connected: 'Ask the agent to use Acme.', rejected: 'Acme rejected the grant.', scope: 'Acme needs a permission.',

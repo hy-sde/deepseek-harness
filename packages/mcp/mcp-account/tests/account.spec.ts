@@ -26,11 +26,10 @@ function bench(servers: McpManagedServerView[] = []) {
 
 it('shows checking until the manager lists the server, then each status with its shared copy and the connector text', () => {
   expect(shown(undefined)).toMatchObject({ phase: 'checking', buttons: [] })
-  expect(shown(undefined).badge).toBeUndefined()
   expect(shown(server({ state: 'connecting', attempt: 0 }))).toMatchObject({ phase: 'connecting', detail: 'Connecting to Acme.', buttons: [] })
   expect(shown(server({ state: 'reconnecting', attempt: 1, maxAttempts: 3, nextRetryAtMs: 0, lastError: 'x' }))).toMatchObject({ phase: 'connecting' })
   const connected = shown(server({ state: 'connected', toolCount: 1, connectedAt: 0 }))
-  expect(connected).toMatchObject({ phase: 'connected', badge: { zh: '已连接' }, detail: 'Ask the agent to use Acme.' })
+  expect(connected).toMatchObject({ phase: 'connected', detail: 'Ask the agent to use Acme.' })
   expect(connected.buttons).toEqual([
     { label: text({ en: 'Authorize again', zh: '重新授权' }), command: { kind: 'start', operation: 'connect' } },
     {
@@ -42,7 +41,7 @@ it('shows checking until the manager lists the server, then each status with its
 
 it('offers Connect while no grant exists and shows a grant that needs reconnection as disconnected with its reason', () => {
   expect(shown(server(missing))).toMatchObject({
-    phase: 'disconnected', detail: 'Connect to use Acme.', connect: { kind: 'start', operation: 'connect' },
+    phase: 'disconnected', detail: 'Connect to use Acme.',
     buttons: [{ label: 'Connect Acme', command: { kind: 'start', operation: 'connect' }, variant: 'primary' }],
   })
   const reconnect = (reason: 'expired' | 'binding' | 'rejected' | 'scope') =>
@@ -51,7 +50,7 @@ it('offers Connect while no grant exists and shows a grant that needs reconnecti
   expect(reconnect('scope').detail).toBe('Acme needs a permission.')
   expect(reconnect('expired').detail).toMatchObject({ zh: '授权已过期，请重新连接。' })
   expect(reconnect('binding').detail).toMatchObject({ en: 'The authorization no longer matches the current settings. Connect again.' })
-  expect(reconnect('expired')).toMatchObject({ connect: { kind: 'start', operation: 'connect' }, buttons: [{ label: { en: 'Connect again' } }] })
+  expect(reconnect('expired')).toMatchObject({ buttons: [{ label: { en: 'Connect again' } }] })
 })
 
 it('follows a running authorization with its page and Cancel, and reports a failed one under the section', () => {
@@ -84,7 +83,6 @@ it('offers Retry only where restarting the server recovers it', () => {
 it('fills the section copy with the connector text and the shared line on where authorization completes', () => {
   expect(sectionCopy(COPY)).toEqual({
     title: 'Acme account', hint: text({ zh: '授权需要在运行 DSH 的这台电脑上的浏览器中完成。' }),
-    activation: { title: 'Connect Acme?', body: 'The connector is on.', connect: 'Connect Acme' },
   })
   expect(Object.keys(sectionCopy(COPY).hint)).toEqual(['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])
 })

@@ -70,9 +70,11 @@ describe('parseDshArgs', () => {
     }
   })
 
-  it('treats plugin as an ordinary profile name and forwards later command names', () => {
+  it('rejects the removed plugin subcommand instead of booting a profile named plugin', () => {
+    // `dsh plugin` is a tombstone: the upgrade guide promises a loud failure.
+    expect(exitCode(['plugin'])).toBe(1)
+    expect(exitCode(['plugin', 'add', 'y'])).toBe(1)
     expect(parse(['--profile', 'plugin'])).toMatchObject({ mode: 'profile', profile: 'plugin' })
-    expect(parse(['plugin', 'add', 'y'])).toMatchObject({ mode: 'profile', profile: 'plugin', args: ['add', 'y'] })
     expect(parse(['--profile', 'x', 'plugin', 'add', 'y']))
       .toMatchObject({ mode: 'profile', profile: 'x', args: ['plugin', 'add', 'y'] })
     expect(parse(['headless', 'web'])).toMatchObject({ profile: 'headless', args: ['web'] })

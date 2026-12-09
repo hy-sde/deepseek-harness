@@ -82,7 +82,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     failures.push('apps/cli/package.json must identify @deepseek-ai/dsh')
   }
   // The bundles the launcher ships switched off: each a runtime dependency of the installation that is a bundle
-  // with an icon and locale display metadata for the plugin manager's Official group, none a default.
+  // with an icon and locale display metadata, none a default.
   const profilePath = resolve(root, PROFILE_SOURCE)
   const selection = existsSync(profilePath) ? profilePackages(readFileSync(profilePath, 'utf8')) : undefined
   const optionalBundles = new Set(selection?.optionalBundles ?? [])

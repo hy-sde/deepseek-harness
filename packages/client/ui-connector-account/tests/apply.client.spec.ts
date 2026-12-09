@@ -20,7 +20,7 @@ const OP = 'op-1' as ConnectorOperationId
 function entry(key: string, packageName: string | null = key): ConnectorAccountEntry {
   return {
     key, ...packageName === null ? {} : { packageName },
-    copy: { title: 'Fixture account', hint: 'Shared.', activation: { title: 'Connect', body: 'On.', connect: 'Connect' } },
+    copy: { title: 'Fixture account', hint: 'Shared.' },
     display: { phase: 'disconnected', status: 'Not connected', buttons: [], notes: [] },
   }
 }

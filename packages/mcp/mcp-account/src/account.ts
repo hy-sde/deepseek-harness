@@ -121,13 +121,13 @@ const CONNECT = { kind: 'start', operation: 'connect' } as const
 const CANCEL: ConnectorAccountButton = { label: text('action.cancel'), command: { kind: 'cancel' }, variant: 'ghost' }
 
 function connecting(status: McpAccountKey, detail: LocalizedText, buttons: readonly ConnectorAccountButton[]): ConnectorAccountDisplay {
-  return { phase: 'connecting', status: text(status), badge: text('badge.connecting'), detail, buttons, notes: [] }
+  return { phase: 'connecting', status: text(status), detail, buttons, notes: [] }
 }
 
 function unavailable(retryable: boolean, failure: Pick<ConnectorAccountDisplay, 'failure'>): ConnectorAccountDisplay {
   const buttons = retryable ? [{ label: text('action.retry'), command: { kind: 'start', operation: 'retry' } } as const] : []
   return {
-    phase: 'unavailable', status: text('status.unavailable'), badge: text('badge.unavailable'), detail: text('detail.unavailable'),
+    phase: 'unavailable', status: text('status.unavailable'), detail: text('detail.unavailable'),
     buttons, notes: [], ...failure,
   }
 }
@@ -173,7 +173,7 @@ export function present(view: McpAccountView, copy: McpAccountCopy): ConnectorAc
     case 'connected': {
       const signOut = text('action.signOut')
       return {
-        phase: 'connected', status: text('status.connected'), badge: text('badge.connected'), detail: copy.detail.connected, notes: [],
+        phase: 'connected', status: text('status.connected'), detail: copy.detail.connected, notes: [],
         buttons: [
           // Authorizing again changes the account or workspace; the manager keeps the saved grant until the new one is saved.
           { label: text('action.reauthorize'), command: CONNECT },
@@ -190,12 +190,12 @@ export function present(view: McpAccountView, copy: McpAccountCopy): ConnectorAc
     case 'waiting-authorization':
       return status.reason === 'missing'
         ? {
-          phase: 'disconnected', status: text('status.disconnected'), badge: text('badge.disconnected'), detail: copy.detail.disconnected,
-          buttons: [{ label: copy.connect, command: CONNECT, variant: 'primary' }], connect: CONNECT, notes: [], ...failure,
+          phase: 'disconnected', status: text('status.disconnected'), detail: copy.detail.disconnected,
+          buttons: [{ label: copy.connect, command: CONNECT, variant: 'primary' }], notes: [], ...failure,
         }
         : {
-          phase: 'disconnected', status: text('status.reconnect'), badge: text('badge.reconnect'), detail: reconnectDetail(status.reason, copy),
-          buttons: [{ label: text('action.reconnect'), command: CONNECT, variant: 'primary' }], connect: CONNECT, notes: [], ...failure,
+          phase: 'disconnected', status: text('status.reconnect'), detail: reconnectDetail(status.reason, copy),
+          buttons: [{ label: text('action.reconnect'), command: CONNECT, variant: 'primary' }], notes: [], ...failure,
         }
     // A restart recovers a closed server; a credential update or re-enabling the entry recovers the next two.
     case 'closed':
@@ -213,14 +213,10 @@ export function present(view: McpAccountView, copy: McpAccountCopy): ConnectorAc
 }
 
 /**
- * The section's fixed text: the connector's title and activation prompt, under the shared line on where authorization
- * completes.
+ * The section's fixed text: the connector's title, under the shared line on where authorization completes.
  * @param copy - the connector's text.
  * @returns the registry's copy.
  */
 export function sectionCopy(copy: McpAccountCopy): ConnectorAccountCopy {
-  return {
-    title: copy.title, hint: text('hostBrowser'),
-    activation: { title: copy.activation.title, body: copy.activation.body, connect: copy.connect },
-  }
+  return { title: copy.title, hint: text('hostBrowser') }
 }

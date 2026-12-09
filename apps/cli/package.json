@@ -22,9 +22,6 @@
     "docs",
     "src"
   ],
-  "scripts": {
-    "postpack": "tsx ../../scripts/stage-dsh-docs.ts --clean"
-  },
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/cordis": "workspace:~",

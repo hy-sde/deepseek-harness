@@ -30,8 +30,8 @@ it('registers each server under its key and bundle package and routes the page o
   const withdraw = ctx.mcpAccounts.register({ server: 'acme', packageName: '@acme/connector', copy: COPY })
   const [entry] = (await first(ctx)).accounts
   expect(entry).toMatchObject({
-    key: 'mcp:acme', packageName: '@acme/connector', copy: { title: 'Acme account', activation: { connect: 'Connect Acme' } },
-    display: { phase: 'disconnected', connect: { kind: 'start', operation: 'connect' } },
+    key: 'mcp:acme', packageName: '@acme/connector', copy: { title: 'Acme account' },
+    display: { phase: 'disconnected' },
   })
   await expect(ctx.connectorAccounts.start('mcp:acme', 'connect')).resolves.toBe(OPERATION)
   expect(manager.startAuthorization).toHaveBeenCalledWith('acme')

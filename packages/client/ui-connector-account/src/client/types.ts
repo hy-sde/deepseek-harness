@@ -37,8 +37,8 @@ export interface ConnectorAccountFace {
   readonly dismissNotice: () => void
 }
 
-/** The face of a bundle's own surfaces, which show the bundle's account. */
+/** The face of a connector's Settings section, which shows that connector's account. */
 export interface ConnectorBundleAccountFace extends ConnectorAccountFace {
-  /** The key of the account the bundle owns. */
+  /** The key of the account the connector owns. */
   readonly account: string
 }

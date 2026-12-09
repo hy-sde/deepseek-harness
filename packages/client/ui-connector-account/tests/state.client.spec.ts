@@ -10,7 +10,7 @@ const OP = 'op-1' as ConnectorOperationId
 const NEXT = 'op-2' as ConnectorOperationId
 const FIXTURE = '@acme/fixture'
 const OTHER = 'mcp:other'
-const COPY = { title: 'Fixture account', hint: 'Shared.', activation: { title: 'Connect', body: 'On.', connect: 'Connect' } }
+const COPY = { title: 'Fixture account', hint: 'Shared.' }
 
 function entry(key: string, extra: Partial<ConnectorAccountEntry> = {}): ConnectorAccountEntry {
   return { key, copy: COPY, display: { phase: 'disconnected', status: 'Not connected', buttons: [], notes: [] }, ...extra }

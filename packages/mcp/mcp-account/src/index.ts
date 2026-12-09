@@ -34,9 +34,9 @@ export default class McpAccounts extends Service {
   }
 
   /**
-   * Show one connector's server account on its bundle page for as long as the returned disposer has not run. The
-   * account's key is `mcp:<server>`.
-   * @param registration - the server name, the bundle package, and the connector's text.
+   * Show one connector's server account in Settings for as long as the returned disposer has not run. The account's
+   * key is `mcp:<server>`.
+   * @param registration - the server name, the owning package, and the connector's text.
    * @returns the registry's idempotent disposer, which withdraws the account.
    * @throws when another account already uses the server or the package.
    */
