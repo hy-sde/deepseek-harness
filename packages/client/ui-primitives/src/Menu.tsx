@@ -67,15 +67,18 @@ export interface MenuProps {
 interface MenuModel { readonly dom: MenuDom; readonly expanded: MenuExpanded | null }
 const TriggerLifetime = Mount.make('MenuTrigger', { args: { dom: componentProps<MenuDom>() } }, (node, { dom }: { dom: MenuDom }) =>
   Effect.scoped(Effect.gen(function* () {
-    dom.trigger = node as HTMLElement
+    const trigger = node as HTMLElement
+    dom.trigger = trigger
     dom.sync?.()
     yield* Effect.addFinalizer(() => Effect.sync(() => {
-      if (dom.trigger !== (node as HTMLElement)) return
+      if (dom.trigger !== trigger) return
       dom.trigger = null
       dom.sync?.()
     }))
-    return Component.noop
-  })))
+    // The trigger anchors its popup for as long as its element lives. A body that ended
+    // here would run that finalizer at mount and leave every trigger-anchored menu hidden.
+    yield* Effect.never
+  })).pipe(Effect.as(Component.noop)))
 
 export const Menu = Html.component({
   name: 'Menu', props: componentProps<MenuProps>(), model: componentProps<MenuModel>(),
