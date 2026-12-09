@@ -1,6 +1,7 @@
 # Agent Note: Bounded DeepSeek Session-log upload
 
 Status: implemented
+Archived: 2026-12-08
 
 English | [中文](2026-09-24-bounded-session-log-upload.zh.md)
 ## Problem

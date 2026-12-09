@@ -78,7 +78,7 @@ const page = await ctx.web.fetch({ url: 'https://example.com' })
 | 无 id，没有可用提供方 | `WEB_PROVIDER_UNAVAILABLE` |
 | 无 id，多个可用提供方 | `WEB_PROVIDER_AMBIGUOUS` |
 
-随附的公共搜索提供方注册为 `public`，抓取提供方注册为 `http`。选择过程不读取模型路由：[base 组合](../../bundle/base/cordis.patch.yml)明确固定这两个 id，因此搜索不依赖请求所用模型背后的提供方。已配置的 `searchProvider` 或 `$DSH_WEB_SEARCH_PROVIDER` 对每次调用生效。
+随附的公共搜索提供方注册为 `public`，抓取提供方注册为 `http`。选择过程仍先看模型路由：DeepSeek 模型路由上的请求会优先选择本包为该路由映射的 id，但这些 id 指向本分支已不再随附的 DeepSeek 提供方，因此该偏好匹配不到任何已注册提供方，最终由固定的 id 决定。[base 组合](../../bundle/base/cordis.patch.yml)明确固定这两个 id，因此无论请求由哪个模型服务，搜索都经由 `public` 运行。已配置的 `searchProvider` 或 `$DSH_WEB_SEARCH_PROVIDER` 对每次调用生效。
 
 提供方的可用性是一项廉价的局部检查——例如其 API 密钥是否存在——并且从不发起网络调用，因此选择保持快速且确定。
 
@@ -195,7 +195,7 @@ const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 - **没有可用性观测**：`listProviders()` 与 `web/providers-changed` 只报告哪些提供方已注册，不报告它们是否可用；没有能力状态查询，`searchReady()` 与 `fetchReady()` 只报告选中提供方的凭据就绪状态，选择失败时回答 true。可用性只能通过执行搜索或抓取并按抛出的 code 路由来观测，无提供方失败是通用的 `WEB_PROVIDER_UNAVAILABLE`，不枚举逐提供方原因（见 [Agent Note](../../../.agents/notes/archived/simplification/2026-07-04-drop-unconsumed-web-observation-surface.md)）。
 - **搜索请求只携带 `query`、`maxResults` 与 `llmProvider`**：提供方无关的控制项（新近程度、域名过滤条件、区域提示、搜索深度）暂缓至后端都能诚实支持时（见 [seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)）。
 - **`WebFetchBody` 没有 `pdf` 分支**：可提取文本的 PDF 支持属于明确的延期工作；封闭联合会使新增该分支成为跨 web 包、由编译强制执行的变更。
-- **按路由的搜索优先规则是固定的**：两条 DeepSeek 模型路由与两个 DeepSeek 搜索提供方 id 是本包中的常量，因此部署只能通过配置 `searchProvider` 改变结果；提供方无关的规则延期至出现第二组路由与提供方时。
+- **按路由的搜索优先规则是固定的**：两条 DeepSeek 模型路由以本包中的常量映射到两个 DeepSeek 搜索提供方 id，而这些 id 指向本分支已不再随附的提供方，因此该偏好永远不会选中任何提供方，部署只能通过配置 `searchProvider` 改变结果；移除这些常量属于延期的整理工作。
 - **提供方支持的页面提取不属于 `fetch()` 范围**：Firecrawl/Tavily 风格的 `web_extract` 能力延期，而不会扩展抓取操作。
 
 <a id="dev-note"></a>

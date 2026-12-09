@@ -78,7 +78,7 @@ Each call resolves its provider at execution time, and registration or load orde
 | no id, no usable provider | `WEB_PROVIDER_UNAVAILABLE` |
 | no id, multiple usable providers | `WEB_PROVIDER_AMBIGUOUS` |
 
-The shipped public search provider registers as `public`, and the shipped fetch provider as `http`. Selection reads no model route: the [base composition](../../bundle/base/cordis.patch.yml) pins both ids explicitly, so a search never depends on which provider the request's model uses. A configured `searchProvider`, or `$DSH_WEB_SEARCH_PROVIDER`, applies to every call.
+The shipped public search provider registers as `public`, and the shipped fetch provider as `http`. Selection still consults the model route first: a request on a DeepSeek model route prefers the id this package maps to that route, but those ids name the DeepSeek providers this fork no longer ships, so the preference matches no registered provider and the pinned id decides. The [base composition](../../bundle/base/cordis.patch.yml) pins both ids explicitly, so a search runs through `public` whichever model serves the request. A configured `searchProvider`, or `$DSH_WEB_SEARCH_PROVIDER`, applies to every call.
 
 A provider's availability is a cheap local check — for example whether its API key is present — and never makes network calls, so selection stays fast and deterministic.
 
@@ -107,7 +107,7 @@ A search or fetch backend outside the shipped composition is a plugin package th
       name: '@example/dsh-web-search-acme'
 ```
 
-`dsh --profile <name> --dump-config` prints the row under the patch file's layer. After the restart, the provider appears in the **Web search provider** or **Web fetch provider** menu of the **Web search provider** or **Web fetch provider** menu under its `title`, or its `id` when it has none; the page needs no change. Choosing it pins `searchProvider` or `fetchProvider` to its `id`. If the row is later removed while the provider is selected, the menu shows the stored id as **(not loaded)** and each call fails with `WEB_PROVIDER_CONFIGURED_MISSING` until another provider is chosen.
+`dsh --profile <name> --dump-config` prints the row under the patch file's layer. After the restart, the provider appears in the **Web search provider** or **Web fetch provider** menu under its `title`, or its `id` when it has none; the page needs no change. Choosing it pins `searchProvider` or `fetchProvider` to its `id`. If the row is later removed while the provider is selected, the menu shows the stored id as **(not loaded)** and each call fails with `WEB_PROVIDER_CONFIGURED_MISSING` until another provider is chosen.
 
 <a id="search-readiness"></a>
 ### Search and fetch readiness
@@ -195,7 +195,7 @@ These limits define when the service is incomplete on its own. They are current 
 - **No availability observation** — `listProviders()` and `web/providers-changed` report which providers are registered, not whether they are usable; there is no capability-status query, and `searchReady()` and `fetchReady()` report only the selected provider's credential readiness and answer true when selection fails. Availability is observable only by running a search or fetch and routing the thrown code, and the no-provider failure is the generic `WEB_PROVIDER_UNAVAILABLE` with no per-provider reason enumeration ([Agent Note](../../../.agents/notes/archived/simplification/2026-07-04-drop-unconsumed-web-observation-surface.md)).
 - **Search requests carry only `query`, `maxResults`, and `llmProvider`** — provider-neutral controls (recency, domain filters, regional hints, search depth) are deferred until the backends can honor them ([seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.md)).
 - **`WebFetchBody` has no `pdf` arm** — text-extractable PDF support is named deferred work; the closed union makes adding it a compile-enforced change across the web packages.
-- **The per-route search preference is fixed** — the two DeepSeek model routes and the two DeepSeek search provider ids are constants of this package, so a deployment changes the outcome only by configuring `searchProvider`, and a provider-neutral rule is deferred until a second pair of routes and providers needs one.
+- **The per-route search preference is fixed** — the two DeepSeek model routes map to the two DeepSeek search provider ids as constants of this package, ids that name providers this fork no longer ships, so the preference never selects anything and a deployment changes the outcome only by configuring `searchProvider`; removing those constants is deferred.
 - **Provider-backed page extraction is out of scope of `fetch()`** — a Firecrawl/Tavily-style `web_extract` capability is deferred rather than widening the fetch operation.
 
 <a id="dev-note"></a>

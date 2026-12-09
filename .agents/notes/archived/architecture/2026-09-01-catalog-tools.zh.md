@@ -1,6 +1,7 @@
 # Agent Note：设备工具与 `dyn` 目录传输
 
 Status: implemented
+Archived: 2026-12-08
 
 [English](2026-09-01-catalog-tools.md) | 中文
 

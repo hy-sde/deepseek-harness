@@ -1,6 +1,7 @@
 # Agent Note: 有上限的 DeepSeek 会话日志上传
 
 Status: implemented
+Archived: 2026-12-08
 
 [English](2026-09-24-bounded-session-log-upload.md) | 中文
 ## 问题

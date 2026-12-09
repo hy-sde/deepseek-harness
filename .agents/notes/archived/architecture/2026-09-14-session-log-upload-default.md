@@ -1,6 +1,7 @@
 # Agent Note: Default DeepSeek Session-log upload
 
 Status: implemented
+Archived: 2026-12-08
 
 English | [中文](2026-09-14-session-log-upload-default.zh.md)
 ## Problem

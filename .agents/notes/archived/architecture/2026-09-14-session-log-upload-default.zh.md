@@ -1,6 +1,7 @@
 # Agent Note: DeepSeek 会话日志默认上传
 
 Status: implemented
+Archived: 2026-12-08
 
 [English](2026-09-14-session-log-upload-default.md) | 中文
 ## 问题

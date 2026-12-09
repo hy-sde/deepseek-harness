@@ -1,6 +1,7 @@
 # Agent Note: DeepSeek LLM API 会话日志与插件包请求扩展
 
 Status: implemented
+Archived: 2026-12-08
 
 [English](2026-08-21-deepseek-llm-api-request-extensions.md) | 中文
 

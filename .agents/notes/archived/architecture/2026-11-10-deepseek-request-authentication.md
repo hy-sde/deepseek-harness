@@ -1,6 +1,7 @@
 # Agent Note: DeepSeek request authentication - one service releases the API key or the account sign-in to every DeepSeek consumer
 
 Status: implemented
+Archived: 2026-12-08
 
 English | [中文](2026-11-10-deepseek-request-authentication.zh.md)
 
