@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-modules": "workspace:*",
     "effect": "4.2.1",
@@ -58,8 +59,5 @@
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
     "src"
-  ],
-  "dependencies": {
-    "@deepseek-ai/dsh-client-store": "workspace:*"
-  }
+  ]
 }

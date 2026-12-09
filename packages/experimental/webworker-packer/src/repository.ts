@@ -19,13 +19,16 @@ import { collectModuleNames, packVfsImage, type ConfigTree, type ImageInstallati
 
 export { packPreviewFixture } from './preview.ts'
 
+/** Repository root holding the vendored third-party source copies, scanned and tolerated as their upstream owners' code. */
+const VENDOR_ROOT = 'vendor'
+
 /**
  * Repository directories scanned for workspace and vendored packages. The
  * image only ever materializes runtime packages, which live here. The Landlock
  * package family contributes its unchanged JavaScript entry from `native/`;
  * examples and python never occur on a roster's dependency chain.
  */
-const WORKSPACE_SCAN_ROOTS = ['vendor', 'packages', 'native/system/packages', 'apps']
+const WORKSPACE_SCAN_ROOTS = [VENDOR_ROOT, 'packages', 'native/system/packages', 'apps']
 
 /** The `dsh` installation package: its manifest anchors bundle resolution, as the launcher's does. */
 const CLI_PACKAGE = 'apps/cli'
@@ -179,16 +182,34 @@ export function installationManifest(repoRoot: string): ImageInstallation {
  * @returns The packed image and its lazy archives.
  */
 export function packRepositoryImage(repoRoot: string, profile: string, root?: string): PackResult {
+  const workspaces = indexWorkspacePackages(repoRoot)
   return packVfsImage({
     profile,
     roster: profileRoster(repoRoot, profile).roster,
     installation: installationManifest(repoRoot),
     ...root === undefined ? {} : { root },
-    workspaces: indexWorkspacePackages(repoRoot),
+    workspaces,
+    vendored: vendoredPackages(workspaces, repoRoot),
     resolveFrom: repoRoot,
     configTrees: configTrees(repoRoot),
     homePatch: platformHomePatch(repoRoot, profile),
   })
+}
+
+/**
+ * The indexed packages that are vendored copies of third-party code: the image
+ * packs them, but their imports belong to the upstream owner, so the sweep
+ * keeps tolerating the requests a branch the worker never evaluates makes.
+ * @param workspaces - Package name to absolute directory.
+ * @param repoRoot - Absolute repository root.
+ * @returns Vendored package names.
+ */
+function vendoredPackages(workspaces: ReadonlyMap<string, string>, repoRoot: string): ReadonlySet<string> {
+  const vendored = new Set<string>()
+  for (const [name, directory] of workspaces) {
+    if (relative(repoRoot, directory).replaceAll('\\', '/').startsWith(`${VENDOR_ROOT}/`)) vendored.add(name)
+  }
+  return vendored
 }
 
 /**

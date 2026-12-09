@@ -91,6 +91,12 @@ export interface PackOptions {
   readonly root?: string
   /** Package name to absolute directory, for workspace and vendored packages. */
   readonly workspaces: ReadonlyMap<string, string>
+  /**
+   * Workspace packages that are vendored copies of third-party code. The image
+   * carries them, but their requests keep the third-party tolerance below: the
+   * upstream owner decides which platform branches its modules carry.
+   */
+  readonly vendored?: ReadonlySet<string>
   /** Directory Node-style dependency resolution walks up from for the roster. */
   readonly resolveFrom: string
   /** Config trees to copy in beside the composition. */
@@ -365,6 +371,21 @@ function debuggerNamer(workspaces: ReadonlyMap<string, string>, resolveFrom: str
   }
 }
 
+/**
+ * Whether a packed body belongs to code this repository owns and must keep
+ * declaring what it requests: a workspace package that is not a vendored copy.
+ * Image entries from outside the workspace, and vendored packages, are other
+ * owners' code, whose platform branches may request modules the worker lacks.
+ * @param importer - Image path of the requesting entry, or a seed label.
+ * @param options - Pack options carrying the workspace and vendored indexes.
+ * @returns True when the request must resolve for the pack to stand.
+ */
+function repositoryOwns(importer: string, options: PackOptions): boolean {
+  if (!importer.startsWith('node_modules/')) return true
+  const name = packageNameOf(importer.slice('node_modules/'.length))
+  return options.workspaces.has(name) && options.vendored?.has(name) !== true
+}
+
 /** Declaration-only condition trees add no runtime roots; explicit imports still resolve normally. */
 function isDeclarationOnlyExport(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false
@@ -433,16 +454,18 @@ function sweepImage(
       resolution = loader.resolve(specifier, from)
     } catch (reason) {
       // Our own packages must declare what they request: an unresolvable
-      // request from a workspace or vendored file, a roster face, or the
-      // assembly entries is a pack defect. Third-party files keep the runtime
-      // philosophy instead — platform-dispatch branches the worker never
-      // evaluates may request node-only modules, and such a request fails loud
-      // at require time if it ever runs.
-      const external = importer.startsWith('node_modules/') && !importer.startsWith('node_modules/@deepseek-ai/')
-      // A meta-resolve request is a URL mapping, not a load: a missing target
-      // is tolerable from any importer — the call throws if it ever runs.
-      if (external || entry.meta === true) tolerated.add(`${importer}: "${specifier}"`)
-      else failures.push(`${importer}: "${specifier}" — ${(reason as Error).message}`)
+      // request from a workspace file this repository owns, a roster face, or
+      // the assembly entries is a pack defect. Third-party and vendored files
+      // keep the runtime philosophy instead — platform-dispatch branches the
+      // worker never evaluates may request node-only modules, and such a
+      // request fails loud at require time if it ever runs.
+      if (repositoryOwns(importer, options) && entry.meta !== true) {
+        failures.push(`${importer}: "${specifier}" — ${(reason as Error).message}`)
+      } else {
+        // A meta-resolve request is a URL mapping, not a load: a missing target
+        // is tolerable from any importer — the call throws if it ever runs.
+        tolerated.add(`${importer}: "${specifier}"`)
+      }
       continue
     }
     if (resolution.kind === 'static') continue

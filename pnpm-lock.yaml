@@ -6266,10 +6266,6 @@ importers:
         version: 18.3.1
 
   packages/client/ui-renderer:
-    dependencies:
-      '@deepseek-ai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -6277,6 +6273,9 @@ importers:
       '@deepseek-ai/dsh-client-modules':
         specifier: workspace:*
         version: link:../modules
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../store
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
