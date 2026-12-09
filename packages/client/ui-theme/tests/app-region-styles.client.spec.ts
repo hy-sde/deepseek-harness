@@ -43,7 +43,6 @@ const PACKAGES_DIR = fileURLToPath(new URL('../../../', import.meta.url))
 const SIDEBAR = 'client/ui-sidebar/src/client/SidebarRoot.module.css'
 const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoot.module.css'
 const DOCKKIT = 'client/ui-dockkit/src/components/dockkit.module.css'
-const PLUGIN_MANAGER = 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css'
 
 /**
  * One chrome row: the sheet that lays it out, the markup that marks it, and the
@@ -68,42 +67,27 @@ const CHROME_ROWS: readonly ChromeRow[] = [
   {
     file: SIDEBAR,
     selector: '.topStrip',
-    markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
+    markup: 'client/ui-sidebar/src/client/SidebarRoot.ts',
     height: ['height', '52px'],
   },
   {
     file: SIDEBAR,
     selector: '.logoRow',
-    markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
+    markup: 'client/ui-sidebar/src/client/SidebarRoot.ts',
     height: ['height', '60px'],
   },
   {
     file: CONVERSATION,
     selector: '.header',
-    markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.tsx',
+    markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.ts',
     height: ['min-height', '76px'],
   },
   {
     file: DOCKKIT,
     selector: '.tabStrip',
-    markup: 'client/ui-dockkit/src/components/TabPanel.tsx',
+    markup: 'client/ui-dockkit/src/components/TabPanel.ts',
     height: ['height', '28px'],
     inset: ['padding', '10px 6px 0 var(--dsh-dockkit-strip-inline-start, 10px)'],
-  },
-  {
-    file: PLUGIN_MANAGER,
-    selector: '.pageHead',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
-    file: PLUGIN_MANAGER,
-    selector: '.detailTop',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
-    file: PLUGIN_MANAGER,
-    selector: '.moreHead',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
   },
 ]
 
