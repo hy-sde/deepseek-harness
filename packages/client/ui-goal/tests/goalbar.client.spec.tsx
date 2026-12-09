@@ -8,7 +8,8 @@ import { GoalBar } from '../src/client/GoalBar.ts'
 import type { GoalActionResult, GoalBarActions } from '../src/client/slots.ts'
 import { zh } from '../src/client/locales.ts'
 
-const t: Parameters<typeof GoalBar>[0]['t'] = makeTranslate(zh, commonZh)
+// The framework-injected t seat, stubbed over the zh dictionaries (the default locale).
+const t = makeTranslate(zh, commonZh)
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 

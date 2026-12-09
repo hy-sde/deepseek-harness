@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
-import { BrowserHost } from '@effect/ui/html'
 import { Effect } from 'effect'
-import { AtomRegistry } from 'effect/reactivity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { mountComponent } from '@deepseek-ai/dsh-client-test-runtime'
 import { LanguageRow } from '../src/client/LanguageRow.ts'
 import { createLanguageRowStore } from '../src/client/settings-store.ts'
 
@@ -17,20 +15,19 @@ const settle = Effect.promise(() => {
   return promise
 })
 
-function mount(active = 'en') {
+async function mount(active = 'en') {
   const store = createLanguageRowStore().create()
   store.actions.sync(active, OPTIONS, 0)
   const setLocale = vi.fn()
-  const container = document.body.appendChild(document.createElement('div'))
-  const props = {
-    store: new SnapshotAtoms().of(store),
-    t: (key: string) => key === 'language.title' ? 'Language' : key,
+  const t = (key: string) => key === 'language.title' ? 'Language' : key
+  const mount = await mountComponent(LanguageRow, {
+    store,
+    t,
     setLocale,
-  }
-  return Effect.runPromise(Effect.scoped(Effect.gen(function*() {
-    const root = yield* BrowserHost.mountEffect(LanguageRow, props, container).pipe(Effect.provide(AtomRegistry.layer))
-    return { store, setLocale, container, root }
-  })))
+    // The row reads no access endpoint; the seat exists because every slot entry composes it.
+    useRemoteAccess: () => true,
+  } as never)
+  return { store, setLocale, container: mount.container, mount }
 }
 
 describe('LanguageRow', () => {
