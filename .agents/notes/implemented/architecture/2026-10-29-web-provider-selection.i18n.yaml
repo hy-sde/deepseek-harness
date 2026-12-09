@@ -6,32 +6,29 @@
   en: 2a2fa1def8a81625
   zh: 317d8b115f34e677
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/problem:
-  en: 3f5dacf86015cebb
-  zh: cf0d5bceb9941554
+  en: c33f1dda0b8922f1
+  zh: 52d8b097d9b19010
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/decision:
-  en: e243a7d535022011
-  zh: fd1dd8634b9603cf
+  en: 75ebe3d48154717d
+  zh: 3fa82918b987b196
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/registered-providers-are-observable-availability-is-not:
   en: 38ce796dea91fa35
   zh: d312a9cd29fd5cc9
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/independent-selection:
-  en: e193ae44df3c702b
-  zh: 91a62a5d0b9034d3
-/agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/credential-resolution:
-  en: f2f5252139c4eced
-  zh: 920df35199cae2a2
+  en: 240c046712626663
+  zh: b8daeffdac616c46
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/defaults-and-stored-selections:
-  en: eba9b7ca32681406
-  zh: 7ab74b8054bea720
-/agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/legacy-messages-search:
-  en: 8f3180e3dd327bfc
-  zh: 012b2ebe8d2f5aac
+  en: a56f6513edc0cb7a
+  zh: 8bb67f36b0f3c56c
+/agent-note-web-provider-selection-independent-menus-over-registered-providers/decision/the-released-messages-search-event:
+  en: a7d1fb1bbe6c4418
+  zh: 66906497153b9aa6
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/alternatives-considered:
-  en: d72b359bb9ff9666
-  zh: 33c9a12488a81826
+  en: 236eb09b50a81291
+  zh: 18d45f0996dae7f2
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/consequences:
-  en: fe529b10fcbb2d0a
-  zh: ed3eabbce90ddb92
+  en: 3ebb7fe934244852
+  zh: 27cca9acf3eaf847
 /agent-note-web-provider-selection-independent-menus-over-registered-providers/verification:
-  en: 8d8a9750fec49f5c
-  zh: 8f8ae75126c6279b
+  en: bbe845cf95f57d45
+  zh: 3b4f21779112fed9

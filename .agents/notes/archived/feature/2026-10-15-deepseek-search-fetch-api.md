@@ -1,6 +1,7 @@
 # Agent Note: Direct DeepSeek Search and Fetch APIs
 
 Status: implemented
+Archived: 2026-12-08
 
 English | [中文](2026-10-15-deepseek-search-fetch-api.zh.md)
 
