@@ -29,7 +29,9 @@ function navIcon<Msg>(h: Html.H<Msg>, id: string) {
   if (id === 'plugins') return IconPersonalizationOutlineMedium(h, { props: { size: 16 } })
   if (id === 'archived-sessions') return IconArchiveOutlineMedium(h, { props: { size: 16 } })
   if (id === 'remote-connection') return IconRemoteConnectionOutlineMedium(h, { props: { size: 16 } })
-  return IconSettingsOutlineMedium(h, { props: { size: 16 } })
+  // Rows without a glyph of their own all fall back to this gear, so the key
+  // names the row each one stands for and two of them can share a view.
+  return IconSettingsOutlineMedium(h, { key: id, props: { size: 16 } })
 }
 
 const Shell = atomRead('SettingsRoot.store', (value: { open: boolean; activeId: string | undefined }) => value)
