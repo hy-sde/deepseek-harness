@@ -43,8 +43,23 @@ const accessibleName = (element: Element): string => {
   if (labelledBy === null) return normalize(element.textContent)
   return normalize(labelledBy.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' '))
 }
+/**
+ * Implicit ARIA roles of the elements this spec queries by role, so a native
+ * control is found by the role it exposes rather than by an explicit role
+ * attribute the platform already gives it.
+ */
+const implicitRoles: Record<string, (element: Element) => boolean> = {
+  button: element => element.tagName === 'BUTTON',
+  region: element => element.tagName === 'SECTION'
+    && (element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')),
+  status: element => element.tagName === 'OUTPUT',
+}
+const hasRole = (element: Element, role: string): boolean => {
+  const explicit = element.getAttribute('role')
+  return explicit === null ? implicitRoles[role]?.(element) === true : explicit === role
+}
 const queryRole = (root: ParentNode, role: string, name?: string): HTMLElement | undefined =>
-  [...root.querySelectorAll<HTMLElement>(`[role="${role}"]`)].find(element => accessible(element)
+  [...root.querySelectorAll<HTMLElement>('*')].find(element => hasRole(element, role) && accessible(element)
     && (name === undefined || accessibleName(element) === name))
 const regions = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('section')]
   .filter(element => (element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')) && accessible(element))
@@ -400,10 +415,14 @@ describe('remote connection settings registration', () => {
         : { url: 'https://host.example/', availability: 'available', loginUrlAllowed: true, ticket: 'none', pollIntervalMs: 1000 } }
     })
     let ctx: Context | undefined
+    // Pairing requests read once the mounted panel asks for them; only the
+    // deployment read belongs to this test's gesture sequence.
+    const statusReads = (): string[] => call.mock.calls.map(([, endpoint]) => endpoint)
+      .filter(endpoint => endpoint === 'remoteConnection/status')
     try {
       const runtime = await bench(call)
       ctx = runtime.ctx
-      await vi.waitFor(() => { expect(call).toHaveBeenCalledOnce() })
+      await vi.waitFor(() => { expect(statusReads()).toHaveLength(1) })
       const face = runtime.slots.spec('settings.remoteConnection.content')!.inject
       expect(face.sources.remoteConnection.getSnapshot().deployment).toBeNull()
       const before = face.sources.loginLink.getSnapshot()
@@ -411,7 +430,8 @@ describe('remote connection settings registration', () => {
       await settle()
       expect(write).not.toHaveBeenCalled()
       expect(face.sources.loginLink.getSnapshot()).toBe(before)
-      expect(call).toHaveBeenCalledOnce()
+      expect(statusReads()).toHaveLength(1)
+      expect(call.mock.calls.filter(([, endpoint]) => endpoint === 'remoteConnection/loginUrl')).toEqual([])
     } finally {
       response.resolve(undefined)
       await ctx?.fiber.dispose()
@@ -430,7 +450,12 @@ describe('remote connection settings registration', () => {
       })
     })
     const { ctx, slots, fiber } = await bench(call)
-    await vi.waitFor(() => { expect(call).toHaveBeenCalledTimes(pendingEndpoint === 'status' ? 1 : 2) })
+    const pluginCalls = (): string[] => call.mock.calls.map(([, endpoint]) => endpoint)
+      .filter(endpoint => endpoint !== 'remoteConnection/pairingRequests')
+    await vi.waitFor(() => { expect(pluginCalls()).toHaveLength(pendingEndpoint === 'status' ? 1 : 2) })
+    expect(pluginCalls()).toEqual(pendingEndpoint === 'status'
+      ? ['remoteConnection/status']
+      : ['remoteConnection/status', 'remoteConnection/loginUrl'])
     expect(requestSignals.every(signal => !signal.aborted)).toBe(true)
     await fiber.dispose()
     expect(requestSignals.every(signal => signal.aborted)).toBe(true)
@@ -610,9 +635,11 @@ describe('remote connection settings registration', () => {
     expect(queryRole(container, 'alert')?.textContent).toBe(zh.linkCopied)
     expect(elementByText(container, zh.linkWarning)).toBeTruthy()
     button(container, 'Toggle settings').click()
+    await settle()
     expect(queryRegion(container, zh.title)).toBeUndefined()
     expect(queryRole(container, 'alert')?.textContent).toBe(zh.linkCopied)
     button(container, 'Toggle settings').click()
+    await settle()
     expect(elementByText(container, zh.linkWarning)).toBeUndefined()
     write.mockRejectedValueOnce(new Error('clipboard permission'))
     button(container, zh.copyLink).click()
@@ -635,6 +662,7 @@ describe('remote connection settings registration', () => {
     try {
       button(container, zh.copyLink).click()
       expect(write).toHaveBeenLastCalledWith(`${url}-new`)
+      await settle()
       expect(queryRole(container, 'alert')?.textContent).toBe(zh.linkCopied)
       vi.advanceTimersByTime(4000)
       await settle()
@@ -666,7 +694,10 @@ describe('remote connection settings registration', () => {
     button(container, zh.copyLink).click()
     expect(write).toHaveBeenCalledExactlyOnceWith(url)
     button(container, 'Toggle settings').click()
+    await vi.waitFor(() => { expect(queryRegion(container, zh.title)).toBeUndefined() })
+    await settle()
     button(container, 'Toggle settings').click()
+    await settle()
     expect(button(container, zh.copyLink).disabled).toBe(true)
     writing.resolve(undefined)
     await writing.promise
@@ -697,10 +728,12 @@ describe('remote connection settings registration', () => {
           : { url, availability: loginUrlAllowed ? 'unreachable-host' : 'untrusted-host', loginUrlAllowed, ticket: 'none', pollIntervalMs: 1000 },
     }))
     const { ctx, slots, container } = await bench(call)
-    await vi.waitFor(() => { expect(call).toHaveBeenCalledOnce() })
+    const statusReads = (): string[] => call.mock.calls.map(([, endpoint]) => endpoint)
+      .filter(endpoint => endpoint === 'remoteConnection/status')
+    await vi.waitFor(() => { expect(statusReads()).toHaveLength(1) })
     ctx.emit('connection/reset')
-    await vi.waitFor(() => { expect(call).toHaveBeenCalledTimes(2) })
-    expect(call.mock.calls.every(([, endpoint]) => endpoint === 'remoteConnection/status')).toBe(true)
+    await vi.waitFor(() => { expect(statusReads()).toHaveLength(2) })
+    expect(call.mock.calls.filter(([, endpoint]) => endpoint === 'remoteConnection/loginUrl')).toEqual([])
     const face = slots.spec('settings.remoteConnection.content')!.inject
     await vi.waitFor(() => { expect(face.sources.remoteConnection.getSnapshot().deployment?.availability).toBe('untrusted-host') })
     face.copyLink()
@@ -885,6 +918,7 @@ it('shares owner approval with appended options across panel replacement', async
   const options = region(container, 'Pairing extension')
   expect(queryRole(options, 'status', 'Approval status')?.textContent).toBe('ready')
   button(options, 'Approve request').click()
+  await settle()
   expect(approval.hasAttribute('disabled')).toBe(true)
   expect(button(options, 'Approve request').hasAttribute('disabled')).toBe(true)
   decision.resolve({ ok: true, value: 'approved' })
@@ -930,14 +964,14 @@ it('preserves QR navigation while refusing pairing controls and reads without ow
 })
 
 it('aborts a pending pairing read and decision when the shared plugin unloads', async () => {
-  const signals: AbortSignal[] = []
+  const pendingCalls: { endpoint: string; signal: AbortSignal }[] = []
   const call = vi.fn<ConnectionHandle['rpc']['call']>().mockImplementation(async (_channel, endpoint, _args, signal) => {
     if (endpoint === 'remoteConnection/status') return { ok: true, value: {
       url: 'https://host.example/', availability: 'available', loginUrlAllowed: true, ticket: 'none', pollIntervalMs: 1000,
     } }
     if (endpoint === 'remoteConnection/loginUrl') return { ok: true, value: 'https://host.example/?token=private' }
     if (signal === undefined) throw new Error('Missing lifetime signal')
-    signals.push(signal)
+    pendingCalls.push({ endpoint, signal })
     return new Promise<never>((_resolve, reject) => {
       signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true })
     })
@@ -948,7 +982,12 @@ it('aborts a pending pairing read and decision when the shared plugin unloads', 
   ctx.resources.pin('dsh-resource://device-pairing/requests', pin.signal)
   const face = approvalFace(slots)
   const decision = face.decide('request-one' as PairingRequestId, 'deny')
-  await vi.waitFor(() => { expect(signals).toHaveLength(2) })
+  // The mounted panel and the test's own pin each hold a pairing list open.
+  await vi.waitFor(() => {
+    expect(pendingCalls.some(({ endpoint }) => endpoint === 'remoteConnection/pairingRequests')).toBe(true)
+    expect(pendingCalls.some(({ endpoint }) => endpoint === 'remoteConnection/decidePairing')).toBe(true)
+  })
+  const signals = pendingCalls.map(({ signal }) => signal)
   await fiber.dispose()
   await decision
   expect(signals.every(signal => signal.aborted)).toBe(true)
