@@ -44,9 +44,7 @@ describe.skipIf(MODE === 'record')('web e2e: another usable provider ends first-
 
   it('closes the setup card without discarding the add card beside it', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-onboarding-setup-card-cancel'))
-    const signIn = page.getByRole('dialog', { name: '开始使用', exact: true })
-    await signIn.waitFor({ timeout: 15_000 })
-    await signIn.getByRole('button', { name: '添加 API Key', exact: true }).click()
+    // This build has no separate sign-in card: first run opens the API-key step.
     const credentialStep = page.getByRole('dialog', { name: CREDENTIAL_STEP })
     await credentialStep.waitFor({ timeout: 15_000 })
     await credentialStep.getByRole('button', { name: '稍后配置' }).click()
@@ -66,6 +64,8 @@ describe.skipIf(MODE === 'record')('web e2e: another usable provider ends first-
     await add.click()
     const pick = settings.getByLabel('提供商', { exact: true })
     await pick.waitFor({ timeout: 10_000 })
+    // The catalog select stays disabled until the provider directory settles.
+    await expect.poll(async () => pick.isEnabled(), { timeout: 15_000 }).toBe(true)
     await pick.selectOption('minimax-cn')
     await expect.poll(
       async () => settings.getByRole('textbox', { name: 'API 密钥', exact: true }).count(),

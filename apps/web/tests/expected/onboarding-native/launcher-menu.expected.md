@@ -1,0 +1,2 @@
+- menu:
+  - menuitem "设置"
