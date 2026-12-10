@@ -319,12 +319,13 @@ export const RetryPolicyEditor = Html.component({
         const selected = Array.isArray(stored) ? strings(stored) : inherited
         void node
         const next = selected.includes(draft) ? selected : [...selected, draft]
-        $.emit(Events.Changed({ policy: withField(current, message.path, next) }))
-        return {
+        // `emit` is a step builder: discarding its result never reaches the parent, so the
+        // new code would show in the list without joining the saved policy.
+        return $.set({
           ...$.model,
           texts: { ...$.model.texts, [id]: '' },
           added: { ...$.model.added, [id]: [...new Set([...$.model.added[id] ?? [], draft])] },
-        }
+        }).emit(Events.Changed({ policy: withField(current, message.path, next) }))
       }
       case 'Fold':
         return { ...$.model, folds: { ...$.model.folds, [message.key]: message.open } }
