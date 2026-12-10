@@ -45,9 +45,11 @@ export const FontSettingsGroup = Html.component({
     const shared = h.props
     const regionId = h.id('font-settings')
     const family = (role: FontRole) => FontFamilyRow(h, {
+      key: role,
       props: { ...shared, role, setFontFamily: (value: string) => { shared.setFontFamily(role, value) } },
     })
     const size = (role: FontRole, expander?: { open: boolean; controls: string }) => FontSizeRow(h, {
+      key: role,
       props: { ...shared, role, expander, setFontSize: (px: number) => { shared.setFontSize(role, px) } },
       onEmit: { ToggleExpand: () => ({ _tag: 'Toggle' as const }) },
     })

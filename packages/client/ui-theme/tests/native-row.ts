@@ -29,11 +29,18 @@ export function nativeDOM(run: (container: HTMLDivElement) => Effect.Effect<void
 /** Mount one component in a test container and return its root handle. */
 export function mount<Props extends object>(component: unknown, props: Props, container: HTMLElement) {
   const scope = Effect.runSync(Scope.make())
+  const registry = AtomRegistry.make()
   const mounted = BrowserHost.mountEffect(component as never, props as never, container, {
     key: String(Math.random()),
   }) as Effect.Effect<MountedRoot, never, Scope.Scope>
   return Effect.runPromise(mounted.pipe(
     Scope.provide(scope),
-    Effect.provide(AtomRegistry.layer),
-  )).then(root => ({ ...root, dispose: async () => { await Effect.runPromise(Scope.close(scope, Exit.void)) } }))
+    Effect.provideService(AtomRegistry.AtomRegistry, registry),
+  )).then(root => ({
+    ...root,
+    dispose: async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      registry.dispose()
+    },
+  }))
 }

@@ -14,11 +14,12 @@ const COPY: Record<string, string> = {
   'fontSize.text.description': 'Only affects conversation content',
   'fontSize.text.increase': 'Increase font size',
   'fontSize.text.decrease': 'Decrease font size',
+  'fontSize.more': 'More font settings',
   'fontSize.terminal.increase': 'Increase terminal font size',
   'fontSize.terminal.decrease': 'Decrease terminal font size',
 }
 
-async function render(fontSize = 14, role: FontRole = 'text') {
+async function render(fontSize = 14, role: FontRole = 'text', expander?: { open: boolean; controls: string }) {
   const store = createFontRowStore().create()
   store.actions.sync({ text: 14, code: 11, terminal: 13, [role]: fontSize }, { text: '', code: '', terminal: '' }, 0)
   const setFontSize = vi.fn()
@@ -28,6 +29,7 @@ async function render(fontSize = 14, role: FontRole = 'text') {
     t: (key: string) => COPY[key] ?? key,
     role,
     setFontSize,
+    expander,
   }, container)
   const arrow = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === name)!
   return { store, setFontSize, container, arrow }
@@ -49,6 +51,15 @@ describe('FontSizeRow', () => {
     expect(container.textContent).toContain('14')
     expect(arrow('Increase font size').disabled).toBe(false)
     expect(arrow('Decrease font size').disabled).toBe(false)
+  })
+
+  it('renders the group disclosure beside the decrease arrow when the expander is set', async () => {
+    const { container } = await render(14, 'text', { open: true, controls: 'font-settings' })
+    expect(container.textContent).toContain('Font size')
+    const expander = container.querySelector<HTMLButtonElement>('button[aria-label="More font settings"]')!
+    expect(expander.getAttribute('aria-expanded')).toBe('true')
+    expect(expander.getAttribute('aria-controls')).toBe('font-settings')
+    expect(container.querySelectorAll('svg[data-icon="dsw-icon-chevron-down-outline-regular"]')).toHaveLength(2)
   })
 
   it('arrow clicks step by 1; display follows the store mirror, not the click echo', async () => {
