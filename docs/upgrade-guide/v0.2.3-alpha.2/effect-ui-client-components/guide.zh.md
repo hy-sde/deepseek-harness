@@ -9,7 +9,7 @@ description: "Web 客户端插件改为编写原生 Effect UI 组件，slot 注�
 
 ## 变更
 
-Web 客户端不再内置 React。外壳模块表共享 `effect`、`effect/reactivity` 与 `@effect/ui`，所有内置 UI 包都向 slot 注册原生 Effect UI 组件。已发布的客户端插件入口随之变化：slot 组件是 `Component.Mountable` 或原生 builder；注册的 `inject` 面用 `sources`/`keyedSources` 取代 `hooks`/`keyedHooks`；派生 props 把这些 source 以 `Atom` 暴露；声明的 `store` prop 是 `Atom` 加烘焙后的 `actions`；子 slot 通过 `h` 优先的调用渲染。仍导入 `react`、`react-dom`、`@tanstack/react-virtual`，仍写 JSX，或仍调用 `use<Name>` 钩子座位的插件无法加载：模块表没有 React 工厂，slot 渲染器只挂载原生组件。
+Web 客户端不再内置 React。外壳模块表共享 `effect`、`effect/reactivity` 与 `@effect/ui`，所有内置 UI 包都向 slot 注册原生 Effect UI 组件。已发布的客户端插件入口随之变化：slot 组件是 `Component.Mountable` 或原生 builder；注册的 `inject` 面用 `sources`/`keyedSources` 取代 `hooks`/`keyedHooks`；派生 props 把这些 source 以 `Atom` 暴露；声明的 `store` prop 是 `Atom` 加烘焙后的 `actions`；子 slot 通过 `h` 优先的调用渲染。注册只单向比较 props：注册点组合出的 props 必须满足组件自身的声明，因此要求注册从未声明的份额（未提供的 inject 面、比链选择器返回值更窄的 `matched`）或渲染注册从未声明的子键的组件无法通过编译。仍导入 `react`、`react-dom`、`@tanstack/react-virtual`，仍写 JSX，或仍调用 `use<Name>` 钩子座位的插件无法加载：模块表没有 React 工厂，slot 渲染器只挂载原生组件。
 
 ## 迁移
 

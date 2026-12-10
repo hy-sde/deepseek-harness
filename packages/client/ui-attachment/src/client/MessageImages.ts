@@ -25,7 +25,7 @@ type MessageImagesProps =
  */
 export const MessageImagesContent = Html.component({
   name: 'MessageImagesContent',
-  props: componentProps<FactoryComponentPropsOf<'conversation.images.content'> & PropsRenderSlots<never>>(),
+  props: componentProps<FactoryComponentPropsOf<'conversation.images.content'>>(),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({

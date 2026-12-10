@@ -7,6 +7,7 @@
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -67,7 +68,7 @@ export function apply(ctx: ClientContext): void {
       id: 'slash-menu',
       order: 0,
       locale: MENU_NS,
-      inject: (sessionId): MenuViewInjected => {
+      inject: (sessionId: SessionId): MenuViewInjected => {
         // Session-scoped slot: resolve this session's controller (the slot
         // frame hands ids, not ctx — the registered id→ctx interchange).
         const actx = sessions.scope(sessionId)

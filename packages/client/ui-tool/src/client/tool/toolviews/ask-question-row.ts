@@ -7,6 +7,7 @@ import { Atom } from 'effect/reactivity'
 import type { Context } from '@deepseek-ai/cordis'
 import { componentProps, IconQuestionOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   AskUserQuestionAnswerItem, AskUserQuestionItem, AskUserQuestionOption,
 } from '@deepseek-ai/dsh-user-questions/types'
@@ -385,7 +386,7 @@ export const askQuestionToolview = {
       name: 'tool.call.toolview', key: 'ask_user_question', locale: NS,
       // Read per click, not per render: a composition with no question UI
       // provides no panels, and the row then falls back to its own record.
-      inject: (sessionId): AskQuestionPanelInjected => ({
+      inject: (sessionId: SessionId): AskQuestionPanelInjected => ({
         revealPanel: callId => ctx.get('userQuestionPanels')?.reveal(sessionId, callId) ?? false,
         reviewPanel: (callId, record) =>
           ctx.get('userQuestionPanels')?.review(sessionId, callId, record) ?? false,

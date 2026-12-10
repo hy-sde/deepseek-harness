@@ -233,7 +233,7 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.user.text.node',
     key: 'skill',
     priority: 100,
-    inject: (sessionId): SkillReferenceInjected => ({
+    inject: (sessionId: SessionId): SkillReferenceInjected => ({
       openSkill: (name) => {
         if (sessions.scope(sessionId) === undefined) return
         source.openReference({ sessionId }, { ref: `/${name}` })

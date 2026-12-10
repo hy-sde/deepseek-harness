@@ -423,8 +423,11 @@ export type SessionAreaComponent<S extends keyof SlotMap & string> =
  * `props.renderSlot` down); the authorizing identity stays the registering
  * entry. `__renders` is a phantom variance anchor (never materialized):
  * generic method signatures compare loosely across differing key unions, so
- * this contravariant marker is what actually enforces "component key set ⊆
- * children declaration" at the register call site.
+ * this contravariant marker is what enforces "component key set ⊆ children
+ * declaration" — every registration site compares the composed share against
+ * the component's declaration ({@link ComposedPropsCheck}), a position where a
+ * function member read backwards pins the component's key set inside the
+ * declared one.
  */
 export type PropsRenderSlots<S extends keyof SlotMap & string> = {
   /**
@@ -454,9 +457,13 @@ export type PropsRenderSlots<S extends keyof SlotMap & string> = {
   : { SessionArea: SessionAreaComponent<S> })
 
 /**
- * Registration-position component shape: the bare call signature, so composed
- * constraints check through clean parameter contravariance (FC statics add
- * covariant noise rejecting legitimate narrowings).
+ * Registration-position component shape: only the props schema member, so a
+ * registration site can read a component's declared props
+ * ({@link Component.Props}) without the definition's other members, whose
+ * statics add covariant noise. Props sit in a property position here, hence
+ * covariant: a component demanding more than its site composes fits this
+ * shape, which is why every seat also evaluates
+ * {@link ComposedPropsCheck}.
  */
 export type SlotComponent<P> = { readonly props: { readonly Type: P } }
 
@@ -513,11 +520,31 @@ export type FactoryLocalComponentPropsOf<
   & FactoryRegistrationPropsOf<F>
   & ScopeStandardProps<FactoryLocalDefOf<F, N>['scope']>
 
-/** Component accepted for one declared local Factory position. */
+/** Component declaring the props of one declared local Factory position. */
 export type FactoryLocalComponent<
   F extends keyof SlotFactoryMap & string,
   N extends FactoryLocalNameOf<F>,
 > = SlotComponent<FactoryLocalComponentPropsOf<F, N>>
+
+/**
+ * Local positions whose selected Component demands props the occurrence does
+ * not compose, or whose name the Factory never declared. A selection typed as
+ * the bare {@link FactoryLocalComponent} shape carries no readable props and
+ * passes, like an erased component at any other seat.
+ */
+type BadLocalSelections<F extends keyof SlotFactoryMap & string, Sel> = {
+  [N in keyof Sel]: N extends FactoryLocalNameOf<F>
+    ? [Sel[N]] extends [Component.Any]
+      ? [FactoryLocalComponentPropsOf<F, N & FactoryLocalNameOf<F>>] extends [Component.Props<Sel[N]>] ? never : N
+      : never
+    : N
+}[keyof Sel]
+
+/** Compile-time acceptance check over one occurrence's local Component selections. */
+type LocalSelectionsCheck<F extends keyof SlotFactoryMap & string, Sel> =
+  [BadLocalSelections<F, Sel>] extends [never]
+    ? unknown
+    : { 'unknown Factory local position, or a Component demanding props it does not compose': BadLocalSelections<F, Sel> }
 
 /**
  * Hook exposed only to a Factory definition for selecting a local Component.
@@ -526,10 +553,14 @@ export type FactoryLocalComponent<
  * @returns a stable Component accepting only the local occurrence props.
  */
 export type FactorySlot<F extends keyof SlotFactoryMap & string> =
-  <Msg, N extends FactoryLocalNameOf<F>>(
+  <
+    Msg,
+    N extends FactoryLocalNameOf<F>,
+    C extends SlotComponent<object> = SlotComponent<object>,
+  >(
     h: Html.H<Msg>,
     name: N,
-    fallback: FactoryLocalComponent<F, N>,
+    fallback: C & FactoryLocalComponent<F, N> & ComposedPropsCheck<C, FactoryLocalComponentPropsOf<F, N>>,
     props: FactoryLocalInputPropsOf<F, N>,
   ) => View.Content<Msg>
 
@@ -540,15 +571,19 @@ export type FactorySlot<F extends keyof SlotFactoryMap & string> =
  * @param options - local Component selections and the missing-definition fallback.
  * @returns the Factory occurrence or fallback.
  */
-export type RenderFactorySlot = <Msg, F extends keyof SlotFactoryMap & string>(
+export type RenderFactorySlot = <
+  Msg,
+  F extends keyof SlotFactoryMap & string,
+  Sel extends Partial<{ [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N> }> = Record<never, never>,
+>(
   h: Html.H<Msg>,
   name: F,
   props: FactoryInputPropsOf<F>,
   options?: {
     key?: string
-    slots?: Partial<{ [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N> }>
+    slots?: Sel
     fallback?: View.Content<Msg>
-  },
+  } & LocalSelectionsCheck<F, Sel>,
 ) => View.Content<Msg>
 
 /** Factory rendering capability supplied to every renderer-created Component. */
@@ -726,13 +761,17 @@ export type RegisterFactoryOptions<F extends keyof SlotFactoryMap & string> = {
 /**
  * Typed registration method implemented by the renderer-owned SlotRegistry service.
  * @param options - runtime values checked against the Factory declaration.
- * @param component - reusable definition Component.
+ * @param component - reusable definition Component; its declared props must
+ * accept the Factory registration props ({@link ComposedPropsCheck}).
  * @returns an idempotent definition disposer.
  */
 export interface RegisterFactory {
-  <F extends keyof SlotFactoryMap & string>(
+  <
+    F extends keyof SlotFactoryMap & string,
+    C extends SlotComponent<object> = SlotComponent<object>,
+  >(
     options: RegisterFactoryOptions<F>,
-    component: SlotComponent<FactoryComponentPropsOf<F>>,
+    component: C & SlotComponent<FactoryComponentPropsOf<F>> & ComposedPropsCheck<C, FactoryComponentPropsOf<F>>,
   ): () => void
 }
 
@@ -822,6 +861,35 @@ type RendersCheck<C, D> =
         : 'renderSlotChain' extends keyof Component.Props<C> ? unknown
           : { 'children declared but the component consumes no renderSlot': keyof D & keyof SlotMap & string })
       : unknown
+
+/**
+ * Keys of a component's declared props that the composition cannot supply:
+ * absent from the composed share, or narrower there than the declaration. It
+ * names the offending props in the message below; the relation itself is the
+ * whole-props check, which also catches mismatches inside one prop's members.
+ */
+type UnsuppliedProps<C, P> = {
+  [Key in keyof Component.Props<C>]-?: Key extends keyof P
+    ? [P[Key & keyof P]] extends [Component.Props<C>[Key]] ? never : Key
+    : Key
+}[keyof Component.Props<C>]
+
+/**
+ * Compile-time acceptance check for the component at a registration site.
+ * `SlotComponent` holds its props in a property position, so comparing a
+ * component against composed props there is covariant: it accepts a component
+ * demanding MORE than the site composes (a share the entry never declares, a
+ * `matched` narrower than its selector's return). The renderer calls the
+ * component with exactly the composition, so the sound direction is the
+ * opposite one, evaluated here: the composed props must satisfy the
+ * component's own declaration. Erased components (a `SlotComponent`-shaped
+ * value rather than a native definition) declare no readable props and pass.
+ */
+type ComposedPropsCheck<C, P> = [C] extends [Component.Any]
+  ? [P] extends [Component.Props<C>]
+    ? unknown
+    : { 'component demands props this registration does not compose': UnsuppliedProps<C, P> }
+  : unknown
 
 /** Common register options share (see {@link SlotCore.register} for semantics). */
 type BaseOptions<
@@ -1176,7 +1244,10 @@ export class SlotCore {
    * declaration table, `store` seat, `inject` business-face factory, kind
    * shape fields (keyed `key`; list `id`/`order`/`label`).
    * @param component - component honoring the five-share composed props
-   * contract ({@link ComposedProps}); checked at this call site.
+   * contract ({@link ComposedProps}); checked at this call site, where the
+   * composed props must satisfy the component's own declaration
+   * ({@link ComposedPropsCheck}) and a children declaration needs a consumer
+   * ({@link RendersCheck}).
    * @returns disposer removing the registration and its declarations
    * (idempotent; stale disposers after a cascade are no-ops).
    */
@@ -1198,6 +1269,10 @@ export class SlotCore {
         K, NoInfer<EntryKey>, keyof NoInfer<D> & keyof SlotMap & string,
         HandleOf<NoInfer<H>>, object, NoInfer<M>, NoInfer<N>
       >>
+      & ComposedPropsCheck<C, ComposedProps<
+        K, NoInfer<EntryKey>, keyof NoInfer<D> & keyof SlotMap & string,
+        HandleOf<NoInfer<H>>, object, NoInfer<M>, NoInfer<N>
+      >>
       & RendersCheck<C, D>,
   ): () => void
   /**
@@ -1205,9 +1280,13 @@ export class SlotCore {
    * the registrant's business face — `I` is inferred from the inject
    * factory's return and joins the component's composed-props constraint
    * (factory parameters derive from the declaration, {@link InjectParams}).
+   * A factory that annotates its return but leaves parameters to contextual
+   * typing loses that inference to its own default, so such a factory names
+   * its parameters (`(sessionId: SessionId): Face => …`).
    * @param options - registration options plus the `inject` business-face factory.
    * @param component - component honoring the five-share composed props
-   * contract including the inject share `I`.
+   * contract including the inject share; props and children are checked
+   * as in the overload above.
    * @returns disposer removing the registration and its declarations.
    */
   register<
@@ -1223,6 +1302,10 @@ export class SlotCore {
     options: BaseOptions<K, EntryKey, D, H, M, N> & { inject: (...args: InjectParams<K, H>) => I },
     component: C
       & SlotComponent<ComposedProps<
+        K, NoInfer<EntryKey>, keyof NoInfer<D> & keyof SlotMap & string,
+        HandleOf<NoInfer<H>>, I, NoInfer<M>, NoInfer<N>
+      >>
+      & ComposedPropsCheck<C, ComposedProps<
         K, NoInfer<EntryKey>, keyof NoInfer<D> & keyof SlotMap & string,
         HandleOf<NoInfer<H>>, I, NoInfer<M>, NoInfer<N>
       >>

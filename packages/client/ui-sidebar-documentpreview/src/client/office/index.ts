@@ -1,5 +1,7 @@
 /** Office preview registration backed by authorized Host rendering and the existing PDF body. */
+import type { BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { retainDocumentTabs } from '../contract/tab-lifetime.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-office-kit/remote'
@@ -11,7 +13,7 @@ import { OfficePreviewCache, type ReadOfficeBytes, type ReadOfficeDocument } fro
 import { OfficeBody, type OfficeBodyInjected } from './OfficeBody.ts'
 import { OfficeFontAction } from './OfficeFontAction.ts'
 import { officeFace } from './face.ts'
-import { createOfficeStore } from './store.ts'
+import { createOfficeStore, type OfficeStore } from './store.ts'
 import type { OfficeLimits } from '../../types.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -56,7 +58,7 @@ export function apply(ctx: Context, config: OfficeLimits): void {
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
     name: 'sidebar.right.tab.document', key: id, locale: 'sidebarOffice', store,
     children: { 'sidebar.right.tab.document.office.pdf': { kind: 'keyed', scope: 'session' } },
-    inject: (sessionId, actions): OfficeBodyInjected => ({
+    inject: (sessionId: SessionId, actions: BoundActions<OfficeStore>): OfficeBodyInjected => ({
       ...face(sessionId, actions),
       retainTab: (tabId, signal) => { retainTab(tabId, signal, actions.forget) },
     }),

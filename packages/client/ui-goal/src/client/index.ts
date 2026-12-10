@@ -104,7 +104,7 @@ export function apply(ctx: ClientContext): void {
     id: 'goal',
     order: 10,
     locale: NS,
-    inject: (sessionId): GoalBarInjected => {
+    inject: (sessionId: SessionId): GoalBarInjected => {
       const binding = sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-goal: session "${sessionId}" is unavailable`)
       const goalActivation = createGoalActivationSource({
