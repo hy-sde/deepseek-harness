@@ -1,9 +1,9 @@
 /** Native live composition. The registry owns authority; each mounted reader owns its atoms and effects. */
 import { Component, Subscription, UiAtom, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Equal, Hash, Schema, Stream } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { SnapshotAtoms, identityEqual, identityValue } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from './props.ts'
 import {
   SlotOwnershipError, StaleAuthorizationError,
@@ -72,7 +72,7 @@ export class NativeSlots {
     return id
   }
   selection(request: Request): Atom.Atom<Selection> {
-    const signature = `${request.key}\u0000${request.options?.entryKey ?? ''}`
+    const signature = `${request.key}\u0000${request.options?.entryKey ?? ''}\u0000${scopeSignature(request.inherited)}`
     this.selectionRequests.set(signature, request)
     let atom = this.selectionAtoms.get(signature)
     if (atom === undefined) {
@@ -81,10 +81,13 @@ export class NativeSlots {
         const host = this.host
         get(this.atoms.of(host.scopeRevision))
         get(this.atoms.of(this.version(current.key)))
-        const root = get(this.atoms.of(host.root))
+        // A binding carries a Context and atoms, so a scope read marks it: the
+        // reader compares a selection's fields, and a structural compare of one
+        // would walk that graph.
+        const root = identityValue(get(this.atoms.of(host.root)))
         const spec = host.specOf(current.key)
-        const inherited = current.inherited ?? host.scope('session')?.current
-        const binding = spec?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
+        const inherited = identityValue(current.inherited ?? host.scope('session')?.current)
+        const binding = spec?.scope === 'root' || inherited === undefined ? undefined : identityValue(get(this.atoms.of(inherited)))
         const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
         return { spec, entries: host.entriesOfSlot(current.key), root, binding, inherited, revision } satisfies Selection
       })
@@ -93,7 +96,7 @@ export class NativeSlots {
     return atom
   }
   factorySelection(request: FactoryRequest): Atom.Atom<FactorySelection> {
-    const signature = request.name
+    const signature = `${request.name}\u0000${scopeSignature(request.inherited)}`
     this.factoryRequests.set(signature, request)
     let atom = this.factoryAtoms.get(signature)
     if (atom === undefined) {
@@ -102,10 +105,10 @@ export class NativeSlots {
         const host = this.host
         get(this.atoms.of(host.scopeRevision))
         get(this.atoms.of(this.factoryVersion(current.name)))
-        const root = get(this.atoms.of(host.root))
+        const root = identityValue(get(this.atoms.of(host.root)))
         const definition = host.factoryOf(current.name)
-        const inherited = current.inherited ?? host.scope('session')?.current
-        const binding = definition?.scope === 'root' || inherited === undefined ? undefined : get(this.atoms.of(inherited))
+        const inherited = identityValue(current.inherited ?? host.scope('session')?.current)
+        const binding = definition?.scope === 'root' || inherited === undefined ? undefined : identityValue(get(this.atoms.of(inherited)))
         const revision = host.locale === undefined ? 0 : get(this.atoms.of(host.locale)).revision
         return { definition, root, binding, inherited, revision } satisfies FactorySelection
       })
@@ -201,7 +204,9 @@ export class NativeSlots {
         const adapter = runtime.host.scope('session')
         if (adapter?.renderArea === undefined) throw new Error('SessionArea requires a session scope adapter')
         const source = Object.hasOwn(area, 'session') ? adapter.bindingSource(area.session) : inherited ?? adapter.current
-        return SessionAreaOutlet(h, { props: identityEqual({ runtime, authority, area: identityValue(area), source }) })
+        // Each area is its own child path; a plain element between them adds no
+        // segment, so the area itself carries the key of the scope it binds.
+        return SessionAreaOutlet(h, { key: `area:${sourceId(source)}`, props: identityEqual({ runtime, authority, area: identityValue(area), source }) })
       },
     }
   }
@@ -247,57 +252,6 @@ function merge(...parts: Props[]): Props {
 }
 
 /**
- * Give a renderer-built props record reference equality, so the renderer's
- * structural patch comparison stops at its identity instead of walking atoms,
- * callbacks and runtime objects.
- * @param value - fresh props record or one of its object compartments.
- * @returns the same record, now equal only to itself.
- */
-const identityHashes = new WeakMap<object, number>()
-let identityHashSeq = 0
-
-/**
- * Mark one renderer-built record as equal only to itself.
- *
- * Both protocols are required: `Equal` stops structural comparison, and `Hash`
- * keeps Effect from hashing the record before it consults that equality — the
- * hash would walk atoms, callbacks and runtime graphs that contain cycles.
- * Neither marker is enumerable, so neither becomes a compared prop key.
- * @param value - record built for one render.
- * @returns the same record.
- */
-export function identityEqual<T extends object>(value: T): T {
-  if (Equal.symbol in value) return value
-  let hash = identityHashes.get(value)
-  if (hash === undefined) {
-    hash = ++identityHashSeq
-    identityHashes.set(value, hash)
-  }
-  Object.defineProperty(value, Equal.symbol, { value: (other: unknown) => value === other, enumerable: false })
-  Object.defineProperty(value, Hash.symbol, { value: () => hash, enumerable: false })
-  return value
-}
-
-/**
- * Give an owner-supplied value reference equality without adding a visible key.
- * Renderer prop equality descends into plain records; a mark on the value stops
- * that descent where a callback, runtime or view content graph would cycle.
- * @param value - owner data embedded in renderer props.
- * @returns the same value, now equal only to itself.
- */
-export function identityValue<T>(value: T): T {
-  if (typeof value !== 'object' || value === null) return value
-  if (Equal.symbol in value) return value
-  let hash = identityHashes.get(value)
-  if (hash === undefined) {
-    hash = ++identityHashSeq
-    identityHashes.set(value, hash)
-  }
-  Object.defineProperty(value, Equal.symbol, { value: (other: unknown) => value === other, enumerable: false })
-  Object.defineProperty(value, Hash.symbol, { value: () => hash, enumerable: false })
-  return value
-}
-/**
  * Families key their members by what identifies a logical read, never by a
  * fresh props object: a per-render props identity would mint a new atom every
  * render and keep the reader invalidating itself. Each token carries only a
@@ -335,6 +289,13 @@ function sourceId(source: object): number {
   }
   return id
 }
+
+/**
+ * The scope a slot site renders under. One slot key can render once per
+ * retained Session area, and each of those sites resolves its own binding.
+ */
+const scopeSignature = (inherited: object | undefined): string =>
+  inherited === undefined ? '' : String(sourceId(inherited))
 const slotToken = (request: Request): { readonly id: string } =>
   requestToken(request, `slot:${request.key}:${request.options?.entryKey ?? ''}`)
 const factoryToken = (request: FactoryRequest): { readonly id: string } =>

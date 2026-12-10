@@ -7,8 +7,9 @@
  * @module @deepseek-ai/dsh-client-ui-renderer/src/client/effect-assembly
  */
 import type { Html } from '@effect/ui/html'
+import { identityEqual, identityValue } from '@deepseek-ai/dsh-client-store'
 import type { SlotOutletFace } from './effect-outlet.ts'
-import { SlotOutlet, identityEqual, identityValue } from './scoped-slots.ts'
+import { SlotOutlet } from './scoped-slots.ts'
 
 /** Type-erased render callback shape AppFrameEffect consumes as props. */
 export type FrameRenderer = (h: unknown, options?: { readonly entryKey?: string }, owner?: object) => unknown

@@ -540,6 +540,63 @@ describe('session area', () => {
     }
   })
 
+  it('renders one area per retained Session, each bound to its own scope', async () => {
+    const host = makeHost()
+    const bindings = new Map([
+      ['s1', observable<StandardSourceBinding>(bindingOf('s1', { sessionId: 's1' }))],
+      ['s2', observable<StandardSourceBinding>(bindingOf('s2', { sessionId: 's2' }))],
+    ])
+    const adapter: SlotScopeAdapter = {
+      current: bindings.get('s1')!,
+      bindingSource: (target: unknown) => bindings.get((target as { sessionId: string }).sessionId)!,
+      renderArea: (h, areaBinding, body) => areaBinding.key === undefined
+        ? body.empty?.(h) ?? h.text('')
+        : body.children(h),
+    }
+    host.replaceScope(adapter)
+    const Child = Html.component({
+      name: 'AreaChildProbe',
+      props: componentProps<{ sessionId?: string }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => ({}),
+      view: h => h.span.class('area-session').children(String(h.props.sessionId)),
+    })
+    host.declare('k.area.child', { kind: 'single', scope: 'session' })
+    host.add('k.area.child', { component: Child })
+    const Root = Html.component({
+      name: 'TwoAreasProbe',
+      props: componentProps<{
+        SessionArea: (h: Html.H<never>, area: object) => unknown
+        renderSlot: (h: Html.H<never>, key: string, owner: object) => unknown
+      }>(),
+      model: Empty,
+      message: Never,
+    }).make({
+      init: () => ({}),
+      update: () => ({}),
+      view: h => h.div.children(...['s1', 's2'].map(sessionId =>
+        h.props.SessionArea(h as Html.H<never>, {
+          session: { sessionId },
+          owner: {},
+          children: (bodyH: Html.H<never>, props: { readonly renderSlot: typeof h.props.renderSlot }) =>
+            bodyH.div.class('area').children(props.renderSlot(bodyH, 'k.area.child', {}) as never),
+        }) as never,
+      )),
+    })
+    host.declare('root', { kind: 'single', scope: 'root' })
+    host.add('root', { component: Root, children: { 'k.area.child': { kind: 'single', scope: 'session' } } })
+    const { container, scope } = await mount(new NativeSlots(host.host), 'root')
+    try {
+      const sessions = [...container.querySelectorAll('span.area-session')].map(element => element.textContent)
+      expect(sessions).toEqual(['s1', 's2'])
+    } finally {
+      await close(scope, container)
+    }
+  })
+
   it('fails loud when the session adapter omits its area renderer', async () => {
     const host = makeHost()
     host.replaceScope({ current: observable(absentBinding), bindingSource: () => observable(absentBinding) })
