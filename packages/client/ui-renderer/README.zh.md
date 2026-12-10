@@ -55,7 +55,7 @@ kind: "package-reference"
 
 原生运行时（`NativeSlots`）把注册表的裸 source 按渲染器实例适配为 atom，并解析每个 slot 的 entry、标准 source、inject 分区、locale 与 store seat。业务插件通过带类型的 `sources` 与 `keyedSources` 传递裸 observable source；outlet 在渲染位置把它们绑定为 atom。Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，occurrence 订阅仅强引用 mounted occurrences，并在重渲染期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方。
 
-`SlotOutlet`、`FactoryOutlet` 以及 chain 与 hoc 路径把每个 entry 渲染为原生 Effect 子节点，包括已授权的 `renderSlot`、`renderSlotChain`、`renderFactorySlot` 与 `SessionArea` seat。嵌套 slot 注册通过注册表版本订阅保持实时更新，entry 失败由 outlet 错误通道隔离。
+`SlotOutlet`、`FactoryOutlet` 以及 chain 与 hoc 路径把每个 entry 渲染为原生 Effect 子节点，包括已授权的 `renderSlot`、`renderSlotChain`、`renderFactorySlot` 与 `SessionArea` seat。嵌套 slot 注册通过注册表版本订阅保持实时更新，entry 失败由 outlet 错误通道隔离。entry 仅在其注册存活期间派发：注册方销毁之后才到达的渲染不渲染该组件，而是渲染空内容。
 
 ### 身份
 

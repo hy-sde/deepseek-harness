@@ -484,6 +484,11 @@ const EntryOutlet = Html.component({
   } },
   view: (h) => {
     const { request, entry, selection, common } = h.props
+    // The outlet's projection is a snapshot from its last notification, and a
+    // render can still reach this entry after its registrant was disposed. Check
+    // the live ledger instead: rendering a dead registration hands the component
+    // capabilities whose renderSlot() authorization already expired.
+    if (!request.runtime.host.isLive(entry)) return h.text('')
     const props = merge(request.runtime.kit(entry, selection.spec?.scope ?? 'root', selection.root, selection.binding, selection.inherited), common, request.owner as Props)
     if (selection.spec?.kind === 'chain') props.matched = h.props.matched
     if (selection.spec?.kind === 'hoc') props.children = h.props.children

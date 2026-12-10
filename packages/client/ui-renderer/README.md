@@ -55,7 +55,7 @@ For modules with `meta`, stylesheets are collected from its optional `stylesheet
 
 The native runtime (`NativeSlots`) adapts bare registry sources into atoms once per renderer instance and resolves each slot's entries, standard sources, inject compartments, locale and store seats. Business plugins pass bare observable sources through typed `sources` and `keyedSources`; the outlet binds them as atoms at the render position. A Factory Store factory stays lazy until an occurrence first materializes; its exclusive handle rejects persistence, and an occurrence subscription retains only mounted occurrences while preserving identity across re-renders. Factory errors use the ordinary supervision channel without abdicating the shared definition: the definition and its fallback local Components report against the definition, while caller-selected local Components report against the caller.
 
-`SlotOutlet`, `FactoryOutlet`, and the chain and hoc paths render every entry as native Effect children, including authorized `renderSlot`, `renderSlotChain`, `renderFactorySlot`, and `SessionArea` seats. Nested slot registrations remain live through the registry version subscriptions, and entry failures are contained by the outlet error channel.
+`SlotOutlet`, `FactoryOutlet`, and the chain and hoc paths render every entry as native Effect children, including authorized `renderSlot`, `renderSlotChain`, `renderFactorySlot`, and `SessionArea` seats. Nested slot registrations remain live through the registry version subscriptions, and entry failures are contained by the outlet error channel. An entry dispatches only while its registration is live: a render that reaches it after the registrant disposed it renders nothing instead of the component.
 
 ### Identity
 
