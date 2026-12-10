@@ -183,7 +183,11 @@ export const DeepSeekOnboardingDialog = Html.component({
             h.p.class(styles['description']).children(t('onboardingDescription')),
             h.div.class(styles['editor']).children(
               ProviderEditor(h, {
-                onEmit: { Closed: ({ changed }) => Message.CredentialClosed({ changed }), Busy: () => undefined },
+                onEmit: {
+                  Closed: ({ changed }) => Message.CredentialClosed({ changed }),
+                  Busy: () => undefined,
+                  Engaged: () => undefined,
+                },
                 props: {
                   provider: row.entry.provider,
                   displayName: row.entry.displayName,
