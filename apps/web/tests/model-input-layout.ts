@@ -26,12 +26,18 @@ export async function assertModelInputLayout(page: Page, editor: Locator): Promi
     const geometry = await entry.evaluate((element) => {
       const style = getComputedStyle(element)
       const row = element.firstElementChild!
+      // The actions sit in the row itself, but the drag handle lives inside a
+      // tooltip trigger wrapper that contributes no box, so only a label match
+      // counts the row's three actions rather than its direct children.
+      const actionLabels = ['调整模型顺序', '模型选项', '删除模型']
       return {
         contentWidth: element.getBoundingClientRect().width - Number.parseFloat(style.paddingLeft)
           - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderLeftWidth) - Number.parseFloat(style.borderRightWidth),
         rowWidth: row.getBoundingClientRect().width,
         gap: Number.parseFloat(getComputedStyle(row).columnGap),
-        buttons: [...row.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().width),
+        buttons: [...row.querySelectorAll('button')]
+          .filter(button => actionLabels.some(label => (button.getAttribute('aria-label') ?? '').startsWith(label)))
+          .map(button => button.getBoundingClientRect().width),
       }
     })
     expect(Math.abs(context.y - output.y)).toBeLessThan(1)

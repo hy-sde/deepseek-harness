@@ -3,9 +3,11 @@
   - navigation:
     - button "通用设置"
     - button "模型"
-    - button "插件管理"
+    - button "子智能体"
     - button "Agent 预设"
     - button "远程连接"
+    - button "Agent 循环"
+    - button "终端"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]

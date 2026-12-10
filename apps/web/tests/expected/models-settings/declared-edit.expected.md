@@ -3,19 +3,21 @@
   - navigation:
     - button "通用设置"
     - button "模型"
-    - button "插件管理"
+    - button "子智能体"
     - button "Agent 预设"
     - button "远程连接"
+    - button "Agent 循环"
+    - button "终端"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
   - list:
     - listitem:
-      - text: minimax-cn
+      - text: moonshotai
       - img "API 密钥已配置"
-      - button "编辑 minimax-cn": 编辑
-      - button "删除 minimax-cn": 删除
+      - button "编辑 moonshotai": 编辑
+      - button "删除 moonshotai": 删除
     - listitem:
       - text: Acme Gateway 自定义
       - button "编辑 Acme Gateway (acme-gateway)": 编辑
@@ -37,7 +39,6 @@
           - option "OpenAI Chat Completions" [selected]
           - option "OpenAI Responses"
           - option "Anthropic Messages"
-          - option "Gemini API"
         - group "重试策略":
           - text: 重试策略
           - combobox "重试策略":

@@ -3,9 +3,11 @@
   - navigation:
     - button "通用设置"
     - button "模型"
-    - button "插件管理"
+    - button "子智能体"
     - button "Agent 预设"
     - button "远程连接"
+    - button "Agent 循环"
+    - button "终端"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
@@ -70,7 +72,7 @@
       - button "编辑 moonshotai": 编辑
       - button "删除 moonshotai": 删除
     - listitem:
-      - text: Acme Gateway 自定义
-      - button "编辑 Acme Gateway (acme-gateway)": 编辑
-      - button "删除 Acme Gateway (acme-gateway)": 删除
+      - text: Acme 网关 自定义
+      - button "编辑 Acme 网关 (acme-gateway)": 编辑
+      - button "删除 Acme 网关 (acme-gateway)": 删除
   - button "添加模型提供商"
