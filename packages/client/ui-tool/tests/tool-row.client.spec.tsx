@@ -12,14 +12,14 @@ import { localizeAutoReviewDenial, normalizeAutoReviewReason } from '../src/clie
 import {
   classifyTool, formatToolBody, resultText, toolRowModel,
 } from '../src/client/tool/models/tool-call-model.ts'
-import { ToolRow } from '../src/client/tool/components/ToolRow.ts'
+import { ToolRow, type ToolRowProps } from '../src/client/tool/components/ToolRow.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { allText, button, click, disclosure, findText, keydown, mountView } from './native.ts'
+import { allText, button, click, disclosure, findText, keydown, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
   vi.restoreAllMocks()
@@ -362,9 +362,9 @@ describe('tool-call-model', () => {
   })
 })
 
-type ToolRowProps = Parameters<typeof ToolRow>[0]['props']
+type RowData = Omit<ToolRowProps, 'icon'>
 
-const baseRow: Omit<ToolRowProps, 'icon'> = {
+const baseRow: RowData = {
   t,
   variant: 'bash',
   title: 'Bash',
@@ -373,16 +373,17 @@ const baseRow: Omit<ToolRowProps, 'icon'> = {
   state: 'ok',
 }
 
-async function mountRow(over: Partial<Omit<ToolRowProps, 'icon'>> = {}): Promise<ComponentMount<ToolRowProps>> {
-  const mount = await mountView('ToolRowHarness', (h, props: ToolRowProps) => ToolRow(h, {
+async function mountRow(over: Partial<RowData> = {}): Promise<ComponentMount<RowData>> {
+  const rowProps = Object.assign({}, baseRow, over)
+  const mount = await mountView('ToolRowHarness', (h, props: RowData) => ToolRow(h, {
     props: { ...props, icon: h.i.attr('data-testid', 'tool-icon') },
-  }), { ...baseRow, ...over })
+  }), rowProps)
   mounts.push(mount)
   return mount
 }
 
 const genericProps = (toolName: string, block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-  getFileTriggerProps: () => (builder: unknown) => builder,
+  getFileTriggerProps: () => noFileGesture,
   loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
   callId: 'c1', toolName,
   ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
@@ -413,17 +414,17 @@ describe('ToolRow', () => {
     expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
     expect(openFile).not.toHaveBeenCalled()
 
-    const urlPart = contextMenuHook(open)({ kind: 'url', value: { url: 'https://example.com?q=1#part' } })
-    await view.setProps({
+    const urlPart = contextMenuHook(open)({ kind: 'url', value: { sessionId: 'original' as SessionId, url: 'https://example.com?q=1#part' } })
+    view.setProps({
       ...baseRow, summary: 'Website', href: 'https://example.com?q=1#part', urlContextMenuPart: urlPart,
     })
     await settle()
     const link = view.container.querySelector('a')
     expect(link).not.toBeNull()
     contextmenu(link, 40, 50)
-    expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { url: 'https://example.com?q=1#part' } }, { x: 40, y: 50 })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { sessionId: 'original', url: 'https://example.com?q=1#part' } }, { x: 40, y: 50 })
     link!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))
-    expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { url: 'https://example.com?q=1#part' } }, { x: 0, y: 0 })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'url', value: { sessionId: 'original', url: 'https://example.com?q=1#part' } }, { x: 0, y: 0 })
     expect(disclosure(view.container)?.getAttribute('aria-expanded')).toBe('false')
   })
 
@@ -587,7 +588,7 @@ describe('ToolRow', () => {
     // Separate spans: .summary truncates, the suffix must not travel inside it.
     expect(summary?.contains(suffix as Node)).toBe(false)
     // The failure line replaces the summary wholesale, so the suffix goes with it.
-    await view.setProps({ ...baseRow, state: 'error', errorSummary: 'boom', summarySuffix: '+2' })
+    view.setProps({ ...baseRow, state: 'error', errorSummary: 'boom', summarySuffix: '+2' })
     await settle()
     expect(findText(view.container, '+2')).toBeUndefined()
   })
@@ -597,7 +598,7 @@ describe('ToolRow', () => {
     const view = await mountRow({ variant: 'write', summary: 'out.txt', summarySuffix: '2KB', diff })
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toMatch(/2KB.*\+2 -0/)
     for (const state of ['error', 'stopped'] as const) {
-      await view.setProps({ ...baseRow, state, summarySuffix: '2KB', diff })
+      view.setProps({ ...baseRow, state, summarySuffix: '2KB', diff })
       await settle()
       expect(findText(view.container, '2KB')).toBeUndefined()
       expect(findText(view.container, '+2')).toBeUndefined()
@@ -661,8 +662,11 @@ describe('ToolRow', () => {
 describe('GenericToolCard', () => {
   const props = (toolName: string, block: StartedToolCall | ToolResultNode): GenericToolCardProps => genericProps(toolName, block)
 
-  async function mountCard(toolName: string, block: StartedToolCall | ToolResultNode, over: Partial<GenericToolCardProps> = {}) {
-    const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), { ...props(toolName, block), ...over })
+  /** The non-stage card fields these fixtures override; the stage comes from the block. */
+  type CardOverrides = Partial<Pick<GenericToolCardProps, 't' | 'openFile' | 'inspect'>>
+
+  async function mountCard(toolName: string, block: StartedToolCall | ToolResultNode, over: CardOverrides = {}) {
+    const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), Object.assign({}, props(toolName, block), over))
     mounts.push(mount)
     return mount
   }
@@ -757,13 +761,15 @@ describe('GenericToolCard', () => {
   })
 
   it('file-path summary click reaches openFile; bash summary does not', async () => {
-    const file = props('read', result({ call: { name: 'read', argsRaw: '{"path":"src/x.ts"}' } }))
-    const fileView = await mountCard('read', file.block, { openFile: file.openFile })
+    const fileBlock = result({ call: { name: 'read', argsRaw: '{"path":"src/x.ts"}' } })
+    const file = props('read', fileBlock)
+    const fileView = await mountCard('read', fileBlock, { openFile: file.openFile })
     click(findText(fileView.container, 'src/x.ts'))
     expect(file.openFile).toHaveBeenCalledWith('src/x.ts')
 
-    const bash = props('bash', result())
-    const bashView = await mountCard('bash', bash.block, { openFile: bash.openFile })
+    const bashBlock = result()
+    const bash = props('bash', bashBlock)
+    const bashView = await mountCard('bash', bashBlock, { openFile: bash.openFile })
     click(findText(bashView.container, 'List files'))
     expect(bash.openFile).not.toHaveBeenCalled()
   })

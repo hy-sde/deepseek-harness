@@ -37,7 +37,7 @@ const PlainProbe = Html.component({
   message: Never,
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: h => h.b.class('label').children(String(h.props.label ?? '')),
 })
 
@@ -48,7 +48,7 @@ const MatchProbe = Html.component({
   message: Never,
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: h => h.b.class('matched').children(String(h.props.matched)),
 })
 
@@ -59,7 +59,7 @@ const TakeoverProbe = Html.component({
   message: Never,
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: h => h.b.class('takeover').children('TAKEOVER'),
 })
 
@@ -69,6 +69,7 @@ type ErasedRegisterOptions = {
   priority?: number
   select?: (owner: never) => unknown
   key?: string
+  scope?: string
   slots?: Record<string, { scope: string }>
   store?: unknown
 }
@@ -77,7 +78,7 @@ type ErasedRegister = {
   registerFactory: (options: ErasedRegisterOptions, component: unknown) => () => void
 }
 const C = Html.component({ name: 'ChainC', props: componentProps<object>(), model: Empty, message: Never })
-  .make({ init: () => ({}), update: () => $.model, view: () => null }) as unknown
+  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') }) as unknown
 
 async function boot(): Promise<{
   ctx: Context
@@ -169,7 +170,7 @@ describe('chain election', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.renderSlotChain(h, 't.chain', {}, { fallback: h.i.class('empty').children('none') }) as never,
       ),
@@ -198,7 +199,7 @@ describe('chain election', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.renderSlotChain(h, 't.chain', {}, {
           fallback: h.i.class('fallback').children('fallback'),
@@ -240,7 +241,7 @@ describe('factory outlet', () => {
     message: Never,
   }).make({
     init: () => ({}),
-    update: () => $.model,
+    update: $ => $.model,
     view: h => h.i.class('icon-fallback').children('fallback'),
   })
   const IconSelected = Html.component({
@@ -250,7 +251,7 @@ describe('factory outlet', () => {
     message: Never,
   }).make({
     init: () => ({}),
-    update: () => $.model,
+    update: $ => $.model,
     view: h => h.i.class('icon-selected').children('selected'),
   })
 
@@ -262,7 +263,7 @@ describe('factory outlet', () => {
     reads: { count: { owner: HeroCount, select: (_model, props) => props.store ?? zeroCount } },
   }).make({
     init: () => ({}),
-    update: () => $.model,
+    update: $ => $.model,
     view: h => h.div.class('hero').children(
       String(h.props.label ?? ''),
       h.b.class('count').children(String(h.reads.count)),
@@ -314,7 +315,7 @@ describe('factory outlet', () => {
         message: Never,
       }).make({
         init: () => ({}),
-        update: () => $.model,
+        update: $ => $.model,
         view: h => h.div.class('hero-replacement').children('replacement'),
       })
       registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Replacement)

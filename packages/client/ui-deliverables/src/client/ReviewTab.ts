@@ -289,6 +289,7 @@ export const ReviewTab = Html.component({
       message: () => { readonly _tag: 'ToggleSplit' | 'ToggleWrap' },
     ) =>
       Tooltip(h, {
+        key: data,
         props: { label, side: 'bottom', delayMs: 500 },
         view: tip => h.span.style({ display: 'contents' }).children(
           tip.trigger(h.button
@@ -339,6 +340,7 @@ export const ReviewTab = Html.component({
             file === undefined
               ? undefined
               : Tooltip(h, {
+                key: 'open-file',
                 props: { label: t('review.openFile'), side: 'bottom', delayMs: 500 },
                 view: tip => h.span.style({ display: 'contents' }).children(
                   tip.trigger(h.button

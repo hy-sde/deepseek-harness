@@ -136,8 +136,8 @@ export const ChangedFiles = Html.component({
       .children(
         h.span.class(css.tile).children(
           singleFile === undefined
-            ? FileTypeIcon(h, { props: { kind: 'code', size: 20 } })
-            : FileTypeIcon(h, { props: { path: singleFile.path, size: 20 } }),
+            ? FileTypeIcon(h, { key: 'code', props: { kind: 'code', size: 20 } })
+            : FileTypeIcon(h, { key: singleFile.path, props: { path: singleFile.path, size: 20 } }),
         ),
         h.span.class(css.titles).children(
           h.span.class(css.title).children(
@@ -165,6 +165,7 @@ export const ChangedFiles = Html.component({
           ? header
           : [
             HoverCard(h, {
+              key: 'header',
               props: { variant: 'preview' as const, openDelayMs: 500, widthAnchor: () => model.width.node },
               view: card => h.span.style({ display: 'contents' }).children(
                 card.trigger(header),
@@ -178,6 +179,7 @@ export const ChangedFiles = Html.component({
         singleFile === undefined
           ? h.ul.class(css.list).children(rows.map((file, index) => h.li.key(file.display).children(
             HoverCard(h, {
+              key: file.display,
               props: { variant: 'preview' as const, openDelayMs: 500, widthAnchor: () => model.width.node },
               view: card => h.span.style({ display: 'contents' }).children(
                 card.trigger(

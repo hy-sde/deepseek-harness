@@ -35,12 +35,13 @@ function item(id: string): AttachmentRailItem {
   return { id }
 }
 
+/** Render one rail item as its id text; the spec reads only the rail's own structure. */
+function renderItem(h: { span: { children(...items: string[]): unknown } }, entry: AttachmentRailItem): unknown {
+  return h.span.children(entry.id)
+}
+
 async function mount(items: readonly AttachmentRailItem[]) {
-  return mountComponent(AttachmentRail, {
-    items,
-    labels,
-    renderItem: (h, entry) => h.span.children(entry.id),
-  })
+  return mountComponent(AttachmentRail as never, { items, labels, renderItem } as never)
 }
 
 function rail(container: HTMLElement): HTMLElement {
@@ -185,18 +186,10 @@ describe('AttachmentRail', () => {
     const view = await mount(first)
     const instance = rail(view.container)
     stubGeometry(instance, { scrollWidth: 400, clientWidth: 200 })
-    view.setProps({
-      items: [...first, item('c')],
-      labels,
-      renderItem: (h, entry) => h.span.children(entry.id),
-    })
+    view.setProps({ items: [...first, item('c')], labels, renderItem } as never)
     await settle()
     expect(instance.scrollLeft).toBe(200)
-    view.setProps({
-      items: first,
-      labels,
-      renderItem: (h, entry) => h.span.children(entry.id),
-    })
+    view.setProps({ items: first, labels, renderItem } as never)
     // Removal keeps the position; only growth jumps to the end.
     await settle()
     expect(instance.scrollLeft).toBe(200)

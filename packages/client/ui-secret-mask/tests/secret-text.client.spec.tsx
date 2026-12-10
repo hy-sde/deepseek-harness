@@ -2,12 +2,13 @@
 /** The masked credential renderer: reveal control, accessible names, and reset to masked. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
-import { SecretText } from '../src/client/SecretText.ts'
+import { SecretText, type SecretTextProps } from '../src/client/SecretText.ts'
 import { en, zh } from '../src/client/locales.ts'
 
-type Props = Parameters<typeof SecretText>[0]
+/** The seats this spec drives; the renderer supplies the standard kit when a slot renders the component. */
+type Props = Pick<SecretTextProps, 'node' | 'raw' | 'interactive' | 't'>
 
-const mounts: ComponentMount[] = []
+const mounts: ComponentMount<Props>[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -18,21 +19,20 @@ const OTHER = ['sk', '-', 'fedcba9876543210fedcba9876543210'].join('')
 const masked = (value: string): string => value.slice(0, 8) + '*'.repeat(value.length - 8)
 
 function props(raw: string, interactive: boolean, dictionary: Record<string, string> = zh): Props {
-  // The component reads only these owner and locale seats.
   return {
     node: { id: 'secret', start: 0, end: raw.length, data: { masked: masked(raw) } },
     raw, interactive, t: makeTranslate(dictionary),
-  } as Props
+  }
 }
 
 async function mount(raw: string, interactive: boolean, dictionary: Record<string, string> = zh) {
-  const view = await mountComponent(SecretText as never, props(raw, interactive, dictionary) as never)
+  const view = await mountComponent(SecretText, props(raw, interactive, dictionary))
   mounts.push(view)
   return view
 }
 
-const secret = (view: ComponentMount): string => view.container.querySelector('[data-secret]')!.textContent ?? ''
-const button = (view: ComponentMount, label: string): HTMLButtonElement | null =>
+const secret = (view: ComponentMount<Props>): string => view.container.querySelector('[data-secret]')!.textContent ?? ''
+const button = (view: ComponentMount<Props>, label: string): HTMLButtonElement | null =>
   view.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 
 describe('SecretText', () => {
@@ -64,7 +64,7 @@ describe('SecretText', () => {
     const view = await mount(KEY, true, en)
     button(view, 'Show secret')!.click()
     await settle()
-    view.setProps(props(OTHER, true, en) as never)
+    view.setProps(props(OTHER, true, en))
     await settle()
     expect(secret(view)).toBe(masked(OTHER))
     expect(button(view, 'Show secret')!.getAttribute('aria-pressed')).toBe('false')

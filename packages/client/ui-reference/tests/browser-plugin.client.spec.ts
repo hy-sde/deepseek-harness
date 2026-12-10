@@ -8,6 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
 import {
   FileReference, FolderReference, type FileReferenceInjected, type PathPresenceInjected,
@@ -63,9 +66,17 @@ function request(
   }
 }
 
-function TextSlotDeclaration(_props: PropsRenderSlots<'conversation.user.text.node'>): null {
-  return null
-}
+/** Root occupant that declares the text-node slot; no spec mounts it in this DOM-free lane. */
+const TextSlotDeclaration = Html.component({
+  name: 'TextSlotDeclaration',
+  props: componentProps<PropsRenderSlots<'conversation.user.text.node'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.el('div'),
+})
 
 async function installTextSlots(ctx: Context, sessions: TestSessions): Promise<void> {
   new UiConversation(ctx, sessions)
@@ -73,7 +84,7 @@ async function installTextSlots(ctx: Context, sessions: TestSessions): Promise<v
   ctx.slots.register({
     name: 'root',
     children: { 'conversation.user.text.node': { kind: 'keyed', scope: 'session' } },
-  }, TextSlotDeclaration)
+  }, TextSlotDeclaration as never)
 }
 
 async function bench(
@@ -690,13 +701,13 @@ describe('pick and codec', () => {
     const folderFace = injectedPresence(ctx, 'folder')
     const fileFace = injectedPresence(ctx, 'file')
     drill(source, directory!)
-    expect(folderFace(session.sessionId).keyedHooks.pathPresence('src/').getSnapshot()).toBeUndefined()
+    expect(folderFace(session.sessionId).keyedSources.pathPresence('src/').getSnapshot()).toBeUndefined()
     pick(source, directory!)
     pick(source, file!)
-    expect(folderFace(session.sessionId).keyedHooks.pathPresence('src/').getSnapshot()).toBe('present')
-    expect(fileFace(session.sessionId).keyedHooks.pathPresence('docs/a b.md').getSnapshot()).toBe('present')
-    expect(folderFace(sid('other')).keyedHooks.pathPresence('src/').getSnapshot()).toBeUndefined()
-    folderFace(session.sessionId).keyedHooks.pathPresence('src/').subscribe(vi.fn())
+    expect(folderFace(session.sessionId).keyedSources.pathPresence('src/').getSnapshot()).toBe('present')
+    expect(fileFace(session.sessionId).keyedSources.pathPresence('docs/a b.md').getSnapshot()).toBe('present')
+    expect(folderFace(sid('other')).keyedSources.pathPresence('src/').getSnapshot()).toBeUndefined()
+    folderFace(session.sessionId).keyedSources.pathPresence('src/').subscribe(vi.fn())
     expect(stat).not.toHaveBeenCalled()
   })
 
@@ -729,9 +740,9 @@ describe('pick and codec', () => {
     const [quotedDirectory] = await source.candidates(session, request('', { quoted: true }))
     expect(pick(source, quotedDirectory!)).toMatchObject({ insert: { ref: '@"/workspace/.agents/worktrees/w/src/"' } })
     // The sent echo carries the absolute path, so that path is the one confirmed.
-    expect(injectedPresence(ctx, 'folder')(session.sessionId).keyedHooks
+    expect(injectedPresence(ctx, 'folder')(session.sessionId).keyedSources
       .pathPresence('/workspace/.agents/worktrees/w/src/').getSnapshot()).toBe('present')
-    expect(injectedPresence(ctx, 'file')(session.sessionId).keyedHooks
+    expect(injectedPresence(ctx, 'file')(session.sessionId).keyedSources
       .pathPresence('/workspace/.agents/worktrees/w/docs/a b.md').getSnapshot()).toBe('present')
     expect(stat).not.toHaveBeenCalled()
   })
@@ -753,8 +764,8 @@ describe('reference preview', () => {
   it('stats each mention through its rendering Session and aborts outstanding stats on disposal', async () => {
     const stat = vi.fn<PathStat>(() => new Promise(() => {}))
     const { ctx, fiber } = await bench(undefined, undefined, {}, {}, stat)
-    injectedPresence(ctx, 'file')(session.sessionId).keyedHooks.pathPresence('LICENSE').subscribe(vi.fn())
-    injectedPresence(ctx, 'folder')(sid('other')).keyedHooks.pathPresence('docs/').subscribe(vi.fn())
+    injectedPresence(ctx, 'file')(session.sessionId).keyedSources.pathPresence('LICENSE').subscribe(vi.fn())
+    injectedPresence(ctx, 'folder')(sid('other')).keyedSources.pathPresence('docs/').subscribe(vi.fn())
     expect(stat.mock.calls.map(([id, path]) => [id, path])).toEqual([['target', 'LICENSE'], ['other', 'docs/']])
     expect(stat.mock.calls.some(([, , signal]) => signal.aborted)).toBe(false)
     await fiber.dispose()

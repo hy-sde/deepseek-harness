@@ -82,8 +82,8 @@ function triggerProvider(lexicon: InputTriggerController['lexicon']): InputTrigg
     arbitrate: () => 'pass',
     onSpace: () => false,
     serializeReference: (_source, ref) => Promise.resolve(ref),
-    adjudicate: () => Promise.resolve(),
-    resolveClaim: () => Promise.resolve(),
+    adjudicate: () => Promise.resolve(undefined),
+    resolveClaim: () => Promise.resolve(undefined),
     openReference: () => false,
     toggleSource: () => {},
   }
@@ -352,7 +352,7 @@ describe('draft documents in the input shell', () => {
       expect(shell.actions.insertText(' now', shell.actions.captureInsertion())).toBe(true)
       resolution.resolve(goalClaim())
     } },
-    { name: 'no source claims the token', settle: (_shell, resolution) => { resolution.resolve() } },
+    { name: 'no source claims the token', settle: (_shell, resolution) => { resolution.resolve(undefined) } },
     { name: 'catalog warmup fails', settle: (_shell, resolution) => { resolution.reject(new Error('catalog unavailable')) } },
   ])('keeps the literal command token when $name', async ({ settle }) => {
     const resolution = Promise.withResolvers<CommandClaim | undefined>()
@@ -590,7 +590,7 @@ describe('draft documents in the input shell', () => {
       expect(shell.draftSnapshot).toEqual(draft)
     } finally {
       shell.dispose()
-      adjudication.resolve()
+      adjudication.resolve(undefined)
       await adjudication.promise.catch(() => undefined)
     }
   })

@@ -6,6 +6,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionMarkdownCopyState } from '../src/client/copy-controller.ts'
 import { SessionMarkdownCopyToast } from '../src/client/CopyToast.ts'
+import type { SessionMarkdownCopyToastInjected } from '../src/client/CopyToast.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from '../src/client/locales.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -30,7 +31,7 @@ async function bench(notice: SessionMarkdownCopyState['notice'], dictionary: typ
     name: 'shell.overlay',
     id: 'session-log-download.copy-toast',
     locale: NS,
-    inject: () => ({ sources: { sessionMarkdownCopy: store }, dismiss }),
+    inject: (): SessionMarkdownCopyToastInjected => ({ sources: { sessionMarkdownCopy: store }, dismiss }),
   }, SessionMarkdownCopyToast)
   const view = runtime.renderSlot('shell.overlay', {})
   await runtime.flush()

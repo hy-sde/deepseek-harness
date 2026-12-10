@@ -2,16 +2,14 @@
 import { BrowserHost, Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Tag } from '../src/Tag.tsx'
+import { Tag, type TagTone } from '../src/Tag.tsx'
+import { componentProps } from '../src/props.ts'
 import css from '../src/Tag.module.css'
 import { nativeDOM } from './native-controls.ts'
 
 const Badge = Html.component({
   name: 'BadgeFixture', model: Schema.Null, message: Schema.Never,
-  props: Schema.Struct({
-    tone: Schema.optional(Schema.Literals(['outline', 'solid', 'neutral', 'quiet', 'success', 'info', 'warning', 'danger'])),
-    className: Schema.optional(Schema.String),
-  }),
+  props: componentProps<{ tone?: TagTone; className?: string | undefined }>(),
 }).make({
   init: () => null, update: $ => $.model,
   view: h => Tag(h, h.props).children('Built-in'),

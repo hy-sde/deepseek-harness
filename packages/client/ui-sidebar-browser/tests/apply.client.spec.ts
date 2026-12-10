@@ -6,10 +6,10 @@ import type { ShortcutCommand, ShortcutPlatform } from '@deepseek-ai/dsh-client-
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
-import { BrowserBody } from '../src/client/view/BrowserBody.tsx'
-import { BrowserTitle } from '../src/client/view/BrowserTitle.tsx'
+import { BrowserBody } from '../src/client/view/BrowserBody.ts'
+import { BrowserTitle } from '../src/client/view/BrowserTitle.ts'
 import type { BrowserInjected } from '../src/client/BrowserController.ts'
-import { BROWSER_ID, BROWSER_KIND } from '../src/client/definition.tsx'
+import { BROWSER_ID, BROWSER_KIND } from '../src/client/definition.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 import { createBrowserStore } from '../src/client/store.ts'
@@ -111,7 +111,7 @@ describe('ui-sidebar-browser apply', () => {
       controller.mount({ tabId, signal: active.signal, viewportId: host.id, applicationOrigin: 'https://dsh.example',
         initial: undefined, initialUrl: undefined, openTab: vi.fn() })
       await h.fiber.dispose()
-      expect(controller.keyedHooks.browserState(tabId)).toBeUndefined()
+      expect(controller.keyedSources.browserState(tabId)).toBeUndefined()
     } finally {
       await h.fiber.dispose()
       host.remove()
@@ -138,7 +138,7 @@ describe('ui-sidebar-browser apply', () => {
     expect(registered[0]?.inject).toBeTypeOf('function')
     const injectFace = registered[0]?.inject as ((sessionId: string, actions: unknown) => unknown)
     const browser = injectFace('session', { replace: vi.fn(), forget: vi.fn() }) as BrowserInjected
-    expect(browser.keyedHooks.browserState('missing')).toBeUndefined()
+    expect(browser.keyedSources.browserState('missing')).toBeUndefined()
     expect(typeof browser.mount).toBe('function')
   })
 

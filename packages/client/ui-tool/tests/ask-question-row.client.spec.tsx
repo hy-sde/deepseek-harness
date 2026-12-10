@@ -14,7 +14,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 // Export discipline: packages/client/AGENTS.md.
-import { AskQuestionRow, askQuestionToolview } from '../src/client/tool/toolviews/ask-question-row.ts'
+import { AskQuestionRow, askQuestionToolview, type AskQuestionRowProps } from '../src/client/tool/toolviews/ask-question-row.ts'
 import type { UserQuestionPanels } from '../src/client/contract/slots.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
@@ -63,7 +63,7 @@ interface RowEnvironment {
   reviewPanel?: (callId: string, record: unknown) => boolean
 }
 
-function rowProps(block: ToolCallBlock, env: RowEnvironment = {}): Parameters<typeof AskQuestionRow>[0] {
+function rowProps(block: ToolCallBlock, env: RowEnvironment = {}): AskQuestionRowProps {
   const view = {
     active: (env.answerable ?? []).map(callId => ({ callId })),
     settled: Object.entries(env.settled ?? {}).map(([callId, answers]) => ({ callId, answers })),
@@ -80,7 +80,7 @@ function rowProps(block: ToolCallBlock, env: RowEnvironment = {}): Parameters<ty
     },
     revealPanel: env.revealPanel ?? (() => true),
     reviewPanel: env.reviewPanel ?? (() => true),
-  } as unknown as Parameters<typeof AskQuestionRow>[0]
+  } as unknown as AskQuestionRowProps
 }
 
 /** The disclosure toggle: ToolRow puts it on the row, QuestionToolRow on its leading glyph. */
@@ -216,7 +216,7 @@ describe('AskQuestionRow', () => {
     })
     expect(button(view.container, PILL.review)).toBeTruthy()
 
-    await view.setProps(rowProps(block, {
+    view.setProps(rowProps(block, {
       answerable: ['c1'], inbox: { 'next-step': [], 'next-turn': [] },
     }) as never)
     await settle()

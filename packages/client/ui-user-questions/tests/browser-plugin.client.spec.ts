@@ -1,5 +1,7 @@
 /** Scoped Remote Event wiring and projection publishing for the browser question consumer. */
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -14,6 +16,10 @@ import { PendingQuestion } from '../src/client/contract/slots.ts'
 import { createQuestionDraftStore } from '../src/client/draft-store.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { TimedQuestionWait } from '../../../interaction/user-questions/src/timed-wait.ts'
+
+/** An empty native component: the bench root entry needs an occupant, not markup. */
+const stubComponent = Html.component({ name: 'UserQuestionsSpecStub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 const SESSION_ID = 'session-question' as SessionId
 const SESSION_SCOPE = Symbol('question-session-scope')
@@ -71,7 +77,7 @@ async function bench(
           'conversation.chat.node': { kind: 'keyed', scope: 'session' },
         },
       } as never,
-      () => null,
+      stubComponent as never,
     )
   }
   const locale = new LocaleRuntime(ctx)

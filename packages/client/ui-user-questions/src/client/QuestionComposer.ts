@@ -299,7 +299,7 @@ export const QuestionComposer = Html.component({
         const answer = message.answer
         const channel = message.channel
         const Answer = Command.make('question/answer', { args: {} }, () =>
-          Effect.match(Effect.tryPromise(() => pending.answer(answer)), {
+          Effect.match(Effect.tryPromise({ try: () => pending.answer(answer), catch: cause => cause }), {
             onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), channel }),
             onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, channel }),
           }))
@@ -316,7 +316,7 @@ export const QuestionComposer = Html.component({
       case 'DismissFlow': {
         if (pending.dismissal === 'hide') {
           const Dismiss = Command.make('question/hide', { args: {} }, () =>
-            Effect.match(Effect.tryPromise(() => pending.dismiss()), {
+            Effect.match(Effect.tryPromise({ try: () => pending.dismiss(), catch: cause => cause }), {
               onFailure: (cause): ComposerMessage => ({ _tag: 'Sent', failure: failureText(cause) }),
               onSuccess: (): ComposerMessage => ({ _tag: 'Sent', failure: null }),
             }))
@@ -326,7 +326,7 @@ export const QuestionComposer = Html.component({
           return { ...$.model, error: { key: 'error.unavailable' } }
         }
         const Dismiss = Command.make('question/cancel', { args: {} }, () =>
-          Effect.match(Effect.tryPromise(() => pending.dismiss()), {
+          Effect.match(Effect.tryPromise({ try: () => pending.dismiss(), catch: cause => cause }), {
             onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), channel: 'cancel' }),
             onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, channel: 'cancel' }),
           }))
@@ -347,7 +347,7 @@ export const QuestionComposer = Html.component({
         }
         {
           const Dismiss = Command.make('question/sent-dismiss', { args: {} }, () =>
-            Effect.match(Effect.tryPromise(() => pending.dismiss()), {
+            Effect.match(Effect.tryPromise({ try: () => pending.dismiss(), catch: cause => cause }), {
               onFailure: (): ComposerMessage => ({ _tag: 'Sent', failure: t('status.sent') }),
               onSuccess: (): ComposerMessage => ({ _tag: 'Sent', failure: null }),
             }))
@@ -535,7 +535,9 @@ export const QuestionComposer = Html.component({
                 ? h.span
                   .class(css.checkbox, selected && css.checkboxChecked)
                   .attr('aria-hidden', 'true')
-                  .children(selected ? IconCheckOutlineRegular(h, { props: { size: 12 } }) : undefined)
+                  .children(selected
+                    ? IconCheckOutlineRegular(h, { key: `option-${String(optionIndex)}-check`, props: { size: 12 } })
+                    : undefined)
                 : h.span.class(css.number).children(String(optionIndex + 1)),
               h.span.class(css.optionCopy).children(
                 h.span.class(css.optionLine).attr('data-option-line', '').children(
@@ -547,6 +549,7 @@ export const QuestionComposer = Html.component({
             ),
           hasDescription
             ? Tooltip(h, {
+              key: `option-${String(optionIndex)}-copy`,
               props: { label: toggleLabel, side: 'top', portal: true },
               view: tip => h.span.style({ display: 'contents' }).children(
                 tip.trigger(h.button
@@ -558,8 +561,8 @@ export const QuestionComposer = Html.component({
                   .attr('aria-describedby', descriptionId)
                   .on('click', () => ({ _tag: 'ToggleOption', index: optionIndex })))
                   .children(descriptionExpanded
-                    ? IconChevronUpOutlineRegular(h, {})
-                    : IconChevronDownOutlineRegular(h, {})),
+                    ? IconChevronUpOutlineRegular(h, { key: `option-${String(optionIndex)}-copy-open` })
+                    : IconChevronDownOutlineRegular(h, { key: `option-${String(optionIndex)}-copy-shut` })),
                 tip.open ? tip.popup(h.span) : null,
               ),
             })
@@ -582,6 +585,7 @@ export const QuestionComposer = Html.component({
         h.div.class(css.questionTitle).attr('data-expanded', expanded ? '' : undefined).children(
           h.h2.class(css.title, css.titlePreview).id(descriptionIdPrefix).children(question.question),
           Tooltip(h, {
+            key: 'question-copy',
             props: { label: questionToggleLabel, side: 'top', portal: true },
             view: tip => h.span.style({ display: 'contents' }).children(
               tip.trigger(h.button
@@ -592,7 +596,9 @@ export const QuestionComposer = Html.component({
                 .attr('aria-controls', descriptionIdPrefix)
                 .attr('aria-describedby', descriptionIdPrefix)
                 .on('click', () => ({ _tag: 'ToggleQuestion' })))
-                .children(expanded ? IconChevronUpOutlineRegular(h, {}) : IconChevronDownOutlineRegular(h, {})),
+                .children(expanded
+                  ? IconChevronUpOutlineRegular(h, { key: 'question-copy-open' })
+                  : IconChevronDownOutlineRegular(h, { key: 'question-copy-shut' })),
               tip.open ? tip.popup(h.span) : null,
             ),
           }),
@@ -614,8 +620,10 @@ export const QuestionComposer = Html.component({
               ).children(
                 question.multiSelect === true
                   ? h.span.class(css.checkbox, draft.custom !== '' && css.checkboxChecked).attr('aria-hidden', 'true')
-                    .children(draft.custom !== '' ? IconCheckOutlineRegular(h, { props: { size: 12 } }) : undefined)
-                  : h.span.class(css.number).attr('aria-hidden', 'true').children(IconEditOutlineRegular(h, { props: { size: 12 } })),
+                    .children(draft.custom !== ''
+                      ? IconCheckOutlineRegular(h, { key: 'custom-check', props: { size: 12 } })
+                      : undefined)
+                  : h.span.class(css.number).attr('aria-hidden', 'true').children(IconEditOutlineRegular(h, { key: 'custom-edit', props: { size: 12 } })),
                 field('inline', false),
               )
               : field('block', !(model.focusedIndexes ?? []).includes(index))
@@ -659,8 +667,8 @@ export const QuestionComposer = Html.component({
           .attr('disabled', busy !== null ? 'true' : undefined)
           .on('click', () => ({ _tag: 'Minimize' }))
           .children(model.minimized
-            ? IconChevronUpOutlineRegular(h, { props: { size: 18 } })
-            : IconChevronDownOutlineRegular(h, { props: { size: 18 } })),
+            ? IconChevronUpOutlineRegular(h, { key: 'header-minimize', props: { size: 18 } })
+            : IconChevronDownOutlineRegular(h, { key: 'header-minimize', props: { size: 18 } })),
         h.button
           .class(css.iconButton)
           .attr('type', 'button')
@@ -668,7 +676,7 @@ export const QuestionComposer = Html.component({
           .attr('title', props.t(pending.dismissal === 'hide' ? 'nav.close' : 'nav.cancel'))
           .attr('disabled', busy !== null ? 'true' : undefined)
           .on('click', () => ({ _tag: 'DismissFlow' }))
-          .children(IconCloseOutlineRegular(h, { props: { size: 15 } })),
+          .children(IconCloseOutlineRegular(h, { key: 'header-close', props: { size: 15 } })),
       ),
     )
     return h.div
@@ -706,7 +714,7 @@ export const QuestionComposer = Html.component({
                       .attr('aria-label', props.t('nav.prev'))
                       .attr('disabled', index === 0 || busy !== null ? 'true' : undefined)
                       .on('click', () => replaceProgress(index - 1, drafts))
-                      .children(IconChevronLeftOutlineRegular(h, {})),
+                      .children(IconChevronLeftOutlineRegular(h, { key: 'pager-prev' })),
                     h.span.class(css.progress).children(`${index + 1} / ${questions.length}`),
                     h.button
                       .class(css.iconButton)
@@ -714,7 +722,7 @@ export const QuestionComposer = Html.component({
                       .attr('aria-label', props.t('nav.next'))
                       .attr('disabled', index === questions.length - 1 || busy !== null ? 'true' : undefined)
                       .on('click', () => replaceProgress(index + 1, drafts))
-                      .children(IconChevronRightOutlineRegular(h, {})),
+                      .children(IconChevronRightOutlineRegular(h, { key: 'pager-next' })),
                   ),
                   h.div.class(css.feedback).attr('role', 'status').children(footerError),
                   pending.review === undefined

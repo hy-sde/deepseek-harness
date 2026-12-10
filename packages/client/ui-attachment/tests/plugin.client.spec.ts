@@ -1,4 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -7,6 +9,10 @@ import { apply as applyHost } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { ComposerAttachments } from '../src/client/ComposerAttachments.ts'
 import { MessageImages, MessageImagesContent } from '../src/client/MessageImages.ts'
+
+/** An empty native component: the root entry needs an occupant, not markup. */
+const stubComponent = Html.component({ name: 'AttachmentSpecStub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 const IMAGE_SLOTS = [
   'conversation.chat.message.images', 'conversation.chat.user.images',
@@ -33,7 +39,7 @@ async function bench() {
       'conversation.trajectory.images': { kind: 'single', scope: 'session' },
       'tool.call.images': { kind: 'single', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, stubComponent as never)
   const readFileDrag = vi.fn(() => undefined)
   ctx.provide('fileDrag', { actions: fileDrag, read: readFileDrag })
   const register = vi.spyOn(ctx.slots, 'register')

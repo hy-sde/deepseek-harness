@@ -13,7 +13,7 @@ const globals = {} as GlobalStandardProps
 function propsOf(copy: typeof en | typeof zh | typeof ja, overrides: Partial<AccountMenuProps> = {}): AccountMenuProps {
   return {
     ...globals, wide: true, openSettings: vi.fn(),
-    t: key => copy[key as AccountKey], ...overrides,
+    t: (key: string) => copy[key as AccountKey], ...overrides,
   } as never as AccountMenuProps
 }
 

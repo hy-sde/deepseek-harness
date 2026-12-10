@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { DockIntents, TabRenderer } from '../src/contract/adapter.ts'
+import type { DockIntents, TabMenuExtras, TabRenderer } from '../src/contract/adapter.ts'
 import type { PaneId, TabId } from '../src/contract/types.ts'
 import { DockController } from '../src/engine/controller.ts'
 import { dockPaneIds, getPane } from '../src/engine/tree.ts'
@@ -201,7 +201,7 @@ describe('DockSurface', () => {
   it('opens the kit tab menu with extra rows and closes the tab from it', async () => {
     const { controller, first, seedTabId } = twoPanes()
     const intents = spyIntents()
-    const renderTabMenuItems = vi.fn((h: never) => h.span.attr('data-extra-row', '').children('Extra'))
+    const renderTabMenuItems: TabMenuExtras = h => h.span.attr('data-extra-row', '').children('Extra')
     const mount = await mountSurface(controller, intents, { renderTabMenuItems })
     chip(mount, seedTabId).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
     await settle()

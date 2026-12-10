@@ -6,9 +6,9 @@ import type { PaneId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { Html } from '@effect/ui/html'
 
 /** A decorator over the caller's real anchor element: it adds the menu gesture without a wrapper. */
-export type ContextMenuPart = <Msg, E, Node, Tag extends string>(
-  builder: Html.Element<Msg, unknown, E, Node, Tag>,
-) => Html.Element<Msg, unknown, E, Node, Tag>
+export type ContextMenuPart = <Msg, R, E, Node, Tag extends string>(
+  builder: Html.Element<Msg, R, E, Node, Tag>,
+) => Html.Element<Msg, R, E, Node, Tag>
 
 /**
  * Bind an object or deferred business target to a caller-owned anchor.

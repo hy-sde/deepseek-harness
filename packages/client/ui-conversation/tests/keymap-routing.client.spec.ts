@@ -5,7 +5,7 @@
  * gesture entry, below the full component bench).
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { composition, keyDown } from './native-harness.ts'
+import { composition, keyDown } from './native.ts'
 import type { LexicalEditor } from 'lexical'
 import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection, createEditor } from 'lexical'
 import { registerPlainText } from '@lexical/plain-text'

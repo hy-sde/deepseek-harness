@@ -55,10 +55,9 @@ describe('tsdown client artifact', () => {
     new Function(code!)()
     expect(handoff).toBeDefined()
     const modules = new Map<string, unknown>([
-      ['react', await import('react')],
-      ['react/jsx-runtime', await import('react/jsx-runtime')],
-      ['react-dom', await import('react-dom')],
-      ['@tanstack/react-virtual', await import('@tanstack/react-virtual')],
+      ['effect', await import('effect')],
+      ['@effect/ui', await import('@effect/ui')],
+      ['@effect/ui/html', await import('@effect/ui/html')],
       ['@deepseek-ai/dsh-client-store', await import('@deepseek-ai/dsh-client-store')],
       ['@deepseek-ai/dsh-client-ui-conversation/client', await import('@deepseek-ai/dsh-client-ui-conversation/client')],
       ['@deepseek-ai/dsh-client-ui-primitives', await import('@deepseek-ai/dsh-client-ui-primitives')],
@@ -89,7 +88,7 @@ describe('tsdown client artifact', () => {
     slots.register({
       name: 'root',
       children: { 'conversation.view': { kind: 'list', scope: 'session' } },
-    }, (_p: { renderSlot?: unknown }) => null)
+    } as never, ((_p: { renderSlot?: unknown }) => null) as never)
     // Paging is session-owned; this registration-only probe never renders the
     // entry, so the binding stays deliberately empty. The locale plugin backs
     // the locale-aware view tab label (its settings scope needs a connection

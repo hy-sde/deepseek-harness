@@ -3,13 +3,14 @@
  * Trajectory turn chrome and layout fold: expand blocks, usage on Message,
  * tool own-duration, group wall-span descriptions, in-flight rows.
  */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { within } from '@testing-library/dom'
 import type {
   ConversationLocation, ConversationNode, RequestView,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { TrajectoryGroupHeader } from '../src/client/TrajectoryGroupHeader.ts'
+import { mountView } from './native-mount.client.ts'
 import { TrajectoryTurn } from '../src/client/TrajectoryTurn.ts'
 import { TrajectoryTurnHeader } from '../src/client/TrajectoryTurnHeader.ts'
 import {
@@ -35,43 +36,44 @@ interface LegacyConversationSlice {
 const EMPTY_LOCATION_DATA_SOURCE = { getSnapshot: () => undefined, subscribe: () => () => {} }
 const EMPTY_LOCATION_DATA = { get: () => undefined, source: () => EMPTY_LOCATION_DATA_SOURCE }
 
-afterEach(cleanup)
-
 describe('TrajectoryTurnHeader', () => {
-  it('renders Turn N and the four metric column labels', () => {
-    render(<TrajectoryTurnHeader turn={1} t={t} />)
-    expect(screen.getByText('Turn 1')).toBeTruthy()
-    expect(screen.getByText('Input')).toBeTruthy()
-    expect(screen.getByText('Output')).toBeTruthy()
-    expect(screen.getByText('Think')).toBeTruthy()
-    expect(screen.getByText('Time')).toBeTruthy()
+  it('renders Turn N and the four metric column labels', async () => {
+    const view = await mountView({ turn: 1, t }, (h, props) => TrajectoryTurnHeader(h, props))
+    const ui = within(view.container)
+    expect(ui.getByText('Turn 1')).toBeTruthy()
+    expect(ui.getByText('Input')).toBeTruthy()
+    expect(ui.getByText('Output')).toBeTruthy()
+    expect(ui.getByText('Think')).toBeTruthy()
+    expect(ui.getByText('Time')).toBeTruthy()
   })
 })
 
 describe('TrajectoryGroupHeader', () => {
-  it('renders title and optional description', () => {
-    render(<TrajectoryGroupHeader title="Step 1" description="2.2s skill" />)
-    expect(screen.getByText('Step 1')).toBeTruthy()
-    expect(screen.getByText('2.2s skill')).toBeTruthy()
+  it('renders title and optional description', async () => {
+    const view = await mountView({ title: 'Step 1', description: '2.2s skill' },
+      (h, props) => TrajectoryGroupHeader(h, props))
+    const ui = within(view.container)
+    expect(ui.getByText('Step 1')).toBeTruthy()
+    expect(ui.getByText('2.2s skill')).toBeTruthy()
   })
 
-  it('omits the description node when absent', () => {
-    const { container } = render(<TrajectoryGroupHeader title="Message" />)
-    expect(screen.getByText('Message')).toBeTruthy()
-    expect(container.querySelectorAll('span')).toHaveLength(1)
+  it('omits the description node when absent', async () => {
+    const view = await mountView({ title: 'Message' }, (h, props) => TrajectoryGroupHeader(h, props))
+    expect(within(view.container).getByText('Message')).toBeTruthy()
+    expect(view.container.querySelectorAll('span')).toHaveLength(1)
   })
 })
 
 describe('TrajectoryTurn', () => {
-  it('wraps a sticky header and body children', () => {
-    render(
-      <TrajectoryTurn turn={3} t={t}>
-        <TrajectoryGroupHeader title="Message" description="49s" />
-      </TrajectoryTurn>,
-    )
-    expect(screen.getByText('Turn 3')).toBeTruthy()
-    expect(screen.getByText('Message')).toBeTruthy()
-    expect(screen.getByText('49s')).toBeTruthy()
+  it('wraps a sticky header and body children', async () => {
+    const view = await mountView({ turn: 3, t }, (h, props) => TrajectoryTurn(h, {
+      ...props,
+      children: TrajectoryGroupHeader(h, { title: 'Message', description: '49s' }),
+    }))
+    const ui = within(view.container)
+    expect(ui.getByText('Turn 3')).toBeTruthy()
+    expect(ui.getByText('Message')).toBeTruthy()
+    expect(ui.getByText('49s')).toBeTruthy()
   })
 })
 

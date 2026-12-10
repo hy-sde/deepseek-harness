@@ -7,6 +7,8 @@
  * disposal removes the contribution (HMR safety). The same plugin registers
  * its Settings row and invalidates that row on host settings changes.
  */
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -23,13 +25,20 @@ import type {
 } from '@deepseek-ai/dsh-permission-presets/client'
 import {
   PermissionRow, type PermissionRowInjected,
-} from '../src/client/PermissionRow.tsx'
-import { PermissionSelect } from '../src/client/PermissionSelect.tsx'
-import type { PermissionSelectInjected } from '../src/client/PermissionSelect.tsx'
+} from '../src/client/PermissionRow.ts'
+import { PermissionSelect } from '../src/client/PermissionSelect.ts'
+import type { PermissionSelectInjected } from '../src/client/PermissionSelect.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { accessEn, accessZh } from '../src/client/locales.ts'
 
 const sid = (k: string): SessionId => k as SessionId
+
+/**
+ * An empty native occupant for the root declaration: these specs read the
+ * registered entries, so the root itself renders nothing.
+ */
+const RootStub = Html.component({ name: 'RootStub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 const CATALOG: PermissionCatalog = {
   defaultPreset: 'read-only', defaultOptions: [{ value: 'read-only', name: 'read-only' }, { value: 'workspace-write', name: 'workspace-write' }, { value: 'danger-full-access', name: 'danger-full-access' }],
@@ -81,7 +90,7 @@ async function bench() {
       'settings.general.item': { kind: 'list', scope: 'root' },
       'conversation.input.permission': { kind: 'single', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, RootStub as never)
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
   let decoration: CommandDecoration | undefined
   const dismissed: string[] = []

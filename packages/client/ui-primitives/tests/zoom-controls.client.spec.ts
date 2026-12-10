@@ -8,8 +8,9 @@ import type { ZoomControlsProps } from '../src/ZoomControls.ts'
 import { nativeDOM, settle } from './native-controls.ts'
 
 beforeEach(() => {
-  const original = EventTarget.prototype.addEventListener
-  vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (type, listener, options) {
+  const original = Object.getOwnPropertyDescriptor(EventTarget.prototype, 'addEventListener')!
+    .value as EventTarget['addEventListener']
+  vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (this: EventTarget, type, listener, options) {
     if (options !== null && typeof options === 'object' && 'signal' in options) {
       const { signal: _signal, ...rest } = options
       original.call(this, type, listener, rest); return

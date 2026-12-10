@@ -67,8 +67,9 @@ const SectionModel = Schema.Struct({
 })
 
 /** One card's truncated description, disclosed through the shared tooltip. */
-function CardDescription<Msg>(h: Html.H<Msg>, { text }: { text: string }) {
+function CardDescription<Msg>(h: Html.H<Msg>, { id, text }: { id: string; text: string }) {
   return Tooltip(h, {
+    key: `description-${id}`,
     props: { label: text, side: 'bottom', delayMs: 400, maxWidth: 360, onlyWhenClipped: true },
     view: tip => h.span.style({ display: 'contents' }).children(
       tip.trigger(h.span.class(css.cardDesc).attr('title', 'true').children(text)),
@@ -126,6 +127,8 @@ export const AgentPresetSection = Html.component({
       ? undefined
       : presetGuide(guideRow.id, isBuiltInPreset(guideRow) ? 'system' : 'user')
     return h.section.class(css.section).onMount(Load({ load: h.props.load })).children(
+      h.span.key('close-view-on-leave').style({ display: 'contents' })
+        .onMount(CloseViewOnLeave({ closeView: h.props.closeView })),
       h.div.class(css.sectionHeader).children(
         h.h2.class(css.title).children(t('nav')),
         h.p.class(css.intro).children(t('sectionIntro')),
@@ -138,6 +141,9 @@ export const AgentPresetSection = Html.component({
         if (rows.length === 0 && entry === null) return null
         return h.section.key(String(builtIn)).class(css.group).children(
           h.h3.class(css.groupHead).children(t(builtIn ? 'builtInGroup' : 'customGroup')),
+          // The renderer refuses two children of one component that share a
+          // path at any depth below this view, so each repeated row child
+          // carries the row id in its key.
           rows.length > 0 && h.ul.class(css.cards).children(rows.map((row) => {
             const display = presetDisplayText(row, t)
             const help = presetGuide(row.id, builtIn ? 'system' : 'user')
@@ -166,7 +172,7 @@ export const AgentPresetSection = Html.component({
                       ),
                       h.code.class(css.cardId).attr('title', row.id).children(row.id),
                     ),
-                    CardDescription(h, { text: display.description ?? t('noDescription') }),
+                    CardDescription(h, { id: row.id, text: display.description ?? t('noDescription') }),
                     row.broken === undefined ? null : h.span.class(css.cardBrokenReason).attr('role', 'alert').children(row.broken),
                   ),
                 h.div.class(css.cardFoot).children(
@@ -183,7 +189,7 @@ export const AgentPresetSection = Html.component({
                   h.button.attr('type', 'button').class(css.iconButton).attr('data-tip', t('view'))
                     .attr('aria-label', `${t('view')}: ${display.name}`)
                     .on('click', SectionMessage.OpenViewer({ id: row.id }))
-                    .children(IconBrowseOutlineRegular(h, {})),
+                    .children(IconBrowseOutlineRegular(h, { key: `viewer-${row.id}` })),
                 ),
               )
           })),
@@ -216,6 +222,6 @@ export const AgentPresetSection = Html.component({
             .on('click', SectionMessage.CloseViewer()).children(t('close')),
         },
       }),
-    ).onMount(CloseViewOnLeave({ closeView: h.props.closeView }))
+    )
   },
 })

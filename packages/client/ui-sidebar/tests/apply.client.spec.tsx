@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -27,13 +27,13 @@ afterEach(async () => {
 
 const SidebarFrame = Html.component({
   name: 'SidebarApplyFrame',
-  props: componentProps<unknown>(),
+  props: componentProps<ComposedProps<'root', string, 'sidebar', undefined, object>>(),
   model: Schema.Null,
   message: Schema.Never,
 }).make({
   init: () => null,
   update: $ => $.model,
-  view: h => (h.props as PropsRenderSlots<'sidebar'>).renderSlot(h as never, 'sidebar', { collapsed: false, width: 300, drawer: false }),
+  view: h => h.props.renderSlot(h, 'sidebar', { collapsed: false, width: 300, drawer: false }),
 })
 
 async function bench(declare = true) {
@@ -59,7 +59,7 @@ async function bench(declare = true) {
         'main': { kind: 'keyed', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       } },
-      SidebarFrame,
+      SidebarFrame as never,
     )
   }
   return { ctx, slots, layout, uiWorkspace }
@@ -141,7 +141,7 @@ describe('ui-sidebar apply', () => {
     const declareSidebar = () => b.slots.register({
       name: 'root',
       children: { sidebar: { kind: 'single', scope: 'root' } },
-    }, SidebarFrame)
+    }, SidebarFrame as never)
     const disposeRoot = declareSidebar()
     expect(b.slots.entries('sidebar')).toHaveLength(1)
     expect(b.slots.spec('sidebar.panellist')).toEqual({ kind: 'list', scope: 'root' })
@@ -165,13 +165,13 @@ describe('ui-sidebar apply', () => {
       inject: ['slots'],
       apply(ctx: Context) {
         ctx.slots.register({ name: 'main', key: 'custom-panel' }, Html.component({
-          name: 'ApplyPanelBody', props: componentProps<unknown>(), model: Schema.Null, message: Schema.Never,
+          name: 'ApplyPanelBody', props: componentProps<Record<string, never>>(), model: Schema.Null, message: Schema.Never,
         }).make({ init: () => null, update: $ => $.model, view: h => h.p.children('Custom panel') }) as never)
         ctx.slots.register({
           name: 'sidebar.panellist', id: 'custom-panel', order: 20, label: 'Custom panel',
         }, Html.component({
-          name: 'ApplyPanelIcon', props: componentProps<unknown>(), model: Schema.Null, message: Schema.Never,
-        }).make({ init: () => null, update: $ => $.model, view: () => null }) as never)
+          name: 'ApplyPanelIcon', props: componentProps<Record<string, never>>(), model: Schema.Null, message: Schema.Never,
+        }).make({ init: () => null, update: $ => $.model, view: h => h.span.style({ display: 'none' }) }) as never)
       },
     })
     try {

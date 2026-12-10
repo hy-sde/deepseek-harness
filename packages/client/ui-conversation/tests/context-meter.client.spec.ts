@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Context occupancy: pure computation and the native meter's ring/panel behavior. */
+import './composer-dom.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn, zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/index.ts'
@@ -7,22 +8,26 @@ import { ContextMeter, type ContextMeterProps } from '../src/client/input/Contex
 import { contextOccupancy } from '../src/client/context-occupancy.ts'
 import css from '../src/client/input/ContextMeter.module.css'
 import { en, zh } from '../src/client/locales.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import type { ContextPressureProjection } from '@deepseek-ai/dsh-token-meter/client'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(zh, commonZh) as ContextMeterProps['t']
 const tEn = makeTranslate(en, commonEn) as ContextMeterProps['t']
-const BREAKDOWN = { systemTokens: 120, toolsTokens: 21_500, messageTokens: 477_000 }
+const BREAKDOWN = { systemTokens: 120, toolsTokens: 21_500, messageTokens: 477_000 } as ContextMeterProps['breakdown']
 const segmentClass = css.segment
 if (segmentClass === undefined) throw new Error('segment class missing from ContextMeter.module.css')
 
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
 })
 
-async function meter(pressure: ContextMeterProps['pressure'], breakdown?: ContextMeterProps['breakdown'], translate = t) {
-  const mount = await mountNative(ContextMeter, { pressure, breakdown, t: translate })
+/** Pressure fixtures need the summary-exclusion mark the live projection carries. */
+const pressureOf = (value: ContextPressureProjection): ContextMeterProps['pressure'] => value as ContextMeterProps['pressure']
+
+async function meter(pressure: ContextPressureProjection | undefined, breakdown?: ContextMeterProps['breakdown'], translate = t) {
+  const mount = await mountComponent(ContextMeter as never, { pressure: pressureOf(pressure ?? {}), breakdown, t: translate })
   mounts.push(mount)
   return mount
 }
@@ -41,7 +46,7 @@ describe('ContextMeter', () => {
 
   it('renders nothing until both pressure and capacity are known', async () => {
     for (const pressure of [undefined, { pressureTokens: 32_000 }, { contextWindow: 128_000 }]) {
-      const mount = await meter(pressure as ContextMeterProps['pressure'])
+      const mount = await meter(pressure)
       expect(mount.container.querySelector('button')).toBeNull()
     }
   })
@@ -110,10 +115,12 @@ describe('ContextMeter', () => {
     mount.container.querySelector('button')!.click()
     await settle()
     expect(mount.container.querySelector('[role="dialog"]')).not.toBeNull()
-    mount.root.setProps({ pressure: { pressureTokens: 32_000 }, breakdown: BREAKDOWN, t })
+    mount.setProps({ pressure: pressureOf({ pressureTokens: 32_000 }), breakdown: BREAKDOWN, t })
+    await settle()
     await settle()
     expect(mount.container.querySelector('button')).toBeNull()
-    mount.root.setProps({ pressure: { pressureTokens: 32_000, contextWindow: 128_000 }, breakdown: BREAKDOWN, t })
+    mount.setProps({ pressure: pressureOf({ pressureTokens: 32_000, contextWindow: 128_000 }), breakdown: BREAKDOWN, t })
+    await settle()
     await settle()
     expect(mount.container.querySelector('button')!.getAttribute('aria-expanded')).toBe('false')
     expect(mount.container.querySelector('[role="dialog"]')).toBeNull()

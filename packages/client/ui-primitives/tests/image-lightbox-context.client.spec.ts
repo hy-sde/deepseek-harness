@@ -23,7 +23,7 @@ describe('ImageLightbox', () => {
 
 describe('ImageLightbox context menu', () => {
   it('binds the owner menu target to the real image element', () => nativeDOM(container => Effect.gen(function*() {
-    const targets: (ImageContextMenuTarget | undefined)[] = []
+    const targets: (ImageContextMenuTarget | (() => ImageContextMenuTarget) | undefined)[] = []
     const target: ImageContextMenuTarget = { kind: 'image', value: { url: 'https://example.com/a.png', name: 'a.png' } }
     yield* BrowserHost.mountEffect(ImageLightbox, {
       src: 'https://example.com/a.png',

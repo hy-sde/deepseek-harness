@@ -13,7 +13,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -26,9 +26,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolImagesOwnerProps, ToolTreeProps } from '../src/client/contract/slots.ts'
 import { imageCardModel } from '../src/client/tool/models/image-card-model.ts'
 import { ReadImageRow, readImageToolview } from '../src/client/tool/toolviews/read-image-row.ts'
-import { click } from './native.ts'
+import type { ReadImageRowProps } from '../src/client/tool/toolviews/read-family-row.ts'
+import { click, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -273,14 +274,14 @@ describe('ReadImageRow keyed toolview', () => {
     block: StartedToolCall | ToolResultNode,
     renderSlot?: PropsRenderSlots<'tool.call.images'>['renderSlot'],
     loader: MessageImageLoader = loadImage,
-  ): Parameters<typeof ReadImageRow>[0] => ({
+  ): ReadImageRowProps => ({
     callId: 'c1', toolName: 'read_image',
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile: vi.fn(), renderSlot, loadImage: loader,
-    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     sessionId: SID,
     t,
-  } as unknown as Parameters<typeof ReadImageRow>[0])
+  } as unknown as ReadImageRowProps)
 
   async function mountRow(
     block: StartedToolCall | ToolResultNode,
@@ -292,7 +293,7 @@ describe('ReadImageRow keyed toolview', () => {
     return mount
   }
 
-  const toggleRow = async (view: ComponentMount) => {
+  const toggleRow = async (view: MountHandle) => {
     click(view.container.querySelector('[data-expandable]'))
     await settle()
   }

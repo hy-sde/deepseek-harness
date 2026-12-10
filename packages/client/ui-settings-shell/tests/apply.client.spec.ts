@@ -1,6 +1,8 @@
 /** What the browser half registers, when, and that it all leaves with the fiber. */
 
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -38,12 +40,16 @@ async function bench(served?: string[]) {
   return { ctx, slots: ctx.get('slots') as SlotRegistry, describeSettings, remote }
 }
 
+/** Native occupant: the root declaration needs a component, and these specs never render it. */
+const ShellSpecRoot = Html.component({ name: 'ShellSpecRoot', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 /** The Settings panel's section slot, as its owner declares it. */
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
     children: { 'settings.section': { kind: 'list', scope: 'root' } },
-  } as never, () => null)
+  } as never, ShellSpecRoot as never)
 }
 
 describe('ui-settings-shell apply', () => {

@@ -11,7 +11,8 @@ import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
-type FileMutationRowProps = ToolCallViewProps & ToolFileInjected & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the write, edit and patch rows. */
+export type FileMutationRowProps = ToolCallViewProps & ToolFileInjected & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 const CONTENT_FIELDS = ['content', 'old_string', 'new_string']
 const KILOBYTE = 1024

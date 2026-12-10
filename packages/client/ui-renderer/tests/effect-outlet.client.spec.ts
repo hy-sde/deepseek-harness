@@ -49,7 +49,7 @@ const Probe = Html.component({
   reads: { value: { owner: StoreValue, select: (_model, props) => props.store ?? zero } },
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: h => h.p.class('shares').children(
     `greeting ${String(h.props.greeting)} snapshot ${String(h.reads.value)} localized ${String(h.props.t?.('k'))}`,
   ),
@@ -62,7 +62,7 @@ const PlainProbe = Html.component({
   message: Never,
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: h => h.b.class('label').children(String(h.props.label ?? '')),
 })
 
@@ -73,12 +73,12 @@ const CRASH = Html.component({
   message: Never,
 }).make({
   init: () => ({}),
-  update: () => $.model,
+  update: $ => $.model,
   view: () => { throw new Error('entry boom') },
 })
 
 const C = Html.component({ name: 'SlotC', props: componentProps<object>(), model: Empty, message: Never })
-  .make({ init: () => ({}), update: () => $.model, view: () => null }) as unknown
+  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') }) as unknown
 
 type ErasedRegisterOptions = {
   name: string
@@ -288,13 +288,13 @@ describe('SlotOutlet', () => {
     let bump: (by: number) => void = () => {}
     const ActionProbe = Html.component({
       name: 'OutletActionProbe',
-      props: componentProps<{ store?: Atom.Atom<{ n: number }>; actions?: { bump: (by: number) => void } }>(),
+      props: componentProps<{ store: Atom.Atom<{ n: number }>; actions?: { bump: (by: number) => void } }>(),
       model: Empty,
       message: Never,
       reads: { value: { owner: CountValue, select: (_model, props) => props.store } },
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         bump = (value) =>{  h.props.actions!.bump(value) }
         return h.p.class('value').children(String(h.reads.value))
@@ -331,7 +331,7 @@ describe('slot authorization', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         captured = h.props.renderSlot
         return h.div.children(captured(h, 't.outlet', {}) as never)
@@ -371,7 +371,7 @@ describe('slot authorization', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         captured = h.props.renderSlot
         return h.div
@@ -398,7 +398,7 @@ describe('slot authorization', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.b.class('owner').children(String(h.props.tag ?? '')),
     })
     register({ name: 'root' }, OwnerProbe)

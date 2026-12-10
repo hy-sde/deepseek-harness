@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 /** ReferenceChip visual face: icon selection per appearance, trigger marker fallback, invalid styling. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { ReferenceChip } from '../src/client/input/editor/ReferenceChip.ts'
-import { mountNative, type NativeMount } from './native-harness.ts'
+import { ReferenceChip, type ReferenceChipProps } from '../src/client/input/editor/ReferenceChip.ts'
+import { mountComponent, type MountHandle } from './native.ts'
 
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
 })
 
-async function chip(props: Parameters<typeof ReferenceChip>[1]['props']) {
-  const mount = await mountNative(ReferenceChip, { ...props })
+async function chip(props: ReferenceChipProps) {
+  const mount = await mountComponent(ReferenceChip as never, props)
   mounts.push(mount)
   return mount
 }

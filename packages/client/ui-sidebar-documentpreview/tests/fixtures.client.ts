@@ -23,7 +23,7 @@ import type { TextStore } from '../src/client/store.ts'
 import type { DocumentPreviewProps } from '../src/client/contract/document.ts'
 import { TextBody } from '../src/client/text/TextBody.ts'
 import { textBodyDefinition } from '../src/client/text/index.ts'
-import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
+import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { Html } from '@effect/ui/html'
 import type { View } from '@effect/ui'
@@ -52,6 +52,19 @@ export function page(offset: number, lines: readonly string[], eof: boolean, ver
 /** One failed page read. */
 export function failure(code: string, details: Record<string, unknown> = {}): RemoteResult<WorkspaceFileText> {
   return { ok: false, error: { code, message: 'boom', details } as unknown as RemoteFailure }
+}
+
+/**
+ * Type one spec's slot stub as the render seat the composed props declare: a
+ * key the stub leaves out renders no child, an absence the seat's return type
+ * cannot spell, so the cast sits here once instead of at every stub.
+ * @param stub - renders one slot key, or null to leave that key unrendered.
+ * @returns the renderSlot seat of {@link TextPreviewProps}.
+ */
+export function slotStub(
+  stub: (h: Html.H<never>, key: string, owner: unknown, opts?: { readonly entryKey?: string }) => View.Content<never> | null,
+): TextPreviewProps['renderSlot'] {
+  return stub as TextPreviewProps['renderSlot']
 }
 
 /** Key-echoing translate that also shows its parameters. */
@@ -137,12 +150,12 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
     },
   })
   tabInfoSource.set(info({ revision: 1 }, ADDRESS, 'notes.md'))
-  const defaultSlot: TextPreviewProps['renderSlot'] = (h, key, owner) =>
+  const defaultSlot = slotStub((h, key, owner) =>
     key === 'sidebar.right.tab.document'
       ? h.div.attr('data-body', '').children(TextBody(h, { props: { ...owner as DocumentPreviewProps } }))
       : key === 'sidebar.right.tab.document.action'
         ? null
-        : h.div.attr('data-slot', key).attr('data-slot-path', (owner as { absolutePath?: string }).absolutePath ?? '')
+        : h.div.attr('data-slot', key).attr('data-slot-path', (owner as { absolutePath?: string }).absolutePath ?? ''))
   const props = (overrides: Partial<PropsInput> = {}): TextPreviewProps => {
     const navigation = overrides.navigation ?? { revision: 1 }
     const contentId = overrides.contentId ?? ADDRESS

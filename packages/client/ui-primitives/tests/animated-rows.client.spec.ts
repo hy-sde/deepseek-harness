@@ -52,7 +52,7 @@ afterEach(() => {
 
 const Rows = Html.component({
   name: 'AnimatedRowsFixture',
-  props: componentProps<{ keys: readonly string[]; ready: boolean; resetKey: string; suffix?: string }>(),
+  props: componentProps<{ keys: readonly string[]; ready: boolean; resetKey: string; suffix?: string | undefined }>(),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -67,7 +67,7 @@ const Rows = Html.component({
       ready: h.props.ready,
       resetKey: h.props.resetKey,
     }, h.props.keys.map(key => h.div.key(key).attr('data-row-key', key).attr('role', 'treeitem')
-      .style({ opacity: 1 }).children(`${key}${h.props.suffix ?? ''}`))),
+      .style({ opacity: '1' }).children(`${key}${h.props.suffix ?? ''}`))),
   ),
 })
 
@@ -264,7 +264,7 @@ describe('AnimatedRows', () => {
         AnimatedRows(h, {
           className: 'rows', role: 'tree', label: 'Sessions', rowKeys: h.props.keys, ready: true, resetKey: 'manual',
         }, h.props.keys.map(key => h.div.key(key).attr('data-row-key', key).attr('role', 'treeitem')
-          .style({ opacity: 1 }).children(key))),
+          .style({ opacity: '1' }).children(key))),
       ),
     })
     const root = yield* BrowserHost.mountEffect(Shifted, { keys: ['a', 'b', 'c', 'd', 'e', 'f'], top: 0 }, container)

@@ -3,7 +3,7 @@ import type { SessionLiveEventEntry } from '@deepseek-ai/dsh-api-session-control
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type {
-  ChatConversationViewNode, ChatSnapshot, ConversationNode, StartedToolCall, ToolResultNode,
+  ChatNode, ChatSnapshot, ConversationNode, StartedToolCall, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 
 function jsonFixture(value: unknown): JsonValue {
@@ -17,7 +17,7 @@ export function toolChatSnapshot(
   running: readonly StartedToolCall[] = [],
 ): ChatSnapshot {
   const roots = [...settled.filter(node => node.kind === 'tool-result'), ...running]
-  const nodes: ChatConversationViewNode[] = roots.map(root => ({
+  const nodes: ChatNode[] = roots.map(root => ({
     key: `tool:${root.callId}`,
     kind: 'tool-call',
     id: root.callId,

@@ -80,7 +80,7 @@ const AppRoot = Html.component({
 }).make({
   init: () => null,
   update: $ => $.model,
-  view: h => h.props.renderSlot(h as never, 'main', {}, { entryKey: 'conversation' }),
+  view: h => h.props.renderSlot(h, 'main', {}, { entryKey: 'conversation' }),
 })
 
 const LAYOUT_CHILDREN = {
@@ -192,14 +192,14 @@ describe('keyed toolview hole through the real machinery', () => {
       await b.runtime.sessions.setProjection(SID, 'workingDirectory', '/w/moved')
       // The owner re-renders after the projection moves, as the render site does;
       // the row then resolves the gesture target against the current directory.
-      await view.setProps(readOwner() as never)
+      view.setProps(readOwner() as never)
       await settle()
       const file = [...view.container.querySelectorAll('button')].find(element => element.textContent === 'src/a.ts')
       expect(file).toBeTruthy()
       file!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 34 }))
       expect(opened).toHaveBeenLastCalledWith({ kind: 'file', value: { sessionId: SID, path: '/w/moved/src/a.ts', line: 42 } }, { x: 12, y: 34 })
       await b.runtime.sessions.setProjection(SID, 'workingDirectory', null)
-      await view.setProps(readOwner() as never)
+      view.setProps(readOwner() as never)
       await settle()
       const restored = [...view.container.querySelectorAll('button')].find(element => element.textContent === 'src/a.ts')
       restored!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }))

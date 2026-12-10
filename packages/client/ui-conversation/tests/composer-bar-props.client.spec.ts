@@ -1,13 +1,29 @@
 import { expect, expectTypeOf, it, vi } from 'vitest'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerBarInjected, ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotCore, type ChildrenDecl, type PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+
+/** Native root frame that renders the composer bar seat it declares. */
+const RootFrame = Html.component({
+  name: 'ComposerBarPropsRootFrame',
+  props: componentProps<PropsRenderSlots<'conversation.composer.bar'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.props.renderSlot(h, 'conversation.composer.bar',
+    { variant: 'composer', occurrence: 'main' }, { entryKey: 'main' }),
+})
 
 it('accepts props supplied by existing composer bar registrations', () => {
   const slots = new SlotCore()
   slots.register({
     name: 'root',
     children: { 'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' } },
-  }, (_props: PropsRenderSlots<'conversation.composer.bar'>) => null)
+  }, RootFrame as never)
 
   const children = {
     'conversation.composer.dock': { kind: 'list', scope: 'session' },
@@ -21,16 +37,24 @@ it('accepts props supplied by existing composer bar registrations', () => {
     'conversation.input.right': { kind: 'list', scope: 'session' },
   } satisfies ChildrenDecl
 
-  const ExistingBar = ({ renderSlot }: ComposerBarProps) => renderSlot('conversation.input.left', {})
+  /** Native bar whose view dispatches the left child it declares. */
+  const ExistingBar = Html.component({
+    name: 'ExistingComposerBar',
+    props: componentProps<ComposerBarProps<keyof typeof children>>(),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null, update: $ => $.model, view: h => h.props.renderSlot(h, 'conversation.input.left', {}),
+  })
   slots.register({
     name: 'conversation.composer.bar',
     locale: 'conversation',
     children,
     inject: vi.fn<() => ComposerBarInjected>(),
-  }, ExistingBar)
+  }, ExistingBar as never)
 
   expect(slots.entries('conversation.composer.bar')[0]?.component).toBe(ExistingBar)
-  expectTypeOf<Parameters<ComposerBarProps['renderSlot']>[0]>().toEqualTypeOf<keyof typeof children>()
+  expectTypeOf<Parameters<ComposerBarProps<keyof typeof children>['renderSlot']>[1]>().toEqualTypeOf<keyof typeof children>()
   expectTypeOf<ComposerBarProps>().not.toHaveProperty('renderSlotChain')
 })
 
@@ -41,6 +65,6 @@ it('dispatches only the children declared by a custom composer bar', () => {
   } satisfies ChildrenDecl
   type Props = ComposerBarProps<keyof typeof children>
 
-  expectTypeOf<Parameters<Props['renderSlot']>[0]>().toEqualTypeOf<'conversation.input.left'>()
-  expectTypeOf<Parameters<Props['renderSlotChain']>[0]>().toEqualTypeOf<'conversation.input.placeholder'>()
+  expectTypeOf<Parameters<Props['renderSlot']>[1]>().toEqualTypeOf<'conversation.input.left'>()
+  expectTypeOf<Parameters<Props['renderSlotChain']>[1]>().toEqualTypeOf<'conversation.input.placeholder'>()
 })

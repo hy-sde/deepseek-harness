@@ -1,116 +1,162 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
-import type { ComponentProps, ReactNode } from 'react'
-import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
+/**
+ * Model-menu detail panes on the native renderer: a contributed root option
+ * opens its keyed pane under that pane's title, the pane and the root option
+ * share the menu controls (locked while a model save is pending), and Escape,
+ * Tab and an outside press leave the pane the way the menu closes.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ModelMenuControls, ModelMenuOptions } from '../src/client/slots.ts'
 import type { ModelDirectoryState } from '../src/client/directory.ts'
-import { ModelSelect } from '../src/client/ModelSelect.tsx'
+import { ModelSelect } from '../src/client/ModelSelect.ts'
 import { en } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+const t = makeTranslate(en)
 
-function setup(autoFocus = true, extraOption?: ReactNode) {
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+})
+
+async function press(target: EventTarget, key: string, init: KeyboardEventInit = {}): Promise<boolean> {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  await settle()
+  return event.defaultPrevented
+}
+
+const PANE_TITLE = 'Fixture settings'
+
+/** The owner share each contributed seat received on its latest render. */
+interface Shares {
+  options?: ModelMenuOptions
+  pane?: ModelMenuControls
+  entryKey?: string | undefined
+}
+
+/**
+ * Mount the seat with a contributed root option and its keyed pane.
+ * @returns the mount, its directory store, and the latest owner shares.
+ */
+async function mountSeat() {
   const directory = createSnapshotStore<ModelDirectoryState>({
     current: { provider: 'fixture', model: 'fixture' }, routable: true,
     groups: [{ id: 'fixture', name: 'Fixture', models: [{ id: 'fixture', name: 'Fixture' }] }],
     failures: [], status: 'ready', pending: null, error: null,
   })
+  const shares: Shares = {}
   const change = vi.fn()
   const select = vi.fn()
-  const renderSlot: ComponentProps<typeof ModelSelect>['renderSlot'] = (name, owner, options) => {
-    if (name === 'conversation.input.model.options') {
-      const controls = owner as object as OwnerOf<'conversation.input.model.options'>
-      return <><button type="button" role="menuitem" data-model-menu-pane="fixture" disabled={controls.locked}
-        onClick={() => { controls.openPane({ key: 'fixture', title: 'Fixture settings' }) }}>Fixture settings</button>{extraOption}</>
-    }
-    if (name === 'conversation.input.model.pane') {
-      const controls = owner as object as OwnerOf<'conversation.input.model.pane'>
-      expect(options?.entryKey).toBe('fixture')
-      return <><button type="button" role="switch" aria-checked="false" disabled={controls.locked}
-        autoFocus={autoFocus} onClick={change}>Fixture setting</button><p>Fixture explanation</p></>
-    }
-    return options?.fallback ?? null
+  const load = vi.fn()
+  const view = await mountComponent(ModelSelect as never, {
+    t,
+    available: true,
+    locked: false,
+    sources: { directory },
+    load,
+    select,
+    resolveText: (text: string | { en?: string }) => typeof text === 'string' ? text : text.en ?? '',
+    renderSlot: (h: Html.H<never>, key: string, owner: object, opts?: { fallback?: View.Content<never>; entryKey?: string }) => {
+      if (key === 'conversation.input.model.options') {
+        shares.options = owner as ModelMenuOptions
+        return h.button.attr('type', 'button').attr('role', 'menuitem')
+          .attr('data-model-menu-pane', 'fixture').children(PANE_TITLE) as View.Content<never>
+      }
+      if (key === 'conversation.input.model.pane') {
+        shares.pane = owner as ModelMenuControls
+        shares.entryKey = opts?.entryKey
+        return h.span.children(
+          h.button.attr('type', 'button').attr('role', 'switch').attr('aria-checked', 'false')
+            .children('Fixture setting'),
+          h.p.children('Fixture explanation'),
+        ) as View.Content<never>
+      }
+      return opts?.fallback ?? null
+    },
+  } as never)
+  mounts.push(view)
+  await settle()
+  const open = async (): Promise<void> => {
+    const trigger = view.container.querySelector('button')
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('no trigger')
+    trigger.click()
+    await settle()
   }
-  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={select}
-    resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={renderSlot} />)
-  const trigger = screen.getByRole('button', { name: /^Select model/ })
-  fireEvent.click(trigger)
-  return { trigger, change, select, directory }
+  const openPane = async (): Promise<void> => {
+    shares.options!.openPane({ key: 'fixture', title: PANE_TITLE })
+    await settle()
+  }
+  return { view, directory, shares, change, select, load, open, openPane }
 }
 
-it('dispatches a keyed page and returns focus to its invoking summary on Escape', () => {
-  const { trigger, change, select } = setup()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  const toggle = screen.getByRole('switch')
-  expect(document.activeElement).toBe(toggle)
-  expect(screen.getByRole('group', { name: 'Fixture settings' })).toBeTruthy()
-  fireEvent.blur(toggle, { relatedTarget: null })
-  expect(screen.getByText('Fixture explanation')).toBeTruthy()
-  // Explanation text keeps its default press so it stays selectable.
-  expect(fireEvent.mouseDown(screen.getByText('Fixture explanation'))).toBe(true)
-  fireEvent.keyDown(toggle, { key: 'Escape' })
-  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  expect(screen.queryByRole('switch')).toBeNull()
-  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  expect(change).not.toHaveBeenCalled()
-  expect(select).not.toHaveBeenCalled()
-})
+describe('model menu detail pane', () => {
+  it('opens the keyed pane under its title and returns to the root menu on Escape', async () => {
+    const seat = await mountSeat()
+    await seat.open()
+    expect(seat.view.container.querySelector('[data-model-menu-pane="fixture"]')?.textContent).toBe(PANE_TITLE)
+    await seat.openPane()
+    expect(seat.shares.entryKey).toBe('fixture')
+    const surface = seat.view.container.querySelector<HTMLElement>('[data-model-menu][role="group"]')
+    expect(surface).not.toBeNull()
+    expect(surface!.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
+    expect(surface!.textContent).toContain('Fixture explanation')
 
-it('keeps focus on the page surface when the page places none, so Escape still returns', () => {
-  setup(false)
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  const surface = screen.getByRole('group', { name: 'Fixture settings' })
-  expect(document.activeElement).toBe(surface)
-  fireEvent.keyDown(surface, { key: 'Escape' })
-  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-})
+    await press(seat.view.container.querySelector('[role="switch"]')!, 'Escape')
+    expect(seat.view.container.querySelector('[role="switch"]')).toBeNull()
+    // The root menu is back: its model cell plus the contributed option.
+    expect(seat.view.container.querySelectorAll('[role="menuitem"]')).toHaveLength(2)
+    // A second Escape closes the menu itself.
+    await press(seat.view.container.querySelector('[role="menuitem"]')!, 'Escape')
+    expect(seat.view.container.querySelector('[data-model-menu]')).toBeNull()
+    expect(seat.change).not.toHaveBeenCalled()
+    expect(seat.select).not.toHaveBeenCalled()
+  })
 
-it('closes a detail pane on an outside touch press that dispatches no mousedown', () => {
-  const { trigger } = setup()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  fireEvent.blur(screen.getByRole('switch'), { relatedTarget: null })
-  fireEvent.pointerDown(screen.getByText('Fixture explanation'))
-  expect(trigger.getAttribute('aria-expanded')).toBe('true')
-  fireEvent.pointerDown(document.body)
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
-})
+  it('closes the menu and returns focus to the trigger on Tab from a pane', async () => {
+    const seat = await mountSeat()
+    await seat.open()
+    await seat.openPane()
+    await press(seat.view.container.querySelector('[role="switch"]')!, 'Tab')
+    expect(seat.view.container.querySelector('[data-model-menu]')).toBeNull()
+    expect(document.activeElement).toBe(seat.view.container.querySelector('button'))
+    expect(seat.change).not.toHaveBeenCalled()
+  })
 
-it.each([false, true])('closes a detail pane on Tab without changing its setting (shift: %s)', async (shiftKey) => {
-  const { trigger, change } = setup()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  fireEvent.keyDown(screen.getByRole('switch'), { key: 'Tab', shiftKey })
-  await act(async () => {})
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  expect(document.activeElement).toBe(trigger)
-  expect(change).not.toHaveBeenCalled()
-})
+  it('closes a pane on an outside press and keeps it for a press inside', async () => {
+    const seat = await mountSeat()
+    await seat.open()
+    await seat.openPane()
+    const explanation = [...seat.view.container.querySelectorAll('p')]
+      .find(node => node.textContent === 'Fixture explanation')
+    expect(explanation).toBeDefined()
+    explanation!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await settle()
+    expect(seat.view.container.querySelector('[role="switch"]')).not.toBeNull()
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await settle()
+    expect(seat.view.container.querySelector('[data-model-menu]')).toBeNull()
+  })
 
-it('keeps the default press on focusable plugin options that are not buttons', () => {
-  const { trigger } = setup(true, <>
-    <div tabIndex={0} data-testid="tabbable"><span>Tabbable option</span></div>
-    <a href="#fixture">Fixture link</a>
-    <span>Plain option text</span>
-  </>)
-  const tabbable = screen.getByTestId('tabbable')
-  // true = default kept, so the browser can move focus to the control.
-  expect(fireEvent.mouseDown(screen.getByText('Tabbable option'))).toBe(true)
-  expect(fireEvent.mouseDown(screen.getByRole('link', { name: 'Fixture link' }))).toBe(true)
-  // Non-focusable option content still keeps the current focus.
-  expect(fireEvent.mouseDown(screen.getByText('Plain option text'))).toBe(false)
-  act(() => { tabbable.focus() })
-  expect(document.activeElement).toBe(tabbable)
-  expect(trigger.getAttribute('aria-expanded')).toBe('true')
-})
-
-it('keeps the baseline model-save lock on both summary and detail controls', () => {
-  const { directory } = setup()
-  act(() => { directory.update((state) => { state.pending = { provider: 'fixture', model: 'fixture' } }) })
-  expect(screen.getByRole('menuitem', { name: 'Fixture settings' }).hasAttribute('disabled')).toBe(true)
-  act(() => { directory.update((state) => { state.pending = null }) })
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
-  act(() => { directory.update((state) => { state.pending = { provider: 'fixture', model: 'fixture' } }) })
-  expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+  it('locks the contributed controls while a model save is pending', async () => {
+    const seat = await mountSeat()
+    await seat.open()
+    expect(seat.shares.options!.locked).toBe(false)
+    seat.directory.update((snapshot) => { snapshot.pending = { provider: 'fixture', model: 'fixture' } })
+    await settle()
+    expect(seat.shares.options!.locked).toBe(true)
+    seat.directory.update((snapshot) => { snapshot.pending = null })
+    await settle()
+    await seat.openPane()
+    expect(seat.shares.pane!.locked).toBe(false)
+    seat.directory.update((snapshot) => { snapshot.pending = { provider: 'fixture', model: 'fixture' } })
+    await settle()
+    expect(seat.shares.pane!.locked).toBe(true)
+  })
 })

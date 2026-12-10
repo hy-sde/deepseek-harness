@@ -54,7 +54,7 @@ const absentBinding: StandardSourceBinding = { key: undefined, sources: {}, keye
 function bindingOf(
   key: string,
   props: Record<string, unknown> = {},
-  sources: Record<string, Source<unknown>> = {},
+  sources: Record<string, { getSnapshot: () => unknown; subscribe: (listener: () => void) => () => void }> = {},
 ): StandardSourceBinding & { ctx: Context } {
   return { key, ctx: new Context(), sources, keyedSources: {}, props }
 }
@@ -202,7 +202,7 @@ describe('standard sources', () => {
       reads: { greeting: { owner: GreetingRead, select: (_model, props) => props.sources.greeting } },
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         renders += 1
         return h.p.class('greeting').children(h.reads.greeting)
@@ -239,9 +239,9 @@ describe('standard sources', () => {
       props: {},
     })
     host.declare('k.single', { kind: 'single', scope: 'root' })
-    const BadgeFirst = atomRead('CoreBadgeFirst', (value: string) => value)
-    const BadgeSecond = atomRead('CoreBadgeSecond', (value: string) => value)
-    const NameRead = atomRead('CoreName', (value: string) => value)
+    const BadgeFirst = atomRead('CoreBadgeFirst', (value: string | undefined) => value)
+    const BadgeSecond = atomRead('CoreBadgeSecond', (value: string | undefined) => value)
+    const NameRead = atomRead('CoreName', (value: string | undefined) => value)
     const Probe = Html.component({
       name: 'CoreKeyedProbe',
       props: componentProps<{
@@ -259,7 +259,7 @@ describe('standard sources', () => {
       },
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.p.class('badges').children(`${String(h.reads.first)}|${String(h.reads.second)}|${String(h.reads.name)}`),
     })
     host.add('k.single', { component: Probe })
@@ -293,7 +293,7 @@ describe('inject compartments', () => {
       reads: { badge: { owner: BadgeRead, select: (_model, props) => props.sources.badge } },
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         injected = h.props
         return h.p.class('injected').children(`${String(h.props.plain)}:${h.reads.badge}`)
@@ -333,7 +333,7 @@ describe('session bindings', () => {
       reads: { session: { owner: SessionRead, select: (_model, props) => props.sources.session } },
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.p.class('session').children(`${String(h.props.sessionId)}:${h.reads.session}`),
     })
     host.add('k.session', { component: Probe })
@@ -376,7 +376,7 @@ describe('session bindings', () => {
       message: Never,
     }).make({
       init: () => { incarnation += 1; return {} },
-      update: () => $.model,
+      update: $ => $.model,
       view: (h) => {
         const current = incarnation
         if (mounts.at(-1) !== String(current)) mounts.push(String(current))
@@ -416,7 +416,7 @@ describe('hoc layers', () => {
     message: Never,
   }).make({
     init: () => ({}),
-    update: () => $.model,
+    update: $ => $.model,
     view: h => h.section.class('layer').attr('data-layer', name).children(
       h.props.children as never,
     ),
@@ -435,7 +435,7 @@ describe('hoc layers', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.b.class('content').children('content'),
     })
     const Root = Html.component({
@@ -445,7 +445,7 @@ describe('hoc layers', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.renderSlot(h, 'k.hoc', {}, { children: Doctrine(h, { key: 'content', props: {} }) }) as never,
       ),
@@ -477,7 +477,7 @@ describe('hoc layers', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.renderSlot(h, 'k.hoc.keyed', {}, { entryKey: 'goal', children: h.text('x') }) as never,
       ),
@@ -517,7 +517,7 @@ describe('session area', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.SessionArea(h as Html.H<never>, {
           owner: {},
@@ -550,7 +550,7 @@ describe('session area', () => {
       message: Never,
     }).make({
       init: () => ({}),
-      update: () => $.model,
+      update: $ => $.model,
       view: h => h.div.children(
         h.props.SessionArea(h, { owner: {}, children: (bodyH: Html.H<never>) => bodyH.div.children() }) as never,
       ),
@@ -578,7 +578,7 @@ describe('inline anchors', () => {
       props: componentProps<object>(),
       model: Schema.Struct({}),
       message: Never,
-    }).make({ init: () => ({}), update: () => $.model, view: () => null })
+    }).make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') })
     host.add('k.inline', { component: Empty })
     host.add('k.single', { component: Empty })
     const runtime = new NativeSlots(host.host)

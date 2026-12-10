@@ -48,7 +48,7 @@ async function click(element: Element) {
 }
 
 async function renderTable(options: Parameters<typeof tableProps>[0] = {}) {
-  return mountComponent(TrajectoryTable, tableProps(options))
+  return mountComponent(TrajectoryTable as never, tableProps(options))
 }
 
 function failedCell(name: string, texts: readonly string[], nested: boolean): TrajectoryCellProps {
@@ -223,7 +223,8 @@ describe('PTC trajectory inspector', async () => {
     const ui = within(view.container)
     await click(ui.getByRole('row', { name: /run_code Read/ }))
     expect(ui.getByRole('tabpanel').textContent).toContain('Running…')
-    await view.setProps(tableProps({ cell: { ...CELL, isError: true, outputDetail: 'Error: execution failed\nCaptured output:\nstep one' } }))
+    view.setProps(tableProps({ cell: { ...CELL, isError: true, outputDetail: 'Error: execution failed\nCaptured output:\nstep one' } }))
+    await settle()
     expect(ui.getByRole('tabpanel').textContent).toContain('Failed')
     expect(ui.getByRole('tabpanel').textContent).toContain('Error: execution failed\nCaptured output:\nstep one')
   })
@@ -233,7 +234,8 @@ describe('PTC trajectory inspector', async () => {
     const ui = within(view.container)
     await click(ui.getByRole('row', { name: /run_code Read/ }))
     expect(ui.getByRole('tree', { name: 'Result JSON' }).textContent).toContain('passed:12')
-    await view.setProps(tableProps({ cell: { ...CELL, inputDetail: '{"code":3}' } }))
+    view.setProps(tableProps({ cell: { ...CELL, inputDetail: '{"code":3}' } }))
+    await settle()
     expect(ui.getByRole('tab', { name: 'Payload' })).toBeTruthy()
     expect(ui.queryByRole('tab', { name: 'Code' })).toBeNull()
     expect(ui.getByRole('tree', { name: 'Payload JSON' }).textContent).toContain('code:3')

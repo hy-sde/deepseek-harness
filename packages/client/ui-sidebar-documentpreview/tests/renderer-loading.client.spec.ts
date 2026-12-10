@@ -6,10 +6,10 @@ import { Effect, Queue, Schema, Stream } from 'effect'
 import { expect, it, vi } from 'vitest'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DocumentContent } from '../src/client/contract/document.ts'
-import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
+import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import { TextPreview } from '../src/client/document/TextPreview.ts'
 
-import { harness, settle, TAB_ID } from './fixtures.client.ts'
+import { harness, settle, slotStub, TAB_ID } from './fixtures.client.ts'
 import { mountNative, until } from './native.ts'
 
 const Message = UiSchema.TaggedEnum({ Loaded: { text: Schema.String, version: Schema.String, revision: Schema.Number } })
@@ -40,7 +40,7 @@ function customBody(read: (signal: AbortSignal) => Promise<{ text: string; versi
   return Html.component({
     name: 'CustomBody',
     props: componentProps<{ content: DocumentContent }>(),
-    model: componentProps<{ text: string | undefined; revision: number | undefined }>(),
+    model: Schema.Struct({ text: Schema.UndefinedOr(Schema.String), revision: Schema.UndefinedOr(Schema.Number) }),
     message: Message,
   }).make({
     init: () => ({ text: undefined, revision: undefined }),
@@ -51,7 +51,7 @@ function customBody(read: (signal: AbortSignal) => Promise<{ text: string; versi
     },
     view: (h, model) => {
       const request = h.props.content.kind === 'renderer' ? h.props.content : undefined
-      if (request === undefined) return null
+      if (request === undefined) return h.span.attr('hidden', '')
       const shown = model.revision === request.revision ? model.text : undefined
       return h.div.onMount(Watch({ request })).children(shown ?? 'Loading custom content')
     },
@@ -64,7 +64,7 @@ function preview(h: ReturnType<typeof harness>, read: (signal: AbortSignal) => P
   const Body = customBody(read)
   return mountNative(TextPreview, h.props({
     definitions: [custom],
-    renderSlot: (hh, key, owner) => key === 'sidebar.right.tab.document' ? Body(hh, { props: { content: (owner as { content: DocumentContent }).content } }) : null,
+    renderSlot: slotStub((hh, key, owner) => key === 'sidebar.right.tab.document' ? Body(hh, { props: { content: (owner as { content: DocumentContent }).content } }) : null),
   }))
 }
 

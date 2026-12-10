@@ -1,21 +1,20 @@
 // @vitest-environment jsdom
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { Atom } from 'effect/reactivity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { FileReference, FolderReference } from '../src/client/FileReference.ts'
+import { FileReference, FolderReference, type FileReferenceProps } from '../src/client/FileReference.ts'
 import { en } from '../src/client/locales.ts'
 import type { PathPresence } from '../src/client/path-presence.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-type Props = Parameters<typeof FileReference>[0]
+type Props = FileReferenceProps
 
 const mounts: ComponentMount[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
-
-const SOURCE = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Let the renderer and the subscription's scheduler fibers both run. */
 async function flush(): Promise<void> {
@@ -25,11 +24,11 @@ async function flush(): Promise<void> {
 }
 
 function presenceSources(presence: Record<string, PathPresence | undefined>): Props['keyedSources']['pathPresence'] {
-  const sources = new Map<string, typeof SOURCE>()
+  const sources = new Map<string, Atom.Atom<PathPresence | undefined>>()
   return (path: string) => {
     let source = sources.get(path)
     if (source === undefined) {
-      source = { getSnapshot: () => presence[path], subscribe: () => () => {} }
+      source = Atom.make(presence[path])
       sources.set(path, source)
     }
     return source

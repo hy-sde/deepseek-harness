@@ -107,7 +107,7 @@ describe('Subagent model selection fields', () => {
     })
 
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByText('Alpha API', { exact: true })).toBeTruthy()
+    expect(screen.getByText('Alpha API')).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: /Fast/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /Deep/ }))
     expect(actions.toggleModel).toHaveBeenCalledWith('alpha\0fast')

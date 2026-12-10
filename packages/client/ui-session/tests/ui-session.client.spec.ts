@@ -38,6 +38,9 @@ const sessionId = (value: string): SessionId => value as SessionId
 
 const roots: Context[] = []
 
+/** The controller members this bench drives; UiSession reads no other. */
+type SessionsDouble = Pick<ISessions, 'list' | 'create' | 'binding' | 'retainInfo'>
+
 function createSessionsBench(ctx: Context): SessionsBench {
   roots.push(ctx)
   const list = createSnapshotStore<SessionListState>({
@@ -61,15 +64,15 @@ function createSessionsBench(ctx: Context): SessionsBench {
   const createSession = vi.fn<ISessions['create']>(async options =>
     options?.sessionId ?? sessionId(`created-${String(options?.workspaceId ?? 'none')}`))
   const retainInfo = vi.fn<ISessions['retainInfo']>(id => retainSource(id))
-  const sessions = {
+  const sessions: SessionsDouble = {
     list,
     create: createSession,
     binding: resolveBinding,
     retainInfo,
-  } as ISessions
+  }
 
   return {
-    sessions,
+    sessions: sessions as ISessions,
     list,
     resolveBinding,
     createSession,

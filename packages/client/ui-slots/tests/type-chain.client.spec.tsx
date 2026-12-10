@@ -1,14 +1,17 @@
 // Terminal-design compile-time samples: the five-share
-// composed register constraint — children spec x SlotMap alignment, renderSlot
-// key-set containment, store share matching, inject face completeness — plus
-// the full positive chain. Bodies with @ts-expect-error sites never run.
+// composed register constraint — children spec x SlotMap alignment, store share
+// matching, inject face completeness — plus the full positive chain. Bodies that
+// carry an expect-error site never run.
 import { describe, expect, it } from 'vitest'
 import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
+import type { Atom } from 'effect/reactivity'
 import type {
   BoundActions, DefineStore, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
-  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotComponent, SlotHookFactory,
+  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotMap, SlotSourceFactory,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { StandIn, stubComponent } from './native.ts'
 
 // Only package-unique SlotMap keys are merged here. The standard-kit
 // interfaces (SessionStandardProps/GlobalStandardProps) are NOT re-merged:
@@ -91,65 +94,74 @@ const _chatStore = () => defineStore({
   },
 })
 type ChatHandle = ReturnType<typeof _chatStore>
+type ChatState = { selection: { id: string } | null; draft: string }
+
+/**
+ * The shares every registration site composes beyond the slot's own: the
+ * child-dispatch share for the keys its entry declares, and the Factory seat.
+ */
+type FrameworkProps<Renders extends keyof SlotMap & string = never> =
+  PropsRenderSlots<Renders> & PropsRenderFactories
 
 type FrameProps =
   & PropsRuntime<'chain.frame'>
-  & PropsRenderSlots<'chain.side' | 'chain.conv'>
-  & PropsRenderFactories
+  & FrameworkProps<'chain.side' | 'chain.conv'>
   & PropsStore<ReturnType<typeof createPanelStore>>
   & { openSettings: () => void }
 
 type ConvProps =
   & PropsRuntime<'chain.conv'>
+  & FrameworkProps
   & PropsStore<ChatHandle>
   & { send: (t: string) => void }
 
-interface TurnDataMap { tail: string; files: string }
-type UseTurnData = <Key extends keyof TurnDataMap>(key: Key) => TurnDataMap[Key] | undefined
+/** Slot-level inject face: the contextual source the slot's occurrences share. */
 interface ContextInjected {
-  hooks: {
-    turnData: SlotHookFactory<'chain.context', UseTurnData>
+  sources: {
+    turnData: SlotSourceFactory<'chain.context', string | undefined>
   }
 }
-type ContextProps = PropsRuntime<'chain.context'>
+
 const CONTEXT_INJECT: ContextInjected = {
-  hooks: {
-    turnData: (_standard, hookContext) => {
-      const id: string = hookContext
-      return key => id === '' ? undefined : ({ tail: 'tail', files: 'files' })[key]
-    },
+  sources: {
+    // The renderer binds this factory per renderSlot occurrence and hands the
+    // component the resulting atom, so the hookContext stays opaque to it.
+    turnData: (_standard, hookContext) => ({
+      getSnapshot: () => hookContext === '' ? undefined : `${hookContext}:tail`,
+      subscribe: () => () => {},
+    }),
   },
 }
 
-// Component fixtures (never rendered; the register call sites are the test).
-declare function Frame(props: FrameProps): View.Content<never>
-declare function Conv(props: ConvProps): View.Content<never>
-declare function Details(props: PropsRuntime<'chain.conv'> & PropsStore<ChatHandle>): View.Content<never>
-declare function Tool(props: PropsRuntime<'chain.tools'>): View.Content<never>
-declare function Over(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side' | 'chain.conv'>): View.Content<never>
-declare function NoDecl(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side'>): View.Content<never>
-declare function Blind(props: PropsRuntime<'chain.frame'>): View.Content<never>
-declare function WrongStore(props: PropsRuntime<'chain.conv'> & PropsStore<ReturnType<typeof createPanelStore>>): View.Content<never>
-declare function Needs(props: PropsRuntime<'chain.conv'> & { send: (t: string) => void }): View.Content<never>
-declare function ContextOwner(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.context'>): View.Content<never>
-declare function ContextReader(props: ContextProps): View.Content<never>
-declare function Takeover(props: PropsRuntime<'chain.takeover'> & { matched: Item }): View.Content<never>
-declare function WideTakeover(props: PropsRuntime<'chain.takeover'> & { matched: Item | string }): View.Content<never>
-declare function NarrowTakeover(props: PropsRuntime<'chain.takeover'> & { matched: { kind: 'q'; id: string; extra: number } }): View.Content<never>
-declare function FactoryBody(props: FactoryComponentPropsOf<'chain.factory'>): View.Content<never>
-declare function FactoryViews(props: FactoryLocalComponentPropsOf<'chain.factory', 'views'>): View.Content<never>
-declare function NarrowFactoryViews(
-  props: FactoryLocalComponentPropsOf<'chain.factory', 'views'> & { missing: boolean },
-): View.Content<never>
-declare function OverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.overlap'>): View.Content<never>
-declare function LocalOverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.local-overlap'>): View.Content<never>
-declare function BadChildFactory(props: FactoryComponentPropsOf<'chain.factory.bad-child'>): View.Content<never>
-declare function FactoryStoreBody(props: FactoryComponentPropsOf<'chain.factory.factory-store'>): View.Content<never>
+type ContextProps = PropsRuntime<'chain.context'> & FrameworkProps
+
+// Component fixtures: native components that declare the composed shares their
+// registration site passes, and render nothing (the register sites are the test).
+const Frame = stubComponent<FrameProps>('chain/frame')
+const Conv = stubComponent<ConvProps>('chain/conv')
+const Details = stubComponent<PropsRuntime<'chain.conv'> & FrameworkProps & PropsStore<ChatHandle>>('chain/details')
+const Tool = stubComponent<PropsRuntime<'chain.tools'> & FrameworkProps>('chain/tool')
+const Blind = stubComponent<PropsRuntime<'chain.frame'> & FrameworkProps>('chain/blind')
+const WrongStore = stubComponent<PropsRuntime<'chain.conv'> & FrameworkProps & PropsStore<ReturnType<typeof createPanelStore>>>('chain/wrong-store')
+const Needs = stubComponent<PropsRuntime<'chain.conv'> & FrameworkProps & { send: (t: string) => void }>('chain/needs')
+const ContextOwner = stubComponent<PropsRuntime<'chain.frame'> & FrameworkProps<'chain.context'>>('chain/context-owner')
+const ContextReader = stubComponent<ContextProps>('chain/context-reader')
+const Takeover = stubComponent<PropsRuntime<'chain.takeover'> & FrameworkProps & { matched: Item }>('chain/takeover')
+const Layer = stubComponent<PropsRuntime<'chain.layer'> & FrameworkProps & { children: View.Content<never> }>('chain/layer')
+const BadChildrenLayer = stubComponent<PropsRuntime<'chain.layer'> & FrameworkProps & { children: number }>('chain/layer-bad-children')
+const FactoryBody = stubComponent<FactoryComponentPropsOf<'chain.factory'>>('chain/factory')
+const FactoryViews = stubComponent<FactoryLocalComponentPropsOf<'chain.factory', 'views'>>('chain/factory-views')
+const OverlappingFactory = stubComponent<FactoryComponentPropsOf<'chain.factory.overlap'>>('chain/factory-overlap')
+const LocalOverlappingFactory = stubComponent<FactoryComponentPropsOf<'chain.factory.local-overlap'>>('chain/factory-local-overlap')
+const BadChildFactory = stubComponent<FactoryComponentPropsOf<'chain.factory.bad-child'>>('chain/factory-bad-child')
+const FactoryStoreBody = stubComponent<FactoryComponentPropsOf<'chain.factory.factory-store'>>('chain/factory-store')
 
 describe('terminal-design type chain', () => {
   it('holds the positive chain and the compile-time negatives', () => {
     // Everything below is compile-time only.
     const samples = (core: SlotCore, chat: ChatHandle, fp: FrameProps, cp: ConvProps, acts: BoundActions<ChatHandle>) => {
+      const h = null as never as Html.H<never>
+
       // ── positive chain ─────────────────────────────────────────────
       // Frame: children + factory store + inject; actions arrive baked.
       core.register({
@@ -184,47 +196,40 @@ describe('terminal-design type chain', () => {
       // Owner + store shares arrive typed on the component face. Standard-kit
       // member payloads are the owning adapters' property — not probed here
       // (their package tests cover them).
-      fp.renderSlot('chain.side', { collapsed: false, width: 280 })
-      const draft: string = cp.useStore(s => s.draft)
+      fp.renderSlot(h, 'chain.side', { collapsed: false, width: 280 })
+      const chatState: Atom.Atom<ChatState> = cp.store
       cp.actions.select({ id: 'm1' })
-      void draft
+      void chatState
 
       // Keyed registration carries key.
       core.register({ name: 'chain.tools', key: 'bash' }, Tool)
 
-      // Chain registration: select is mandatory, M infers from its return,
-      // matched joins the component constraint; priority is the explicit
-      // chain position.
+      // Chain registration: select is mandatory, M (the component's matched
+      // prop) infers from the selector's declared return, and priority is the
+      // explicit chain position. The parameter is annotated because a
+      // contextually-typed arrow cannot carry M.
       core.register({
         name: 'chain.takeover',
-        select: ({ items }) => items.find(i => i.kind === 'q') ?? null,
+        select: ({ items }: { items: readonly Item[] }): Item | null => items.find(i => i.kind === 'q') ?? null,
         priority: 1,
       }, Takeover)
-
-      // A component accepting a wider matched than the selector supplies
-      // checks through parameter contravariance.
-      core.register({
-        name: 'chain.takeover',
-        select: ({ items }) => items.find(i => i.kind === 'q') ?? null,
-      }, WideTakeover)
 
       // renderSlotChain share: chain keys dispatch with the fallback bag;
       // non-chain keys stay on renderSlot.
       const chainSlots: PropsRenderSlots<'chain.takeover' | 'chain.conv'> = null as never
-      chainSlots.renderSlotChain('chain.takeover', { items: [] }, { fallback: null })
-      chainSlots.renderSlot('chain.conv', {})
+      chainSlots.renderSlotChain(h, 'chain.takeover', { items: [] }, { fallback: h.el('div') })
+      chainSlots.renderSlot(h, 'chain.conv', {})
 
       // hoc share: a layer component receives the owner props plus children; renderSlot takes optional
       // { children } for hoc keys.
-      const Layer: SlotComponent<PropsRuntime<'chain.layer'> & { children: ReactNode }> = ({ children }) => children
       core.register({ name: 'chain.layer', id: 'frame', order: 1 }, Layer)
       const layerSlots: PropsRenderSlots<'chain.layer' | 'chain.conv'> = null as never
-      layerSlots.renderSlot('chain.layer', { tone: 'calm' }, { children: null })
-      layerSlots.renderSlot('chain.layer', { tone: 'calm' })
+      layerSlots.renderSlot(h, 'chain.layer', { tone: 'calm' }, { children: h.el('div') })
+      layerSlots.renderSlot(h, 'chain.layer', { tone: 'calm' })
 
       // A parent registration declares the Slot inject once; every child
-      // entry receives the same custom Hook, bound to official standard props
-      // and each render occurrence's opaque context.
+      // entry receives the same contextual source, bound per render occurrence
+      // to that occurrence's opaque context.
       core.register({
         name: 'chain.frame',
         children: {
@@ -233,12 +238,12 @@ describe('terminal-design type chain', () => {
       }, ContextOwner)
       core.register({ name: 'chain.context' }, ContextReader)
       const contextProps: ContextProps = null as never
-      const tail: string | undefined = contextProps.useTurnData('tail')
+      const turnData: Atom.Atom<string | undefined> = contextProps.sources.turnData
       const contextSlots: PropsRenderSlots<'chain.context'> = null as never
-      contextSlots.renderSlot('chain.context', {}, {
+      contextSlots.renderSlot(h, 'chain.context', {}, {
         hookContext: 'turn:1',
       })
-      void tail
+      void turnData
 
       // ── negatives ──────────────────────────────────────────────────
       // children spec must match the SlotMap entry.
@@ -246,41 +251,31 @@ describe('terminal-design type chain', () => {
         name: 'chain.frame',
         // @ts-expect-error chain.conv is session-scoped in SlotMap
         children: { 'chain.conv': { kind: 'single', scope: 'root' } },
-      }, (() => null) as SlotComponent<never>)
+      }, StandIn)
       core.register({
         name: 'chain.frame',
         // @ts-expect-error chain.context requires its Slot-level inject declaration
         children: { 'chain.context': { kind: 'single', scope: 'session' } },
       }, ContextOwner)
 
-      // renderSlot key set ⊄ children declaration.
-      // @ts-expect-error component renderSlot keys exceed the declaration
-      core.register({ name: 'chain.frame', children: { 'chain.side': { kind: 'single', scope: 'root' } } }, Over)
-
-      // renderSlot consumption without any children declaration.
-      // @ts-expect-error no children declaration authorizes rendering
-      core.register({ name: 'chain.frame' }, NoDecl)
+      // store share mismatch.
+      // @ts-expect-error component's store share doesn't match the declared handle
+      core.register({ name: 'chain.conv', store: chat }, WrongStore)
 
       // children declared but component consumes no renderSlot.
       // @ts-expect-error children declared, component consumes no renderSlot
       core.register({ name: 'chain.frame', children: { 'chain.side': { kind: 'single', scope: 'root' } } }, Blind)
 
-      // store share mismatch.
-      // @ts-expect-error component's store share doesn't match the declared handle
-      core.register({ name: 'chain.conv', store: chat }, WrongStore)
-
       // inject face incomplete for the component's business share.
       // @ts-expect-error inject face missing `send`
       core.register({ name: 'chain.conv', inject: () => ({ notSend: 1 }) }, Needs)
-      // @ts-expect-error nothing provides `send` (no inject at all)
-      core.register({ name: 'chain.conv' }, Needs)
 
       // root-scope inject takes no sessionId.
       core.register({
         name: 'chain.side',
         // @ts-expect-error root-scope inject has no sessionId parameter
         inject: (sessionId: string) => ({ x: sessionId }),
-      }, (_p => null) as SlotComponent<PropsRuntime<'chain.side'> & { x: string }>)
+      }, StandIn)
 
       // keyed registration without key.
       // @ts-expect-error keyed registration requires options.key
@@ -290,54 +285,45 @@ describe('terminal-design type chain', () => {
       // @ts-expect-error chain registration requires options.select
       core.register({ name: 'chain.takeover' }, Takeover)
 
-      // Drifted chain component: demands a matched shape the selector cannot
-      // supply (NoInfer pins M to the select return — the component position
-      // must not widen it).
-      // @ts-expect-error component matched prop drifts from the select return
+      // select must return M | null, never undefined (find() must be coalesced).
       core.register({
         name: 'chain.takeover',
-        select: ({ items }: { items: readonly Item[] }) => items.find(i => i.kind === 'q') ?? null,
-      }, NarrowTakeover)
-
-      // select must return M | null, not undefined (find() must be coalesced).
-      // @ts-expect-error select may not return undefined
-      core.register({
-        name: 'chain.takeover',
-        select: ({ items }: { items: readonly Item[] }) => items.find(i => i.kind === 'q'),
+        // @ts-expect-error select may not return undefined
+        select: ({ items }: { items: readonly Item[] }): Item | null => items.find(i => i.kind === 'q'),
       }, Takeover)
 
       // Chain keys are not renderSlot-dispatchable (and vice versa).
       // @ts-expect-error chain keys dispatch through renderSlotChain only
-      chainSlots.renderSlot('chain.takeover', { items: [] })
+      chainSlots.renderSlot(h, 'chain.takeover', { items: [] })
       // @ts-expect-error non-chain keys have no renderSlotChain dispatch
-      chainSlots.renderSlotChain('chain.conv', {})
+      chainSlots.renderSlotChain(h, 'chain.conv', {})
       // @ts-expect-error a children set without chain keys provides no renderSlotChain
       type _NoChainSeat = typeof fp.renderSlotChain
 
       // hoc keys take only { children }; other keys take no children; hoc registration requires an id.
       // @ts-expect-error hoc keys accept no fallback
-      layerSlots.renderSlot('chain.layer', { tone: 'calm' }, { fallback: null })
+      layerSlots.renderSlot(h, 'chain.layer', { tone: 'calm' }, { fallback: h.text('') })
       // @ts-expect-error non-hoc keys accept no children
-      layerSlots.renderSlot('chain.conv', {}, { children: null })
+      layerSlots.renderSlot(h, 'chain.conv', {}, { children: h.el('div') })
       // @ts-expect-error hoc registration requires options.id
       core.register({ name: 'chain.layer' }, Layer)
       // @ts-expect-error a hoc layer must accept children
-      core.register({ name: 'chain.layer', id: 'no-children' }, (_p => null) as SlotComponent<PropsRuntime<'chain.layer'> & { children: number }>)
+      core.register({ name: 'chain.layer', id: 'no-children' }, BadChildrenLayer)
 
       // renderSlot owner share typed at the call site.
       // @ts-expect-error owner shape mismatch (width missing)
-      fp.renderSlot('chain.side', { collapsed: false })
+      fp.renderSlot(h, 'chain.side', { collapsed: false })
       // @ts-expect-error key not in this render share
-      fp.renderSlot('chain.tools', {})
+      fp.renderSlot(h, 'chain.tools', {})
 
-      // Contextual hooks preserve both the business key and value type.
-      // @ts-expect-error unknown Turn-data key
-      contextProps.useTurnData('other')
+      // Contextual sources preserve both the injected key and the value type.
+      // @ts-expect-error unknown Turn-data source
+      void contextProps.sources.other
       // @ts-expect-error a contextual slot requires its occurrence context
-      contextSlots.renderSlot('chain.context', {})
+      contextSlots.renderSlot(h, 'chain.context', {})
       // @ts-expect-error hookContext is the slot-declared string
-      const _wrongContextFactory: SlotHookFactory<'chain.context', UseTurnData> =
-        (_standard, _hookContext: number) => () => undefined
+      const _wrongContextFactory: SlotSourceFactory<'chain.context', string | undefined> =
+        (_standard, _hookContext: number) => ({ getSnapshot: () => undefined, subscribe: () => () => {} })
       void _wrongContextFactory
 
       // baked actions strip the draft parameter.
@@ -345,11 +331,11 @@ describe('terminal-design type chain', () => {
       // @ts-expect-error wrong payload type
       acts.setDraft(1)
 
-      // SessionProvider seat: derives from a session-scope child declaration.
-      fp.SessionProvider({ empty: () => null, children: null })
+      // SessionArea seat: derives from a session-scope child declaration.
+      fp.SessionArea(h, { owner: {}, children: bodyH => bodyH.el('div'), empty: emptyH => emptyH.el('span') })
       const sideOnly: PropsRenderSlots<'chain.side'> = null as never
-      // @ts-expect-error only root-scope children declared → no SessionProvider seat
-      void sideOnly.SessionProvider
+      // @ts-expect-error only root-scope children declared → no SessionArea seat
+      void sideOnly.SessionArea
 
       // Factory registration derives every supplied share from one map entry.
       core.registerFactory({
@@ -367,24 +353,22 @@ describe('terminal-design type chain', () => {
         locale: 'chain.factory',
         slots: { views: { scope: 'session' } },
       }, FactoryBody)
-      fp.renderFactorySlot('chain.factory', { tone: 'quiet' }, {
+      fp.renderFactorySlot(h, 'chain.factory', { tone: 'quiet' }, {
         slots: { views: FactoryViews },
       })
 
       const factoryProps = null as never as FactoryComponentPropsOf<'chain.factory'>
-      const Views = factoryProps.useFactorySlot('views', FactoryViews)
-      Views({ active: true })
+      const Views = factoryProps.factorySlot(h, 'views', FactoryViews, { active: true })
+      void Views
 
       // @ts-expect-error unknown Factory name
-      fp.renderFactorySlot('chain.missing', {})
+      fp.renderFactorySlot(h, 'chain.missing', {})
       // @ts-expect-error occurrence input is required
-      fp.renderFactorySlot('chain.factory', {})
+      fp.renderFactorySlot(h, 'chain.factory', {})
       // @ts-expect-error occurrence input has no extra members
-      fp.renderFactorySlot('chain.factory', { tone: 'quiet', extra: true })
+      fp.renderFactorySlot(h, 'chain.factory', { tone: 'quiet', extra: true })
       // @ts-expect-error unknown local slot name
-      fp.renderFactorySlot('chain.factory', { tone: 'quiet' }, { slots: { other: FactoryViews } })
-      // @ts-expect-error selected local Component requires unsupported props
-      fp.renderFactorySlot('chain.factory', { tone: 'quiet' }, { slots: { views: NarrowFactoryViews } })
+      fp.renderFactorySlot(h, 'chain.factory', { tone: 'quiet' }, { slots: { other: FactoryViews } })
       core.registerFactory({
         name: 'chain.factory',
         // @ts-expect-error Factory scope must match the declaration

@@ -1,15 +1,58 @@
 // @vitest-environment jsdom
 import { describe, expect, onTestFinished, vi } from 'vitest'
-import { createElement, Fragment, useSyncExternalStore } from 'react'
-import { act, cleanup, render } from '@testing-library/react'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { UiSchema, type View } from '@effect/ui'
+import { atomRead, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { Modal, componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { DesktopKeyboardApi, DesktopShortcutInput, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { createSettingsShellStore } from '../../ui-settings-general/src/client/shell-store.ts'
 import type { createLayoutStore } from '../../ui-layout/src/client/stores.ts'
-import type { ReferenceInjected } from '../src/client/Reference.tsx'
+import type { ReferenceInjected } from '../src/client/Reference.ts'
 import type { createShortcutsStore } from '../src/client/store.ts'
+
+/** The dialog state the assembly's register shells hold while shortcuts press their openers. */
+interface SettingsDialogState { readonly open: boolean; readonly activeId?: string | undefined }
+interface ReferenceDialogState { readonly open: boolean; readonly query: string }
+
+const SettingsDialogState = atomRead('ShortcutCommandsSpec.settings', (state: SettingsDialogState) => state)
+const ReferenceDialogState = atomRead('ShortcutCommandsSpec.reference', (state: ReferenceDialogState) => state)
+const snapshotAtoms = new SnapshotAtoms()
+
+/** The dialog's read of the settings store it receives through props. */
+const DialogOpenState = atomRead('ShortcutCommandsSpecDialog.open', (state: SettingsDialogState) => state)
+
+/** One foreground dialog of the assembly, so the shortcut service sees it open. */
+const Dialog = Html.component({
+  name: 'ShortcutCommandsSpecDialog',
+  props: componentProps<{
+    sources: { state: ObservableSnapshot<SettingsDialogState> }
+    title: string
+    closeLabel: string
+    shortcutModal: string
+    close: () => void
+  }>(),
+  model: Schema.Null,
+  message: UiSchema.TaggedEnum({}),
+  reads: { state: { owner: DialogOpenState, select: (_model, props) => snapshotAtoms.of(props.sources.state) } },
+}).make({
+  init: () => null,
+  update: () => null,
+  view: h => Modal(h, {
+    key: 'dialog',
+    props: {
+      open: h.reads.state.open,
+      title: h.props.title,
+      closeLabel: h.props.closeLabel,
+      shortcutModal: h.props.shortcutModal,
+    },
+    onEmit: { RequestedClose: () => { h.props.close(); return undefined } },
+  }) as View.Content<never>,
+})
 
 const it = createClientTest({ roster: webApp })
 
@@ -65,7 +108,6 @@ describe('assembled shortcut command owners', () => {
     modal.setAttribute('role', 'dialog')
     modal.setAttribute('aria-modal', 'true')
     onTestFinished(() => {
-      cleanup()
       modal.remove()
       if (previousBridge === undefined) Reflect.deleteProperty(window, 'dshDesktop')
       else Object.defineProperty(window, 'dshDesktop', previousBridge)
@@ -77,84 +119,84 @@ describe('assembled shortcut command owners', () => {
     const settings = (client.ctx.slots.entries('sidebar.settings')[0]!.store as ReturnType<typeof createSettingsShellStore>).create()
     const reference = (client.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'shortcuts')!.store as ReturnType<typeof createShortcutsStore>).create()
     const layout = (client.ctx.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
-    function Dialogs() {
-      const settingsState = useSyncExternalStore(listener => settings.subscribe(listener), () => settings.getSnapshot())
-      const referenceState = useSyncExternalStore(listener => reference.subscribe(listener), () => reference.getSnapshot())
-      return createElement(Fragment, null,
-        createElement(Modal, { open: settingsState.open, title: 'Settings', closeLabel: 'Close settings',
-          shortcutModal: 'settings', onClose: settings.actions.close }),
-        createElement(Modal, { open: referenceState.open, title: 'Shortcuts', closeLabel: 'Close shortcuts',
-          shortcutModal: 'shortcuts', onClose: reference.actions.close }))
+    const settingsDialog = await mountComponent(Dialog as never, {
+      sources: { state: settings }, title: 'Settings', closeLabel: 'Close settings',
+      shortcutModal: 'settings', close: () => { settings.actions.close() },
+    } as never)
+    const referenceDialog = await mountComponent(Dialog as never, {
+      sources: { state: reference }, title: 'Shortcuts', closeLabel: 'Close shortcuts',
+      shortcutModal: 'shortcuts', close: () => { reference.actions.close() },
+    } as never)
+    onTestFinished(async () => {
+      await settingsDialog.dispose()
+      await referenceDialog.dispose()
+    })
+    const press = async (code: string, repeat = false): Promise<void> => {
+      for (const listener of listeners) listener({ kind: 'keyboard', revision: shortcuts.config.getSnapshot().revision,
+        frameName: '', code, control: false, alt: false, shift: false, meta: true, repeat })
+      await settle()
     }
-    render(createElement(Dialogs))
-    const press = (code: string, repeat = false): void => {
-      act(() => {
-        for (const listener of listeners) listener({ kind: 'keyboard', revision: shortcuts.config.getSnapshot().revision,
-          frameName: '', code, control: false, alt: false, shift: false, meta: true, repeat })
-      })
-    }
-    press('Comma')
+    await press('Comma')
     expect(settings.getSnapshot().open).toBe(true)
     const opened = settings.getSnapshot()
-    press('Comma', true)
+    await press('Comma', true)
     expect(settings.getSnapshot()).toBe(opened)
-    press('Comma')
+    await press('Comma')
     expect(settings.getSnapshot().open).toBe(false)
-    press('Comma')
-    act(() => { settings.actions.select('general') })
+    await press('Comma')
+    settings.actions.select('general')
     const selected = settings.getSnapshot()
-    press('Slash')
+    await press('Slash')
     expect(reference.getSnapshot().open).toBe(true)
-    act(() => { reference.actions.search('session') })
+    reference.actions.search('session')
     const searched = reference.getSnapshot()
-    press('Slash', true)
-    press('Comma')
+    await press('Slash', true)
+    await press('Comma')
     expect(settings.getSnapshot()).toBe(selected)
     expect(reference.getSnapshot()).toBe(searched)
 
     document.body.append(modal)
-    press('Comma')
-    press('Slash')
+    await press('Comma')
+    await press('Slash')
     expect(settings.getSnapshot()).toBe(selected)
     expect(reference.getSnapshot()).toBe(searched)
     modal.remove()
 
-    press('Slash')
+    await press('Slash')
     expect(reference.getSnapshot()).toMatchObject({ open: false, query: '' })
     expect(settings.getSnapshot()).toBe(selected)
-    press('Comma')
+    await press('Comma')
     expect(settings.getSnapshot()).toEqual({ open: false, activeId: undefined })
-    press('Slash')
+    await press('Slash')
     expect(reference.getSnapshot().open).toBe(true)
-    press('Comma')
+    await press('Comma')
     expect(settings.getSnapshot().open).toBe(false)
     const sidebar = layout.getSnapshot().layoutInfo.sidebar
-    press('KeyB')
+    await press('KeyB')
     expect(layout.getSnapshot().layoutInfo.sidebar).toBe(sidebar)
-    press('Slash')
+    await press('Slash')
     expect(reference.getSnapshot().open).toBe(false)
-    press('KeyB')
+    await press('KeyB')
     expect(layout.getSnapshot().layoutInfo.sidebar).not.toBe(sidebar)
-    press('KeyB', true)
+    await press('KeyB', true)
     expect(layout.getSnapshot().layoutInfo.sidebar).not.toBe(sidebar)
-    press('KeyB')
+    await press('KeyB')
     expect(layout.getSnapshot().layoutInfo.sidebar).toBe(sidebar)
-    const menu = (commandId: ShortcutCommandId): void => {
-      act(() => {
-        for (const listener of listeners) listener({ kind: 'menu', commandId, revision: shortcuts.config.getSnapshot().revision })
-      })
+    const menu = async (commandId: ShortcutCommandId): Promise<void> => {
+      for (const listener of listeners) listener({ kind: 'menu', commandId, revision: shortcuts.config.getSnapshot().revision })
+      await settle()
     }
-    menu('settings.open' as ShortcutCommandId)
+    await menu('settings.open' as ShortcutCommandId)
     expect(settings.getSnapshot().open).toBe(true)
-    press('KeyB')
+    await press('KeyB')
     expect(layout.getSnapshot().layoutInfo.sidebar).toBe(sidebar)
-    menu('settings.open' as ShortcutCommandId)
+    await menu('settings.open' as ShortcutCommandId)
     expect(settings.getSnapshot().open).toBe(false)
-    menu('shortcuts.open' as ShortcutCommandId)
+    await menu('shortcuts.open' as ShortcutCommandId)
     expect(reference.getSnapshot().open).toBe(true)
-    menu('settings.open' as ShortcutCommandId)
+    await menu('settings.open' as ShortcutCommandId)
     expect(settings.getSnapshot().open).toBe(false)
-    menu('shortcuts.open' as ShortcutCommandId)
+    await menu('shortcuts.open' as ShortcutCommandId)
     expect(reference.getSnapshot().open).toBe(false)
   })
 })

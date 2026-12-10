@@ -6,18 +6,17 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { TodoRow, todoToolview } from '../src/client/tool/toolviews/todo-row.ts'
+import { TodoRow, todoToolview, type TodoRowProps } from '../src/client/tool/toolviews/todo-row.ts'
 import { planSummary } from '../src/client/tool/toolviews/plan-summary.ts'
 import { CONVERSATION_NS as NS } from '../src/client/locale.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { click, disclosure, findText } from './native.ts'
+import { click, disclosure, findText, type MountHandle } from './native.ts'
 
-type TodoRowProps = Parameters<typeof TodoRow>[0]
 
 const t: TodoRowProps['t'] = makeTranslate(zh, commonZh)
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -87,7 +86,7 @@ function rowProps(block: TodoRowProps['block']): TodoRowProps {
   } as unknown as TodoRowProps
 }
 
-async function mountRow(block: TodoRowProps['block']): Promise<ComponentMount> {
+async function mountRow(block: TodoRowProps['block']): Promise<ComponentMount<TodoRowProps>> {
   const mount = await mountComponent(TodoRow as never, rowProps(block) as never)
   mounts.push(mount)
   return mount

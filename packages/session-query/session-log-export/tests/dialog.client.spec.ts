@@ -6,6 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SessionLogDownloadController } from '../src/client/controller.ts'
 import { SessionLogDownloadDialog } from '../src/client/Dialog.ts'
+import type { SessionLogDownloadDialogInjected } from '../src/client/Dialog.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from '../src/client/locales.ts'
 
 const SID = 'session-export-dialog' as SessionId
@@ -35,7 +36,7 @@ async function bench(
     name: 'shell.overlay',
     id: 'session-log-download',
     locale: NS,
-    inject: () => ({ sources: { sessionLogDownload: controller.store }, dismiss }),
+    inject: (): SessionLogDownloadDialogInjected => ({ sources: { sessionLogDownload: controller.store }, dismiss }),
   }, SessionLogDownloadDialog)
   const view = runtime.renderSlot('shell.overlay', {})
   return { runtime, locale, controller, dismiss, view }

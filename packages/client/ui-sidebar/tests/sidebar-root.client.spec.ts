@@ -14,7 +14,7 @@ import { fire, getAllByRole, getByRole, getByText, getAllByText, mountComponent,
 
 const t: SidebarRootComponentProps['t'] = makeTranslate({ ...commonEn, ...en })
 
-type RenderSlot = (h: Html.H<never>, key: string, owner: object, opts?: { readonly fallback?: View.Content<never> }) => View.Content<never>
+type RenderSlot = (h: Html.H<never>, key: string, owner: object, opts?: { readonly fallback?: View.Content<never> }) => View.Content<never> | null
 
 const PANELS: readonly SidebarPanelMetadata[] = [
   { id: 'chat' as never, order: 0, label: 'Chat' },

@@ -1,7 +1,7 @@
 // Dynamic-key escape hatches and untouched-key behavior of the terminal core.
 import { describe, expect, it } from 'vitest'
-import type { SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { StandIn } from './native.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -11,20 +11,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-const Comp: SlotComponent<object> = () => null
-
 describe('dynamic-key escape hatch', () => {
   it('specDynamic reads wide-typed specs for string keys; undefined while undeclared', () => {
     const core = new SlotCore()
     expect(core.specDynamic('dynamic.a')).toBeUndefined()
-    core.register({ name: 'root', children: { 'dynamic.a': { kind: 'single', scope: 'root' } } }, Comp as never)
+    core.register({ name: 'root', children: { 'dynamic.a': { kind: 'single', scope: 'root' } } }, StandIn)
     expect(core.specDynamic('dynamic.a')).toEqual({ kind: 'single', scope: 'root' })
     expect(core.specDynamic('never.declared')).toBeUndefined()
   })
 
   it('spec() narrows by SlotMap key', () => {
     const core = new SlotCore()
-    core.register({ name: 'root', children: { 'dynamic.a': { kind: 'single', scope: 'root' } } }, Comp as never)
+    core.register({ name: 'root', children: { 'dynamic.a': { kind: 'single', scope: 'root' } } }, StandIn)
     expect(core.spec('dynamic.a')).toEqual({ kind: 'single', scope: 'root' })
     expect(core.spec('dynamic.b')).toBeUndefined()
   })
@@ -35,7 +33,7 @@ describe('dynamic-key escape hatch', () => {
     core.register({
       name: 'root',
       children: { 'surface.injected': { kind: 'single', scope: 'root', inject } },
-    }, Comp as never)
+    }, StandIn)
     expect(core.spec('surface.injected')?.inject).toBe(inject)
   })
 
@@ -48,6 +46,6 @@ describe('dynamic-key escape hatch', () => {
 
   it('isLive is false for entries the core never held', () => {
     const core = new SlotCore()
-    expect(core.isLive({ component: Comp, options: {} })).toBe(false)
+    expect(core.isLive({ component: StandIn, options: {} })).toBe(false)
   })
 })

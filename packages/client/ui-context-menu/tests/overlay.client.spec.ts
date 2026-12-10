@@ -51,7 +51,7 @@ async function mountOverlay(options: OverlayOptions) {
     close: options.close ?? (() => { options.store.actions.close() }),
     select: options.select ?? vi.fn(),
     returnFocus: options.returnFocus,
-    renderSlot: options.renderSlot ?? (() => null),
+    renderSlot: options.renderSlot ?? ((h: Html.H<never>) => h.text('')),
     renderFactorySlot: () => null,
     t,
   }
@@ -84,7 +84,7 @@ it('renders legacy Session actions through the content slot and restores trigger
     returnFocus: () => trigger,
     select: run,
     renderSlot: (h, key, owner) => {
-      if (key !== 'contextMenu.content' || !hasTargetAndDismiss(owner)) return null
+      if (key !== 'contextMenu.content' || !hasTargetAndDismiss(owner)) return h.text('')
       const { target: captured, dismiss } = owner
       return h.button.attr('type', 'button').attr('role', 'menuitem')
         .on('click', () => {
@@ -176,7 +176,7 @@ it('dispatches captured icon keys in rows, submenus and footers and drops them w
     { id: 'footer', label: 'Footer', afterContent: true, icon: { key: 'example.icon' } },
   ])
   const renderSlot = (h: Html.H<never>, key: string, owner: unknown) => {
-    if (key !== 'contextMenu.icon' || !hasIcon(owner)) return null
+    if (key !== 'contextMenu.icon' || !hasIcon(owner)) return h.text('')
     const icon = owner.icon
     icons.set(icon.key, icon.src)
     const image = h.img.attr('data-plugin-icon', icon.key)

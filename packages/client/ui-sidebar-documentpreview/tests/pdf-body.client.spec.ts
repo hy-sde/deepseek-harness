@@ -111,7 +111,7 @@ describe('PDF body', () => {
   it('shows localized load errors and retries without replacing the file resource', async () => {
     const h = harness()
     const view = await mountNative(PdfBody, h.props())
-    loads[0]!.deferred.reject(new PdfWorkerFailure('worker'))
+    loads[0]!.deferred.reject(new PdfWorkerFailure(new Event('error')))
     await until(() => { expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(en.workerFailed) })
     expect(engine.open).toHaveBeenCalledOnce()
     const retry = [...view.container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === en.retry)!

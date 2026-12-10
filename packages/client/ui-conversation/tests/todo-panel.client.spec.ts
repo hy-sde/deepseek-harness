@@ -8,11 +8,11 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import type { TodoDockProps } from '../src/client/skeleton/TodoPanel.ts'
 import { TodoDock, TodoPanel, todoDockEntry } from '../src/client/skeleton/TodoPanel.ts'
 import { NS, zh } from '../src/client/locales.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t: TodoDockProps['t'] = makeTranslate(zh, commonZh)
-const mounts: NativeMount[] = []
-const text = (mount: NativeMount) => mount.container.textContent.replace(/\u2002/gu, ' ')
+const mounts: MountHandle[] = []
+const text = (mount: MountHandle) => mount.container.textContent.replace(/\u2002/gu, ' ')
 
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
@@ -34,7 +34,7 @@ const PARALLEL: readonly TodoItem[] = [
 ]
 
 async function panel(todos: readonly TodoItem[]) {
-  const mount = await mountNative(TodoPanel, { todos, t })
+  const mount = await mountComponent(TodoPanel as never, { todos, t })
   mounts.push(mount)
   return mount
 }
@@ -110,7 +110,7 @@ describe('TodoDock', () => {
     const projection = createSnapshotStore<readonly TodoItem[] | null | undefined>(undefined)
     const atoms = new SnapshotAtoms()
     const atom = atoms.of(projection)
-    const mount = await mountNative(TodoDock, {
+    const mount = await mountComponent(TodoDock as never, {
       sources: {}, keyedSources: { projection: () => atom }, store: undefined, actions: {}, t,
     })
     mounts.push(mount)

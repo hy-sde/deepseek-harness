@@ -14,12 +14,10 @@ import {
   localizeTerminalCardModel, terminalCardModel, terminalFailed, terminalExitLabel,
 } from '../src/client/tool/models/terminal-card-model.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
-import { BashRow } from '../src/client/tool/toolviews/bash-sample.ts'
+import { BashRow, type BashRowProps } from '../src/client/tool/toolviews/bash-sample.ts'
 import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { button, click, findRaw, findText, keydown, mountView } from './native.ts'
-
-type BashRowProps = Parameters<typeof BashRow>[0]
+import { button, click, findRaw, findText, keydown, mountView, noFileGesture } from './native.ts'
 
 const t: GenericToolCardProps['t'] = makeTranslate(zh, commonZh)
 const enT: GenericToolCardProps['t'] = makeTranslate(en, commonEn)
@@ -384,8 +382,11 @@ const listStore = () => createSnapshotStore<SessionListState>({
   projectionsBySession: {},
 })
 
-const genericProps = (block: ShellBlock, toolName = 'bash', over: Partial<GenericToolCardProps> = {}): GenericToolCardProps => ({
-  getFileTriggerProps: () => (builder: unknown) => builder,
+/** The non-stage card fields these fixtures override; the stage comes from the block. */
+type CardOverrides = Partial<Pick<GenericToolCardProps, 't' | 'inspect'>>
+
+const genericProps = (block: ShellBlock, toolName = 'bash', over: CardOverrides = {}): GenericToolCardProps => ({
+  getFileTriggerProps: () => noFileGesture,
   loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
   callId: 'c1', toolName,
   ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
@@ -406,7 +407,7 @@ const bashRowProps = (block: ShellBlock, over: Partial<BashRowProps> = {}): Bash
 async function mountShell(
   name: 'bash' | 'pwsh',
   block: ShellBlock,
-  over: { inspect?: () => void } = {},
+  over: CardOverrides = {},
 ): Promise<ComponentMount> {
   const mount = name === 'bash'
     ? await mountComponent(BashRow as never, { ...bashRowProps(block), ...over } as never)
@@ -421,7 +422,7 @@ async function setShellBlock(
   block: ShellBlock,
   over: { inspect?: () => void } = {},
 ): Promise<void> {
-  await mount.setProps((name === 'bash'
+  mount.setProps((name === 'bash'
     ? { ...bashRowProps(block), ...over }
     : genericProps(block, name, over)) as never)
   await settle()
@@ -513,7 +514,7 @@ describe('chat row terminal body', () => {
       argsRaw: JSON.stringify({ sessionId: 'pty-3', text: '' }),
     })
     const view = await mountShell('pwsh', block, {})
-    await view.setProps(genericProps(block, 'terminal_send', { t: translate }) as never)
+    view.setProps(genericProps(block, 'terminal_send', { t: translate }) as never)
     await settle()
     expect(findText(view.container, description)).toBeTruthy()
     await toggleShell(view)
@@ -524,7 +525,7 @@ describe('chat row terminal body', () => {
     const view = await mountShell('pwsh', settled({
       call: { name: 'terminal_send', argsRaw: JSON.stringify({ sessionId: 'pty-3', text: 'make', run_in_background: true }) },
     }), {})
-    await view.setProps(genericProps(settled({
+    view.setProps(genericProps(settled({
       call: { name: 'terminal_send', argsRaw: JSON.stringify({ sessionId: 'pty-3', text: 'make', run_in_background: true }) },
     }), 'terminal_send') as never)
     await settle()

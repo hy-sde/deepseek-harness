@@ -2,21 +2,21 @@
 /** Document implementation dispatch through the native document slot. */
 import { describe, expect, it } from 'vitest'
 import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
-import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
+import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import { TextPreview } from '../src/client/document/TextPreview.ts'
 
 import { PLAIN_BODY_ID, textBodyDefinition } from '../src/client/text/index.ts'
 import { codeBodyDefinition } from './helpers.ts'
-import { harness, page, settle } from './fixtures.client.ts'
+import { harness, page, settle, slotStub } from './fixtures.client.ts'
 import { mountNative, until } from './native.ts'
 
 function preview(h: ReturnType<typeof harness>, definitions: readonly DocumentPreviewDefinition[], path = 'notes.md', options: Partial<Parameters<typeof h.props>[0]> = {}) {
   const props = h.props({ ...options, definitions, contentId: `dsh-resource://file/session/s-1/${path}` })
   return mountNative(TextPreview, {
     ...props,
-    renderSlot: (hh, key, owner, opts) => key === 'sidebar.right.tab.document'
+    renderSlot: slotStub((hh, key, owner, opts) => key === 'sidebar.right.tab.document'
       ? hh.div.attr('data-renderer', opts?.entryKey ?? '').children((owner as { content: { kind: string } }).content.kind)
-      : null,
+      : null),
   })
 }
 

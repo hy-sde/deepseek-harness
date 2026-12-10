@@ -20,7 +20,8 @@ import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.ts'
 import css from './bash-sample.module.css'
 
-type BashRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the bash row. */
+export type BashRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 /** Visually hidden status for the color-only running sweep and error tone. */
 function stateStatus(state: ToolRowState, t: BashRowProps['t']): string | null {

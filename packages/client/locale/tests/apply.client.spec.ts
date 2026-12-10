@@ -60,7 +60,7 @@ const StubFrame = Html.component({
 function declareItems(slots: SlotRegistry): () => void {
   return slots.register(
     { name: 'root', children: { [SLOT]: { kind: 'list', scope: 'root' } } } as never,
-    StubFrame,
+    StubFrame as never,
   )
 }
 

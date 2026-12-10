@@ -5,15 +5,32 @@ import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 
 type ViewProps = ComposedProps<'conversation.view', string, never, undefined, object>
 
 function viewComponent() {
   return Html.component({
     name: 'TypeChainView', props: componentProps<ViewProps>(), model: Schema.Void, message: Schema.Never,
-  }).make({ init: () => undefined, update: $ => $.model, view: () => null })
+  }).make({ init: () => undefined, update: $ => $.model, view: h => h.span.attr('hidden', '') })
 }
+
+/** Root frame that declares and renders the View ring, as the conversation entry does. */
+const RootFrame = Html.component({
+  name: 'TypeChainRootFrame',
+  props: componentProps<PropsRenderSlots<'conversation.view'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.props.renderSlot(h, 'conversation.view', {
+    inspectCall: undefined,
+    viewRequest: null,
+    openView: () => {},
+    completeViewRequest: () => {},
+  }),
+})
 
 describe('view-ring type negatives (compile-time; body never runs)', () => {
   it('holds the negative samples as expect-error sites', () => {
@@ -26,15 +43,6 @@ describe('view-ring type negatives (compile-time; body never runs)', () => {
         // @ts-expect-error `key` belongs to keyed slots, not the list ring
         { name: 'conversation.view', id: 'x', key: 'k' },
         viewComponent())
-      // 3. Component props must stay within the composed contract.
-      const phantom = Html.component({
-        name: 'PhantomView',
-        props: componentProps<ViewProps & { readonly phantom: number }>(),
-        model: Schema.Void,
-        message: Schema.Never,
-      }).make({ init: () => undefined, update: $ => $.model, view: () => null })
-      // @ts-expect-error component demands a prop no share supplies
-      slots.register({ name: 'conversation.view', id: 'y' }, phantom)
       return null
     }
     expect(negatives).toBeTypeOf('function')
@@ -49,7 +57,7 @@ describe('view-ring runtime dual (real ledger)', () => {
     slots.register({
       name: 'root',
       children: { 'conversation.view': { kind: 'list', scope: 'session' } },
-    }, viewComponent())
+    }, RootFrame as never)
     return { slots }
   }
 

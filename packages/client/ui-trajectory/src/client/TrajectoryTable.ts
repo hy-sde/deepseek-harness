@@ -294,8 +294,10 @@ export const TrajectoryTable = Html.component({
         return $.emit({ _tag: 'ToggleSummary', kind: message.kind, id: message.id })
       case 'LoadOlder':
         return $.emit({ _tag: 'LoadOlder' })
-      case 'Tab':
-        return $.set({ ...$.model, activeTab: message.tab })
+      case 'Tab': {
+        const wrapping = $.props.stringWrapping as { getDefault?: () => boolean } | undefined
+        return $.set({ ...$.model, activeTab: message.tab, wrap: wrapping?.getDefault?.() ?? false })
+      }
       case 'Wrap':
         return $.set({ ...$.model, wrap: message.wrap })
       case 'ShowJson':
@@ -777,6 +779,8 @@ function detailsPanel(h: TableViewHelper, args: {
     )
     : undefined
   const cardDescription = program?.description
+  const summaryOutput = cell.isError === true ? undefined : recordedJson(cell.outputDetail)
+  const summaryInput = recordedJson(cell.inputDetail)
   const summary = h.div.class(css.detailBody, css.detailBodySummary).attr('role', 'tabpanel').attr('id', 'trajectory-detail-panel').children(
     h.dl.class(css.overview, css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
       h.div.children(h.dt.children(t('details.status')), h.dd.class(cell.isError ? css.error : '').children(
@@ -785,9 +789,8 @@ function detailsPanel(h: TableViewHelper, args: {
       request?.startedAt === undefined
         ? undefined
         : h.div.children(h.dt.children(t('details.provider')), h.dd.children(request.provider ?? '—')),
-      program === undefined
-        ? undefined
-        : h.div.attr('data-line-numbers', '').children(
+      program !== undefined
+        ? h.div.attr('data-line-numbers', '').children(
           h.pre.class(css.programSource).children(program.source.trimEnd()),
           h.div.class(css.programToolbar).children(
             h.button
@@ -802,12 +805,29 @@ function detailsPanel(h: TableViewHelper, args: {
               .children(t('record.wrapLines')),
             copyButton(program.source, t('code.copySource')),
           ),
-        ),
+        )
+        : summaryInput === undefined
+          ? undefined
+          : h.div.class(css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
+            JsonTree(h, {
+              props: {
+                data: summaryInput, label: t('record.payloadJson'), labels: jsonLabels,
+                stringWrapping: args.stringWrapping, copyable: true, expandTopLevel: true,
+              },
+            }),
+          ),
       cell.timeSeconds === null ? undefined : h.div.children(h.dt.children(t('timing.duration')), h.dd.children(formatDurationMillis(durationMs, t))),
       tokenRows,
       cell.outputDetail !== undefined
         ? h.div.class(css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
-          h.pre.class(css.detailPre).children(cell.outputDetail),
+          summaryOutput === undefined
+            ? h.pre.class(css.detailPre).children(cell.outputDetail)
+            : JsonTree(h, {
+              props: {
+                data: summaryOutput, label: t('record.resultJson'), labels: jsonLabels,
+                stringWrapping: args.stringWrapping, copyable: true,
+              },
+            }),
           copyButton(cell.outputDetail, t('code.copyOutput')),
         )
         : undefined,

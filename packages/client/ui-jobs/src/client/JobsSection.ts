@@ -1,5 +1,5 @@
 /** Session panel section and toggle indicator for this Session's background jobs. */
-import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
+import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema, Stream } from 'effect'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
@@ -194,6 +194,10 @@ const JobItem = Html.component({
     readonly mayKill: boolean
     readonly observe: JobsSectionInjected['observe']
     readonly killJob: JobsSectionInjected['killJob']
+    /** Whether this row owns the one kill affordance the section advances at a time. */
+    readonly armedBy: boolean
+    /** Take the section's kill affordance, which releases the row that held it. */
+    readonly onKill: () => void
     readonly onToggle: () => void
     readonly renderFactorySlot: PropsRenderFactories['renderFactorySlot']
     readonly t: TranslateNS<typeof NS>
@@ -228,26 +232,23 @@ const JobItem = Html.component({
     const duration = formatDuration(elapsed, t)
     const summaryId = h.id('job-summary')
     const state = detail ?? status
-    const kill = job.status === 'running' && h.props.mayKill ? model.killState : 'idle'
+    const kill = job.status === 'running' && h.props.mayKill && h.props.armedBy ? model.killState : 'idle'
     const killTitle = kill === 'armed' ? t('kill.confirm') : kill === 'failed' ? t('kill.failed') : t('kill.stop')
     const killName = kill === 'armed' || kill === 'failed' ? killTitle : t('kill.stopAria', { label: job.label })
-    const body = [
+    const body = (label: View.Content<typeof KillMessage.Type>) => [
       h.span.class(css.glyph).children(StateDot(h, { props: { state: dotState(job) } })),
-      HoverMarquee(h, {
-        props: {},
-        view: marquee => marquee.text(MarqueeText(h, { className: css.label }, job.label).attr('data-job-label', '')),
-      }),
+      label,
       h.span.attr('id', summaryId).class(css.visuallyHidden).children(`${job.kind} · ${state}`),
       h.span.class(css.duration).children(duration),
     ]
-    const row = observable
+    const row = (label: View.Content<typeof KillMessage.Type>) => observable
       ? h.button.attr('type', 'button').class(css.row)
         .attr('aria-expanded', expanded ? 'true' : 'false')
         .attr('aria-label', t(expanded ? 'row.collapseAria' : 'row.expandAria', { label: job.label }))
         .attr('aria-describedby', summaryId)
         .on('click', () => { h.props.onToggle(); return undefined })
-        .children(...body)
-      : h.span.class(css.row).children(...body)
+        .children(...body(label))
+      : h.span.class(css.row).children(...body(label))
     const stop = job.status === 'running' && h.props.mayKill
       ? Tooltip(h, {
         props: { label: killTitle, side: 'bottom', align: 'end', delayMs: 500, portal: true },
@@ -259,7 +260,10 @@ const JobItem = Html.component({
             .attr('aria-label', killName)
             .on('pointerenter', KillMessage.OverStop({ over: true }))
             .on('pointerleave', KillMessage.OverStop({ over: false }))
-            .on('click', () => kill === 'armed' ? KillMessage.Stop() : KillMessage.Arm())
+            .on('click', () => {
+              h.props.onKill()
+              return kill === 'armed' ? KillMessage.Stop() : KillMessage.Arm()
+            })
             .children(
               IconStopFillRegular(h, { props: { size: 12 } }),
               kill === 'armed' ? h.span.class(css.stopLabel).children(t('kill.confirmAction')) : null,
@@ -271,16 +275,19 @@ const JobItem = Html.component({
     const card = HoverCard(h, {
       props: { grouped: true, disabled: model.onStop && stop !== null },
       view: hover => h.span.style({ display: 'contents' }).children(
-        hover.trigger(h.div.class(css.rowLine, observable && css.rowInteractive).attr('data-job-row', '')
-          .onMount(ObserveOutput({ sessionId, id: expanded && observable ? String(job.id) : undefined, observe }))
-          .children(
-            row,
-            stop,
-            h.span.class(css.chevron).attr('aria-hidden', 'true').children(
-              observable ? IconChevronDownOutlineRegular(h, { props: { size: 14, className: expanded
-                ? css.chevronOpen : undefined } }) : null,
-            ),
-          )),
+        HoverMarquee(h, {
+          props: {},
+          view: marquee => hover.trigger(marquee.row(h.div.class(css.rowLine, observable && css.rowInteractive).attr('data-job-row', '')
+            .onMount(ObserveOutput({ sessionId, id: expanded && observable ? String(job.id) : undefined, observe }))
+            .children(
+              row(marquee.text(MarqueeText(h, { className: css.label }, job.label).attr('data-job-label', ''))),
+              stop,
+              h.span.class(css.chevron).attr('aria-hidden', 'true').children(
+                observable ? IconChevronDownOutlineRegular(h, { props: { size: 14, className: expanded
+                  ? css.chevronOpen : undefined } }) : null,
+              ),
+            ))),
+        }),
         hover.open
           ? hover.popup(h.div).children(renderFactorySlot(h, 'conversation.session.panel.details', {
             lines: [job.kind],
@@ -325,14 +332,16 @@ export const JobsSection = Html.component({
   subscriptions: () => [
     Subscription.make('jobs-tick', Stream.concat(
       Stream.succeed(SectionMessage.Ticked({ now: Date.now() })),
-      Stream.tick('1 second').pipe(Stream.as(SectionMessage.Ticked({ now: Date.now() }))),
+      // Sample the clock per tick: a value captured when the stream was built
+      // would freeze every running duration at its mount-time reading.
+      Stream.tick('1 second').pipe(Stream.map(() => SectionMessage.Ticked({ now: Date.now() }))),
     )),
   ],
   view: (h, model) => {
     const { sessionId, t, renderFactorySlot, actions, observe, killJob } = h.props
     const jobs = h.reads.jobs.rows[sessionId] ?? NO_JOBS
     const observed = h.reads.jobs.observed
-    const { cleared, settledOpen, unfolded, expandedKey } = h.reads.state
+    const { cleared, settledOpen, unfolded, expandedKey, killKey } = h.reads.state
     const rows = ordered(jobs)
     const liveRows = rows.filter(isLive)
     const settledRows = rows.filter(job => !isLive(job) && cleared[String(job.id)] !== true)
@@ -342,12 +351,15 @@ export const JobsSection = Html.component({
     const settledFoldable = settledRows.length > FOLD_LIMIT + 1
     const openSettled = settledExpanded ? settledRows : NO_JOBS
     const shownSettled = settledFoldable && !unfolded.settled ? openSettled.slice(0, FOLD_LIMIT) : openSettled
-    if (liveRows.length + settledRows.length === 0) return h.span.attr('hidden', '')
+    const roster = WatchRoster({ sessionId, watchRows: h.props.watchRows })
+    if (liveRows.length + settledRows.length === 0) return h.span.attr('hidden', '').onMount(roster)
     const item = (job: JobView) => JobItem(h, {
       key: String(job.id),
       props: {
         job, view: observed[String(job.id)], expanded: expandedKey === String(job.id), now: model.now,
         sessionId, mayKill: h.reads.mayKill, observe, killJob, renderFactorySlot, t,
+        armedBy: killKey === String(job.id),
+        onKill: () => { actions.killArmed(String(job.id)) },
         onToggle: () => { actions.expandedKey(expandedKey === String(job.id) ? null : String(job.id)) },
       },
     })
@@ -366,7 +378,6 @@ export const JobsSection = Html.component({
     }
     const list = HoverCardGroup(h, {
       view: group => group.root(h.ul.class(css.list).attr('data-jobs-section', '')
-        .onMount(WatchRoster({ sessionId, watchRows: h.props.watchRows }))
         .children(
           shownLive.map(item),
           liveFoldable ? fold('live', liveRows.length - FOLD_LIMIT) : null,
@@ -385,7 +396,7 @@ export const JobsSection = Html.component({
           settledExpanded && settledFoldable ? fold('settled', settledRows.length - FOLD_LIMIT) : null,
         )),
     })
-    return h.span.style({ display: 'contents' }).children(list)
+    return h.span.style({ display: 'contents' }).onMount(roster).children(list)
   },
 })
 
@@ -401,9 +412,12 @@ export const JobsRunningIndicator = Html.component({
   update: $ => $.model,
   view: (h) => {
     const running = (h.reads.jobs.rows[h.props.sessionId] ?? NO_JOBS).filter(isLive).length
-    if (h.props.panelShown || running === 0) return h.span.attr('hidden', '')
+    // The toggle stays mounted while the panel does not, so it keeps the roster
+    // stream open whether or not it has a dot to draw.
+    const roster = WatchRoster({ sessionId: h.props.sessionId, watchRows: h.props.watchRows })
+    if (h.props.panelShown || running === 0) return h.span.attr('hidden', '').onMount(roster)
     return h.span.class(css.runningIndicator).attr('data-jobs-running', '')
-      .onMount(WatchRoster({ sessionId: h.props.sessionId, watchRows: h.props.watchRows }))
+      .onMount(roster)
       .children(h.span.class(css.visuallyHidden).children(h.props.t('indicator.running', { count: running })))
   },
 })

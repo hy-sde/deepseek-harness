@@ -92,13 +92,13 @@ const textbox = (root: ParentNode): HTMLInputElement => {
   if (hit === null) throw new Error('no textbox')
   return hit
 }
-async function findRole(root: ParentNode, role: string, name?: string): Promise<HTMLElement> {
+async function findRole<T extends HTMLElement = HTMLElement>(root: ParentNode, role: string, name?: string): Promise<T> {
   let found: HTMLElement | undefined
   await vi.waitFor(() => {
     found = queryRole(root, role, name)
     expect(found).toBeDefined()
   })
-  return found!
+  return found! as T
 }
 async function findText(root: ParentNode, text: string): Promise<Element> {
   let found: Element | undefined
@@ -124,7 +124,7 @@ const Root = Html.component({
   init: () => ({ visible: true }),
   update: ($, message) => message._tag === 'Toggle' ? $.set({ visible: !$.model.visible }) : $.model,
   view: (h, model) => h.div.children(
-    h.button.attr('type', 'button').on('click', ToggleMessage.Toggle({})).children('Toggle settings'),
+    h.button.attr('type', 'button').on('click', ToggleMessage.Toggle()).children('Toggle settings'),
     model.visible ? h.props.renderSlot(h, 'settings.section', { close: h.props.close }) : null,
     h.props.renderSlot(h, 'shell.overlay', {}),
   ),
@@ -627,7 +627,7 @@ describe('remote connection settings registration', () => {
           : { url: 'https://host.example/', availability: 'available', loginUrlAllowed: true, ticket: 'none', pollIntervalMs: 1000 },
     }))
     const { ctx, container } = await bench(call)
-    const copy = await findRole(container, 'button', zh.copyLink)
+    const copy = await findRole<HTMLButtonElement>(container, 'button', zh.copyLink)
     await findText(container, url)
     copy.click()
     await findText(container, zh.linkCopied)
@@ -849,7 +849,7 @@ describe('remote connection settings registration', () => {
           : { url: 'https://host.example/', availability: 'available', loginUrlAllowed: true, ticket: 'none', pollIntervalMs: 1000 },
     }))
     const { slots, fiber, container } = await bench(call)
-    const copy = await findRole(container, 'button', zh.copyLink)
+    const copy = await findRole<HTMLButtonElement>(container, 'button', zh.copyLink)
     await vi.waitFor(() => { expect(copy.disabled).toBe(false) })
     try {
       copy.click()

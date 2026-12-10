@@ -2,7 +2,6 @@
 import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
-import type { Atom } from 'effect/reactivity'
 import type { SessionLiveEventEntry } from '@deepseek-ai/dsh-api-session-controller/client'
 import { atomRead, createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { EMPTY_CHAT_SNAPSHOT } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -11,6 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { MainPanelId, PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
+import type { FixtureProps } from './fixture-props.client.ts'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import {
   allowAllAccess,
@@ -99,7 +99,7 @@ describe('fixture helpers', () => {
     const PanelRead = atomRead('HelpersPanel', (info: PanelInfo) => info.activePanelId)
     const Probe = Html.component({
       name: 'HelpersPanelProbe',
-      props: componentProps<{ label: string; sources: { panelInfo: Atom.Atom<PanelInfo> } }>(),
+      props: componentProps<FixtureProps<'trt.panel-info', { label: string }>>(),
       model: Schema.Null,
       message: UiSchema.TaggedEnum({}),
       reads: { panel: { owner: PanelRead, select: (_model, props) => { console.error('SEL', typeof props.sources.panelInfo, props.sources.panelInfo); return props.sources.panelInfo } } },

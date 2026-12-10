@@ -2,15 +2,13 @@
 import { BrowserHost, Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Checkbox } from '../src/Checkbox.tsx'
+import { Checkbox, type CheckboxProps } from '../src/Checkbox.tsx'
+import { componentProps } from '../src/props.ts'
 import { nativeDOM, settle } from './native-controls.ts'
 
 const Check = Html.component({
   name: 'CheckboxFixture', model: Schema.Array(Schema.Boolean), message: Schema.Boolean,
-  props: Schema.Struct({
-    checked: Schema.Boolean, disabled: Schema.optional(Schema.Boolean),
-    modalAutofocus: Schema.optional(Schema.Boolean), title: Schema.optional(Schema.String),
-  }),
+  props: componentProps<Omit<CheckboxProps, 'label'>>(),
 }).make({
   init: () => [], update: ($, requested) => [...$.model, requested],
   view: h => Checkbox(h, { ...h.props, label: 'Images' }).on('change', ({ checked }) => checked),

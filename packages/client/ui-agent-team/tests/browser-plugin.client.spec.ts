@@ -1,4 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
@@ -13,6 +15,10 @@ import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
+/** Empty native occupant for a seat these specs only count. */
+const StubEntry = Html.component({ name: 'agent-team-spec-stub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 async function bench() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
@@ -26,7 +32,7 @@ async function bench() {
       'conversation.input.model': { kind: 'single', scope: 'session' },
       'shell.overlay': { kind: 'list', scope: 'root' },
     },
-  } as never, () => null)
+  } as never, StubEntry as never)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   const entry = () => ctx.slots.entries('conversation.session.panel.section')
@@ -67,7 +73,7 @@ describe('task-board browser plugin', () => {
         'conversation.session.panel.section': { kind: 'list', scope: 'session' },
         'conversation.session.panel.section.actions': { kind: 'keyed', scope: 'session' },
       },
-    } as never, () => null)
+    } as never, StubEntry as never)
     await Promise.resolve()
     expect(b.entry()).toBeDefined()
     await b.fiber.dispose()
@@ -81,7 +87,7 @@ describe('task-board browser plugin', () => {
         'conversation.input.model.options': { kind: 'list', scope: 'session' },
         'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
       },
-    } as never, () => null)
+    } as never, StubEntry as never)
     const entry = () => b.ctx.slots.entries('conversation.input.model.options')
       .find(candidate => candidate.component === TeamModeToggle)
     const page = () => b.ctx.slots.entries('conversation.input.model.pane')
@@ -137,7 +143,7 @@ describe('task-board browser plugin', () => {
     const registerParent = () => b.ctx.slots.register({
       name: 'root',
       children: { 'conversation.chat.commandview': { kind: 'keyed', scope: 'session' } },
-    } as never, () => null)
+    } as never, StubEntry as never)
     const collapse = registerParent()
     await vi.waitFor(() => { expect(entry()).toBeDefined() })
     expect(entry()).toMatchObject({ options: { key: 'team' }, locale: 'agent-team' })

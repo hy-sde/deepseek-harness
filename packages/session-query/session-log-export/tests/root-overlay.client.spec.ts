@@ -8,7 +8,7 @@ import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -21,7 +21,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 const SessionView = Html.component({
   name: 'test/SessionLogExportSession',
-  props: componentProps<PropsRuntime<'test.sessionLogExport.session'>>(),
+  props: componentProps<ComposedProps<'test.sessionLogExport.session', string, never, undefined, object>>(),
   model: Schema.Null,
   message: Schema.Never,
 }).make({

@@ -10,12 +10,13 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '../src/client/locales.ts'
 import { QueueDock, queueDockEntry, type QueueDockInjected, type QueueDockProps } from '../src/client/queue/QueueDock.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { Html } from '@effect/ui/html'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const SID = 's1' as SessionId
 const iid = (id: string): MessageId => id as MessageId
 const t: QueueDockProps['t'] = makeTranslate(zh, commonZh)
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -56,7 +57,7 @@ async function dock(queue: readonly WireRow[], options: {
   const updateQueue = vi.fn(() => Promise.resolve())
   const notify = vi.fn()
   const loadImage = vi.fn(() => Promise.resolve('blob:image'))
-  const mounted = await mountNative(QueueDock, {
+  const mounted = await mountComponent(QueueDock as never, {
     sources: { session: atoms.of(sessionStore) },
     keyedSources: { projection: () => atoms.of(inbox) },
     store: undefined,
@@ -65,7 +66,7 @@ async function dock(queue: readonly WireRow[], options: {
     notify,
     loadImage,
     t,
-    renderFactorySlot: (h: never, name: string, props: { text: string }) => {
+    renderFactorySlot: (h: Html.H<never>, name: string, props: { text: string }) => {
       if (name !== 'conversation.user.text') throw new Error(`unexpected factory ${name}`)
       return h.span.children(props.text)
     },
@@ -75,7 +76,7 @@ async function dock(queue: readonly WireRow[], options: {
   return { mount: mounted, inbox, sessionStore, updateQueue, notify, loadImage }
 }
 
-const button = (mount: NativeMount, label: string) =>
+const button = (mount: MountHandle, label: string) =>
   mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 
 describe('QueueDock', () => {

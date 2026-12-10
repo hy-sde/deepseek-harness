@@ -1,25 +1,23 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { toolRowModel } from '../src/client/tool/models/tool-call-model.ts'
 import { CHAT_DIFF_MAX_LINES, diffCardModel } from '../src/client/tool/models/diff-card-model.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
-import { FileMutationRow, fileMutationToolview } from '../src/client/tool/toolviews/file-mutation-row.ts'
+import { FileMutationRow, fileMutationToolview, type FileMutationRowProps } from '../src/client/tool/toolviews/file-mutation-row.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { allText, button, click, disclosure, findText, keydown, mountView } from './native.ts'
+import { allText, button, click, disclosure, findText, keydown, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
 
-type FileMutationRowProps = Parameters<typeof FileMutationRow>[0]
-
-const SID = 's1' as Parameters<typeof FileMutationRow>[0]['sessionId']
+const SID = 's1' as FileMutationRowProps['sessionId']
 
 const t = makeTranslate(zh, commonZh)
 
@@ -181,7 +179,7 @@ describe('diffCardModel', () => {
 
 describe('chat row diff body', () => {
   const ownerProps = (block: StartedToolCall | ToolResultNode): GenericToolCardProps => ({
-    getFileTriggerProps: () => (builder: unknown) => builder,
+    getFileTriggerProps: () => noFileGesture,
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     callId: 'c1', toolName: 'edit',
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
@@ -190,7 +188,7 @@ describe('chat row diff body', () => {
 
   async function mountGeneric(props: GenericToolCardProps) {
     const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
-    mounts.push(mount as never)
+    mounts.push(mount)
     return mount
   }
 
@@ -223,7 +221,7 @@ describe('chat row diff body', () => {
         call: { name: 'some_tool', argsRaw: '{"foo":"bar"}' },
         meta: undefined,
       }),
-      getFileTriggerProps: () => (builder: unknown) => builder,
+      getFileTriggerProps: () => noFileGesture,
     })
     click(disclosure(view.container, false))
     await settle()
@@ -237,7 +235,7 @@ describe('FileMutationRow diff card', () => {
     callId: 'c1', toolName,
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile: vi.fn(), cwd: '/w/app',
-    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     sessionId: SID,
     t,
     ...over,
@@ -250,7 +248,7 @@ describe('FileMutationRow diff card', () => {
   }
 
   /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = async (view: ComponentMount) => {
+  const toggleRow = async (view: MountHandle) => {
     click(view.container.querySelector('[data-expandable]'))
     await settle()
   }

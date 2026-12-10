@@ -2,16 +2,14 @@
 import { BrowserHost, Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Switch } from '../src/Switch.tsx'
+import { Switch, type SwitchProps } from '../src/Switch.tsx'
+import { componentProps } from '../src/props.ts'
 import { nativeDOM, settle } from './native-controls.ts'
 
 const Toggle = Html.component({
   name: 'SwitchFixture', model: Schema.Array(Schema.Boolean),
   message: Schema.Boolean,
-  props: Schema.Struct({
-    checked: Schema.Boolean, disabled: Schema.optional(Schema.Boolean), autoFocus: Schema.optional(Schema.Boolean),
-    title: Schema.optional(Schema.String), className: Schema.optional(Schema.String),
-  }),
+  props: componentProps<Omit<SwitchProps, 'label' | 'describedBy'>>(),
 }).make({
   init: () => [], update: ($, checked) => [...$.model, checked],
   view: h => h.form.children(

@@ -2,23 +2,22 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { makeTranslate, mountComponent, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { ToolRow } from '../src/client/tool/components/ToolRow.ts'
-import { BashRow } from '../src/client/tool/toolviews/bash-sample.ts'
+import { BashRow, type BashRowProps } from '../src/client/tool/toolviews/bash-sample.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { allText, findText, mountView } from './native.ts'
+import { allText, findText, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-type BashRowProps = Parameters<typeof BashRow>[0]
 
 const t: GenericToolCardProps['t'] = makeTranslate(zh, commonZh)
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -55,7 +54,7 @@ async function mountBash(block: StartedToolCall | ToolResultNode) {
 
 async function mountGeneric(props: GenericToolCardProps) {
   const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
-  mounts.push(mount as never)
+  mounts.push(mount)
   return mount
 }
 
@@ -83,7 +82,7 @@ describe('Tool presentation tails', () => {
       content: [], isError: false, subCalls: [],
     }
     const mount = await mountGeneric({
-      getFileTriggerProps: () => (builder: unknown) => builder,
+      getFileTriggerProps: () => noFileGesture,
       loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
       callId: 'c5', toolName: 'todo_write', phase: 'result' as const, block: settled, openFile: vi.fn(), t,
     })

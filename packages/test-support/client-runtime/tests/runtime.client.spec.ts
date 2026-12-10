@@ -19,7 +19,10 @@ import { atomRead, defineStore } from '@deepseek-ai/dsh-client-store'
 import { createScope, type SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
+import type { PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { FixtureProps } from './fixture-props.client.ts'
 import { SlotTestRuntime, stubConfigForm } from '../src/index.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -50,7 +53,7 @@ const CHILDREN = {
 /** Root-scope panel: renders its owner label. */
 const Panel = Html.component({
   name: 'TrtPanel',
-  props: componentProps<{ label?: string }>(),
+  props: componentProps<FixtureProps<'trt.panel'>>(),
   model: Nothing,
   message: Never,
 }).make({
@@ -63,10 +66,7 @@ const Panel = Html.component({
 const SessionRead = atomRead('TrtSessionRunning', (snapshot: SessionSnapshot | undefined) => snapshot?.running ?? false)
 const Chat = Html.component({
   name: 'TrtChat',
-  props: componentProps<{
-    readonly sessionId: SessionId | undefined
-    readonly sources: { readonly session: Atom.Atom<SessionSnapshot | undefined> }
-  }>(),
+  props: componentProps<FixtureProps<'trt.chat'> & FixtureProps<'trt.maybe'>>(),
   model: Nothing,
   message: Never,
   reads: { running: { owner: SessionRead, select: (_model, props) => props.sources.session } },
@@ -506,7 +506,7 @@ describe('stores', () => {
   const NoteRead = atomRead('TrtNote', (state: { note: string }) => state.note)
   const Note = Html.component({
     name: 'TrtNote',
-    props: componentProps<{ sessionId: SessionId; store: Atom.Atom<{ note: string }> }>(),
+    props: componentProps<FixtureProps<'trt.chat', PropsStore<ReturnType<typeof createSuiteStore>>>>(),
     model: Nothing,
     message: Never,
     reads: { note: { owner: NoteRead, select: (_model, props) => props.store } },
@@ -685,7 +685,7 @@ describe('feature mount and disposal', () => {
   })
   const Hole = Html.component({
     name: 'TrtRowHole',
-    props: componentProps<object>(),
+    props: componentProps<FixtureProps<'trt.rows.hole'>>(),
     model: Nothing,
     message: Never,
   }).make({
@@ -778,7 +778,7 @@ describe('single-slot mounting (declare + renderSlot)', () => {
     runtime.slots.register({ name: 'trt.panel' }, Panel)
     runtime.slots.register({ name: 'trt.rows', id: 'r1' }, Html.component({
       name: 'TrtRowText',
-      props: componentProps<object>(),
+      props: componentProps<FixtureProps<'trt.rows'>>(),
       model: Nothing,
       message: Never,
     }).make({
@@ -799,7 +799,7 @@ describe('single-slot mounting (declare + renderSlot)', () => {
     await runtime.declare({ 'trt.panel': { kind: 'single', scope: 'root' } })
     const Artwork = Html.component({
       name: 'TrtArtwork',
-      props: componentProps<object>(),
+      props: componentProps<FixtureProps<'trt.panel'>>(),
       model: Nothing,
       message: Never,
     }).make({
@@ -827,7 +827,7 @@ describe('single-slot mounting (declare + renderSlot)', () => {
     await runtime.declare({ 'trt.panel': { kind: 'single', scope: 'root' } })
     const Artwork = Html.component({
       name: 'TrtArtworkEmptySvg',
-      props: componentProps<object>(),
+      props: componentProps<FixtureProps<'trt.panel'>>(),
       model: Nothing,
       message: Never,
     }).make({
@@ -880,10 +880,10 @@ describe('fixture session face', () => {
   it('projects controller values through the real ui-session and renderer path', async () => {
     const runtime = await SlotTestRuntime.create()
     await runtime.declare({ 'trt.chat': { kind: 'single', scope: 'session' } })
-    const ProjectionRead = atomRead('TrtTodos', (value: readonly number[] | undefined) => value?.length ?? 0)
+    const ProjectionRead = atomRead('TrtTodos', (value: readonly unknown[] | null | undefined) => value?.length ?? 0)
     runtime.slots.register({ name: 'trt.chat' }, Html.component({
       name: 'TrtTodos',
-      props: componentProps<{ keyedSources: { projection: (key: string) => Atom.Atom<readonly number[] | undefined> } }>(),
+      props: componentProps<FixtureProps<'trt.chat'>>(),
       model: Nothing,
       message: Never,
       reads: { todos: { owner: ProjectionRead, select: (_model, props) => props.keyedSources.projection('todos') } },
@@ -921,13 +921,10 @@ describe('fixture session face', () => {
   it('publishes running status through the real ui-session-status root source', async () => {
     const runtime = await SlotTestRuntime.create()
     await runtime.declare({ 'trt.chat': { kind: 'single', scope: 'session' } })
-    const StatusRead = atomRead('TrtStatus', (status: ReadonlyMap<SessionId, { running: boolean }> | undefined ) => status)
+    const StatusRead = atomRead('TrtStatus', (status: SessionStatusSnapshot | undefined) => status)
     runtime.slots.register({ name: 'trt.chat' }, Html.component({
       name: 'TrtStatus',
-      props: componentProps<{
-        sessionId: SessionId
-        sources: { sessionStatus: Atom.Atom<ReadonlyMap<SessionId, { running: boolean }>> }
-      }>(),
+      props: componentProps<FixtureProps<'trt.chat'>>(),
       model: Nothing,
       message: Never,
       reads: { status: { owner: StatusRead, select: (_model, props) => props.sources.sessionStatus } },

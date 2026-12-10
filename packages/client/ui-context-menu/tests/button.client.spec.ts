@@ -5,7 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { ContextMenuButton } from '../src/client/Button.ts'
-import type { ContextMenuButtonInjected, ContextMenuButtonProps } from '../src/client/types.ts'
+import type { ContextMenuButtonInjected } from '../src/client/Button.ts'
+import type { ContextMenuButtonProps } from '../src/client/types.ts'
 import { isContextMenuTrigger } from '../src/client/external-trigger.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {

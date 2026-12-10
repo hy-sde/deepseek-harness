@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConversationNodeAssembler, UiConversation,
@@ -14,6 +16,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {
   SessionListState, SessionLiveEventEntry,
 } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
 import { SessionSeq } from '@deepseek-ai/dsh-session'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
@@ -31,6 +34,10 @@ import {
 } from '../src/client/workflow-definition.ts'
 import { apply as applyNode } from '../src/index.ts'
 import type {} from '../src/client/index.ts'
+
+/** Native occupant for the root declaration in the lifecycle spec; it never renders. */
+const RootFrame = Html.component({ name: 'WorkflowRunSpecRoot', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 const mounts: ComponentMount[] = []
 afterEach(async () => {
@@ -367,7 +374,7 @@ function panelProps(data: WorkflowRunChatData, sessions = listState(), openSessi
     openSession,
     sources: {
       sessions: createSnapshotStore(sessions),
-      sessionStatus: createSnapshotStore<ReadonlyMap<SessionId, never>>(new Map()),
+      sessionStatus: createSnapshotStore<SessionStatusSnapshot>(new Map()),
     },
     t: makeTranslate(zh),
   }
@@ -997,7 +1004,7 @@ describe('plugin lifecycle', () => {
     ctx.slots.register({
       name: 'root',
       children: { 'conversation.chat.node': { kind: 'keyed', scope: 'session' } },
-    } as never, () => null)
+    } as never, RootFrame as never)
     await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()

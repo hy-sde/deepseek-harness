@@ -17,7 +17,8 @@ import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { planSummary, type PlanItemLike } from './plan-summary.ts'
 
 type TodoHistoryInjected = { sources: { todoHistory: HostObservable<TodoHistory | undefined> } }
-type TodoRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'> & InjectFace<TodoHistoryInjected>
+/** Props of the plan update row. */
+export type TodoRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'> & InjectFace<TodoHistoryInjected>
 
 /** One summary split at the ellipsis boundary. */
 interface RowSummary {

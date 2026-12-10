@@ -72,7 +72,7 @@ async function provideSlotFaces(ctx: Context): Promise<void> {
       'conversation.session.panel.indicator': { kind: 'list', scope: 'session' },
       'conversation.composer': { kind: 'chain', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, (() => null) as never)
 }
 
 /** Boot the plugin over fake sessions and slot faces. */

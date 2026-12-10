@@ -104,7 +104,7 @@ export const ContextMeter = Html.component({
   view: (h, model) => {
     const { pressure, breakdown, t } = h.props
     const context = contextOccupancy(pressure)
-    if (context === null) return h.span.attr('style', 'display: contents').onMount(DismissPanel({ input: { open: false, unavailable: true } }))
+    if (context === null) return h.span.attr('style', 'display: contents').onMount(DismissPanel({ input: { open: model.open, unavailable: true } }))
     const percent = context.percent
     const reading = `${percent}%`
     const [headBefore = '', headAfter = ''] = t('context.aria', { percent: READING_SLOT })

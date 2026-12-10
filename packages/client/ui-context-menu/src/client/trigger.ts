@@ -64,5 +64,7 @@ export function createContextMenuPart(
 ): ContextMenuPartFactory {
   return target => builder => target === undefined
     ? builder
-    : builder.onMount(ContextMenuTrigger({ target, open, active }) as never)
+    // The mount binds to the caller's HTMLElement, which the erased builder
+    // type cannot name; `onMount` returns the builder's own class either way.
+    : builder.onMount(ContextMenuTrigger({ target, open, active }) as never) as typeof builder
 }

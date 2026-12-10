@@ -15,7 +15,8 @@ import { detailsCardModel } from '../models/details-card-model.ts'
 import { parsedToolCall } from '../models/raw-tool-call.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 
-type DetailsRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the agent and subagent detail rows. */
+export type DetailsRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 const LSP_TITLE_KEYS = {
   goToDefinition: 'tool.title.findDefinition',

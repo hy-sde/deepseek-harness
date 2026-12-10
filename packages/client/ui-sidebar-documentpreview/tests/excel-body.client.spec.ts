@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** Excel preview lifecycle, read-only grid, and error states. */
 import { afterEach, expect, it, vi } from 'vitest'
+import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { EXCEL_DEFAULTS } from '../src/defaults.ts'
+import type { DocumentContent } from '../src/client/contract/document.ts'
 import type { ExcelPreview } from '../src/client/excel/model.ts'
 import { en, zh } from '../src/client/excel/locales.ts'
-import type { ExcelBodyProps } from '../src/client/excel/LazyExcelBody.ts'
 import { ExcelBody } from '../src/client/excel/excel.ts'
 import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.ts'
 import { makeTranslate } from './helpers.ts'
@@ -16,15 +17,16 @@ vi.mock('../src/client/excel/parse.ts', () => ({ parseExcel: mocked.parse }))
 afterEach(() => { mocked.parse.mockReset() })
 
 const t = makeTranslate(en)
-const props = (data = new Uint8Array([1])): ExcelBodyProps => {
+/** The fields the grid reads; the seat's framework shares stay unbuilt, as this body never asks for them. */
+const props = (data = new Uint8Array([1])) => {
   return {
-    content: { kind: 'bytes', data }, limits: EXCEL_DEFAULTS, t,
-    resourceAddress: 'dsh-resource://file/session/s1/book.xlsx', format: 'xlsx',
-    tabId: 'tab-1', signal: new AbortController().signal,
+    content: { kind: 'bytes', data } as DocumentContent, limits: EXCEL_DEFAULTS, t,
+    resourceAddress: 'dsh-resource://file/session/s1/book.xlsx', format: 'xlsx' as const, wrap: false,
+    tabId: 'tab-1' as TabId, signal: new AbortController().signal,
     navigation: { address: '', params: undefined, revision: 1 }, absolutePath: undefined,
     addResource: () => {}, setResources: () => {}, scrollportRef: () => {},
     sources: {}, keyedSources: {}, sessionId: 's1',
-  } as ExcelBodyProps
+  }
 }
 const value: ExcelPreview = {
   sheets: [{ name: 'Budget', celldata: [{ r: 0, c: 0, v: { v: 'Total', m: 'Total', bl: 1 } }, { r: 1, c: 0, v: { v: 42, m: '42' } }] }],

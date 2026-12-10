@@ -10,6 +10,10 @@ import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SectionScroller } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { RemoteError, StaticRemoteAccess, syncedConfig, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -29,7 +33,6 @@ import type { ArchiveToastInjected, ToastDisplayInjected } from '../src/client/c
 import { WorkspacePicker } from '../src/client/WorkspacePicker.ts'
 import { FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
-import { SECTION_HOOK_CONTEXT, SECTION_INJECT } from './section-scroller.client.ts'
 import { provideSessionStatus } from './session-status.client.ts'
 
 const sid = (id: string) => id as SessionId
@@ -178,26 +181,65 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   }
 }
 
-type HoleName = 'sidebar.workspaces' | 'conversation.hero.workspace' | 'conversation.empty.workspace' | 'shell.overlay'
+type HoleName = 'sidebar.workspaces' | 'conversation.hero.workspace' | 'shell.overlay'
 
 const MENU_ITEM = 'sidebar.workspaces.session.menu.item'
 const ROW_ACTION = 'sidebar.workspaces.session.row.action'
 type RowListName = typeof MENU_ITEM | typeof ROW_ACTION | 'shell.overlay'
 
+/** The root occupant render authorization declares; no spec mounts it in this DOM-free lane. */
+const RootFrame = Html.component({
+  name: 'WorkspaceApplyRoot',
+  props: componentProps<PropsRenderSlots<
+    | HoleName
+    | 'contextMenu.content'
+    | 'contextMenu.icon'
+  >>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.el('div'),
+})
+
+/** The scroller the shipped sidebar hands the browser; binding it has no effect in this lane. */
+const INERT_SCROLLER: SectionScroller = { bindScrollerRef: () => {} }
+
+/** Native occupant for registrations that only need a present entry. */
+const NativeStub = Html.component({
+  name: 'WorkspaceApplyStub',
+  props: componentProps<object>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.el('div'),
+})
+
 /** Declare any subset of the holes with a single root registration ('root' is a single slot); the overlay is a list. */
 function declare(slots: SlotRegistry, ...names: HoleName[]): () => void {
   const children = Object.fromEntries([...names, 'contextMenu.content', 'contextMenu.icon'].map(name => [
     name, { kind: name === 'shell.overlay' ? 'list' : name.startsWith('contextMenu.') ? 'keyed' : 'single', scope: 'root',
-      ...name === 'contextMenu.icon' ? { inline: true } : {},
-      ...name === 'sidebar.workspaces' ? { inject: SECTION_INJECT } : {} },
+      ...name === 'contextMenu.icon' ? { inline: true } : {} },
   ]))
-  return slots.register({ name: 'root', children } as never, () => null)
+  return slots.register({ name: 'root', children } as never, RootFrame as never)
 }
 
-/** Own the sidebar declaration independently of the frame-wide overlay in lifecycle tests. */
-function SidebarDeclarationOwner({ renderSlot }: PropsRenderSlots<'sidebar.workspaces'>) {
-  return renderSlot('sidebar.workspaces', { wide: true, expandSidebar: () => {} }, { hookContext: SECTION_HOOK_CONTEXT })
-}
+/** Own the sidebar hole independently of the frame-wide overlay in lifecycle tests. */
+const SidebarDeclarationOwner = Html.component({
+  name: 'WorkspaceApplySidebarOwner',
+  props: componentProps<PropsRenderSlots<'sidebar.workspaces'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.props.renderSlot(h, 'sidebar.workspaces', {
+    wide: true, expandSidebar: () => {}, sectionScroller: INERT_SCROLLER,
+  }),
+})
 
 /** The one entry registered under `id` in a list. */
 function entry(slots: SlotRegistry, key: RowListName, id: string): StoredEntry {
@@ -302,7 +344,7 @@ describe('ui-workspace apply', () => {
 
     const after = await bench()
     await after.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
-    declare(after.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
+    declare(after.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'shell.overlay')
     await Promise.resolve()
     expect(after.slots.entries('conversation.hero.workspace')[0]!.component).toBe(WorkspacePicker)
     // The row actions follow the browser's own declaration, whenever it lands.
@@ -419,8 +461,8 @@ describe('ui-workspace apply', () => {
     declare(b.slots, 'shell.overlay')
     const removeBrowser = b.slots.register({
       name: 'shell.overlay', id: 'test-sidebar-owner',
-      children: { 'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SECTION_INJECT } },
-    }, SidebarDeclarationOwner)
+      children: { 'sidebar.workspaces': { kind: 'single', scope: 'root' } },
+    }, SidebarDeclarationOwner as never)
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
     b.setSessions(sessionState([{ ...summary('source', 1), retainedBy: { mainView: 1 } }]))
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
@@ -917,7 +959,7 @@ describe('ui-workspace apply', () => {
     // A flow occupant flips exactly its own surface, and the source notifies.
     const notified = vi.fn()
     const unsubscribe = browser.sources.directoryFlow.subscribe(notified)
-    const dispose = b.slots.register({ name: 'sidebar.workspaces.directoryFlow' } as never, () => null)
+    const dispose = b.slots.register({ name: 'sidebar.workspaces.directoryFlow' } as never, NativeStub as never)
     expect(browser.sources.directoryFlow.getSnapshot()).toBe(true)
     expect(picker.sources.directoryFlow.getSnapshot()).toBe(false)
     await Promise.resolve()
@@ -962,7 +1004,7 @@ describe('ui-workspace apply', () => {
 
   it('unregisters every entry on teardown', async () => {
     const b = await bench()
-    declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
+    declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'shell.overlay')
     const fiber = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     await fiber.await()
     expect(b.slots.entries(MENU_ITEM)).toHaveLength(0)

@@ -156,12 +156,13 @@ it.each(Object.entries({ zh, en, ja, es, fr, de, ru, pt }).flatMap(([locale, dic
 
 it('dismisses the menu before requesting disable confirmation after a recorded model request', async () => {
   const input = props(true, undefined, undefined, true)
-  const mount = await mountPane(input)
+  const dismiss = vi.fn(), requestDisableConfirmation = vi.fn()
+  const mount = await mountPane({ ...input, dismiss, requestDisableConfirmation })
   switchButton(mount.container)!.click()
   await settle()
-  expect(input.dismiss).toHaveBeenCalledOnce()
-  expect(input.dismiss.mock.invocationCallOrder[0]).toBeLessThan(input.requestDisableConfirmation.mock.invocationCallOrder[0])
-  expect(input.requestDisableConfirmation).toHaveBeenCalledOnce()
+  expect(dismiss).toHaveBeenCalledOnce()
+  expect(dismiss.mock.invocationCallOrder[0]!).toBeLessThan(requestDisableConfirmation.mock.invocationCallOrder[0]!)
+  expect(requestDisableConfirmation).toHaveBeenCalledOnce()
   expect(input.selectTeamMode).not.toHaveBeenCalled()
   expect(switchButton(mount.container)!.getAttribute('aria-checked')).toBe('true')
   await mount.dispose()

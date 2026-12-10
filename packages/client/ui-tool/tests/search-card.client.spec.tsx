@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { CHAT_SEARCH_MAX_LINES, searchCardModel } from '../src/client/tool/models/search-card-model.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
-import { SearchRow, searchToolview } from '../src/client/tool/toolviews/search-row.ts'
-import { click, findText, mountView } from './native.ts'
+import { SearchRow, searchToolview, type SearchRowProps } from '../src/client/tool/toolviews/search-row.ts'
+import { click, findText, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -199,7 +199,7 @@ describe('searchCardModel', () => {
 })
 
 const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): GenericToolCardProps => ({
-  getFileTriggerProps: () => (builder: unknown) => builder,
+  getFileTriggerProps: () => noFileGesture,
   loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
   callId: 'c1', toolName,
   ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
@@ -209,12 +209,12 @@ const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): 
 async function mountGeneric(block: StartedToolCall | ToolResultNode, toolName: string) {
   const props = ownerProps(block, toolName)
   const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
-  mounts.push(mount as never)
+  mounts.push(mount)
   return mount
 }
 
 /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-async function toggleRow(view: ComponentMount) {
+async function toggleRow(view: MountHandle) {
   click(view.container.querySelector('[data-expandable]'))
   await settle()
 }
@@ -263,11 +263,11 @@ describe('chat row search body (GenericToolCard fallback)', () => {
 })
 
 describe('SearchRow keyed card', () => {
-  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): Parameters<typeof SearchRow>[0] => ({
+  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): SearchRowProps => ({
     callId: 'c1', toolName,
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile: vi.fn(), t,
-  } as unknown as Parameters<typeof SearchRow>[0])
+  } as unknown as SearchRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
     const mount = await mountComponent(SearchRow as never, rowProps(block, toolName) as never)

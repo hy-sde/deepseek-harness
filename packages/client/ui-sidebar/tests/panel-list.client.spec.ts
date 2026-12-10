@@ -60,7 +60,7 @@ async function bench(options: { collapsed?: boolean } = {}) {
       canStartSession: createSnapshotStore(true),
     },
     t,
-    renderSlot: (h: Html.H<never>, key: string, owner: object, opts?: { only?: string }): View.Content<never> => {
+    renderSlot: (h: Html.H<never>, key: string, owner: object, opts?: { only?: string }): View.Content<never> | null => {
       if (key === 'sidebar.panellist') {
         const at = owner as { size: number; active: boolean }
         return h.span.attr('data-testid', `${opts?.only ?? ''}-icon`).attr('data-active', String(at.active)).children(

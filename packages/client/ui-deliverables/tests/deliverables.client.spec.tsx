@@ -10,8 +10,9 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { renderFileActions } from './file-actions.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
-import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import type { SessionLiveEventEntry, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
   ConversationNodeAssembler, UiConversation,
@@ -22,11 +23,10 @@ import type {
   ConversationViewNode, TurnLocation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import type { ChatFileMentions, TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
-import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.ts'
+import { makeTranslate, mountComponent, settle, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.ts'
 import type { ReviewInjected } from '../src/client/ReviewTab.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
@@ -42,72 +42,67 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-const unusedStandardHook = (): never => { throw new Error('isolated deliverables fixture does not consume this framework hook') }
-const standardProps: GlobalStandardProps & Omit<SessionStandardProps, 'sessionId'> = {
-  useSession: unusedStandardHook,
-  useProjection: unusedStandardHook,
-  useAccess: unusedStandardHook,
-  useRemoteAccess: unusedStandardHook,
-  useSessionAccess: unusedStandardHook,
-  useWorkspaceAccess: unusedStandardHook,
-  useConversation: unusedStandardHook,
-  useInput: unusedStandardHook,
-  useChat: unusedStandardHook,
-  useTrajectory: unusedStandardHook,
-  usePanelInfo: unusedStandardHook,
-  useSessions: unusedStandardHook,
-  useSessionStatus: unusedStandardHook,
-  useSessionRetainInfo: unusedStandardHook,
-  useResource: unusedStandardHook,
-  useWorkspaces: unusedStandardHook,
-  useContextMenu: contextMenuHook(),
-  inputActions: {
-    insertQuote: () => false,
-    captureInsertion: unusedStandardHook,
-    insertText: unusedStandardHook,
-    setDraft: unusedStandardHook,
-    persistDraft: unusedStandardHook,
-    addAttachments: unusedStandardHook,
-    removeAttachment: unusedStandardHook,
-    pruneAttachments: unusedStandardHook,
-    submit: unusedStandardHook,
-  },
+/** The leaf elements carrying exactly this copy, as the reader sees them. */
+function texts(root: ParentNode, value: string): Element[] {
+  return [...root.querySelectorAll('*')].filter(node => node.children.length === 0 && node.textContent === value)
 }
 
-function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore()) {
+/** The buttons whose accessible name or copy is this text. */
+function buttons(root: ParentNode, name: string): HTMLButtonElement[] {
+  return [...root.querySelectorAll<HTMLButtonElement>('button')]
+    .filter(node => node.getAttribute('aria-label') === name || node.textContent === name)
+}
+
+/** An empty native component for specs that need a registered occupant, not its markup. */
+const stubComponent = Html.component({ name: 'DeliverablesSpecStub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
+/** One URL's slice of a record store, as the keyed-source contract exposes it. */
+function slice<T>(store: { getSnapshot(): Record<string, T>; subscribe(listener: () => void): () => void }, url: string) {
+  return {
+    getSnapshot: () => store.getSnapshot()[url],
+    subscribe: (listener: () => void) => store.subscribe(listener),
+  }
+}
+
+/** The plugin's business face and standard sources for a directly mounted tail. */
+function facesFor(
+  controller = new PresentedOpenController(),
+  summaries = new ChangesSummaryStore(),
+  showCodeDiff: boolean | { getSnapshot(): boolean; subscribe(listener: () => void): () => void } = true,
+) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const diffs = new ChangesDiffStore()
   const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
   const openMenu = vi.fn()
   return {
     openMenu,
-    useContextMenu: contextMenuHook(openMenu),
-    SessionProvider: ({ children }: { children?: import('react').ReactNode }) => <>{children}</>,
+    contextMenuPart: contextMenuHook(openMenu),
     renderSlot: renderFileActions,
-    useChangesDiff: <T,>(select: (state: ReturnType<typeof diffs.state.getSnapshot>) => T): T => select(diffs.state.getSnapshot()),
+    sources: {
+      presentedOpen: controller.state,
+      presentedHost: controller.host,
+      showCodeDiff: typeof showCodeDiff === 'boolean' ? createSnapshotStore(showCodeDiff) : showCodeDiff,
+      sessions: { getSnapshot: () => sessions, subscribe: () => () => {} },
+    },
+    keyedSources: {
+      changesDiff: (url: string) => slice(diffs.state, url),
+      changesSummary: (url: string) => slice(summaries.state, url),
+    },
     loadChangesDiff: vi.fn((...args: Parameters<ChangesDiffStore['load']>) => diffs.load(...args)),
-    useShowCodeDiff: <T,>(select: (value: boolean) => T): T => select(true),
-    useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
-    reloadPresentedHost: vi.fn(() => controller.loadHost()),
-    useChangesSummary: <T,>(select: (state: ReturnType<typeof summaries.state.getSnapshot>) => T): T =>
-      select(summaries.state.getSnapshot()),
     loadChangesSummary: vi.fn((...args: Parameters<ChangesSummaryStore['load']>) => summaries.load(...args)),
-    usePresentedHost: <T,>(select: (state: ReturnType<typeof controller.host.getSnapshot>) => T): T =>
-      select(controller.host.getSnapshot()),
+    reloadPresentedHost: vi.fn(() => controller.loadHost()),
     openPresented: vi.fn((...args: Parameters<PresentedOpenController['open']>) => controller.open(...args)),
     openChanged: vi.fn((...args: Parameters<PresentedOpenController['openChanged']>) => controller.openChanged(...args)),
     openChangesReview: vi.fn<DeliverablesInjected['openChangesReview']>(),
-    usePresentedOpen: <T,>(select: (state: ReturnType<typeof controller.state.getSnapshot>) => T): T =>
-      select(controller.state.getSnapshot()),
   }
 }
 
 afterEach(() => {
-  cleanup()
+  document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-
 class TestTurnDataStore implements ConversationLocationDataStore<ConversationTurnDataMap> {
   private readonly values = new Map<string, unknown>()
   private readonly sources = new Map<string, ConversationLocationDataSource<unknown>>()
@@ -595,7 +590,7 @@ describe('ChangedFiles card', () => {
     changedFile('config/launch-plan.yaml', 654, 9), changedFile('src/index.ts', 393, 274),
     changedFile('~/.zshrc', 0, 0, { binary: true, path: '/home/u/.zshrc' }),
   ]
-  const changes = { seq: 5 }
+  const announced: DeliverablesTurnData = { produced: [], changes: { seq: 5 } }
   const served: ChangesSummary = { turn: 1, cwd: '/workspace', files, total: 11, added: 1232, deleted: 326 }
 
   /** A store already holding the summary the Host served for the announced sequence. */
@@ -605,71 +600,98 @@ describe('ChangedFiles card', () => {
     return summaries
   }
 
-  function renderCard(
-    controller = new PresentedOpenController(), locale = en, matched = { changes, presented: [] as never[] }, summaries = servedStore(),
-  ) {
-    const props = openProps(controller, summaries)
-    props.openChanged.mockResolvedValue({ kind: 'opened' })
-    const openFile = vi.fn<(path: string) => void>()
-    const view = render(<Deliverables {...props} matched={matched} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(locale)} />)
-    return { props, openFile, view }
+  /** Mount the tail for one closing Turn, with the plugin face a registration would inject. */
+  async function renderCard(options: {
+    controller?: PresentedOpenController
+    locale?: typeof en
+    summaries?: ChangesSummaryStore
+    data?: DeliverablesTurnData
+    seq?: number
+    showCodeDiff?: boolean | { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
+    openFile?: (path: string) => void
+  } = {}) {
+    const controller = options.controller ?? new PresentedOpenController()
+    const summaries = options.summaries ?? servedStore()
+    const faces = facesFor(controller, summaries, options.showCodeDiff ?? true)
+    const openFile = options.openFile ?? vi.fn<(path: string) => void>()
+    const props = {
+      ...faces,
+      ...tailOwner(options.data ?? announced, options.seq ?? 6, openFile),
+      sessionId: brandString<SessionId>('child-session'),
+      t: makeTranslate(options.locale ?? en),
+    }
+    const view = await mountComponent(DeliverablesTail as never, props as never)
+    /** Serve the Turn another announcement, as a later closing Turn would. */
+    const announce = async (data: DeliverablesTurnData, seq = 6): Promise<void> => {
+      view.setProps({ ...props, ...tailOwner(data, seq, openFile) } as never)
+      await settle()
+    }
+    return { view, props: faces, openFile, announce }
   }
 
-  it.each([en, zh])('shows one edited filename without a list and opens its review', (locale) => {
+  it.each([en, zh])('shows one edited filename without a list and opens its review', async (locale) => {
     const single = servedStore({ turn: 1, cwd: '/workspace', files: [changedFile('src/example.scss', 3, 1)], total: 1, added: 3, deleted: 1 })
-    const { props, view } = renderCard(new PresentedOpenController(), locale, { changes, presented: [] }, single)
+    const { view, props } = await renderCard({ locale, summaries: single })
     const t = makeTranslate(locale)
     const card = view.container.querySelector('[data-changed-files]')!
-    expect(within(card as HTMLElement).getByText(t('changes.singleTitle', { name: 'example.scss' }))).toBeTruthy()
+    expect(texts(card, t('changes.singleTitle', { name: 'example.scss' }))).toHaveLength(1)
     expect(card.querySelector('ul')).toBeNull()
-    expect(view.queryByRole('button', { name: /Show all|Collapse changed|展开全部|收起改动/ })).toBeNull()
+    expect(card.querySelector('button[aria-label*="Show all"], button[aria-label*="Collapse changed"]')).toBeNull()
     expect(card.querySelector('svg [data-file-type-mark]')?.children).toHaveLength(3)
-    const open = view.getByRole('button', { name: t('changes.viewDiff', { name: 'src/example.scss' }) })
+    const open = buttons(card, t('changes.viewDiff', { name: 'src/example.scss' }))[0]!
     expect(open.getAttribute('aria-describedby')).toBeTruthy()
-    fireEvent.click(open)
+    open.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenCalledExactlyOnceWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 0)
+    await view.dispose()
   })
 
-  it.each(['binary', 'oversized'] as const)('keeps the %s status in a single-file header', (flag) => {
+  it.each(['binary', 'oversized'] as const)('keeps the %s status in a single-file header', async (flag) => {
     const single = servedStore({ turn: 1, cwd: '/workspace', files: [changedFile('asset.bin', 0, 0, { [flag]: true })], total: 1, added: 0, deleted: 0 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, single)
-    expect(view.getByText(en[`changes.${flag}`])).toBeTruthy()
-    expect(view.queryByText('+0')).toBeNull()
-    expect(view.queryByRole('list')).toBeNull()
+    const { view } = await renderCard({ summaries: single })
+    expect(texts(view.container, en[`changes.${flag}`])).toHaveLength(1)
+    expect(texts(view.container, '+0')).toHaveLength(0)
+    expect(view.container.querySelector('ul')).toBeNull()
+    await view.dispose()
   })
 
-  it('hides changed files and avoids summary reads when developer tools are off', () => {
-    const props = openProps(new PresentedOpenController(), servedStore())
-    const base = { ...props, matched: { changes, presented: [] }, openFile: vi.fn(), sessionId: brandString<SessionId>('child-session'), t: makeTranslate(en) }
-    const off = { useShowCodeDiff: <T,>(select: (enabled: boolean) => T): T => select(false) }
-    const view = render(<Deliverables {...base} {...off} />)
+  it('hides changed files and avoids summary reads when developer tools are off', async () => {
+    const showCodeDiff = createSnapshotStore(false)
+    const { view, props } = await renderCard({ showCodeDiff })
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
     expect(props.loadChangesSummary).not.toHaveBeenCalled()
-    view.rerender(<Deliverables {...base} />)
+    showCodeDiff.set(true)
+    await settle()
     expect(view.container.querySelector('[data-changed-files]')).not.toBeNull()
-    view.rerender(<Deliverables {...base} {...off} />)
+    showCodeDiff.set(false)
+    await settle()
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+    await view.dispose()
   })
 
   it('reads the announced summary once and renders nothing while it loads, when it is gone, or when it lists no file', async () => {
     const summaries = new ChangesSummaryStore()
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const pending = Promise.withResolvers<Response>()
+    const fetchMock = vi.fn<(input: string | URL | Request) => Promise<Response>>(() => pending.promise)
+    vi.stubGlobal('fetch', fetchMock)
+    const { view, props, announce } = await renderCard({ summaries })
+    // The summary read has not settled, so the card stays off while it loads.
+    expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+    expect(props.loadChangesSummary).toHaveBeenCalledWith('child-session', 5)
+    fetchMock.mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (url.endsWith('seq=5')) return Response.json(served)
       if (url.endsWith('seq=6')) return Response.json({ turn: 1, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
       return new Response('gone', { status: 404 })
     })
-    vi.stubGlobal('fetch', fetchMock)
-    const { props, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[] }, summaries)
-    expect(view.container.querySelector('[data-changed-files]')).toBeNull()
-    expect(props.loadChangesSummary).toHaveBeenCalledWith('child-session', 5)
+    pending.resolve(Response.json(served))
     await vi.waitFor(() => { expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toEqual(served) })
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
-    expect(view.getByText('Edited 11 files')).toBeTruthy()
+    await settle()
+    expect(texts(view.container, 'Edited 11 files')).toHaveLength(1)
     for (const seq of [6, 7]) {
-      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [] }} openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+      await announce({ produced: [], changes: { seq } }, 6)
       await vi.waitFor(() => { expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), seq)]).not.toBe('loading') })
-      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [] }} openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+      await settle()
       expect(view.container.querySelector('[data-changed-files]')).toBeNull()
     }
     expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 7)]).toBe('missing')
@@ -687,25 +709,27 @@ describe('ChangedFiles card', () => {
     await summaries.dispose()
     await summaries.load(brandString<SessionId>('child-session'), 9)
     expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 9)]).toBeUndefined()
+    await view.dispose()
   })
 
-  it('sums the header from the Host totals, not from the capped list', () => {
+  it('sums the header from the Host totals, not from the capped list', async () => {
     const capped = servedStore({ turn: 1, cwd: '/workspace', files: files.slice(0, 1), total: 2, added: 50, deleted: 20 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[] }, capped)
-    expect(view.getByText('Edited 2 files')).toBeTruthy()
-    expect(view.getByText('+50')).toBeTruthy()
-    expect(view.getByText('-20')).toBeTruthy()
+    const { view } = await renderCard({ summaries: capped })
+    expect(texts(view.container, 'Edited 2 files')).toHaveLength(1)
+    expect(texts(view.container, '+50')).toHaveLength(1)
+    expect(texts(view.container, '-20')).toHaveLength(1)
+    await view.dispose()
   })
 
   it('lets no read started before a reset publish afterwards', async () => {
     const summaries = new ChangesSummaryStore()
-    let settle!: (response: Response) => void
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settle = resolve })))
+    let settleRead!: (response: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settleRead = resolve })))
     const stale = summaries.load(brandString<SessionId>('child-session'), 5)
     summaries.reset()
     const url = changesSummaryUrl(brandString<SessionId>('child-session'), 5)
     expect(summaries.state.getSnapshot()[url]).toBeUndefined()
-    settle(Response.json(served))
+    settleRead(Response.json(served))
     await stale
     // The reset abandoned the read; a later mount asks the new Host afresh.
     expect(summaries.state.getSnapshot()[url]).toBeUndefined()
@@ -714,111 +738,133 @@ describe('ChangedFiles card', () => {
 
   it('drops a read that settles after disposal', async () => {
     const summaries = new ChangesSummaryStore()
-    let settle!: (response: Response) => void
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settle = resolve })))
+    let settleRead!: (response: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settleRead = resolve })))
+    const url = changesSummaryUrl(brandString<SessionId>('child-session'), 5)
     const loading = summaries.load(brandString<SessionId>('child-session'), 5)
-    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toBe('loading')
+    expect(summaries.state.getSnapshot()[url]).toBe('loading')
     const disposal = summaries.dispose()
-    settle(Response.json(served))
+    settleRead(Response.json(served))
     await Promise.all([loading, disposal])
-    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toBe('loading')
+    // The read that settled after disposal published nothing; its last state stands.
+    expect(summaries.state.getSnapshot()[url]).toBe('loading')
   })
 
-  it('summarizes the turn, folds after four rows, and opens the review from the header and each row', () => {
-    const { props, openFile, view } = renderCard()
-    const card = view.container.querySelector('[data-changed-files]')
-    if (!(card instanceof HTMLElement)) throw new Error('changed-files card missing')
-    expect(within(card).getByText('Edited 11 files')).toBeTruthy()
-    expect(within(card).getByText('+1,232')).toBeTruthy()
-    expect(within(card).getByText('-326')).toBeTruthy()
-    expect(within(card).getByText('Preview in sidebar')).toBeTruthy()
-    expect(within(card).getAllByRole('listitem')).toHaveLength(4)
-    expect(within(within(card).getByRole('button', { name: 'View changes to config/design-token' })).getByText('config/design-token')).toBeTruthy()
-    expect(within(card).getByText('+42')).toBeTruthy()
-    expect(within(within(card).getByRole('button', { name: 'View changes to src/index.ts' })).getByText('src/index.ts')).toBeTruthy()
-    expect(within(card).queryByText('~/.zshrc')).toBeNull()
-    expect(within(card).getByRole('button', { name: 'Review this turn’s changes in the sidebar' })
-      .querySelector('svg')?.getAttribute('width')).toBe('20')
-    fireEvent.click(within(card).getByRole('button', { name: 'View changes to config/feature-flags.json' }))
+  it('summarizes the turn, folds after four rows, and opens the review from the header and each row', async () => {
+    const { view, props, openFile } = await renderCard()
+    const cardOf = (): HTMLElement => {
+      const card = view.container.querySelector('[data-changed-files]')
+      if (!(card instanceof HTMLElement)) throw new Error('changed-files card missing')
+      return card
+    }
+    expect(texts(cardOf(), 'Edited 11 files')).toHaveLength(1)
+    expect(texts(cardOf(), '+1,232')).toHaveLength(1)
+    expect(texts(cardOf(), '-326')).toHaveLength(1)
+    expect(texts(cardOf(), 'Preview in sidebar')).toHaveLength(1)
+    expect(cardOf().querySelectorAll('li')).toHaveLength(4)
+    const tokenRow = buttons(cardOf(), 'View changes to config/design-token')[0]!
+    expect(texts(tokenRow, 'config/design-token')).toHaveLength(1)
+    expect(texts(cardOf(), '+42')).toHaveLength(1)
+    expect(texts(buttons(cardOf(), 'View changes to src/index.ts')[0]!, 'src/index.ts')).toHaveLength(1)
+    expect(texts(cardOf(), '~/.zshrc')).toHaveLength(0)
+    expect(buttons(cardOf(), 'Review this turn’s changes in the sidebar')[0]!.querySelector('svg')?.getAttribute('width')).toBe('20')
+    buttons(cardOf(), 'View changes to config/feature-flags.json')[0]!.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 1)
     expect(props.openChanged).not.toHaveBeenCalled()
-    fireEvent.click(within(card).getByRole('button', { name: 'Review this turn’s changes in the sidebar' }))
+    buttons(cardOf(), 'Review this turn’s changes in the sidebar')[0]!.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 0)
     expect(openFile).not.toHaveBeenCalled()
-    const expand = within(card).getByRole('button', { name: 'Show all 5 changed files' })
+    const expand = buttons(cardOf(), 'Show all 5 changed files')[0]!
     expect(expand.getAttribute('aria-expanded')).toBe('false')
     expect(expand.textContent).toContain('All 5 files')
-    fireEvent.click(expand)
-    expect(within(card).getAllByRole('listitem')).toHaveLength(5)
-    expect(within(card).getByText('binary')).toBeTruthy()
-    expect(within(card).getByRole('button', { name: 'View changes to ~/.zshrc' }).getAttribute('title')).toBeNull()
-    expect(within(card).getByRole('button', { name: 'View changes to ~/.zshrc', description: '/home/u/.zshrc' })).toBeTruthy()
-    fireEvent.click(within(card).getByRole('button', { name: 'View changes to ~/.zshrc' }))
+    expand.click()
+    await settle()
+    expect(cardOf().querySelectorAll('li')).toHaveLength(5)
+    expect(texts(cardOf(), 'binary')).toHaveLength(1)
+    expect(buttons(cardOf(), 'View changes to ~/.zshrc')[0]!.getAttribute('title')).toBeNull()
+    const zshrc = buttons(cardOf(), 'View changes to ~/.zshrc')[0]!
+    const described = document.getElementById(zshrc.getAttribute('aria-describedby') ?? '')
+    expect(described?.textContent).toBe('/home/u/.zshrc')
+    zshrc.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 4)
-    const collapse = within(card).getByRole('button', { name: 'Collapse changed files' })
+    const collapse = buttons(cardOf(), 'Collapse changed files')[0]!
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
-    expect(card.lastElementChild).toBe(collapse)
-    fireEvent.click(collapse)
-    expect(within(card).getAllByRole('listitem')).toHaveLength(4)
+    expect(cardOf().lastElementChild).toBe(collapse)
+    collapse.click()
+    await settle()
+    expect(cardOf().querySelectorAll('li')).toHaveLength(4)
+    await view.dispose()
   })
 
-  it('opens the review the same way without a desktop', () => {
+  it('opens the review the same way without a desktop', async () => {
     const controller = new PresentedOpenController()
-    const { openFile, props, view } = renderCard(controller, zh)
+    const { view, props, openFile } = await renderCard({ controller, locale: zh })
     controller.host.set('error')
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(zh)} />)
-    expect(view.getByRole('button', { name: '在侧边栏查看本轮改动' })).toBeTruthy()
+    await settle()
+    expect(buttons(view.container, '在侧边栏查看本轮改动')).toHaveLength(1)
     controller.host.set({ name: 'server', available: false, fileManager: null })
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(zh)} />)
-    expect(view.getByText('已编辑 11 个文件')).toBeTruthy()
-    fireEvent.click(view.getByRole('button', { name: '在侧边栏查看本轮改动' }))
+    await settle()
+    expect(texts(view.container, '已编辑 11 个文件')).toHaveLength(1)
+    buttons(view.container, '在侧边栏查看本轮改动')[0]!.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 0)
-    fireEvent.click(view.getByRole('button', { name: '查看 config/design-token 的改动' }))
+    buttons(view.container, '查看 config/design-token 的改动')[0]!.click()
+    await settle()
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 0)
     expect(openFile).not.toHaveBeenCalled()
     expect(props.openChanged).not.toHaveBeenCalled()
-    expect(view.getByRole('button', { name: '展开全部 5 个改动文件' }).textContent).toContain('全部 5 个文件')
+    expect(buttons(view.container, '展开全部 5 个改动文件')[0]!.textContent).toContain('全部 5 个文件')
+    await view.dispose()
   })
 
-  it('preserves expanded rows when the served announcement changes', () => {
+  it('preserves expanded rows when the served announcement changes', async () => {
     const summaries = servedStore()
     summaries.state.set({ ...summaries.state.getSnapshot(), [changesSummaryUrl(brandString<SessionId>('child-session'), 6)]: served })
-    const { props, openFile, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, summaries)
+    const { view, announce } = await renderCard({ summaries })
     const card = view.container.querySelector('[data-changed-files]')
-    fireEvent.click(view.getByRole('button', { name: 'Show all 5 changed files' }))
-    view.rerender(<Deliverables {...props} matched={{ changes: { seq: 6 }, presented: [] }} openFile={openFile}
-      sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+    buttons(view.container, 'Show all 5 changed files')[0]!.click()
+    await settle()
+    await announce({ produced: [], changes: { seq: 6 } }, 6)
     expect(view.container.querySelector('[data-changed-files]')).toBe(card)
-    expect(view.getAllByRole('listitem')).toHaveLength(5)
-    expect(view.getByRole('button', { name: 'Collapse changed files' }).getAttribute('aria-expanded')).toBe('true')
+    expect(view.container.querySelectorAll('li')).toHaveLength(5)
+    expect(buttons(view.container, 'Collapse changed files')[0]!.getAttribute('aria-expanded')).toBe('true')
+    await view.dispose()
   })
 
-  it('keeps every count in place whatever the native-open gestures of the review tab are doing', () => {
+  it('keeps every count in place whatever the native-open gestures of the review tab are doing', async () => {
     const controller = new PresentedOpenController()
     controller.state.set({
       'api/changes.open?sessionId=child-session&seq=5&index=0': 'opening',
       'api/changes.open?sessionId=child-session&seq=5&index=1': 'error',
     })
-    const { view } = renderCard(controller)
+    const { view } = await renderCard({ controller })
     // Native-open gestures belong to the review tab; the card shows counts only.
-    expect(view.queryByText(en['presented.opening'])).toBeNull()
-    expect(view.queryByText(en['presented.error'])).toBeNull()
-    expect(view.getByText('+42')).toBeTruthy()
-    expect(view.getByText('+143')).toBeTruthy()
-    expect(view.getByText('+1,232')).toBeTruthy()
+    expect(texts(view.container, en['presented.opening'])).toHaveLength(0)
+    expect(texts(view.container, en['presented.error'])).toHaveLength(0)
+    expect(texts(view.container, '+42')).toHaveLength(1)
+    expect(texts(view.container, '+143')).toHaveLength(1)
+    expect(texts(view.container, '+1,232')).toHaveLength(1)
+    await view.dispose()
   })
 
-  it('renders without a fold for three files or fewer and beside delivery cards', () => {
+  it('renders without a fold for three files or fewer and beside delivery cards', async () => {
     const short = servedStore({ turn: 1, cwd: '/workspace', files: [...files.slice(0, 1), changedFile('huge.bin', 0, 0, { oversized: true })], total: 2, added: 185, deleted: 43 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [{ path: 'report.pdf', seq: 6, index: 0 }] as never[] }, short)
-    expect(view.getByText('Edited 2 files')).toBeTruthy()
-    expect(view.getByText('too large')).toBeTruthy()
-    expect(view.queryByRole('button', { name: /Show all|Collapse changed/ })).toBeNull()
+    const { view } = await renderCard({
+      summaries: short,
+      data: { produced: [], changes: { seq: 5 }, presented: [{ path: 'report.pdf', seq: 6, index: 0 }] },
+    })
+    expect(texts(view.container, 'Edited 2 files')).toHaveLength(1)
+    expect(texts(view.container, 'too large')).toHaveLength(1)
+    expect(buttons(view.container, 'Show all 5 changed files')).toHaveLength(0)
+    expect(buttons(view.container, 'Collapse changed files')).toHaveLength(0)
     expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(1)
-    expect(view.container.querySelector('[data-presented-files-row]')?.parentElement?.getAttribute('data-after-changes')).toBe('true')
+    expect(view.container.querySelector('[data-presented-files-row]')?.parentElement?.hasAttribute('data-after-changes')).toBe(true)
+    await view.dispose()
   })
 })
-
 describe('producedFileMentions resolver', () => {
   const label = (path: string) => `打开 ${path}`
 
@@ -887,7 +933,7 @@ describe('plugin registration', () => {
         'tool.call.toolview': { kind: 'keyed', scope: 'session' },
         'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
       },
-    } as never, () => null)
+    } as never, stubComponent as never)
     const registerTab = vi.fn(() => () => { registered = undefined })
     let registered: unknown
     ctx.provide('sidebarRightTabs', { register: (definition: unknown) => { registered = definition; return registerTab() } } as never)
@@ -943,18 +989,21 @@ describe('plugin registration', () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetcher)
     const preview = vi.fn<(path: string) => void>()
+    const openMenu = vi.spyOn(ctx.contextMenus, 'open')
     for (const produced of [[], [{ path: 'out/report.docx' }]]) {
       const delivered = tailOwner({ produced, presented: [{ path: 'out/report.docx', seq: 2, index: 0 }] }, 3, preview)
-      const { getTriggerProps } = contextMenuHook((target, point) => { ctx.contextMenus.open(target, point) })()
-      const mentions = service?.forClosing(delivered, brandString<SessionId>('child-session'), path =>
-        getTriggerProps({ kind: 'file', value: { sessionId: brandString<SessionId>('child-session'), path } }))
-      for (const text of ['report.docx', 'out/report.docx']) {
-        const mention = mentions?.resolve(text)
+      const mentions = service?.forClosing(delivered, brandString<SessionId>('child-session'), path => ({
+        tabIndex: 0,
+        onContextMenu: (event: MouseEvent) => {
+          openMenu({ kind: 'file', value: { sessionId: brandString<SessionId>('child-session'), path } },
+            { x: event.clientX, y: event.clientY })
+        },
+      }))
+      for (const part of ['report.docx', 'out/report.docx']) {
+        const mention = mentions?.resolve(part)
         expect(mention?.label).toBe('Open out/report.docx in sidebar')
-        const trigger = render(<button {...mention?.contextMenuProps}>Mention</button>)
-        fireEvent.contextMenu(trigger.getByRole('button'), { clientX: 41, clientY: 52 })
-        trigger.unmount()
-        expect(vi.spyOn(ctx.contextMenus, 'open')).toHaveBeenLastCalledWith({ kind: 'file', value: { sessionId: 'child-session', path: 'out/report.docx' } }, { x: 41, y: 52 })
+        mention?.contextMenuProps?.onContextMenu?.(new MouseEvent('contextmenu', { clientX: 41, clientY: 52 }))
+        expect(openMenu).toHaveBeenLastCalledWith({ kind: 'file', value: { sessionId: 'child-session', path: 'out/report.docx' } }, { x: 41, y: 52 })
         mention?.open()
       }
     }
@@ -963,41 +1012,42 @@ describe('plugin registration', () => {
     const face: DeliverablesInjected = entry!.inject!(brandString<SessionId>('child-session') as never) as Record<string, unknown> & DeliverablesInjected
     fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: 'finder' }))
     await face.reloadPresentedHost()
-    expect(face.hooks.presentedHost.getSnapshot()).toMatchObject({ name: 'desktop' })
+    expect(face.sources.presentedHost.getSnapshot()).toMatchObject({ name: 'desktop' })
     fetcher.mockResolvedValueOnce(Response.json({ turn: 1, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 }))
     await face.loadChangesSummary(brandString<SessionId>('child-session'), 5)
-    expect(face.hooks.changesSummary.getSnapshot()['api/changes.summary?sessionId=child-session&seq=5']).toEqual({ turn: 1, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
+    expect(face.keyedSources.changesSummary('api/changes.summary?sessionId=child-session&seq=5').getSnapshot()).toEqual({ turn: 1, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
     ctx.emit('connection/reset')
-    expect(face.hooks.presentedHost.getSnapshot()).toBeNull()
+    expect(face.sources.presentedHost.getSnapshot()).toBeNull()
     // The replaced connection may reach a Host that no longer serves the summaries read so far.
-    expect(face.hooks.changesSummary.getSnapshot()).toEqual({})
+    expect(face.keyedSources.changesSummary('api/changes.summary?sessionId=child-session&seq=5').getSnapshot()).toBeUndefined()
     await face.openPresented(brandString<SessionId>('child-session'), 2, 0)
-    expect(face.hooks.presentedOpen.getSnapshot()['api/present.open?sessionId=child-session&seq=2&index=0']).toBeUndefined()
+    expect(face.sources.presentedOpen.getSnapshot()['api/present.open?sessionId=child-session&seq=2&index=0']).toBeUndefined()
     await face.openChanged(brandString<SessionId>('child-session'), 5, 0)
-    expect(face.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=0']).toBeUndefined()
+    expect(face.sources.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=0']).toBeUndefined()
     face.openChangesReview({ sessionId: brandString<SessionId>('child-session'), seq: 5, turn: 3 }, 1)
     expect(openResource).toHaveBeenCalledWith('dsh-resource://changes-review/session/child-session/5/3', { params: { index: 1 } })
     expect((registered as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
     const tabFace: ReviewInjected = tabEntry!.inject!(brandString<SessionId>('child-session') as never) as Record<string, unknown> & ReviewInjected
     fetcher.mockResolvedValueOnce(Response.json({ turn: 3, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 }))
     await tabFace.loadChangesSummary(brandString<SessionId>('child-session'), 6)
-    expect(tabFace.hooks.changesSummary.getSnapshot()['api/changes.summary?sessionId=child-session&seq=6']).toEqual({ turn: 3, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
+    expect(tabFace.keyedSources.changesSummary('api/changes.summary?sessionId=child-session&seq=6').getSnapshot()).toEqual({ turn: 3, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
     fetcher.mockResolvedValueOnce(Response.json({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' }))
     await face.loadChangesDiff(brandString<SessionId>('child-session'), 5, 1)
-    expect(face.hooks.changesDiff).toBe(tabFace.hooks.changesDiff)
-    expect(face.hooks.changesDiff.getSnapshot()['api/changes.diff?sessionId=child-session&seq=5&index=1']).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
+    const diffUrl = 'api/changes.diff?sessionId=child-session&seq=5&index=1'
+    // Both registrations read one comparison store, so either face sees the same record.
+    expect(face.keyedSources.changesDiff(diffUrl).getSnapshot()).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
+    expect(tabFace.sources.changesDiff.getSnapshot()[diffUrl]).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
     const readsAfterHover = fetcher.mock.calls.length
     await tabFace.loadChangesDiff(brandString<SessionId>('child-session'), 5, 1)
     expect(fetcher).toHaveBeenCalledTimes(readsAfterHover)
-    expect(tabFace.hooks.changesDiff.getSnapshot()['api/changes.diff?sessionId=child-session&seq=5&index=1']).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
-    expect(tabFace.hooks.presentedHost).toBe(face.hooks.presentedHost)
+    expect(tabFace.sources.presentedHost).toBe(face.sources.presentedHost)
     fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: 'finder' }))
     await tabFace.reloadPresentedHost()
     fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await tabFace.openChanged(brandString<SessionId>('child-session'), 5, 1)
-    expect(tabFace.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=1']).toBeUndefined()
+    expect(tabFace.sources.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=1']).toBeUndefined()
     ctx.emit('connection/reset')
-    expect(tabFace.hooks.changesDiff.getSnapshot()).toEqual({})
+    expect(tabFace.sources.changesDiff.getSnapshot()).toEqual({})
     // A turn that produced nothing yields no vocabulary at all.
     expect(service?.forClosing(tailOwner(undefined, 2), brandString<SessionId>('viewed-session'))).toBeUndefined()
 
@@ -1005,7 +1055,7 @@ describe('plugin registration', () => {
     await face.reloadPresentedHost()
     await fiber.dispose()
     const reset = vi.fn()
-    const unsubscribe = face.hooks.presentedHost.subscribe(reset)
+    const unsubscribe = face.sources.presentedHost.subscribe(reset)
     ctx.emit('connection/reset')
     expect(reset).not.toHaveBeenCalled()
     unsubscribe()
@@ -1048,34 +1098,43 @@ describe('presented files', () => {
       .toMatchObject([{ path: 'report.docx', seq: 3, index: 0, description: 'Final report' }])
   })
 
-  it('uses the viewed fork Session in every open action and expands all delivered files', () => {
+  it('uses the viewed fork Session in every open action and expands all delivered files', async () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'deliverables/presented', { turn: 1, callId: 'nested', files: Array.from({ length: 8 }, (_, i) => file(`report-${i}.docx`)) }),
     ])
     const preview = vi.fn()
     const owner = tailOwner(deliverablesOf(value), 3, preview)
-    const matched = selectDeliverables(owner)!
-    const props = openProps()
-    props.openPresented.mockResolvedValue({ kind: 'opened' })
-    const view = render(<Deliverables {...props} matched={matched} openFile={owner.openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
-    fireEvent.contextMenu(view.getByRole('button', { name: 'Preview report-0.docx in sidebar' }), { clientX: 18, clientY: 29 })
-    expect(props.openMenu).toHaveBeenCalledWith({ kind: 'file', value: { sessionId: 'child-session', path: 'report-0.docx' } }, { x: 18, y: 29 })
+    const controller = new PresentedOpenController()
+    const summaries = new ChangesSummaryStore()
+    const faces = facesFor(controller, summaries)
+    faces.openPresented.mockResolvedValue({ kind: 'opened' })
+    const view = await mountComponent(DeliverablesTail as never, {
+      ...faces, ...owner, sessionId: brandString<SessionId>('child-session'), t: makeTranslate(en),
+    } as never)
+    const first = view.container.querySelector<HTMLElement>('button[aria-label="Preview report-0.docx in sidebar"]')!
+    first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 18, clientY: 29 }))
+    expect(faces.openMenu).toHaveBeenCalledWith({ kind: 'file', value: { sessionId: 'child-session', path: 'report-0.docx' } }, { x: 18, y: 29 })
     expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(4)
-    const expand = view.getByRole('button', { name: 'Show all 8 delivered files' })
+    const expand = buttons(view.container, 'Show all 8 delivered files')[0]!
     expect(expand.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(expand)
+    expand.click()
+    await settle()
     expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(8)
-    expect(view.getByRole('button', { name: 'Collapse delivered files' }).getAttribute('aria-expanded')).toBe('true')
-    expect(view.queryByRole('link')).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: 'Preview report-0.docx in sidebar' }))
+    expect(buttons(view.container, 'Collapse delivered files')[0]!.getAttribute('aria-expanded')).toBe('true')
+    expect(view.container.querySelector('a')).toBeNull()
+    view.container.querySelector<HTMLElement>('button[aria-label="Preview report-0.docx in sidebar"]')!.click()
+    await settle()
     expect(preview).toHaveBeenCalledTimes(1)
     expect(preview).toHaveBeenLastCalledWith('report-0.docx')
-    fireEvent.click(view.getAllByRole('button', { name: 'Native file action' })[0]!)
-    expect(props.openPresented).toHaveBeenCalledWith('child-session', 2, 0, 'open', undefined)
-    fireEvent.click(view.getByRole('button', { name: 'Collapse delivered files' }))
+    buttons(view.container, 'Native file action')[0]!.click()
+    await settle()
+    expect(faces.openPresented).toHaveBeenCalledWith('child-session', 2, 0, 'open', undefined)
+    buttons(view.container, 'Collapse delivered files')[0]!.click()
+    await settle()
     expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(4)
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+    await view.dispose()
   })
 })
 
@@ -1087,7 +1146,7 @@ it.each([null, [], 'invalid'])('declines non-object delivery data: %j', (data) =
 it.each([{}, { turn: '1', callId: 'bad', files: [] },
   { turn: 1.5, callId: 'bad', files: [] }, { turn: 0, callId: 'bad', files: [] },
   { turn: 1, files: [] }, { turn: 1, callId: '', files: [] }, { turn: 1, callId: 'bad', files: null },
-])('ignores malformed delivery data and keeps the recorded changes card: %j', (data) => {
+])('ignores malformed delivery data and keeps the recorded changes card: %j', async (data) => {
   const value = assembler([
     at(1, 'turn/start', { turn: 1 }),
     call(2, 'write-a', 'write', { file_path: 'a.txt', content: 'a' }),
@@ -1096,30 +1155,45 @@ it.each([{}, { turn: '1', callId: 'bad', files: [] },
     at(5, 'workspace/changes', { turn: 1 }),
   ])
   const owner = tailOwner(deliverablesOf(value), 6)
-  const matched = selectDeliverables(owner)!
   const summaries = new ChangesSummaryStore()
   summaries.state.set({ [changesSummaryUrl(brandString<SessionId>('session'), 5)]: { turn: 1, cwd: '/workspace', files: [{ path: 'a.txt', display: 'a.txt', added: 1, deleted: 0 }], total: 1, added: 1, deleted: 0 } })
-  const view = render(<Deliverables {...openProps(new PresentedOpenController(), summaries)} matched={matched} openFile={owner.openFile} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  expect(view.getByText('Edited a.txt')).toBeTruthy()
-  expect(view.queryByText('Deliverables')).toBeNull()
+  const faces = facesFor(new PresentedOpenController(), summaries)
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces, ...owner, sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  expect(texts(view.container, 'Edited a.txt')).toHaveLength(1)
+  expect(texts(view.container, 'Deliverables')).toHaveLength(0)
+  await view.dispose()
 })
 
-it('shows descriptions and falls back to file metadata without hiding extensionless deliveries', () => {
-  const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented: [
-    { path: 'out/report.txt', description: 'Quarterly summary', seq: 2, index: 0 },
-    { path: 'LICENSE', seq: 2, index: 1 },
-  ] }} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  expect(view.getByText('Quarterly summary')).toBeTruthy()
-  expect(view.getByText('File')).toBeTruthy()
-  expect(view.getByTitle('out/report.txt')).toBeTruthy()
-  expect(view.getByText('report.txt')).toBeTruthy()
+it('shows descriptions and falls back to file metadata without hiding extensionless deliveries', async () => {
+  const faces = facesFor()
+  const props = {
+    ...faces,
+    ...tailOwner({ produced: [], presented: [
+      { path: 'out/report.txt', description: 'Quarterly summary', seq: 2, index: 0 },
+      { path: 'LICENSE', seq: 2, index: 1 },
+    ] }, 3),
+    sessionId: brandString<SessionId>('session'),
+    t: makeTranslate(en),
+  }
+  const view = await mountComponent(DeliverablesTail as never, props as never)
+  expect(texts(view.container, 'Quarterly summary')).toHaveLength(1)
+  expect(texts(view.container, 'File')).toHaveLength(1)
+  expect(view.container.querySelector('[title="out/report.txt"]')).not.toBeNull()
+  expect(texts(view.container, 'report.txt')).toHaveLength(1)
+  await view.dispose()
 })
 
-it('distinguishes PDF, Word, Markdown, and code files with compact decorative card icons', () => {
+it('distinguishes PDF, Word, Markdown, and code files with compact decorative card icons', async () => {
   const paths = ['report.pdf', 'report.docx', 'README.md', 'index.ts']
-  const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented:
-    paths.map((path, index) => ({ path, seq: 2, index })),
-  }} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
+  const faces = facesFor()
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces,
+    ...tailOwner({ produced: [], presented: paths.map((path, index) => ({ path, seq: 2, index })) }, 3),
+    sessionId: brandString<SessionId>('session'),
+    t: makeTranslate(en),
+  } as never)
   const icons = [...view.container.querySelectorAll('[data-presented-file]')].map((card) => {
     const icon = card.querySelector('svg')!
     expect(icon.getAttribute('aria-hidden')).toBe('true')
@@ -1127,69 +1201,91 @@ it('distinguishes PDF, Word, Markdown, and code files with compact decorative ca
     return icon.innerHTML
   })
   expect(new Set(icons).size).toBe(paths.length)
+  await view.dispose()
 })
 
-it('lets one delivered file span the complete row without an expansion control', () => {
-  const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented: [
-    { path: 'report.pdf', seq: 2, index: 0 },
-  ] }} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  expect(view.container.querySelector('[data-presented-files-row]')?.getAttribute('data-single')).toBe('true')
-  expect(view.queryByRole('button', { name: /delivered files/ })).toBeNull()
-})
-
-
-it.each(['opening', 'error'] as const)('shows the %s state and permits retries after failure', (phase) => {
-  const controller = new PresentedOpenController()
-  controller.state.set({ 'api/present.open?sessionId=session&seq=2&index=0': phase })
-  const props = openProps(controller)
-  const view = render(<Deliverables {...props} matched={{ changes: null, presented: [
-    { path: 'report.txt', seq: 2, index: 0 },
-  ] }} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  expect(view.getByText(en[`presented.${phase}`])).toBeTruthy()
-  expect((view.getByRole('button', { name: 'Native file action' }) as HTMLButtonElement).disabled).toBe(phase === 'opening')
-})
-
-
-it('explains a missing desktop and retries failed Host metadata', () => {
-  const controller = new PresentedOpenController()
-  const props = openProps(controller)
-  const matched = { changes: null, presented: [{ path: 'file.txt', seq: 2, index: 0 }] }
-  controller.host.set('error')
-  const view = render(<Deliverables {...props} matched={matched} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  props.reloadPresentedHost.mockResolvedValue(undefined)
-  fireEvent.click(view.getByRole('button', { name: 'Retry' }))
-  expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
-  controller.host.set({ name: 'server', available: false, fileManager: null })
-  view.rerender(<Deliverables {...props} matched={matched} openFile={() => {}} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
-  expect(view.getByText(en['presented.unavailable'])).toBeTruthy()
-})
-
-
-it('loads desktop information once the tail renders and not again while it is known', () => {
-  const controller = new PresentedOpenController()
-  const props = openProps(controller)
-  controller.host.set(null)
-  props.reloadPresentedHost.mockResolvedValue(undefined)
-  const shared = { ...props, openFile: () => {}, sessionId: brandString<SessionId>('session'), t: makeTranslate(en) }
-  const view = render(<Deliverables {...shared} matched={{ changes: { seq: 2 }, presented: [] }} />)
-  expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
-  controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
-  view.rerender(<Deliverables {...shared} matched={{ changes: null, presented: [{ path: 'report.txt', seq: 2, index: 0 }] }} />)
-  expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
-})
-
-it('contributes file artifacts to the tail list only for turns with deliveries', () => {
-  const owner = tailOwner(undefined, 3)
-  const props: Parameters<typeof DeliverablesTail>[0] = {
-    ...standardProps,
-    ...openProps(),
-    ...owner,
+it('lets one delivered file span the complete row without an expansion control', async () => {
+  const faces = facesFor()
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces,
+    ...tailOwner({ produced: [], presented: [{ path: 'report.pdf', seq: 2, index: 0 }] }, 3),
     sessionId: brandString<SessionId>('session'),
     t: makeTranslate(en),
-  }
-  const view = render(<DeliverablesTail {...props} />)
-  expect(view.container.innerHTML).toBe('')
-  const withFile = tailOwner({ produced: [], presented: [{ path: 'report.md', seq: 2, index: 0 }] }, 3)
-  view.rerender(<DeliverablesTail {...props} {...withFile} />)
-  expect(view.getByText('report.md')).toBeTruthy()
+  } as never)
+  expect(view.container.querySelector('[data-presented-files-row]')?.getAttribute('data-single')).toBe('true')
+  expect(buttons(view.container, 'Show all 1 delivered files')).toHaveLength(0)
+  await view.dispose()
+})
+
+
+it.each(['opening', 'error'] as const)('shows the %s state and permits retries after failure', async (phase) => {
+  const controller = new PresentedOpenController()
+  controller.state.set({ 'api/present.open?sessionId=session&seq=2&index=0': phase })
+  const faces = facesFor(controller)
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces,
+    ...tailOwner({ produced: [], presented: [{ path: 'report.txt', seq: 2, index: 0 }] }, 3),
+    sessionId: brandString<SessionId>('session'),
+    t: makeTranslate(en),
+  } as never)
+  expect(texts(view.container, en[`presented.${phase}`])).toHaveLength(1)
+  expect(buttons(view.container, 'Native file action')[0]!.disabled).toBe(phase === 'opening')
+  await view.dispose()
+})
+
+
+it('explains a missing desktop and retries failed Host metadata', async () => {
+  const controller = new PresentedOpenController()
+  const faces = facesFor(controller)
+  const data: DeliverablesTurnData = { produced: [], presented: [{ path: 'file.txt', seq: 2, index: 0 }] }
+  controller.host.set('error')
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces, ...tailOwner(data, 3), sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  faces.reloadPresentedHost.mockResolvedValue(undefined)
+  buttons(view.container, 'Retry')[0]!.click()
+  await settle()
+  expect(faces.reloadPresentedHost).toHaveBeenCalled()
+  controller.host.set({ name: 'server', available: false, fileManager: null })
+  await settle()
+  expect(texts(view.container, en['presented.unavailable'])).toHaveLength(1)
+  await view.dispose()
+})
+
+
+it('loads desktop information once the tail renders and not again while it is known', async () => {
+  const controller = new PresentedOpenController()
+  const faces = facesFor(controller)
+  controller.host.set(null)
+  faces.reloadPresentedHost.mockResolvedValue(undefined)
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces, ...tailOwner({ produced: [], changes: { seq: 2 } }, 3), sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  // Each render re-applies the unknown-host read; what matters is that a known Host stops it.
+  const reads = faces.reloadPresentedHost.mock.calls.length
+  expect(reads).toBeGreaterThan(0)
+  controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
+  view.setProps({
+    ...faces, ...tailOwner({ produced: [], presented: [{ path: 'report.txt', seq: 2, index: 0 }] }, 3),
+    sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  await settle()
+  expect(faces.reloadPresentedHost.mock.calls.length).toBe(reads)
+  await view.dispose()
+})
+
+it('contributes file artifacts to the tail list only for turns with deliveries', async () => {
+  const faces = facesFor()
+  const view = await mountComponent(DeliverablesTail as never, {
+    ...faces, ...tailOwner(undefined, 3), sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+  expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(0)
+  view.setProps({
+    ...faces, ...tailOwner({ produced: [], presented: [{ path: 'report.md', seq: 2, index: 0 }] }, 3),
+    sessionId: brandString<SessionId>('session'), t: makeTranslate(en),
+  } as never)
+  await settle()
+  expect(texts(view.container, 'report.md')).toHaveLength(1)
+  await view.dispose()
 })

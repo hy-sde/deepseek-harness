@@ -18,8 +18,8 @@ const t = (key: string) => {
 }
 
 let mounted: NativeMount | undefined
-afterEach(() => {
-  mounted?.dispose()
+afterEach(async () => {
+  await mounted?.dispose()
   mounted = undefined
   document.body.replaceChildren()
 })
@@ -27,7 +27,7 @@ afterEach(() => {
 describe('PreferenceRow', () => {
   it('reports the picked option and closes the menu', async () => {
     const onSelect = vi.fn()
-    mounted = mountNative(PreferenceRow, {
+    mounted = await mountNative(PreferenceRow, {
       title: 'Mode',
       description: 'Pick one',
       value: 'compact',
@@ -50,7 +50,7 @@ describe('PreferenceRow', () => {
 
 describe('LinkOpeningRow', () => {
   it('hides the destination row without a Browser tab kind', async () => {
-    mounted = mountNative(LinkOpeningRow, {
+    mounted = await mountNative(LinkOpeningRow, {
       sources: { linkOpening: Atom.make('new-tab'), browserAvailable: Atom.make(false) },
       setLinkOpening: () => {},
       t,
@@ -61,7 +61,7 @@ describe('LinkOpeningRow', () => {
 
   it('shows the accepted destination and reports a new one', async () => {
     const setLinkOpening = vi.fn()
-    mounted = mountNative(LinkOpeningRow, {
+    mounted = await mountNative(LinkOpeningRow, {
       sources: { linkOpening: Atom.make('new-tab'), browserAvailable: Atom.make(true) },
       setLinkOpening,
       t,

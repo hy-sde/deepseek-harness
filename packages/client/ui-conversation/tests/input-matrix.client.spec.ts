@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import './composer-dom.ts'
 /** Composer input phases: plain/claimed/submitting/locked presentation through the resident bar. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { createEditor } from 'lexical'
+import { registerPlainText } from '@lexical/plain-text'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
 import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
@@ -10,11 +14,11 @@ import type { ComposerKeyboard } from '../src/client/contract/draft-editor.ts'
 import type { InputActions, InputState } from '../src/client/contract/input.ts'
 import { en } from '../src/client/locales.ts'
 import { InputBar } from '../src/client/input/InputBar.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en)
 const SID = 's1' as SessionId
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -38,13 +42,18 @@ async function bench(input: InputState, options: {
   readonly session?: SessionSnapshot
   readonly keyboard?: boolean
   readonly owners?: Owners[]
+  readonly blocked?: { readonly reason: string }
 } = {}) {
   const atoms = new SnapshotAtoms()
   const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
   const owners = options.owners ?? []
   const submit = vi.fn()
+  // A live composer owns a bound editor; the surface is only editable with one.
+  const editor = createEditor({ namespace: `composer-matrix-${String(mounts.length)}`, onError: (error) => { throw error } })
+  registerPlainText(editor)
+  onTestFinished(() => { editor.setRootElement(null) })
   const keyboard: ComposerKeyboard | undefined = options.keyboard === false ? undefined : {
-    editor: null as never,
+    editor,
     snapshot: input,
     submit,
     steerQueue: vi.fn(),
@@ -56,8 +65,10 @@ async function bench(input: InputState, options: {
     recallHistory: () => false,
     bindFilePicker: () => () => {},
   }
-  const mounted = await mountNative(InputBar, {
+  const mounted = await mountComponent(InputBar as never, {
     sessionId: SID, variant: 'composer', occurrence: 'main',
+    // ConversationContent pairs a block with its reason as the placeholder copy.
+    ...options.blocked === undefined ? {} : { blocked: options.blocked, placeholder: options.blocked.reason },
     sources: {
       session: constant(options.session ?? session()), input: constant(input), notices: constant(null),
       busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
@@ -81,11 +92,11 @@ async function bench(input: InputState, options: {
       addAttachments: () => false, removeAttachment: vi.fn(),
     } satisfies InputActions,
     registerFileIntake: () => () => {},
-    renderSlot: (h: never, key: string, owner: unknown) => {
+    renderSlot: (h: Html.H<never>, key: string, owner: unknown) => {
       owners.push({ key, owner: owner as Record<string, unknown> })
       return h.span.attr('data-slot', key)
     },
-    renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+    renderSlotChain: (_h: Html.H<never>, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
     t,
   })
   mounts.push(mounted)
@@ -100,7 +111,7 @@ describe('composer phase matrix', () => {
     expect(send.disabled).toBe(false)
     send.click()
     await settle()
-    expect(b.submit).toHaveBeenCalledWith('enter', 'click')
+    expect(b.submit).toHaveBeenCalledWith('queue', 'click')
   })
 
   it('claimed: the command hint renders as generated content and the claim token addresses the draft', async () => {
@@ -116,9 +127,13 @@ describe('composer phase matrix', () => {
   })
 
   it('submitting: the editor and Send are read-only', async () => {
-    const b = await bench({ ...INPUT, draft: '/goal x', phase: 'submitting', claim: { name: 'goal', token: '/goal ' } })
-    expect(b.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('false')
-    const send = b.mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.sending')}"]`)!
+    const claimed = { name: 'goal', token: '/goal ' }
+    const submitting = await bench({ ...INPUT, draft: '/goal x', phase: 'submitting', claim: claimed })
+    expect(submitting.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('false')
+    expect(submitting.mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.send')}"]`)!.disabled).toBe(true)
+    const sending = await bench({ ...INPUT, draft: '/goal x', phase: 'sending', claim: claimed })
+    expect(sending.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('false')
+    const send = sending.mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.sending')}"]`)!
     expect(send.disabled).toBe(true)
     expect(send.getAttribute('aria-busy')).toBe('true')
   })
@@ -136,34 +151,10 @@ describe('composer phase matrix', () => {
   })
 
   it('the block owner keeps the model seat live while message input is inert', async () => {
-    const owners: Owners[] = []
-    const atoms = new SnapshotAtoms()
-    const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
-    const mounted = await mountNative(InputBar, {
-      sessionId: SID, variant: 'composer', occurrence: 'main', blocked: { reason: 'Choose a model' },
-      sources: {
-        session: constant(session()), input: constant({ ...INPUT, draft: 'x' }), notices: constant(null),
-        busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
-      },
-      keyedSources: {
-        projection: (key: string) => constant(key === 'inbox' ? { 'next-turn': [], 'next-step': [] } : key === 'conversationContinuation' ? null : undefined),
-        access: () => constant(true),
-      },
-      store: undefined, actions: {}, keyboard: undefined, addFiles: vi.fn(), removeAttachment: vi.fn(),
-      resolveDraftAttachments: () => [], retryFileUpload: vi.fn(), toggleCommandMenu: undefined, stop: undefined, retry: undefined,
-      inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
-      registerFileIntake: () => () => {},
-      renderSlot: (h: never, key: string, owner: unknown) => {
-        owners.push({ key, owner: owner as Record<string, unknown> })
-        return h.span.attr('data-slot', key)
-      },
-      renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
-      t,
-    })
-    mounts.push(mounted)
-    const model = owners.find(entry => entry.key === 'conversation.input.model')!
+    const b = await bench({ ...INPUT, draft: '' }, { blocked: { reason: 'Choose a model' } })
+    const model = b.owners.find(entry => entry.key === 'conversation.input.model')!
     expect(model.owner.locked).toBe(false)
-    expect(mounted.container.textContent).toContain('Choose a model')
+    expect(b.mount.container.textContent).toContain('Choose a model')
   })
 
   it('in-flight pending queue rows steer as one gesture only with an empty draft', async () => {

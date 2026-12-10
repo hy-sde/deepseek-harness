@@ -435,7 +435,7 @@ describe('SubagentModelSelectionCardController', () => {
     face.save()
     face.discard()
     controller.dispose()
-    write.resolve()
+    write.resolve(undefined)
     await write.promise
     expect(mutate).toHaveBeenCalledOnce()
   })
@@ -589,7 +589,7 @@ describe('shared Subagent card actions', () => {
       face.discard()
       expect(face.sources.subagentLimitsCard.getSnapshot()).toMatchObject({ dirty: true, maxDepth: { text: '2' } })
     } finally {
-      pending.resolve()
+      pending.resolve(undefined)
       await vi.waitFor(() => { expect(state().saving).toBe(false) })
     }
     expect(state()).toMatchObject({ dirty: false, failed: false })

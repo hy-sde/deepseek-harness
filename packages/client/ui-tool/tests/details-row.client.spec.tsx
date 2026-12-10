@@ -2,14 +2,14 @@
 /** Recorded detail cards, conservative fallback, and standard row interactions. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { en } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { detailsCardModel, todosDetail } from '../src/client/tool/models/details-card-model.ts'
-import { DetailsRow, detailsToolview } from '../src/client/tool/toolviews/details-row.ts'
+import { DetailsRow, detailsToolview, type DetailsRowProps } from '../src/client/tool/toolviews/details-row.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ToolDetails } from '../src/client/tool/components/ToolDetails.ts'
-import { button, click, disclosure, findText, keydown, mountView, squash } from './native.ts'
+import { button, click, disclosure, findText, keydown, mountView, squash, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en, commonEn)
 const goal = { id: 'goal-1', revision: 2, objective: 'Ship compact cards', phase: 'active', roundsStarted: 2, maxGoalRounds: 8 }
@@ -25,12 +25,12 @@ function result(name: string, value: unknown, args = '{}'): ToolResultNode {
   return { kind: 'tool-result', seq: 10, time: 2000, callTime: 1000, callId: 'c1', name, args: PartialArguments.fromText(args), call: { name, argsRaw: args }, content: [{ type: 'text', text: JSON.stringify(value) }], isError: false, subCalls: [] }
 }
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
 
-type RowBlock = Parameters<typeof DetailsRow>[0]['block']
+type RowBlock = DetailsRowProps['block']
 
 async function mountRow(toolName: string, block: RowBlock, inspect?: () => void) {
   const props = {

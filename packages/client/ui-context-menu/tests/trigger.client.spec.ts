@@ -38,7 +38,7 @@ it('binds targets in loops, captures deferred identity before focus changes it, 
   const part = contextMenuHook(open, () => true)
   const mount = await mountComponent(fixture((h, part) => h.div.children(
     ...['one', 'two'].map(id => part(target(id))(h.button.on('contextmenu', previous)).children(id)),
-    part(() => target(selected))(h.button.attr('tabIndex', -1).on('focus', () => { selected = 'changed' }).on('click', clicked)).children('Captured'),
+    part(() => target(selected))(h.button.attr('tabIndex', '-1').on('focus', () => { selected = 'changed' }).on('click', clicked)).children('Captured'),
   )) as never, { part } as never)
   const buttons = [...mount.container.querySelectorAll('button')]
   for (const [index, id] of ['one', 'two'].entries()) {

@@ -29,7 +29,7 @@ export interface FileReferenceInjected extends PathPresenceInjected {
   readonly resolveFilePath: (path: string) => string
 }
 
-type FileReferenceProps = ComposedProps<'conversation.user.text.node', 'file', never, undefined, FileReferenceInjected, never, typeof NS>
+export type FileReferenceProps = ComposedProps<'conversation.user.text.node', 'file', never, undefined, FileReferenceInjected, never, typeof NS>
 
 type FolderReferenceProps = ComposedProps<'conversation.user.text.node', 'folder', never, undefined, PathPresenceInjected>
 

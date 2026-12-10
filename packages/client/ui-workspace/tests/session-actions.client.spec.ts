@@ -13,7 +13,7 @@ import { SessionRenameDialog } from '../src/client/session-actions/RenameSession
 import type { SessionArchiveConfirmRequest, SessionRenameTarget } from '../src/client/contract/slots.ts'
 
 const SID = brandString<SessionId>('one')
-const t = makeTranslate(en, commonEn) as never
+const t = makeTranslate(en, commonEn)
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
@@ -54,7 +54,7 @@ describe('pin action', () => {
     const mount = await mountComponent(PinSessionRowButton as never, rowProps({ pinSession, unpinSession }) as never)
     button(mount.container, t('menu.pinSession')).click()
     expect(pinSession).toHaveBeenCalledWith(SID)
-    await mount.setProps(rowProps({
+    mount.setProps(rowProps({
       pinSession, unpinSession,
       sources: { pinned: createSnapshotStore(set('one')), archived: createSnapshotStore(set()) },
     }) as never)
@@ -85,7 +85,7 @@ describe('archive action', () => {
     const mount = await mountComponent(ArchiveSessionRowButton as never, rowProps({ archiveSession, unarchiveSession }) as never)
     button(mount.container, t('menu.archiveSession')).click()
     expect(archiveSession).toHaveBeenCalledWith(SID)
-    await mount.setProps(rowProps({
+    mount.setProps(rowProps({
       archiveSession, unarchiveSession,
       sources: { pinned: createSnapshotStore(set()), archived: createSnapshotStore(set('one')) },
     }) as never)
