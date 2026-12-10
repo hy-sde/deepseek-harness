@@ -3,6 +3,11 @@
   align-items: safe center;
   gap: 8px;
   position: fixed;
+  /* A portal bubble is a manual popover: the UA places popovers with inset 0,
+     auto margins and a border, all of which would displace measured placement. */
+  inset: auto;
+  margin: 0;
+  border: 0;
   z-index: 100;
   /* Fixed-position shrink-to-fit measures only the space from `left` to the
      viewport edge, so anchors near the right edge would wrap early;
