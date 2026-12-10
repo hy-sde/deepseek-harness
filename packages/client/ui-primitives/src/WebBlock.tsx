@@ -113,15 +113,17 @@ export const WebBlock = Html.component({
   view: (h) => {
     const props = h.props
     const { labels, className } = props
-    const link = (url: string, label: string, linkClass: string | undefined) => {
+    // Children share one set of paths below the view's elements, so `iconKey`
+    // must differ per link: a second source otherwise fails the render.
+    const link = (iconKey: string, url: string, label: string, linkClass: string | undefined) => {
       const href = safeHref(url)
       return href === undefined ? h.span.class(linkClass ?? false).children(label)
         : h.a.class(linkClass ?? false).attr('href', href).attr('target', '_blank').attr('rel', 'noopener noreferrer').children(
-          LinkIconMedium(h, { key: 'link-icon', props: { kind: 'url', href, className: css.linkIcon } }), label,
+          LinkIconMedium(h, { key: iconKey, props: { kind: 'url', href, className: css.linkIcon } }), label,
         )
     }
     if (props.kind === 'fetch') return h.div.class(css.block, css.fetch, className ?? false).attr('data-web', 'fetch').children(
-      link(props.url, props.url, css.fetchUrl),
+      link('fetch-link-icon', props.url, props.url, css.fetchUrl),
       h.div.class(css.fetchMeta).children(
         h.span.class(css.status).children(`${labels.http} ${props.statusCode}`),
         props.truncated ? h.span.class(css.truncated).children(labels.contentTruncated) : undefined,
@@ -134,7 +136,7 @@ export const WebBlock = Html.component({
       ) : undefined,
       empty ? h.div.class(css.empty).children(labels.noResults) : h.ol.class(css.sources).children(
         ...props.sources.map((source, index) => h.li.key(String(index)).class(css.source).attr('value', String(index + 1)).children(
-          link(source.url, linkLabel(source.url, source.title), css.sourceLink),
+          link(`source-link-icon-${index}`, source.url, linkLabel(source.url, source.title), css.sourceLink),
           source.snippet !== undefined && source.snippet !== '' ? h.div.class(css.snippet).children(source.snippet) : undefined,
           source.publishedAt !== undefined && source.publishedAt !== '' ? h.div.class(css.published).children(source.publishedAt) : undefined,
         )),
