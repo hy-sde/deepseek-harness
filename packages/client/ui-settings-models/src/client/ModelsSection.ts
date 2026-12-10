@@ -219,6 +219,8 @@ interface SectionState {
 const Message = UiSchema.TaggedEnum({
   Status: { status: Schema.String },
   Edit: { target: Schema.optional(componentProps<EditorTarget>()) },
+  /** The provider picked in the add card's catalog select; the card stays open. */
+  CatalogTarget: { target: componentProps<EditorTarget>() },
   OpenAdd: { target: Schema.optional(componentProps<EditorTarget>()), mode: Schema.Literals(['catalog', 'custom']) },
   CloseAdd: {},
   AddMode: { mode: Schema.Literals(['catalog', 'custom']) },
@@ -357,6 +359,8 @@ export const ModelsSection = Html.component({
           addOpen: false,
           editing: message.target,
         }
+      case 'CatalogTarget':
+        return { ...state, savedTarget: undefined, editing: message.target }
       case 'OpenAdd':
         return {
           ...state,
@@ -682,7 +686,7 @@ export const ModelsSection = Html.component({
                         const picked = addable.find(candidate => candidate.row.entry.provider === value)
                         /* v8 ignore next -- the select only lists addable rows */
                         if (picked === undefined) return
-                        return Message.Edit({ target: targetOf(picked.row) })
+                        return Message.CatalogTarget({ target: targetOf(picked.row) })
                       })
                       .children(addable.map(({ row }) =>
                         h.option.key(row.entry.provider).attr('value', row.entry.provider).children(row.entry.displayName))),

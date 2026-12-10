@@ -3,23 +3,25 @@
   - navigation:
     - button "通用设置"
     - button "模型"
-    - button "插件管理"
+    - button "子智能体"
     - button "Agent 预设"
     - button "远程连接"
+    - button "Agent 循环"
+    - button "终端"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
   - list:
     - listitem:
-      - text: openrouter
-      - button "编辑 openrouter": 编辑
-      - button "删除 openrouter": 删除
-      - alert: "llm-pi-ai: provider \"openrouter\" model \"111\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
+      - text: moonshotai
+      - button "编辑 moonshotai": 编辑
+      - button "删除 moonshotai": 删除
     - listitem:
-      - text: zai
-      - button "编辑 zai": 编辑
-      - button "删除 zai": 删除
+      - text: opencode-go
+      - button "编辑 opencode-go": 编辑
+      - button "删除 opencode-go": 删除
+      - alert: "llm-pi-ai: provider \"opencode-go\" model \"111\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
     - listitem:
       - text: acme-gateway 自定义
       - button "编辑 acme-gateway": 编辑
