@@ -92,12 +92,12 @@ export const FontSizeRow = Html.component({
               .attr('aria-label', t(`fontSize.${role}.increase`))
               .prop('disabled', fontSize >= max)
               .on('click', { _tag: 'Increase' })
-              .children(IconChevronUpOutlineRegular(h, { props: { size: 9 } })),
+              .children(IconChevronUpOutlineRegular(h, { key: 'increase', props: { size: 9 } })),
             h.button.attr('type', 'button').class(css.arrow)
               .attr('aria-label', t(`fontSize.${role}.decrease`))
               .prop('disabled', fontSize <= min)
               .on('click', { _tag: 'Decrease' })
-              .children(IconChevronDownOutlineRegular(h, { props: { size: 9 } })),
+              .children(IconChevronDownOutlineRegular(h, { key: 'decrease', props: { size: 9 } })),
           ),
         ),
         h.span.class(css.unit).children(t('fontSize.unit')),
@@ -107,7 +107,7 @@ export const FontSizeRow = Html.component({
             .attr('aria-expanded', expander.open ? 'true' : 'false')
             .attr('aria-controls', expander.controls)
             .on('click', { _tag: 'ToggleExpand' })
-            .children(IconChevronDownOutlineRegular(h, { props: { size: 12 } }))
+            .children(IconChevronDownOutlineRegular(h, { key: 'expander', props: { size: 12 } }))
           : null,
       ),
     )
