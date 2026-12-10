@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
-import type { ReactNode } from 'react'
-import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
-import { sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { mountComponent, sessionSnapshot, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+
 import type { SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import {
   ConversationSlotPanel, FixedChatConversationView, parseSubagentChatAddress,
-  registerSidebarChat, sessionChatAddress, subagentChatAddress, SUBAGENT_CHAT_ID, type SidebarChatTabProps,
+  registerSidebarChat, sessionChatAddress, subagentChatAddress, SUBAGENT_CHAT_ID,
 } from '../src/client/sidebar-chat/index.ts'
 import { SidebarChatTab } from '../src/client/sidebar-chat/index.ts'
+import type { SessionDropZoneInjected } from '../src/client/SessionDropZone.ts'
 
 const PARENT = 'parent/a' as SessionId
 const CHILD = 'child#1' as SessionId
@@ -26,8 +27,11 @@ const ADDRESS: SubagentAddress = {
   mode: 'continuable',
 }
 
-afterEach(() => {
-  cleanup()
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  vi.useRealTimers()
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
   vi.restoreAllMocks()
 })
 
@@ -142,13 +146,10 @@ describe('Sidebar chat registration', () => {
       'shell.overlay',
     ])
     // A dropped root Session opens in the on-screen Session's Sidebar column.
-    const drop = registrations[2]?.options.inject as () => {
-      hooks: { sessionDrag: { getSnapshot: () => { sessionId: SessionId } | undefined } }
-      openAside: (sessionId: SessionId, paneId?: string) => void
-    }
+    const drop = registrations[2]?.options.inject as () => SessionDropZoneInjected
     drop().openAside(CHILD)
     expect(openResource).toHaveBeenCalledWith(sessionChatAddress(CHILD), { kind: 'subagentchat', destination: 'sidebar' })
-    drop().openAside(CHILD, 'pane-2')
+    drop().openAside(CHILD, 'pane-2' as Parameters<ReturnType<typeof drop>['openAside']>[1])
     expect(openResource).toHaveBeenLastCalledWith(sessionChatAddress(CHILD), { kind: 'subagentchat', paneId: 'pane-2' })
     onScreen = undefined
     drop().openAside(CHILD)
@@ -161,11 +162,11 @@ describe('Sidebar chat registration', () => {
       document.body.dispatchEvent(event)
     }
     dragStart()
-    expect(drop().hooks.sessionDrag.getSnapshot()?.sessionId).toBe(CHILD)
+    expect(drop().sources.sessionDrag.getSnapshot()?.sessionId).toBe(CHILD)
     document.body.dispatchEvent(new Event('dragend', { bubbles: true }))
     for (const dispose of disposers) dispose()
     dragStart()
-    expect(drop().hooks.sessionDrag.getSnapshot()).toBeUndefined()
+    expect(drop().sources.sessionDrag.getSnapshot()).toBeUndefined()
     // A Workspace picked in the child's Hero opens as the main Session, as it does in the main Conversation.
     const children = registrations[0]?.options.children as {
       'sidebar.chat.conversation': { inject: { openWorkspace: (workspaceId: string, adopt: () => void) => Promise<void> } }
@@ -205,25 +206,32 @@ describe('Sidebar chat registration', () => {
 })
 
 describe('Sidebar chat components', () => {
-  it('binds a live resource reference around the child Session slot', () => {
+  it('binds a live resource reference around the child Session slot', async () => {
     const reference = { sessionId: CHILD } as SessionReference
-    let snapshot = { status: 'loading', value: undefined, failure: undefined } as const
-    const SessionProvider = vi.fn(({ children }: { children: ReactNode }) => <>{children}</>)
-    const renderSlot = vi.fn(() => <span>child conversation</span>)
-    const props = {
-      useTabInfo: () => ({ tab: { contentId: subagentChatAddress(ADDRESS) } }),
-      useResource: () => snapshot,
-      SessionProvider,
+    const tabInfo = createSnapshotStore({ tab: { contentId: subagentChatAddress(ADDRESS) } })
+    const resource = createSnapshotStore<{ readonly status: string; readonly value?: { readonly reference: SessionReference } }>({
+      status: 'loading',
+    })
+    const sessionArea = vi.fn((h: { span: unknown }, area: { children: (h: unknown, props: object) => unknown }) =>
+      area.children(h, {}))
+    const renderSlot = vi.fn((h: { span: { children(value: string): unknown } }) => h.span.children('child conversation'))
+    const mount = await mountComponent(SidebarChatTab as never, {
+      sources: { tabInfo },
+      keyedSources: { resource: () => resource },
+      SessionArea: sessionArea,
       renderSlot,
-    } as unknown as SidebarChatTabProps
-    const view = render(<SidebarChatTab {...props} />)
-    expect(view.container.textContent).toBe('')
+    } as never)
+    mounts.push(mount)
+    await settle()
+    expect(mount.container.textContent).toBe('')
 
-    snapshot = { status: 'live', value: { address: ADDRESS, reference }, failure: undefined } as never
-    view.rerender(<SidebarChatTab {...props} />)
-    expect(view.getByText('child conversation')).toBeTruthy()
-    expect(SessionProvider).toHaveBeenCalledWith(expect.objectContaining({ session: reference }), {})
-    expect(renderSlot).toHaveBeenCalledWith('sidebar.chat.conversation', {})
+    resource.set({ status: 'live', value: { reference } })
+    await settle()
+    expect(mount.container.textContent).toBe('child conversation')
+    expect(sessionArea).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ session: reference }),
+    )
+    expect(renderSlot).toHaveBeenCalledWith(expect.anything(), 'sidebar.chat.conversation', {})
   })
 
   it.each([
@@ -262,29 +270,39 @@ describe('Sidebar chat components', () => {
       summaryBlank: false,
       expected: { phase: 'active', hero: false },
     },
-  ])('derives the $name embedded phase and fixes the local view to Chat', ({ session: patch, summaryBlank, expected }) => {
+  ])('derives the $name embedded phase and fixes the local view to Chat', async ({ session: patch, summaryBlank, expected }) => {
     const snapshot = { ...sessionSnapshot(CHILD), ...patch } as SessionSnapshot
-    const renderFactorySlot = vi.fn(() => null)
+    const renderFactorySlot = vi.fn((h: { el(tag: string): { attr(key: string, value: string): unknown } }) =>
+      h.el('span').attr('style', 'display: contents'))
     const openWorkspace = vi.fn()
-    render(<ConversationSlotPanel {...({
+    const mount = await mountComponent(ConversationSlotPanel as never, {
       sessionId: CHILD,
-      useSession: (select: (value: SessionSnapshot) => unknown) => select(snapshot),
-      useConversation: (select: (value: { activeTargets: ReadonlySet<string> }) => unknown) => select({ activeTargets: new Set() }),
-      useSessions: (select: (value: SessionListState) => unknown) => select({
-        ids: [], byId: { [CHILD]: { blank: summaryBlank } }, phase: 'ready', projectionsBySession: {}, jobsBySession: {},
-      } as unknown as SessionListState),
+      sources: {
+        session: createSnapshotStore(snapshot),
+        conversation: createSnapshotStore({ activeTargets: new Set<string>() }),
+        sessions: createSnapshotStore({
+          ids: [], byId: { [CHILD]: { blank: summaryBlank } }, phase: 'ready', projectionsBySession: {}, jobsBySession: {},
+        }),
+      },
+      openWorkspace,
       renderFactorySlot,
-    } as unknown as Parameters<typeof ConversationSlotPanel>[0])} openWorkspace={openWorkspace} />)
+    } as never)
+    mounts.push(mount)
+    await settle()
     expect(renderFactorySlot).toHaveBeenCalledWith(
+      expect.anything(),
       'conversation.content',
       { variant: 'embedded', ...expected, onWorkspaceSelected: openWorkspace },
       { slots: { views: FixedChatConversationView } },
     )
   })
 
-  it('routes the fixed local view through the ordinary Conversation Session slot', () => {
-    const renderSlot = vi.fn(() => null)
-    render(<FixedChatConversationView {...({ renderSlot } as unknown as ConversationViewsProps)} />)
-    expect(renderSlot).toHaveBeenCalledWith('conversation.session', { view: 'chat' })
+  it('routes the fixed local view through the ordinary Conversation Session slot', async () => {
+    const renderSlot = vi.fn((h: { el(tag: string): { attr(key: string, value: string): unknown } }) =>
+      h.el('span').attr('style', 'display: contents'))
+    const mount = await mountComponent(FixedChatConversationView as never, { renderSlot } as never)
+    mounts.push(mount)
+    await settle()
+    expect(renderSlot).toHaveBeenCalledWith(expect.anything(), 'conversation.session', { view: 'chat' })
   })
 })

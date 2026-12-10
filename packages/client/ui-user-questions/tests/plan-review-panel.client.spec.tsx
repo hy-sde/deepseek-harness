@@ -253,7 +253,7 @@ describe('PlanReviewPanel', () => {
 
   it('answers with the asker\'s approve label and keeps its description as the tooltip', async () => {
     const { carrier, answer } = wait()
-    const response = Promise.withResolvers<boolean>()
+    const response = Promise.withResolvers<undefined>()
     answer.mockReturnValue(response.promise)
     const mount = await mountComposer(carrier)
     const approve = button(mount.container, zh['plan.approve'])!
@@ -268,7 +268,7 @@ describe('PlanReviewPanel', () => {
     button(mount.container, zh['plan.approve'])!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await settle()
     expect(answer).toHaveBeenCalledTimes(1)
-    response.resolve(true)
+    response.resolve(undefined)
     await settle()
     await mount.dispose()
   })

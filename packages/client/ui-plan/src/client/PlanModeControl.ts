@@ -55,7 +55,7 @@ export const PlanChip = Html.component({
     if ($.model.leaving || $.props.locked) return $.model
     const exitPlanMode = $.props.exitPlanMode
     const ExitPlan = Command.make('PlanChip.exit', { args: {} }, () => Effect.match(
-      Effect.tryPromise(() => exitPlanMode()),
+      Effect.tryPromise({ try: () => exitPlanMode(), catch: cause => cause }),
       {
         onFailure: (cause): PlanModeMessage => ({ _tag: 'Settled', failure: cause instanceof Error ? cause.message : String(cause) }),
         onSuccess: (failure): PlanModeMessage => ({ _tag: 'Settled', failure }),

@@ -75,7 +75,7 @@ describe('OfficeRow', () => {
   const props = (block: StartedToolCall | ToolResultNode, over: Partial<OfficeRowProps> = {}): OfficeRowProps => ({
     callId: 'c1', toolName: block.name,
     ...'kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block },
-    openFile: vi.fn(), contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    openFile: vi.fn(), contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     cwd: '/w/app', t,
     ...over,
   } as unknown as OfficeRowProps)

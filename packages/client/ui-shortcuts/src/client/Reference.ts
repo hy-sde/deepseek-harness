@@ -1,6 +1,6 @@
 /** Searchable editable shortcut reference and its General Settings row. */
 import { Command, Component, Mount, UiSchema } from '@effect/ui'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
 import {
@@ -115,20 +115,50 @@ const FocusOnTick = Mount.make('ShortcutReference.focusSearch', { args: { tick: 
   return Component.noop
 }))
 
-/** Hand focus back to the dialog after the inline editor closes. */
-const FocusDialog = Mount.make('ShortcutReference.focusDialog', {
-  args: { editing: Schema.Boolean, open: Schema.Boolean },
-}, (node: HTMLElement, args, changes) => Effect.gen(function*() {
-  let current = args
+/**
+ * Keep the dialog's own focus and editor lifetime: a press on its blank space closes
+ * the inline editor, and closing the editor hands focus back to the dialog.
+ */
+const FocusDialog = Mount.makeStream('ShortcutReference.focusDialog', {
+  args: { editing: Schema.Boolean, open: Schema.Boolean, confirming: Schema.Boolean, busy: Schema.Boolean },
+}, (node: HTMLElement, initial, changes) => Stream.callback<typeof ReferenceMessage.Type>(queue => Effect.scoped(Effect.gen(function*() {
+  let current = initial
+  let invoking: HTMLElement | null = null
+  const down = (event: Event): void => {
+    if (!current.editing || current.busy) return
+    const target = event.target
+    if (!(target instanceof Element) || !node.contains(target)) return
+    if (target.closest('button, input, a, [contenteditable="true"], [role="group"]') !== null) return
+    event.preventDefault()
+    Queue.offerUnsafe(queue, ReferenceMessage.EditorClose())
+  }
+  yield* Effect.acquireRelease(
+    Effect.sync(() => { node.addEventListener('pointerdown', down, true) }),
+    () => Effect.sync(() => { node.removeEventListener('pointerdown', down, true) }),
+  )
   yield* Stream.runForEach(changes, next => Effect.sync(() => {
-    if (current.editing && !next.editing && next.open) {
+    if (current.editing && !next.editing && next.open && !next.confirming) {
       const dialog = node.closest<HTMLElement>('[role="dialog"]')
       if (dialog !== null) focusWithoutRing(dialog, { preventScroll: true })
     }
+    if (!current.confirming && next.confirming) {
+      const active = node.ownerDocument.activeElement
+      invoking = active instanceof HTMLElement && active !== node && active !== node.ownerDocument.body ? active : null
+    }
+    if (current.confirming && !next.confirming && next.open) {
+      const resetAll = node.querySelector<HTMLButtonElement>('[data-shortcut-reset-all]')
+      const target = invoking?.isConnected === true && !(invoking as HTMLButtonElement).disabled
+        ? invoking
+        : resetAll !== null && !resetAll.disabled
+          ? resetAll
+          : node.querySelector<HTMLElement>('input[type="search"]')
+      // The controls re-render with the confirmation, so their disabled state settles a microtask later.
+      if (target !== null) queueMicrotask(() => { if (target.isConnected) focusWithoutRing(target, { preventScroll: true }) })
+      invoking = null
+    }
     current = next
   }))
-  return Component.noop
-}))
+}))))
 
 /**
  * Render the General Settings action that opens the shortcut reference.
@@ -239,7 +269,7 @@ export const ShortcutReference = Html.component({
       return $.evolve({ toast: null, dismissedReadFailure: dismissed })
     }
     if (message._tag === 'ResetStart') return $.evolve({ resetRevision: message.revision, targetId: null })
-    if (message._tag === 'ResetCancel') return $.evolve({ resetRevision: null })
+    if (message._tag === 'ResetCancel') return $.model.busy ? $.model : $.evolve({ resetRevision: null })
     if (message._tag === 'ResetConfirm') {
       return $.model.resetRevision === null
         ? $.model
@@ -311,7 +341,7 @@ export const ShortcutReference = Html.component({
               h.h2.class(css.title).children(t('title')),
               h.button.attr('type', 'button').class(css.close).attr('aria-label', t('close'))
                 .prop('disabled', model.busy).on('click', closeReference())
-                .children(IconCloseOutlineRegular(h, { props: { size: 14 } })),
+                .children(IconCloseOutlineRegular(h, { key: 'close', props: { size: 14 } })),
             ),
             h.div.class(css.searchRow).children(
               h.div.class(css.searchField).attr('role', 'search').attr('aria-label', t('search')).children(
@@ -326,7 +356,7 @@ export const ShortcutReference = Html.component({
                   .onMount(FocusOnTick({ tick: model.focusTick })),
                 query !== '' && h.button.attr('type', 'button').class(css.clearSearch)
                   .attr('aria-label', t('clear-search')).on('click', ReferenceMessage.ClearSearch())
-                  .children(IconCloseOutlineRegular(h, { props: { size: 10 } })),
+                  .children(IconCloseOutlineRegular(h, { key: 'clear-search', props: { size: 10 } })),
               ),
             ),
             h.div.class(css.list).attr('aria-busy', config.status === 'loading' ? 'true' as const : 'false' as const).children(
@@ -387,31 +417,35 @@ export const ShortcutReference = Html.component({
               matches.length === 0 && h.p.class(css.hint).attr('role', 'status').children(t('empty')),
             ),
             h.footer.class(css.footer).children(
-              h.button.attr('type', 'button').class(css.resetAll)
+              h.button.attr('type', 'button').class(css.resetAll).attr('data-shortcut-reset-all', '')
                 .prop('disabled', model.busy || config.status !== 'ready' || modifiedCount === 0)
                 .on('click', ReferenceMessage.ResetStart({ revision: config.revision }))
                 .children(IconRefreshOutlineRegular(h, { props: { size: 12 } }), t('reset-all')),
               modifiedCount > 0 && h.span.class(css.modifiedCount).children(t('modified-count', { count: modifiedCount })),
             ),
-          ).onMount(FocusDialog({ editing: model.targetId !== null, open })),
-        },
-      }),
-      Modal(h, {
-        props: {
-          open: open && model.resetRevision !== null,
-          title: t('reset-title'),
-          description: t('reset-description'),
-          closeLabel: t('close-confirmation'),
-        },
-        onEmit: { RequestedClose: () => ReferenceMessage.ResetCancel() },
-        slots: {
-          footer: [
-            Button(h).attr('data-modal-autofocus', '')
-              .prop('disabled', model.busy).on('click', ReferenceMessage.ResetCancel()).children(t('cancel')),
-            Button(h, { variant: 'primary' }).prop('disabled', model.busy || config.status !== 'ready')
-              .on('click', ReferenceMessage.ResetConfirm())
-              .children(t('reset')),
-          ],
+            // The confirmation nests inside the reference dialog, which the host stacks above;
+            // two dialogs cannot be siblings of one view.
+            Modal(h, {
+              props: {
+                open: open && model.resetRevision !== null,
+                title: t('reset-title'),
+                description: t('reset-description'),
+                closeLabel: t('close-confirmation'),
+              },
+              onEmit: { RequestedClose: () => ReferenceMessage.ResetCancel() },
+              slots: {
+                footer: [
+                  Button(h).attr('data-modal-autofocus', '')
+                    .prop('disabled', model.busy).on('click', ReferenceMessage.ResetCancel()).children(t('cancel')),
+                  Button(h, { variant: 'primary' }).prop('disabled', model.busy || config.status !== 'ready')
+                    .on('click', ReferenceMessage.ResetConfirm())
+                    .children(t('reset')),
+                ],
+              },
+            }),
+          ).onMount(FocusDialog({
+            editing: model.targetId !== null, open, confirming: model.resetRevision !== null, busy: model.busy,
+          })),
         },
       }),
       toast !== null && Toast(h, {

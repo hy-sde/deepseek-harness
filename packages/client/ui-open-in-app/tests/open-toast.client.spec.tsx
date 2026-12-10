@@ -1,25 +1,48 @@
 // @vitest-environment jsdom
 /** Mobile handoff feedback and native-open failures rendered outside the initiating panel. */
-import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { Atom } from 'effect/reactivity'
+import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import {
-  OpenInAppToast,
-  type OpenInAppToastProps, type OpenInAppToastState,
+  OpenInAppToast, type OpenInAppToastProps, type OpenInAppToastState,
 } from '../src/client/open-toast.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from '../src/client/locales.ts'
 
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+const mounts: ComponentMount[] = []
 
-function mount(state: OpenInAppToastState | null, dictionary: typeof en | typeof zh = en) {
+async function dispose(...views: ComponentMount[]): Promise<void> {
+  for (const view of views) {
+    mounts.splice(mounts.indexOf(view), 1)
+    await view.dispose()
+  }
+}
+
+afterEach(async () => {
+  await dispose(...mounts.splice(0).reverse())
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** The announcement atom a mounted overlay entry reads; each mount reads one fixed notice. */
+function notice(state: OpenInAppToastState | null): OpenInAppToastProps['sources']['toast'] {
+  return Atom.make(state)
+}
+
+async function mount(state: OpenInAppToastState | null, dictionary: typeof en | typeof zh = en) {
   const dismiss = vi.fn()
   const props = {
-    useToast: <T,>(select: (value: OpenInAppToastState | null) => T): T => select(state),
+    sources: { toast: notice(state) },
     dismiss,
     t: makeTranslate(dictionary),
   } as OpenInAppToastProps
-  return { view: render(<OpenInAppToast {...props} />), dismiss }
+  const view = await mountComponent(OpenInAppToast as never, props as never)
+  mounts.push(view)
+  return { view, dismiss }
 }
+
+/** The banner's text, or undefined while it draws none. */
+const banner = (view: ComponentMount): string | undefined => view.container.querySelector('[role="alert"]')?.textContent ?? undefined
 
 describe('open-in-app toast source', () => {
   it.each([
@@ -37,31 +60,31 @@ describe('open-in-app toast source', () => {
     const { createOpenInAppToastSource } = await import('../src/client/open-toast.ts')
     const source = createOpenInAppToastSource()
     const listener = vi.fn()
-    const stop = source.hooks.toast.subscribe(listener)
-    expect(source.hooks.toast.getSnapshot()).toBeNull()
+    const stop = source.sources.toast.subscribe(listener)
+    expect(source.sources.toast.getSnapshot()).toBeNull()
 
     source.report({ kind: 'skipped' })
     expect(listener).not.toHaveBeenCalled()
-    expect(source.hooks.toast.getSnapshot()).toBeNull()
+    expect(source.sources.toast.getSnapshot()).toBeNull()
 
     source.report({ kind: 'opened' })
-    expect(source.hooks.toast.getSnapshot()).toEqual(mobile ? { kind: 'opened', seq: 1 } : null)
+    expect(source.sources.toast.getSnapshot()).toEqual(mobile ? { kind: 'opened', seq: 1 } : null)
     source.report({ kind: 'revealed' })
-    expect(source.hooks.toast.getSnapshot()).toEqual(mobile ? { kind: 'revealed', seq: 2 } : null)
-    const previous = source.hooks.toast.getSnapshot()
+    expect(source.sources.toast.getSnapshot()).toEqual(mobile ? { kind: 'revealed', seq: 2 } : null)
+    const previous = source.sources.toast.getSnapshot()
     source.report({ kind: 'skipped' })
-    expect(source.hooks.toast.getSnapshot()).toBe(previous)
+    expect(source.sources.toast.getSnapshot()).toBe(previous)
 
     source.report({ kind: 'failed', failure: 'openError' })
-    expect(source.hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'openError', seq: mobile ? 3 : 1 })
+    expect(source.sources.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'openError', seq: mobile ? 3 : 1 })
     source.report({ kind: 'failed', failure: 'revealError' })
-    expect(source.hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: mobile ? 4 : 2 })
+    expect(source.sources.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: mobile ? 4 : 2 })
     if (!mobile) {
       source.report({ kind: 'opened' })
-      expect(source.hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: 2 })
+      expect(source.sources.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: 2 })
     }
     source.dismiss()
-    expect(source.hooks.toast.getSnapshot()).toBeNull()
+    expect(source.sources.toast.getSnapshot()).toBeNull()
     expect(listener).toHaveBeenCalledTimes(mobile ? 5 : 3)
 
     stop()
@@ -71,37 +94,38 @@ describe('open-in-app toast source', () => {
 })
 
 describe('OpenInAppToast', () => {
-  it('renders nothing while no outcome shows', () => {
-    mount(null)
-    expect(screen.queryByRole('alert')).toBeNull()
+  it('renders nothing while no outcome shows', async () => {
+    const { view } = await mount(null)
+    expect(banner(view)).toBe(undefined)
   })
 
-  it('shows where the acknowledged open happened and dismisses once it has faded', () => {
+  it('shows where the acknowledged open happened and dismisses once it has faded', async () => {
     vi.useFakeTimers()
-    const { dismiss } = mount({ kind: 'opened', seq: 1 })
-    expect(screen.getByRole('alert').textContent).toBe('Opened on another device')
-    act(() => { vi.runAllTimers() })
+    const { view, dismiss } = await mount({ kind: 'opened', seq: 1 })
+    expect(banner(view)).toBe('Opened on another device')
+    vi.runAllTimers()
+    await settle()
     expect(dismiss).toHaveBeenCalledOnce()
   })
 
-  it('shows the other-device confirmation in Chinese', () => {
-    mount({ kind: 'opened', seq: 1 }, zh)
-    expect(screen.getByRole('alert').textContent).toBe('已在其它设备打开')
+  it('shows the other-device confirmation in Chinese', async () => {
+    const { view } = await mount({ kind: 'opened', seq: 1 }, zh)
+    expect(banner(view)).toBe('已在其它设备打开')
   })
 
   it.each([
     ['en', en], ['zh', zh], ['ja', ja], ['es', es],
     ['fr', fr], ['de', de], ['ru', ru], ['pt', pt],
-  ] as const)('localizes the other-device file-location confirmation: %s', (_locale, dictionary) => {
-    mount({ kind: 'revealed', seq: 2 }, dictionary)
-    expect(screen.getByRole('alert').textContent).toBe(dictionary['path.revealed'])
+  ] as const)('localizes the other-device file-location confirmation: %s', async (_locale, dictionary) => {
+    const { view } = await mount({ kind: 'revealed', seq: 2 }, dictionary)
+    expect(banner(view)).toBe(dictionary['path.revealed'])
   })
 
-  it('shows the warning banner for a failed open and for a failed reveal', () => {
-    mount({ kind: 'failed', failure: 'openError', seq: 3 })
-    expect(screen.getByRole('alert').textContent).toBe(en['path.openError'])
-    cleanup()
-    mount({ kind: 'failed', failure: 'revealError', seq: 4 }, zh)
-    expect(screen.getByRole('alert').textContent).toBe(zh['path.revealError'])
+  it('shows the warning banner for a failed open and for a failed reveal', async () => {
+    const failedOpen = await mount({ kind: 'failed', failure: 'openError', seq: 3 })
+    expect(banner(failedOpen.view)).toBe(en['path.openError'])
+    await dispose(failedOpen.view)
+    const failedReveal = await mount({ kind: 'failed', failure: 'revealError', seq: 4 }, zh)
+    expect(banner(failedReveal.view)).toBe(zh['path.revealError'])
   })
 })

@@ -105,7 +105,7 @@ class FixtureSource<Value> {
 class FixtureNodeStore implements ChatNodeStore {
   private byKey = new Map<string, ChatConversationViewNode>()
   private readonly turnProcesses = new ChatTurnProcessProjector()
-  private readonly sources = new Map<string, FixtureSource<ChatConversationViewNode | undefined>>()
+  private readonly sources = new Map<string, FixtureSource<ChatNode | undefined>>()
   private readonly processSources = new Map<string, FixtureSource<ChatTurnProcessPresentation | undefined>>()
   private readonly bottomSources = new Map<string, FixtureSource<boolean>>()
   /** First Turn of the latest loaded exchange. */
@@ -114,8 +114,10 @@ class FixtureNodeStore implements ChatNodeStore {
   private readonly dirtyProcessKeys = new Set<string>()
   private list: readonly ChatConversationViewNode[] = EMPTY
 
-  get(key: string): ChatConversationViewNode | undefined {
-    return this.byKey.get(key)
+  get(key: string): ChatNode | undefined {
+    // Fixture Nodes are built from loose literals; the store's contract needs
+    // the kind-discriminated view the production builder produces.
+    return this.byKey.get(key) as ChatNode | undefined
   }
 
   source(key: string): ChatNodeSource {
@@ -139,11 +141,11 @@ class FixtureNodeStore implements ChatNodeStore {
   }
 
   process(key: string): ChatTurnProcessPresentation | undefined {
-    return this.turnProcesses.get(this.get(key) as ChatNode | undefined)
+    return this.turnProcesses.get(this.get(key))
   }
 
-  values(): readonly ChatConversationViewNode[] {
-    return this.list
+  values(): readonly ChatNode[] {
+    return this.list as readonly ChatNode[]
   }
 
   replace(candidates: readonly ChatConversationViewNode[]): void {

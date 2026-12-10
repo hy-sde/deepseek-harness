@@ -16,6 +16,8 @@ import { es, fr, de, ru, pt } from '../src/client/locales.ts'
  * source's own contract.
  */
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -42,6 +44,10 @@ interface PresentationCapture {
   localeDisposed: boolean
 }
 
+/** Native occupant for the root declaration; this spec never renders it. */
+const RootFrame = Html.component({ name: 'SkillSpecRoot', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 /** Provide the presentation registries and capture the plugin's registrations. */
 function providePresentation(ctx: Context): PresentationCapture {
   const slots = new SlotRegistry(ctx)
@@ -53,7 +59,7 @@ function providePresentation(ctx: Context): PresentationCapture {
       'tool.call.toolview': { kind: 'keyed', scope: 'session' },
       'conversation.user.text.node': { kind: 'keyed', scope: 'session', inline: true },
     },
-  } as never, () => null)
+  } as never, RootFrame as never)
   const capture: PresentationCapture = {
     slots,
     dictionaries: [],

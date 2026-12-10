@@ -218,7 +218,8 @@ interface AskQuestionPanelInjected {
   reviewPanel: (callId: string, record: UserQuestionRecord) => boolean
 }
 
-type AskQuestionRowProps = ToolCallViewProps & PropsLocale<'conversation'> & InjectFace<AskQuestionPanelInjected>
+/** Props of the question row, including the optional answer panel provider. */
+export type AskQuestionRowProps = ToolCallViewProps & PropsLocale<'conversation'> & InjectFace<AskQuestionPanelInjected>
 
 /** Summarizes a pending, answered, cancelled, or interrupted question set. */
 export const AskQuestionRow = Html.component({

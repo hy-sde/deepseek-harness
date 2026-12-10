@@ -7,6 +7,7 @@ import { Schema } from 'effect'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
+import type { FixtureProps } from './fixture-props.client.ts'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { contextMenuHook } from '../src/context-menu.ts'
 import { SlotTestRuntime } from '../src/index.ts'
@@ -24,7 +25,7 @@ it('reports a secondary press through the supplied activation observer', async (
   const part = contextMenuHook(open)
   const Button = Html.component({
     name: 'TrtMenuFixture',
-    props: componentProps<object>(),
+    props: componentProps<FixtureProps<'trt.menu'>>(),
     model: Schema.Null,
     message: UiSchema.TaggedEnum({}),
   }).make({

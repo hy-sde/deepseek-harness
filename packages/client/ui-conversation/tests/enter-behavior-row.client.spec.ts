@@ -2,14 +2,14 @@
 /** Busy-Enter preference row: copy, default, selection, and live preference changes. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { EnterBehaviorRow } from '../src/client/settings/EnterBehaviorRow.ts'
 import type { BusyEnterBehavior } from '../src/client/contract/composer-submission.ts'
 import { en } from '../src/client/locales.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en) as never
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -17,11 +17,10 @@ afterEach(async () => {
 
 async function mount(preference: BusyEnterBehavior = 'queue') {
   const behavior = createSnapshotStore<BusyEnterBehavior>(preference)
-  const atom = new SnapshotAtoms().of(behavior)
   const setBusyEnter = vi.fn((next: BusyEnterBehavior) => { behavior.set(next) })
-  const mount = await mountNative(EnterBehaviorRow, {
-    sources: { busyEnter: atom }, keyedSources: {}, store: undefined, actions: {}, setBusyEnter, t,
-  })
+  const mount = await mountComponent(EnterBehaviorRow as never, {
+    sources: { busyEnter: behavior }, keyedSources: {}, store: undefined, actions: {}, setBusyEnter, t,
+  } as never)
   mounts.push(mount)
   return { mount, behavior, setBusyEnter }
 }

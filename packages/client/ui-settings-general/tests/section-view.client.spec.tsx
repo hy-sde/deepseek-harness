@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 /** The Factory that renders one settings page wherever a surface shows it. */
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
-import { SettingsSectionView } from '../src/client/SettingsSectionView.tsx'
+import { expect, it, vi } from 'vitest'
+import type { Html } from '@effect/ui/html'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import { SettingsSectionView } from '../src/client/SettingsSectionView.ts'
 
-afterEach(cleanup)
-
-describe('SettingsSectionView', () => {
-  it('renders the requested entry with the caller\'s leave action', () => {
-    const close = vi.fn()
-    const renderSlot = vi.fn(() => <p>page body</p>)
-    const props = { id: 'timeline', close, renderSlot } as Partial<FactoryComponentPropsOf<'settings.section.view'>>
-    render(<SettingsSectionView {...props as FactoryComponentPropsOf<'settings.section.view'>} />)
-    expect(screen.getByText('page body')).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledExactlyOnceWith('settings.section', { close }, { only: 'timeline' })
-  })
+it('renders the requested entry with the caller\'s leave action', async () => {
+  const close = vi.fn()
+  const renderSlot = vi.fn((h: Html.H<never>) => h.p.children('page body'))
+  const mount = await mountComponent(SettingsSectionView as never, { id: 'timeline', close, renderSlot } as never)
+  try {
+    await settle()
+    expect(mount.container.textContent).toBe('page body')
+    expect(renderSlot).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(), 'settings.section', { close }, { only: 'timeline' },
+    )
+  } finally {
+    await mount.dispose()
+  }
 })

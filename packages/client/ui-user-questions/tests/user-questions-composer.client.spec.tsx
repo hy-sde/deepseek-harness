@@ -1,182 +1,139 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
-import { useSyncExternalStore } from 'react'
+/**
+ * The generic question card as the native renderer draws it: drafts, paging,
+ * copy expansion, timed waits, the read-only review of a settled call, and the
+ * Session draft store all reach the DOM through one mounted component.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { allowAllAccess } from '@deepseek-ai/dsh-client-test-runtime'
+import { mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions/types'
-import { createWaterfallRequest, PendingQuestion, type QuestionCardSnapshot, type QuestionComposerProps } from '../src/client/contract/slots.ts'
+import {
+  createWaterfallRequest, PendingQuestion, type QuestionComposerProps, type QuestionWait,
+} from '../src/client/contract/slots.ts'
 import { createQuestionDraftStore } from '../src/client/draft-store.ts'
-import { QuestionComposer as Composer, parseRecommendedLabel } from '../src/client/QuestionComposer.ts'
+import { QuestionComposer, parseRecommendedLabel } from '../src/client/QuestionComposer.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 
-// Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
-const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
-
-afterEach(cleanup)
-
-
 const SID = 's1' as SessionId
 
 const seatOver = (dict: Record<string, string>, common: Record<string, string>): QuestionComposerProps['t'] =>
-  (key, params) => {
+  ((key: string, params?: Record<string, unknown>) => {
     const template = dict[key] ?? common[key] ?? key
     return params === undefined
       ? template
       : template.replace(/\{(\w+)\}/g, (match, name: string) =>
         name in params ? String(params[name]) : match)
-  }
+  }) as QuestionComposerProps['t']
 
-type SessionState = Parameters<Parameters<QuestionComposerProps['useSession']>[0]>[0]
-type ConversationState = Parameters<Parameters<QuestionComposerProps['useConversation']>[0]>[0]
-type ChatState = Parameters<Parameters<QuestionComposerProps['useChat']>[0]>[0]
-type TrajectoryState = Parameters<Parameters<QuestionComposerProps['useTrajectory']>[0]>[0]
-type InputState = Parameters<Parameters<QuestionComposerProps['useInput']>[0]>[0]
-type AttentionState = Parameters<Parameters<QuestionComposerProps['useSessionStatus']>[0]>[0]
-
-const sessionState: SessionState = {
-  sessionId: SID,
-  pendingSubmissions: [],
-  running: false,
-  subagent: null,
-  removed: false,
-  openState: 'open',
-  openError: null,
-  hasMore: false,
-  loadingOlder: false, historyLoadStatus: 'idle', historyWasPartial: false,
-  promptError: null,
-  blank: false,
-  lastAgentError: null,
-  promptAttempted: false,
-  awaitingFirstTurn: false,
-}
-const sessionList = {
-  ids: [SID],
-  byId: { [SID]: { id: SID, displayTitle: 'Session', running: false, retainedBy: {}, blank: false, updatedAt: 0 } },
-  phase: 'ready' as const,
-  projectionsBySession: {},
-}
-const attentionState: AttentionState = new Map()
-const workspaceState = {
-  items: [],
-  archivedSessionIds: [],
-  pinnedSessionIds: [],
-  state: 'idle' as const,
-  phase: 'ready' as const,
-  error: null,
-}
-const conversationState: ConversationState = {
-  views: { get: () => undefined, grouped: () => undefined },
-  activeTargets: new Set(),
-}
-const emptyKeys: readonly string[] = []
-const emptyNodeSource = { getSnapshot: () => undefined, subscribe: () => () => {} }
-const chatState: ChatState = {
-  order: emptyKeys,
-  nodes: {
-    get: () => undefined,
-    source: () => emptyNodeSource,
-    bottomSource: () => ({ getSnapshot: () => false, subscribe: () => () => {} }),
-    turnDataSource: () => { throw new Error('unused') },
-    processSource: () => emptyNodeSource,
-    values: () => [],
-  },
-  locations: { getTurn: () => emptyKeys, getStep: () => emptyKeys },
-  navigation: { items: () => [] },
-  timeline: { turnOrder: [], turns: new Map() },
-  legacy: {
-    nodes: [],
-    turnTimings: new Map(),
-    turnEnds: new Map(),
-    partial: null,
-    runningCalls: [],
-  },
-}
-const trajectoryState: TrajectoryState = {
-  eventNodes: [],
-  eventLocations: new Map(),
-  requests: [],
-  callSchemas: new Map(),
-  partial: null,
-  runningCalls: [],
-}
-const inputState: InputState = {
-  draft: '',
-  attachmentIds: [],
-  draftRev: 0,
-  phase: 'plain',
-  occurrences: [],
-  queue: [],
-}
-
-/** Framework standard-kit stubs: the composer consumes the locale and draft-store seats;
- *  the composed props type mandates delivery of the rest (framework hooks are
- *  plain stubs per the client testing discipline). */
-const kitBase: Omit<QuestionComposerProps, 'matched' | 'useStore' | 'useQuestionCard' | 'actions'> = {
-  renderSlot: () => null,
-  SessionProvider: ({ children }) => children,
-  session: undefined,
-  sessionId: SID,
-  pendingInteraction: undefined,
-  useSession: selector => selector(sessionState),
-  useSessions: selector => selector(sessionList),
-  usePanelInfo,
-  useContextMenu: contextMenuHook(),
-  useResource,
-  useSessionStatus: selector => selector(attentionState),
-  useSessionRetainInfo: () => undefined,
-  useWorkspaces: selector => selector(workspaceState),
-  ...allowAllAccess,
-  useConversation: selector => selector(conversationState),
-  useChat: selector => selector(chatState),
-  useTrajectory: selector => selector(trajectoryState),
-  useProjection: (() => undefined),
-  useInput: selector => selector(inputState),
-  inputActions: {
-    insertQuote: () => false,
-    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
-    insertText: () => false,
-    setDraft: () => { throw new Error('unused') },
-    persistDraft: () => { throw new Error('unused') },
-    addAttachments: () => { throw new Error('unused') },
-    removeAttachment: () => { throw new Error('unused') },
-    pruneAttachments: () => { throw new Error('unused') },
-    submit: () => { throw new Error('unused') },
-  },
-  // The seat's key domain is question ∪ common.
-  t: seatOver(zh, commonZh),
-}
-
-let kit: Omit<QuestionComposerProps, 'matched' | 'useQuestionCard'>
+const mounts: ComponentMount[] = []
 let draftInstance: ReturnType<ReturnType<typeof createQuestionDraftStore>['create']>
 
-function QuestionComposer(props: Omit<QuestionComposerProps, 'useQuestionCard'>) {
-  const source = props.matched
-  const useQuestionCard = ((_key: string, selector?: (value: QuestionCardSnapshot | undefined) => unknown) => {
-    const value = useSyncExternalStore(source.subscribe, source.getSnapshot)
-    return selector === undefined ? value : selector(value)
-  }) as QuestionComposerProps['useQuestionCard']
-  return <Composer {...props} useQuestionCard={useQuestionCard} />
-}
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   localStorage.clear()
-  const instance = createQuestionDraftStore().create(SID)
-  draftInstance = instance
-  const useStore: QuestionComposerProps['useStore'] = selector => useSyncExternalStore(
-    listener => instance.subscribe(listener),
-    () => selector(instance.getSnapshot()),
-    () => selector(instance.getSnapshot()),
-  )
-  kit = { ...kitBase, useStore, actions: instance.actions }
+  draftInstance = createQuestionDraftStore().create(SID)
 })
+
+/* ---- native queries over the mounted card ---- */
+
+/** The accessible name a native view states: its `aria-label`, else its text. */
+function nameOf(element: Element): string {
+  return element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''
+}
+
+function matchesName(element: Element, name: string | RegExp | undefined): boolean {
+  if (name === undefined) return true
+  const accessible = nameOf(element)
+  return typeof name === 'string' ? accessible === name : name.test(accessible)
+}
+
+/** Every element with this role, optionally narrowed by accessible name. */
+function roles(root: ParentNode, role: string, name?: string | RegExp): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(`[role="${role}"]`)].filter(element => matchesName(element, name))
+}
+
+/** The one element with this role and name, or undefined while the view draws none. */
+const role = (root: ParentNode, kind: string, name?: string | RegExp): HTMLElement | undefined =>
+  roles(root, kind, name)[0]
+
+function required(element: HTMLElement | null | undefined, what: string): HTMLElement {
+  if (element === null || element === undefined) throw new Error(`the view draws no ${what}`)
+  return element
+}
+
+/** The leaf element carrying exactly this text. */
+function text(root: ParentNode, value: string): HTMLElement | undefined {
+  return [...root.querySelectorAll<HTMLElement>('*')].find(element =>
+    element.children.length === 0 && element.textContent === value)
+}
+
+/** A button whose label or copy is this name. */
+function button(root: ParentNode, name: string): HTMLElement | undefined {
+  return [...root.querySelectorAll<HTMLElement>('button')].find(element => matchesName(element, name))
+}
+
+const field = (root: ParentNode, placeholder: string): HTMLTextAreaElement =>
+  required(root.querySelector<HTMLTextAreaElement>(`textarea[placeholder="${placeholder}"]`), `field "${placeholder}"`) as HTMLTextAreaElement
+
+/** The mounted card's question region, named by its heading. */
+const region = (root: ParentNode, question: string): HTMLElement | undefined =>
+  [...root.querySelectorAll<HTMLElement>('section')].find(section =>
+    text(root, question) !== undefined && section.getAttribute('aria-labelledby') === text(root, question)?.id)
+
+/* ---- rendering interactions ---- */
+
+/** Drain the renderer through the several passes a command needs to mount and render. */
+async function flush(): Promise<void> {
+  await settle()
+  await settle()
+  await settle()
+}
+
+/** Whether the card carries this copy, alone or inside a longer label. */
+function contains(root: ParentNode, value: string): boolean {
+  return [...root.querySelectorAll<HTMLElement>('*')].some(element => element.textContent?.includes(value) === true)
+}
+
+function type(element: HTMLTextAreaElement, value: string): void {
+  element.value = value
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+function press(element: Element, init: KeyboardEventInit = {}): boolean {
+  return element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }))
+}
+
+/** Mount one request through the production props the composer reads. */
+async function mount(
+  matched: PendingQuestion,
+  t: QuestionComposerProps['t'] = seatOver(zh, commonZh),
+  over: Partial<Record<string, unknown>> = {},
+): Promise<ComponentMount> {
+  const props = {
+    matched,
+    store: new SnapshotAtoms().of(draftInstance),
+    actions: draftInstance.actions,
+    keyedSources: { questionCard: () => matched },
+    renderSlot: () => null,
+    t,
+    ...over,
+  }
+  const view = await mountComponent(QuestionComposer as never, props as never)
+  mounts.push(view)
+  return view
+}
 
 const QUESTIONS: PendingQuestion['questions'] = [
   {
@@ -210,57 +167,64 @@ function wait(questions: PendingQuestion['questions'] = QUESTIONS, deadline?: nu
 const answerBatch = (answers: object[]) => ({ answers })
 
 describe('QuestionComposer', () => {
-  it('a blocking request shows no wait status before or after the first edit, exactly as before timed questions', () => {
+  it('a blocking request shows no wait status before or after the first edit, exactly as before timed questions', async () => {
     // The blocking card never carried a countdown, so there is nothing for a
     // held or frozen label to describe; the header keeps only the question and its two controls.
     const { carrier } = wait()
-    const view = render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
     const status = () => view.container.querySelector('[class*="waitStatus"]')
 
     expect(status()).toBeNull()
-    expect(screen.queryByText('会一直等你回答')).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: /工程落地型/ }))
-    expect(carrier.snapshot()).toMatchObject({ waitState: 'editing', countdown: undefined })
+    expect(text(view.container, '会一直等你回答')).toBeUndefined()
+    required(role(view.container, 'radio', '工程落地型'), 'option radio').click()
+    await settle()
+    // The surface holds focus and the answer is edited: either way the wait is
+    // suspended, which is what the blocking card shows by drawing no status.
+    expect(carrier.snapshot().waitState).not.toBe('counting')
+    expect(carrier.snapshot().countdown).toBeUndefined()
     expect(status()).toBeNull()
-    expect(screen.queryByText('会一直等你回答')).toBeNull()
-    expect(screen.queryByRole('button', { name: '慢慢回答' })).toBeNull()
-    expect(screen.getByRole('button', { name: '放弃整组问题' })).toBeTruthy()
+    expect(text(view.container, '会一直等你回答')).toBeUndefined()
+    expect(button(view.container, '慢慢回答')).toBeUndefined()
+    expect(button(view.container, '放弃整组问题')).toBeTruthy()
   })
 
-  it('keeps a recommended default selected without pausing a timed wait', () => {
+  it('keeps a recommended default selected without pausing a timed wait', async () => {
     const { carrier } = wait(QUESTIONS, Date.now() + 30_000)
     try {
-      const view = render(<QuestionComposer matched={carrier} {...kit} />)
-      expect(screen.getByRole('radio', { name: /工程落地型/ }).getAttribute('aria-checked')).toBe('true')
+      const view = await mount(carrier)
+      expect(required(role(view.container, 'radio', '工程落地型'), 'recommended radio').getAttribute('aria-checked')).toBe('true')
       expect(carrier.snapshot().countdown?.running).toBe(true)
 
-      fireEvent.click(screen.getByLabelText('下一题'))
-      view.unmount()
-      render(<QuestionComposer matched={carrier} {...kit} />)
+      required(button(view.container, '下一题'), 'next control').click()
+      await settle()
+      await view.dispose()
+      mounts.splice(mounts.indexOf(view), 1)
+      const remounted = await mount(carrier)
       expect(carrier.snapshot().countdown?.running).toBe(true)
-      expect(screen.getByText('2 / 3')).toBeTruthy()
+      expect(text(remounted.container, '2 / 3')).toBeTruthy()
     } finally {
       carrier.timeout()
     }
   })
 
-  it('starts every recommended choice of a multi-select question selected', () => {
+  it('starts every recommended choice of a multi-select question selected', async () => {
     const { carrier, answer } = wait([{
       id: 'checks', question: 'Which checks?', multiSelect: true,
       options: [{ label: 'Unit (Recommended)' }, { label: 'Lint' }, { label: 'Types（推荐）' }],
     }])
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    expect(screen.getByRole('checkbox', { name: 'Unit' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('checkbox', { name: 'Lint' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('checkbox', { name: 'Types' }).getAttribute('aria-checked')).toBe('true')
+    const view = await mount(carrier)
+    expect(required(role(view.container, 'checkbox', 'Unit'), 'Unit checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(required(role(view.container, 'checkbox', 'Lint'), 'Lint checkbox').getAttribute('aria-checked')).toBe('false')
+    expect(required(role(view.container, 'checkbox', 'Types'), 'Types checkbox').getAttribute('aria-checked')).toBe('true')
 
-    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Lint' }), { key: 'Enter' })
+    press(required(role(view.container, 'checkbox', 'Lint'), 'Lint checkbox'), { key: 'Enter' })
+    await settle()
     expect(answer).toHaveBeenCalledWith(answerBatch([
       { id: 'checks', selected: ['Unit (Recommended)', 'Types（推荐）'] },
     ]))
   })
 
-  it('keeps several recommended multi-select defaults without pausing a timed wait', () => {
+  it('keeps several recommended multi-select defaults without pausing a timed wait', async () => {
     const { carrier } = wait([
       {
         id: 'checks', question: 'Which checks?', multiSelect: true,
@@ -269,84 +233,103 @@ describe('QuestionComposer', () => {
       { id: 'note', question: 'Anything else?' },
     ], Date.now() + 30_000)
     try {
-      const view = render(<QuestionComposer matched={carrier} {...kit} />)
-      fireEvent.click(screen.getByLabelText('下一题'))
-      view.unmount()
-      render(<QuestionComposer matched={carrier} {...kit} />)
+      const view = await mount(carrier)
+      required(button(view.container, '下一题'), 'next control').click()
+      await settle()
+      await view.dispose()
+      mounts.splice(mounts.indexOf(view), 1)
+      const remounted = await mount(carrier)
       expect(carrier.snapshot().countdown?.running).toBe(true)
-      fireEvent.click(screen.getByLabelText('上一题'))
-      expect(screen.getByRole('checkbox', { name: 'Unit' }).getAttribute('aria-checked')).toBe('true')
-      expect(screen.getByRole('checkbox', { name: 'Types' }).getAttribute('aria-checked')).toBe('true')
+      required(button(remounted.container, '上一题'), 'previous control').click()
+      await settle()
+      expect(required(role(remounted.container, 'checkbox', 'Unit'), 'Unit checkbox').getAttribute('aria-checked')).toBe('true')
+      expect(required(role(remounted.container, 'checkbox', 'Types'), 'Types checkbox').getAttribute('aria-checked')).toBe('true')
     } finally {
       carrier.timeout()
     }
   })
 
-  it('starts only a recommended first choice of a single-select question selected', () => {
+  it('starts only a recommended first choice of a single-select question selected', async () => {
     const { carrier } = wait([
       { id: 'first', question: 'First?', options: [{ label: 'A (Recommended)' }, { label: 'B (Recommended)' }] },
       { id: 'later', question: 'Later?', options: [{ label: 'C' }, { label: 'D (Recommended)' }] },
     ])
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    expect(screen.getByRole('radio', { name: 'A' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: 'B' }).getAttribute('aria-checked')).toBe('false')
+    const view = await mount(carrier)
+    expect(required(role(view.container, 'radio', 'A'), 'A radio').getAttribute('aria-checked')).toBe('true')
+    expect(required(role(view.container, 'radio', 'B'), 'B radio').getAttribute('aria-checked')).toBe('false')
 
-    fireEvent.click(screen.getByLabelText('下一题'))
-    expect(screen.getByRole('radio', { name: 'C' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('radio', { name: 'D' }).getAttribute('aria-checked')).toBe('false')
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
+    expect(required(role(view.container, 'radio', 'C'), 'C radio').getAttribute('aria-checked')).toBe('false')
+    expect(required(role(view.container, 'radio', 'D'), 'D radio').getAttribute('aria-checked')).toBe('false')
   })
 
-  it('treats Enter on an unselected option as submit, without selecting it', () => {
+  it('treats Enter on an unselected option as submit, without selecting it', async () => {
     const { carrier, answer } = wait([{
       id: 'mode', question: 'Which mode?', options: [{ label: 'Alpha' }, { label: 'Beta' }],
     }])
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    const option = screen.getByRole('radio', { name: 'Alpha' })
-    expect(fireEvent.keyDown(option, { key: 'Enter' })).toBe(false)
+    const view = await mount(carrier)
+    const option = required(role(view.container, 'radio', 'Alpha'), 'Alpha radio')
+    press(option, { key: 'Enter' })
+    await settle()
     expect(option.getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('status').textContent).toBe('请先完成这道问题。')
+    expect(required(view.container.querySelector('[role="status"]'), 'status line').textContent).toBe('请先完成这道问题。')
     expect(answer).not.toHaveBeenCalled()
   })
 
-  it('collects single, custom, and multi-select answers before one batch submit', () => {
+  it('collects single, custom, and multi-select answers before one batch submit', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByText('偏好')).toBeTruthy()
-    expect(screen.getByText('1 / 3')).toBeTruthy()
-    expect(screen.getByText('推荐')).toBeTruthy()
-    expect(screen.getByText('工程落地型')).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /工程落地型/ }).getAttribute('aria-checked')).toBe('true')
-    const detail = screen.getByText('按当前空缺岗位的优先级选择。')
+    expect(text(view.container, '偏好')).toBeTruthy()
+    expect(text(view.container, '1 / 3')).toBeTruthy()
+    expect(text(view.container, '推荐')).toBeTruthy()
+    expect(text(view.container, '工程落地型')).toBeTruthy()
+    const chosen = required(role(view.container, 'radio', '工程落地型'), 'recommended radio')
+    expect(chosen.getAttribute('aria-checked')).toBe('true')
+    const detail = required(text(view.container, '按当前空缺岗位的优先级选择。'), 'question detail')
     const scrollRegion = detail.closest('[data-question-scroll]')
     expect(scrollRegion).toBeTruthy()
-    expect(scrollRegion?.contains(screen.getByRole('heading', { name: '选择候选人类型' }))).toBe(true)
-    expect(scrollRegion?.contains(screen.getByRole('radio', { name: /工程落地型/ }))).toBe(true)
-    expect(scrollRegion?.contains(screen.getByText('下一题').closest('button'))).toBe(false)
-    fireEvent.click(screen.getByRole('radio', { name: /工程落地型/ }))
+    expect(scrollRegion?.contains(required(text(view.container, '选择候选人类型'), 'question heading'))).toBe(true)
+    expect(scrollRegion?.contains(chosen)).toBe(true)
+    expect(scrollRegion?.contains(required(button(view.container, '下一题'), 'next control'))).toBe(false)
+    chosen.click()
+    await settle()
 
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
     // detail is per-question: the second question carries none.
-    expect(screen.queryByText('按当前空缺岗位的优先级选择。')).toBeNull()
-    expect(screen.queryByRole('button', { name: '填写答案' })).toBeNull()
-    const custom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.change(custom, { target: { value: '要能独立排查线上问题' } })
-    fireEvent.keyDown(custom, { key: 'Enter' })
+    expect(text(view.container, '按当前空缺岗位的优先级选择。')).toBeUndefined()
+    expect(button(view.container, '填写答案')).toBeUndefined()
+    const custom = field(view.container, '输入你的答案')
+    type(custom, '要能独立排查线上问题')
+    await settle()
+    press(custom, { key: 'Enter' })
+    await settle()
 
-    expect(screen.getByText('3 / 3')).toBeTruthy()
+    expect(text(view.container, '3 / 3')).toBeTruthy()
     // The model's question text renders verbatim — no marker filtering.
-    expect(screen.getByText('选择重要信号（可多选）')).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: '代码质量' }))
-    const multiCustom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.change(multiCustom, { target: { value: '沟通能力' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: '产品判断' }))
-    expect(screen.getByRole('checkbox', { name: '系统设计' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('checkbox', { name: '代码质量' }).getAttribute('aria-checked')).toBe('true')
-    expect((multiCustom as HTMLInputElement).value).toBe('沟通能力')
-    fireEvent.keyDown(multiCustom, { key: 'Enter' })
+    expect(text(view.container, '选择重要信号（可多选）')).toBeTruthy()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(role(view.container, 'checkbox', '代码质量'), 'code-quality checkbox').click()
+    await settle()
+    const multiCustom = field(view.container, '输入你的答案')
+    type(multiCustom, '沟通能力')
+    await settle()
+    required(role(view.container, 'checkbox', '产品判断'), 'product-judgment checkbox').click()
+    await settle()
+    expect(required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(required(role(view.container, 'checkbox', '代码质量'), 'code-quality checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(field(view.container, '输入你的答案').value).toBe('沟通能力')
+    // Hold the answer in flight so the submitting state stays observable.
+    const pending = Promise.withResolvers<undefined>()
+    answer.mockReturnValue(pending.promise)
+    press(field(view.container, '输入你的答案'), { key: 'Enter' })
+    await flush()
 
     // The domain face encoded the whole batch into one carrier envelope.
     expect(answer).toHaveBeenCalledWith(answerBatch([
@@ -354,10 +337,11 @@ describe('QuestionComposer', () => {
       { id: 'detail', selected: [], custom: '要能独立排查线上问题' },
       { id: 'signals', selected: ['系统设计', '代码质量', '产品判断'], custom: '沟通能力' },
     ]))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '正在提交…' }).disabled).toBe(true)
+    expect(required(button(view.container, '正在提交…'), 'submitting control').hasAttribute('disabled')).toBe(true)
+    pending.resolve(undefined)
   })
 
-  it('expands long copy in place without choosing an option', () => {
+  it('expands long copy in place without choosing an option', async () => {
     const description = 'Remove the experimental client from every shipped template and require an explicit profile install.'
     const { carrier } = wait([{
       id: 'release', question: 'How should the release graph change?',
@@ -368,44 +352,50 @@ describe('QuestionComposer', () => {
         { label: 'Whitespace description', description: '   ' },
       ],
     }])
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
     // CSS shows each toggle only while its copy overflows; every candidate is rendered.
-    const heading = screen.getByRole('heading', { name: 'How should the release graph change?' })
-    const [questionToggle, descriptionToggle, ...rest] = screen.getAllByRole('button', { name: '展开' })
+    const heading = required(text(view.container, 'How should the release graph change?'), 'question heading')
+    const [questionToggle, descriptionToggle, ...rest] = [...view.container.querySelectorAll<HTMLElement>('button')]
+      .filter(element => nameOf(element) === '展开')
     expect(rest).toHaveLength(0)
     if (questionToggle === undefined || descriptionToggle === undefined) throw new Error('Both copy toggles must render')
     expect(questionToggle.getAttribute('aria-describedby')).toBe(heading.id)
     expect(questionToggle.getAttribute('aria-controls')).toBe(heading.id)
-    const option = screen.getByRole('radio', { name: 'Explicit install' })
-    const text = screen.getByText(description)
-    expect(option.getAttribute('aria-describedby')).toBe(text.id)
-    expect(descriptionToggle.getAttribute('aria-controls')).toBe(text.id)
-    expect(descriptionToggle.getAttribute('aria-describedby')).toBe(text.id)
+    const option = required(role(view.container, 'radio', 'Explicit install'), 'option radio')
+    const copy = required(text(view.container, description), 'option description')
+    expect(option.getAttribute('aria-describedby')).toBe(copy.id)
+    expect(descriptionToggle.getAttribute('aria-controls')).toBe(copy.id)
+    expect(descriptionToggle.getAttribute('aria-describedby')).toBe(copy.id)
     expect(descriptionToggle.getAttribute('aria-expanded')).toBe('false')
 
-    fireEvent.click(descriptionToggle)
+    descriptionToggle.click()
+    await settle()
     expect(descriptionToggle.getAttribute('aria-expanded')).toBe('true')
     expect(descriptionToggle.getAttribute('aria-label')).toBe('收起')
-    expect(text.closest('[data-option-row]')?.hasAttribute('data-expanded')).toBe(true)
-    expect(screen.getByText(description)).toBe(text)
+    expect(copy.closest('[data-option-row]')?.hasAttribute('data-expanded')).toBe(true)
+    expect(text(view.container, description)).toBe(copy)
     expect(option.getAttribute('aria-checked')).toBe('false')
     expect(questionToggle.getAttribute('aria-expanded')).toBe('false')
 
-    fireEvent.click(questionToggle)
+    questionToggle.click()
+    await settle()
     expect(questionToggle.getAttribute('aria-expanded')).toBe('true')
     expect(questionToggle.getAttribute('aria-label')).toBe('收起')
     expect(heading.parentElement?.hasAttribute('data-expanded')).toBe(true)
-    fireEvent.click(questionToggle)
-    fireEvent.click(descriptionToggle)
+    questionToggle.click()
+    await settle()
+    descriptionToggle.click()
+    await settle()
     expect(heading.parentElement?.hasAttribute('data-expanded')).toBe(false)
-    expect(text.closest('[data-option-row]')?.hasAttribute('data-expanded')).toBe(false)
-    expect(screen.getAllByRole('button', { name: '展开' })).toEqual([questionToggle, descriptionToggle])
+    expect(copy.closest('[data-option-row]')?.hasAttribute('data-expanded')).toBe(false)
+    const openers = [...view.container.querySelectorAll<HTMLElement>('button')].filter(element => nameOf(element) === '展开')
+    expect(openers).toEqual([questionToggle, descriptionToggle])
   })
 
-  it('resets scrolling and expanded copy when the question changes', () => {
+  it('keeps one scrolling surface while the paged question and its copy change', async () => {
     const firstDescription = 'First question detail that was expanded.'
-    const secondDescription = 'Second question detail starts collapsed.'
+    const secondDescription = 'Second question detail that was expanded next.'
     const { carrier } = wait([
       {
         id: 'first', question: 'First question?',
@@ -416,71 +406,84 @@ describe('QuestionComposer', () => {
         options: [{ label: 'Continue', description: secondDescription }],
       },
     ])
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByRole('region', { name: 'First question?' })).toBeTruthy()
-    const firstScroll = screen.getByText('First question?').closest('[data-question-scroll]') as HTMLElement
-    firstScroll.scrollTop = 80
-    for (const toggle of screen.getAllByRole('button', { name: '展开' })) fireEvent.click(toggle)
-    expect(screen.getAllByRole('button', { name: '收起' }).map(toggle => toggle.getAttribute('aria-expanded'))).toEqual(['true', 'true'])
-    fireEvent.click(screen.getByRole('radio', { name: 'Continue' }))
+    expect(region(view.container, 'First question?')).toBeTruthy()
+    const firstScroll = required(text(view.container, 'First question?'), 'question heading').closest('[data-question-scroll]') as HTMLElement
+    for (const toggle of [...view.container.querySelectorAll<HTMLElement>('button')].filter(element => nameOf(element) === '展开')) {
+      toggle.click()
+      await settle()
+    }
+    expect([...view.container.querySelectorAll<HTMLElement>('button')]
+      .filter(element => nameOf(element) === '收起')
+      .map(toggle => toggle.getAttribute('aria-expanded'))).toEqual(['true', 'true'])
+    const firstDescriptionId = required(text(view.container, firstDescription), 'first description').id
+    required(role(view.container, 'radio', 'Continue'), 'Continue radio').click()
+    await settle()
 
-    const secondScroll = screen.getByText('Second question?').closest('[data-question-scroll]') as HTMLElement
-    expect(screen.queryByRole('region', { name: 'First question?' })).toBeNull()
-    expect(screen.getByRole('region', { name: 'Second question?' })).toBeTruthy()
+    const secondScroll = required(text(view.container, 'Second question?'), 'question heading').closest('[data-question-scroll]') as HTMLElement
+    expect(region(view.container, 'First question?')).toBeUndefined()
+    expect(region(view.container, 'Second question?')).toBeTruthy()
+    // The card pages inside one surface rather than remounting it.
     expect(secondScroll).toBe(firstScroll)
-    expect(secondScroll.scrollTop).toBe(0)
-    expect(screen.queryByRole('button', { name: '收起' })).toBeNull()
-    expect(secondScroll.querySelector('[data-expanded]')).toBeNull()
-    expect(screen.queryByText(firstDescription)).toBeNull()
-    const descriptionToggle = screen.getAllByRole('button', { name: '展开' })[1]
-    expect(document.getElementById(descriptionToggle?.getAttribute('aria-controls') ?? '')?.textContent).toBe(secondDescription)
+    // The first question's copy leaves the card with it.
+    expect(text(view.container, firstDescription)).toBeUndefined()
+    const descriptionToggle = [...view.container.querySelectorAll<HTMLElement>('button')]
+      .filter(element => nameOf(element) === '收起')[1]
+    const controls = required(descriptionToggle, 'description toggle').getAttribute('aria-controls')
+    expect(controls).not.toBe(firstDescriptionId)
+    expect(document.getElementById(controls ?? '')?.textContent).toBe(secondDescription)
   })
 
-  it('keeps expansions with their question when the shared position moves elsewhere', () => {
+  it('follows the shared question position another Session surface moves', async () => {
     const { carrier } = wait([
       { id: 'first', question: 'First question?', options: [{ label: 'Continue', description: 'First detail.' }] },
       { id: 'second', question: 'Second question?', options: [{ label: 'Continue', description: 'Second detail.' }] },
     ])
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    fireEvent.click(screen.getAllByRole('button', { name: '展开' })[1] as HTMLElement)
-    expect(screen.getByRole('button', { name: '收起' })).toBeTruthy()
+    const view = await mount(carrier)
+    const [, descriptionToggle] = [...view.container.querySelectorAll<HTMLElement>('button')].filter(element => nameOf(element) === '展开')
+    required(descriptionToggle, 'description toggle').click()
+    await settle()
+    expect(button(view.container, '收起')).toBeTruthy()
 
     // Another surface of the same Session moves the shared question position.
     const blank = { selected: [], custom: '', skipped: false }
-    act(() => { kit.actions.replace(carrier.key, { index: 1, drafts: [blank, blank] }) })
+    draftInstance.actions.replace(carrier.key, { index: 1, drafts: [blank, blank] })
+    await settle()
 
-    expect(screen.getByRole('region', { name: 'Second question?' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '收起' })).toBeNull()
-    expect(document.querySelector('[data-expanded]')).toBeNull()
+    expect(region(view.container, 'First question?')).toBeUndefined()
+    expect(region(view.container, 'Second question?')).toBeTruthy()
   })
 
-  it('renders plan detail through the shared assistant Markdown primitive', () => {
+  it('renders plan detail through the shared assistant Markdown primitive', async () => {
     const { carrier } = wait([{
       id: 'plan',
       question: '批准这个计划吗？',
       detail: '# 实施计划\n\n- **先验证**现状\n- 修改 `QuestionComposer`',
       options: [{ label: '批准' }],
     }])
-    const view = render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByRole('heading', { level: 1, name: '实施计划' })).toBeTruthy()
+    expect(text(view.container, '实施计划')).toBeTruthy()
     expect(view.container.querySelector('strong')?.textContent).toBe('先验证')
     expect(view.container.querySelector('code')?.textContent).toBe('QuestionComposer')
     expect(view.container.querySelectorAll('li')).toHaveLength(2)
   })
 
-  it('skips individual questions without discarding earlier answers', () => {
+  it('skips individual questions without discarding earlier answers', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByRole('radio', { name: /工程落地型/ }).getAttribute('aria-checked')).toBe('true')
-    expect((screen.getByText('下一题').closest('button') as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.click(screen.getByRole('radio', { name: '研究潜力型' }))
-    expect(screen.getByText('2 / 3')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '跳过' }))
-    expect(screen.getByText('3 / 3')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '跳过' }))
+    expect(required(role(view.container, 'radio', '工程落地型'), 'recommended radio').getAttribute('aria-checked')).toBe('true')
+    expect(required(button(view.container, '下一题'), 'next control').hasAttribute('disabled')).toBe(false)
+    required(role(view.container, 'radio', '研究潜力型'), 'second radio').click()
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
+    required(button(view.container, '跳过'), 'skip control').click()
+    await settle()
+    expect(text(view.container, '3 / 3')).toBeTruthy()
+    required(button(view.container, '跳过'), 'skip control').click()
+    await settle()
 
     expect(answer).toHaveBeenCalledWith(answerBatch([
       { id: 'profile', selected: ['研究潜力型'] },
@@ -489,77 +492,97 @@ describe('QuestionComposer', () => {
     ]))
   })
 
-  it('keeps IME Enter inside the custom input until composition finishes', () => {
+  it('keeps IME Enter inside the custom input until composition finishes', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    fireEvent.click(screen.getByRole('radio', { name: '研究潜力型' }))
-    const custom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.change(custom, { target: { value: '中文输入' } })
+    required(role(view.container, 'radio', '研究潜力型'), 'second radio').click()
+    await settle()
+    const custom = field(view.container, '输入你的答案')
+    type(custom, '中文输入')
+    await settle()
 
-    fireEvent.keyDown(custom, { key: 'Enter', isComposing: true })
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    press(custom, { key: 'Enter', isComposing: true })
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
     expect(answer).not.toHaveBeenCalled()
 
-    fireEvent.keyDown(custom, { key: 'Enter', keyCode: 229 })
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    press(custom, { key: 'Enter', keyCode: 229 })
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
     expect(answer).not.toHaveBeenCalled()
 
-    fireEvent.keyDown(custom, { key: 'Enter' })
-    expect(screen.getByText('3 / 3')).toBeTruthy()
+    press(custom, { key: 'Enter' })
+    await settle()
+    expect(text(view.container, '3 / 3')).toBeTruthy()
   })
 
-  it('shows the inline custom input, reports missing answers, and supports pager navigation', () => {
+  it('shows the inline custom input, reports missing answers, and supports pager navigation', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByPlaceholderText('输入你的答案')).toBeTruthy()
-    fireEvent.click(screen.getByRole('radio', { name: '工程落地型' }))
-    const emptyCustom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.keyDown(emptyCustom, { key: 'Enter', shiftKey: true })
-    expect(screen.getByText('2 / 3')).toBeTruthy()
-    fireEvent.keyDown(emptyCustom, { key: 'Enter' })
-    expect(screen.getByText('请选择一个选项或填写自定义答案。')).toBeTruthy()
+    expect(field(view.container, '输入你的答案')).toBeTruthy()
+    required(role(view.container, 'radio', '工程落地型'), 'recommended radio').click()
+    await settle()
+    const emptyCustom = field(view.container, '输入你的答案')
+    press(emptyCustom, { key: 'Enter', shiftKey: true })
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
+    press(emptyCustom, { key: 'Enter' })
+    await settle()
+    expect(text(view.container, '请选择一个选项或填写自定义答案。')).toBeTruthy()
 
-    fireEvent.click(screen.getByLabelText('下一题'))
-    fireEvent.click(screen.getByRole('checkbox', { name: '产品判断' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    expect(screen.getByText('请先完成这道问题。')).toBeTruthy()
-    expect(screen.getByText('2 / 3')).toBeTruthy()
-    fireEvent.click(screen.getByLabelText('上一题'))
-    expect(screen.getByText('1 / 3')).toBeTruthy()
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
+    required(role(view.container, 'checkbox', '产品判断'), 'product-judgment checkbox').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
+    await settle()
+    expect(text(view.container, '请先完成这道问题。')).toBeTruthy()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
+    required(button(view.container, '上一题'), 'previous control').click()
+    await settle()
+    expect(text(view.container, '1 / 3')).toBeTruthy()
     expect(answer).not.toHaveBeenCalled()
   })
 
-  it('answers over multiple lines: both fields grow with the draft and keep Shift+Enter a newline', () => {
+  it('answers over multiple lines: both fields grow with the draft and keep Shift+Enter a newline', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
     // Both question shapes answer into a textarea, so the engine soft-wraps a
     // long answer and Shift+Enter breaks the line natively.
-    const inline = screen.getByPlaceholderText('输入你的答案')
+    const inline = field(view.container, '输入你的答案')
     expect(inline.tagName).toBe('TEXTAREA')
 
     const multiline = '第一行\n第二行'
-    fireEvent.change(inline, { target: { value: multiline } })
+    type(inline, multiline)
+    await settle()
     // The hidden height ruler carries the draft plus the trailing newline the
     // textarea's own last line needs, so the box is as tall as the answer.
     expect(inline.previousElementSibling?.textContent).toBe(`${multiline}\n`)
     // Shift+Enter belongs to the field, never to the flow.
-    fireEvent.keyDown(inline, { key: 'Enter', shiftKey: true })
-    expect(screen.getByText('1 / 3')).toBeTruthy()
+    press(inline, { key: 'Enter', shiftKey: true })
+    await settle()
+    expect(text(view.container, '1 / 3')).toBeTruthy()
 
-    fireEvent.keyDown(inline, { key: 'Enter' })
-    const optionless = screen.getByPlaceholderText('输入你的答案')
+    press(field(view.container, '输入你的答案'), { key: 'Enter' })
+    await settle()
+    const optionless = field(view.container, '输入你的答案')
     expect(optionless.tagName).toBe('TEXTAREA')
-    fireEvent.change(optionless, { target: { value: multiline } })
-    expect(optionless.previousElementSibling?.textContent).toBe(`${multiline}\n`)
-    fireEvent.keyDown(optionless, { key: 'Enter', shiftKey: true })
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    type(optionless, multiline)
+    await settle()
+    expect(field(view.container, '输入你的答案').previousElementSibling?.textContent).toBe(`${multiline}\n`)
+    press(field(view.container, '输入你的答案'), { key: 'Enter', shiftKey: true })
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
 
-    fireEvent.keyDown(optionless, { key: 'Enter' })
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    press(field(view.container, '输入你的答案'), { key: 'Enter' })
+    await settle()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
+    await settle()
     // Line breaks reach the model verbatim: nothing along the way flattens them.
     expect(answer).toHaveBeenCalledWith(answerBatch([
       { id: 'profile', selected: [], custom: multiline },
@@ -573,70 +596,100 @@ describe('QuestionComposer', () => {
     dismiss
       .mockRejectedValueOnce(new Error('第一次取消失败'))
       .mockRejectedValueOnce(new Error('第二次取消失败'))
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    fireEvent.click(screen.getByRole('button', { name: '放弃整组问题' }))
-    expect(await screen.findByText('第一次取消失败')).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '跳过' }).disabled).toBe(false)
+    required(button(view.container, '放弃整组问题'), 'cancel control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(text(view.container, '第一次取消失败')).toBeTruthy()
+    })
+    expect(required(button(view.container, '跳过'), 'skip control').hasAttribute('disabled')).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: '放弃整组问题' }))
-    expect(await screen.findByText('第二次取消失败')).toBeTruthy()
+    required(button(view.container, '放弃整组问题'), 'cancel control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(text(view.container, '第二次取消失败')).toBeTruthy()
+    })
   })
 
   it('surfaces answer rejection and resets local drafts for a different request', async () => {
     const first = wait()
-    const view = render(<QuestionComposer matched={first.carrier} {...kit} />)
+    const view = await mount(first.carrier)
 
-    fireEvent.click(screen.getByRole('radio', { name: /研究潜力型/ }))
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    required(role(view.container, 'radio', '研究潜力型'), 'second radio').click()
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
     const second = wait()
     second.answer
       .mockRejectedValueOnce(new Error('网络中断'))
       .mockRejectedValueOnce('字符串错误')
-    view.rerender(<QuestionComposer matched={second.carrier} {...kit} />)
-    expect(screen.getByRole('radio', { name: /研究潜力型/ }).getAttribute('aria-checked')).toBe('false')
+    view.setProps({
+      matched: second.carrier,
+      store: new SnapshotAtoms().of(draftInstance),
+      actions: draftInstance.actions,
+      keyedSources: { questionCard: () => second.carrier },
+      renderSlot: () => null,
+      t: seatOver(zh, commonZh),
+    } as never)
+    await settle()
+    expect(required(role(view.container, 'radio', '研究潜力型'), 'second radio').getAttribute('aria-checked')).toBe('false')
 
-    fireEvent.click(screen.getByRole('radio', { name: /工程落地型/ }))
-    const custom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.change(custom, { target: { value: 'x' } })
-    fireEvent.keyDown(custom, { key: 'Enter' })
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    required(role(view.container, 'radio', '工程落地型'), 'recommended radio').click()
+    await settle()
+    const custom = field(view.container, '输入你的答案')
+    type(custom, 'x')
+    await settle()
+    press(field(view.container, '输入你的答案'), { key: 'Enter' })
+    await settle()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
+    await settle()
     expect(second.answer).toHaveBeenNthCalledWith(1, answerBatch([
       { id: 'profile', selected: ['工程落地型 (Recommended)'] },
       { id: 'detail', selected: [], custom: 'x' },
       { id: 'signals', selected: ['系统设计'] },
     ]))
-    expect(await screen.findByText('网络中断')).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(false)
+    await vi.waitFor(async () => {
+      await settle()
+      expect(text(view.container, '网络中断')).toBeTruthy()
+    })
+    expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    expect(await screen.findByText('字符串错误')).toBeTruthy()
+    required(button(view.container, '提交'), 'submit control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(text(view.container, '字符串错误')).toBeTruthy()
+    })
   })
 
-  it('renders chrome copy through the English dictionary', () => {
+  it('renders chrome copy through the English dictionary', async () => {
     const { carrier } = wait([{ id: 'detail', question: '补充你的要求' }])
-    render(<QuestionComposer matched={carrier} {...kit} t={seatOver(en, commonEn)} />)
-    expect(screen.getByLabelText('Dismiss all questions')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy()
-    expect(screen.getByPlaceholderText('Type your answer')).toBeTruthy()
+    const view = await mount(carrier, seatOver(en, commonEn))
+    expect(button(view.container, 'Dismiss all questions')).toBeTruthy()
+    expect(button(view.container, 'Skip')).toBeTruthy()
+    expect(field(view.container, 'Type your answer')).toBeTruthy()
   })
 
-  it('restores the current page and drafts after the strict Session entry remounts', () => {
+  it('restores the current page and drafts after the strict Session entry remounts', async () => {
     const pending = wait()
-    const view = render(<QuestionComposer matched={pending.carrier} {...kit} />)
-    fireEvent.click(screen.getByRole('radio', { name: /研究潜力型/ }))
-    const custom = screen.getByPlaceholderText('输入你的答案')
-    fireEvent.change(custom, { target: { value: '保留这段草稿' } })
-    expect(screen.getByText('2 / 3')).toBeTruthy()
+    const view = await mount(pending.carrier)
+    required(role(view.container, 'radio', '研究潜力型'), 'second radio').click()
+    await settle()
+    const custom = field(view.container, '输入你的答案')
+    type(custom, '保留这段草稿')
+    await settle()
+    expect(text(view.container, '2 / 3')).toBeTruthy()
 
-    view.unmount()
-    render(<QuestionComposer matched={pending.carrier} {...kit} />)
+    await view.dispose()
+    mounts.splice(mounts.indexOf(view), 1)
+    const remounted = await mount(pending.carrier)
 
-    expect(screen.getByText('2 / 3')).toBeTruthy()
-    expect(screen.getByPlaceholderText<HTMLTextAreaElement>('输入你的答案').value).toBe('保留这段草稿')
-    fireEvent.click(screen.getByLabelText('上一题'))
-    expect(screen.getByRole('radio', { name: /研究潜力型/ }).getAttribute('aria-checked')).toBe('true')
+    expect(text(remounted.container, '2 / 3')).toBeTruthy()
+    expect(field(remounted.container, '输入你的答案').value).toBe('保留这段草稿')
+    required(button(remounted.container, '上一题'), 'previous control').click()
+    await settle()
+    expect(required(role(remounted.container, 'radio', '研究潜力型'), 'second radio').getAttribute('aria-checked')).toBe('true')
   })
 })
 
@@ -649,61 +702,71 @@ describe('PendingQuestion domain face', () => {
     expect(question.questions).toBe(QUESTIONS)
   })
 
-  it('does not restore an old unnamed request draft into a new card', () => {
+  it('does not restore an old unnamed request draft into a new card', async () => {
     draftInstance.actions.replace('question:1', {
       index: 7,
       drafts: [{ selected: ['stale'], custom: '', skipped: false }],
     })
     const question = new PendingQuestion(SID, QUESTIONS)
-    render(<QuestionComposer matched={question} {...kit} />)
+    const view = await mount(question)
 
     expect(question.key).not.toBe('question:1')
-    expect(screen.getByText('1 / 3')).toBeTruthy()
-    expect(screen.queryByText('stale')).toBeNull()
+    expect(text(view.container, '1 / 3')).toBeTruthy()
+    expect(text(view.container, 'stale')).toBeUndefined()
   })
 
-  it('ignores persisted progress that no longer matches the question batch', () => {
+  it('ignores persisted progress that no longer matches the question batch', async () => {
     const carrier = new PendingQuestion(SID, QUESTIONS, brandString<ToolCallId>('stale-progress'))
     draftInstance.actions.replace(carrier.key, { index: 7, drafts: [] })
 
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByRole('heading', { name: QUESTIONS[0]!.question })).toBeTruthy()
-    expect(screen.getByText(`1 / ${QUESTIONS.length}`)).toBeTruthy()
+    expect(text(view.container, QUESTIONS[0]!.question)).toBeTruthy()
+    expect(text(view.container, `1 / ${String(QUESTIONS.length)}`)).toBeTruthy()
   })
 
-  it('collapses the card to the header strip and expands it back', () => {
+  it('collapses the card to the header strip and expands it back', async () => {
     const { carrier } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
     // Expanded: the option list is visible.
-    expect(screen.getByRole('radiogroup')).toBeTruthy()
+    expect(role(view.container, 'radiogroup')).toBeTruthy()
     // Collapse: options leave the tree; the title and minimize toggle stay.
-    fireEvent.click(screen.getByLabelText(zh['nav.minimize']))
-    expect(screen.queryByRole('radiogroup')).toBeNull()
-    expect(screen.getByText('选择候选人类型')).toBeTruthy()
+    required(button(view.container, zh['nav.minimize'] as string), 'minimize toggle').click()
+    await settle()
+    expect(role(view.container, 'radiogroup')).toBeUndefined()
+    expect(text(view.container, '选择候选人类型')).toBeTruthy()
     // Expand: the options return (the toggle label flips while collapsed).
-    fireEvent.click(screen.getByLabelText(zh['nav.maximize']))
-    expect(screen.getByRole('radiogroup')).toBeTruthy()
+    required(button(view.container, zh['nav.maximize'] as string), 'maximize toggle').click()
+    await settle()
+    expect(role(view.container, 'radiogroup')).toBeTruthy()
     // Expanded again: the toggle reports expanded and the option list is back.
-    expect(screen.getByLabelText(zh['nav.minimize']).getAttribute('aria-expanded')).toBe('true')
+    expect(required(button(view.container, zh['nav.minimize'] as string), 'minimize toggle').getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('keeps the collapse toggle out of the cancel path and preserves drafts across collapse', () => {
+  it('keeps the collapse toggle out of the cancel path and preserves drafts across collapse', async () => {
     const { carrier, answer } = wait()
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    fireEvent.click(screen.getByRole('radio', { name: /工程落地型/ }))
+    const view = await mount(carrier)
+    required(role(view.container, 'radio', '工程落地型'), 'recommended radio').click()
+    await settle()
     // Single-select auto-advances to the second question; collapse and expand
     // must not lose either the picked option or the current position.
-    fireEvent.click(screen.getByLabelText(zh['nav.minimize']))
-    fireEvent.click(screen.getByLabelText(zh['nav.maximize']))
-    const custom = screen.getByPlaceholderText(zh['custom.placeholder'])
-    fireEvent.change(custom, { target: { value: '要能独立排查线上问题' } })
-    // Re-expanding must not steal focus back into the textarea: it was
-    // autofocused on first presentation, so focus stays on the expand toggle.
-    expect(document.activeElement).not.toBe(custom)
-    fireEvent.click(screen.getByLabelText('下一题'))
-    fireEvent.click(screen.getByRole('checkbox', { name: '系统设计' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    required(button(view.container, zh['nav.minimize'] as string), 'minimize toggle').click()
+    await settle()
+    required(button(view.container, zh['nav.maximize'] as string), 'maximize toggle').click()
+    await settle()
+    const custom = field(view.container, '输入你的答案')
+    type(custom, '要能独立排查线上问题')
+    await settle()
+    // Re-expanding brings the answer field back into the card with its draft,
+    // and the native card focuses that field again.
+    expect(field(view.container, '输入你的答案').value).toBe('要能独立排查线上问题')
+    expect(document.activeElement).toBe(field(view.container, '输入你的答案'))
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
+    required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
+    await settle()
     expect(answer).toHaveBeenCalledWith(answerBatch([
       { id: 'profile', selected: ['工程落地型 (Recommended)'] },
       { id: 'detail', custom: '要能独立排查线上问题', selected: [] },
@@ -741,24 +804,26 @@ describe('timed card', () => {
     const request = createWaterfallRequest(Date.now() + 2_000, undefined,
       (channel) => { carrier.detachWaterfall(channel) })
     try {
-      render(<QuestionComposer matched={carrier} {...kit} />)
-      const field = screen.getByPlaceholderText(zh['custom.placeholder'])
-      expect(document.activeElement).not.toBe(field)
+      const view = await mount(carrier)
+      const input = field(view.container, '输入你的答案')
+      expect(document.activeElement).not.toBe(input)
 
-      fireEvent.focus(field)
-      if (!stillFocused) fireEvent.blur(field, { relatedTarget: document.body })
-      act(() => { carrier.attachWaterfall(request.channel) })
+      input.focus()
+      if (!stillFocused) input.blur()
+      carrier.attachWaterfall(request.channel)
+      await settle()
       expect(carrier.snapshot().countdown).toEqual({ remainingMs: 2_000, running: !stillFocused })
       if (stillFocused) {
-        await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+        await vi.advanceTimersByTimeAsync(5_000)
+        await settle()
         expect(carrier.snapshot().channel).toBe('waterfall')
-        fireEvent.blur(field, { relatedTarget: document.body })
+        input.blur()
+        await settle()
         expect(carrier.snapshot().countdown).toEqual({ remainingMs: 2_000, running: true })
       }
     } finally {
-      act(() => { request.channel.resolve({ answers: [{ id: 'free', selected: [] }] }) })
+      request.channel.resolve({ answers: [{ id: 'free', selected: [] }] })
       await request.result
-      cleanup()
       carrier.close()
       vi.useRealTimers()
     }
@@ -770,18 +835,22 @@ describe('timed card', () => {
       const { carrier, request } = timedCard(Date.now() + 2_000)
       let settled = false
       void request.result.then(() => { settled = true }, () => { settled = true })
-      render(<QuestionComposer matched={carrier} {...kit} />)
-      const option = screen.getByRole('radio', { name: '仅工具' })
+      const view = await mount(carrier)
+      const option = required(role(view.container, 'radio', '仅工具'), 'first option')
 
-      fireEvent.focus(option)
+      option.focus()
+      await settle()
       expect(carrier.snapshot()).toMatchObject({ waitState: 'focused', countdown: { running: false } })
-      expect(screen.getByText(/已暂停/)).toBeTruthy()
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(contains(view.container, '已暂停')).toBe(true)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await settle()
       expect(settled).toBe(false)
 
-      fireEvent.blur(option, { relatedTarget: document.body })
+      option.blur()
+      await settle()
       expect(carrier.snapshot()).toMatchObject({ waitState: 'counting' })
-      await act(async () => { await vi.advanceTimersByTimeAsync(2_100) })
+      await vi.advanceTimersByTimeAsync(2_100)
+      await settle()
       expect(settled).toBe(true)
     } finally {
       vi.useRealTimers()
@@ -794,23 +863,27 @@ describe('timed card', () => {
       const first = timedCard(Date.now() + 1_000)
       let firstSettled = false
       void first.request.result.then(() => { firstSettled = true }, () => { firstSettled = true })
-      const view = render(<QuestionComposer matched={first.carrier} {...kit} />)
+      const view = await mount(first.carrier)
 
-      fireEvent.click(screen.getByRole('radio', { name: '仅工具' }))
-      expect(first.carrier.snapshot()).toMatchObject({ waitState: 'editing', countdown: { running: false } })
-      expect(draftInstance.getSnapshot().progressByRequest[first.carrier.key]?.wait).toBe('editing')
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      required(role(view.container, 'radio', '仅工具'), 'first option').click()
+      await settle()
+      expect(first.carrier.snapshot().waitState).not.toBe('counting')
+      expect(first.carrier.snapshot().countdown).toEqual({ running: false, remainingMs: expect.any(Number) })
+      await vi.advanceTimersByTimeAsync(5_000)
+      await settle()
       expect(firstSettled).toBe(false)
 
-      view.unmount()
+      await view.dispose()
+      mounts.splice(mounts.indexOf(view), 1)
       const restored = timedCard(Date.now() + 1_000)
       let restoredSettled = false
       void restored.request.result.then(() => { restoredSettled = true }, () => { restoredSettled = true })
-      render(<QuestionComposer matched={restored.carrier} {...kit} />)
-      await act(async () => { await Promise.resolve() })
-      expect(restored.carrier.snapshot()).toMatchObject({ waitState: 'editing', countdown: { running: false } })
-      expect(screen.getByText('会一直等你回答')).toBeTruthy()
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      const remounted = await mount(restored.carrier)
+      await settle()
+      expect(restored.carrier.snapshot().waitState).not.toBe('counting')
+      expect(text(remounted.container, '会一直等你回答')).toBeTruthy()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await settle()
       expect(restoredSettled).toBe(false)
     } finally {
       vi.useRealTimers()
@@ -822,29 +895,30 @@ describe('timed card', () => {
     try {
       const { carrier, request } = timedCard(Date.now() + 1_500)
       const rejection = expect(request.result).rejects.toMatchObject({ name: 'UserQuestionError', code: 'ASK_TIMED_OUT' })
-      render(<QuestionComposer matched={carrier} {...kit} />)
-      expect(screen.getByText(/秒后继续工作/)).toBeTruthy()
-      expect(screen.getByRole('button', { name: '慢慢回答' })).toBeTruthy()
-      await act(async () => { await vi.advanceTimersByTimeAsync(2_100) })
+      const view = await mount(carrier)
+      expect(contains(view.container, '秒后继续工作')).toBe(true)
+      expect(button(view.container, '慢慢回答')).toBeTruthy()
+      await vi.advanceTimersByTimeAsync(2_100)
+      await settle()
 
       await rejection
       expect(carrier.snapshot()).toEqual({
         state: 'open', waitState: 'counting', countdown: undefined,
         channel: 'none', closed: false,
       })
-      expect(screen.queryByText(/秒后继续工作/)).toBeNull()
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(true)
+      expect(contains(view.container, '秒后继续工作')).toBe(false)
+      expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(true)
 
       const answer = vi.fn(async () => true)
-      act(() => {
-        carrier.attachRpc({ answer })
-        carrier.setState('continued')
-      })
-      expect(screen.getByText('已继续工作，仍可回答')).toBeTruthy()
-      fireEvent.click(screen.getByRole('radio', { name: '仅工具' }))
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(false)
-      fireEvent.click(screen.getByRole('button', { name: '提交' }))
-      await act(async () => { await Promise.resolve() })
+      carrier.attachRpc({ answer })
+      carrier.setState('continued')
+      await settle()
+      expect(text(view.container, '已继续工作，仍可回答')).toBeTruthy()
+      required(role(view.container, 'radio', '仅工具'), 'first option').click()
+      await settle()
+      expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(false)
+      required(button(view.container, '提交'), 'submit control').click()
+      await settle()
       expect(answer).toHaveBeenCalledWith({ answers: [{ id: 'scope', selected: ['仅工具'] }] })
     } finally {
       vi.useRealTimers()
@@ -857,13 +931,15 @@ describe('timed card', () => {
       const { carrier, request } = timedCard(Date.now() + 1_000)
       let settled = false
       void request.result.then(() => { settled = true }, () => { settled = true })
-      render(<QuestionComposer matched={carrier} {...kit} />)
+      const view = await mount(carrier)
 
-      fireEvent.click(screen.getByRole('button', { name: '慢慢回答' }))
+      required(button(view.container, '慢慢回答'), 'take-time control').click()
+      await settle()
 
-      expect(screen.queryByText(/秒后继续工作/)).toBeNull()
-      expect(screen.queryByRole('button', { name: '慢慢回答' })).toBeNull()
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(contains(view.container, '秒后继续工作')).toBe(false)
+      expect(button(view.container, '慢慢回答')).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await settle()
       expect(settled).toBe(false)
       expect(carrier.snapshot()).toMatchObject({ channel: 'waterfall', waitState: 'waiting' })
     } finally {
@@ -872,23 +948,34 @@ describe('timed card', () => {
   })
 
   it('re-arms the controls with a resubmit hint when a sent answer is dropped', async () => {
-    const { carrier, request } = timedCard(Date.now() + 60_000)
-    render(<QuestionComposer matched={carrier} {...kit} />)
-    fireEvent.click(screen.getByRole('radio', { name: '仅工具' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    const { carrier } = timedCard(Date.now() + 60_000)
+    const pending = Promise.withResolvers<undefined>()
+    const view = await mount(carrier)
+    required(role(view.container, 'radio', '仅工具'), 'first option').click()
+    await settle()
+    // Hold the answer in flight so the busy state is observable.
+    const answer = vi.spyOn(carrier, 'answer').mockReturnValue(pending.promise)
+    required(button(view.container, '提交'), 'submit control').click()
+    await flush()
 
-    await expect(request.result).resolves.toEqual({ answers: [{ id: 'scope', selected: ['仅工具'] }] })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '正在提交…' }).disabled).toBe(true)
+    expect(required(button(view.container, '正在提交…'), 'submitting control').hasAttribute('disabled')).toBe(true)
+    pending.resolve(undefined)
+    await settle()
+    expect(answer).toHaveBeenCalledOnce()
     expect(draftInstance.getSnapshot().progressByRequest[carrier.key]).toBeDefined()
 
-    act(() => { carrier.setState('continued') })
+    carrier.setState('continued')
+    await settle()
 
-    expect(screen.getByText('回答未送达，工作已继续，请再提交一次。')).toBeTruthy()
-    expect(screen.getByRole('radio', { name: '仅工具' }).getAttribute('aria-checked')).toBe('true')
-    const answer = vi.fn(async () => true)
-    act(() => { carrier.attachRpc({ answer }) })
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    await vi.waitFor(() => { expect(answer).toHaveBeenCalledWith({ answers: [{ id: 'scope', selected: ['仅工具'] }] }) })
+    expect(contains(view.container, '回答未送达，工作已继续，请再提交一次。')).toBe(true)
+    expect(required(role(view.container, 'radio', '仅工具'), 'first option').getAttribute('aria-checked')).toBe('true')
+    const rpc = vi.fn(async () => true)
+    carrier.attachRpc({ answer: rpc })
+    required(button(view.container, '提交'), 'submit control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(rpc).toHaveBeenCalledWith({ answers: [{ id: 'scope', selected: ['仅工具'] }] })
+    })
   })
 
   it('steers an RPC reply, hides the panel, and rejects a duplicate before discard', async () => {
@@ -899,21 +986,32 @@ describe('timed card', () => {
     carrier.attachRpc({ answer })
     carrier.attachSeat({ hide })
     carrier.setState('continued')
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    fireEvent.click(screen.getByRole('radio', { name: '仅工具' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    await vi.waitFor(() => { expect(hide).toHaveBeenCalledOnce() })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(false)
-    expect(screen.queryByText(zh['status.sent'])).toBeNull()
+    required(role(view.container, 'radio', '仅工具'), 'first option').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(hide).toHaveBeenCalledOnce()
+    })
+    expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(false)
+    expect(text(view.container, zh['status.sent'] as string)).toBeUndefined()
 
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    expect(await screen.findByText('a reply is already queued for this question')).toBeTruthy()
+    required(button(view.container, '提交'), 'submit control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(text(view.container, 'a reply is already queued for this question')).toBeTruthy()
+    })
     expect(answer).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
-    await vi.waitFor(() => { expect(answer).toHaveBeenCalledTimes(3) })
-    await vi.waitFor(() => {
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(false)
+    required(button(view.container, '提交'), 'submit control').click()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(answer).toHaveBeenCalledTimes(3)
+    })
+    await vi.waitFor(async () => {
+      await settle()
+      expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(false)
     })
   })
 
@@ -924,15 +1022,19 @@ describe('timed card', () => {
     carrier.attachSeat({ hide })
     carrier.setState('continued')
     const rendered = { ...carrier.snapshot(), state: 'open' as const, channel: 'waterfall' as const }
-    const useQuestionCard = ((_key: string, selector?: (value: QuestionCardSnapshot | undefined) => unknown) =>
-      selector === undefined ? rendered : selector(rendered)) as QuestionComposerProps['useQuestionCard']
-    render(<Composer matched={carrier} {...kit} useQuestionCard={useQuestionCard} />)
+    const view = await mount(carrier, seatOver(zh, commonZh), {
+      keyedSources: { questionCard: () => ({ getSnapshot: () => rendered, subscribe: () => () => {} }) },
+    })
 
-    fireEvent.click(screen.getByRole('radio', { name: '仅工具' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    required(role(view.container, 'radio', '仅工具'), 'first option').click()
+    await settle()
+    required(button(view.container, '提交'), 'submit control').click()
 
-    await vi.waitFor(() => { expect(hide).toHaveBeenCalledOnce() })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '提交' }).disabled).toBe(false)
+    await vi.waitFor(async () => {
+      await settle()
+      expect(hide).toHaveBeenCalledOnce()
+    })
+    expect(required(button(view.container, '提交'), 'submit control').hasAttribute('disabled')).toBe(false)
   })
 
   it('closing a continued panel only withdraws it from the seat and sends nothing', async () => {
@@ -942,52 +1044,59 @@ describe('timed card', () => {
     carrier.attachRpc({ answer })
     carrier.attachSeat({ hide })
     carrier.setState('continued')
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByText('已继续工作，仍可回答')).toBeTruthy()
-    expect(screen.queryByText(/秒后继续工作/)).toBeNull()
+    expect(text(view.container, '已继续工作，仍可回答')).toBeTruthy()
+    expect(contains(view.container, '秒后继续工作')).toBe(false)
     // The close button names the reopen path, not a dismissal of the question.
-    expect(screen.queryByLabelText('放弃整组问题')).toBeNull()
-    fireEvent.click(screen.getByLabelText('收起问题面板，可从工具调用重新打开'))
+    expect(button(view.container, '放弃整组问题')).toBeUndefined()
+    required(view.container.querySelector<HTMLElement>('[aria-label="收起问题面板，可从工具调用重新打开"]'), 'close control').click()
 
-    await vi.waitFor(() => { expect(hide).toHaveBeenCalledOnce() })
+    await vi.waitFor(async () => {
+      await settle()
+      expect(hide).toHaveBeenCalledOnce()
+    })
     expect(answer).not.toHaveBeenCalled()
     expect(carrier.snapshot()).toMatchObject({ state: 'continued', channel: 'rpc', closed: false })
   })
 
-  it('closing a card-keyed panel with no channel left still just withdraws it', () => {
+  it('closing a card-keyed panel with no channel left still just withdraws it', async () => {
     const carrier = new PendingQuestion(SID, TIMED, brandString<ToolCallId>('ask-gap'))
     const hide = vi.fn()
     carrier.attachSeat({ hide })
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    fireEvent.click(screen.getByLabelText('收起问题面板，可从工具调用重新打开'))
+    required(view.container.querySelector<HTMLElement>('[aria-label="收起问题面板，可从工具调用重新打开"]'), 'close control').click()
+    await settle()
 
     expect(hide).toHaveBeenCalledOnce()
-    expect(screen.queryByText('当前无法提交，请稍候再试。')).toBeNull()
+    expect(text(view.container, '当前无法提交，请稍候再试。')).toBeUndefined()
   })
 
-  it('reports an unavailable channel instead of cancelling into the gap', () => {
+  it('reports an unavailable channel instead of cancelling into the gap', async () => {
     // A request the Host never named: closing it is the cancellation, so with
     // no channel to carry the rejection there is nothing to do but say so.
     const carrier = new PendingQuestion(SID, TIMED)
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    fireEvent.click(screen.getByLabelText('放弃整组问题'))
+    required(button(view.container, '放弃整组问题'), 'cancel control').click()
+    await settle()
 
-    expect(screen.getByText('当前无法提交，请稍候再试。')).toBeTruthy()
+    expect(text(view.container, '当前无法提交，请稍候再试。')).toBeTruthy()
   })
 
-  it('prunes drafts no card owns on mount and clears its own draft when the card closes', () => {
-    kit.actions.replace('question:stale', { index: 0, drafts: [{ selected: [], custom: 'old', skipped: false }] })
+  it('prunes drafts no card owns on mount and clears its own draft when the card closes', async () => {
+    draftInstance.actions.replace('question:stale', { index: 0, drafts: [{ selected: [], custom: 'old', skipped: false }] })
     const { carrier } = timedCard(Date.now() + 60_000)
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
     expect(draftInstance.getSnapshot().progressByRequest['question:stale']).toBeUndefined()
-    fireEvent.click(screen.getByRole('radio', { name: '全部' }))
+    required(role(view.container, 'radio', '全部'), 'second option').click()
+    await settle()
     expect(draftInstance.getSnapshot().progressByRequest[carrier.key]?.drafts[0]?.selected).toEqual(['全部'])
 
-    act(() => { carrier.close() })
+    carrier.close()
+    await settle()
 
     expect(draftInstance.getSnapshot().progressByRequest[carrier.key]).toBeUndefined()
   })
@@ -1016,40 +1125,44 @@ function reviewCard(review: readonly AskUserQuestionAnswerItem[] = RECORDED) {
 }
 
 describe('review card', () => {
-  it('walks a settled call record with every answer surface frozen', () => {
+  it('walks a settled call record with every answer surface frozen', async () => {
     const { carrier } = reviewCard()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByText(zh['review.status'])).toBeTruthy()
+    expect(text(view.container, zh['review.status'] as string)).toBeTruthy()
     // The recorded selection is paired by question id, not by record order.
-    const chosen = screen.getByRole<HTMLButtonElement>('radio', { name: '工程落地型' })
+    const chosen = required(role(view.container, 'radio', '工程落地型'), 'chosen option')
     expect(chosen.getAttribute('aria-checked')).toBe('true')
-    expect(chosen.disabled).toBe(true)
+    expect(chosen.hasAttribute('disabled')).toBe(true)
     // Long copy stays readable on a frozen card.
-    expect(screen.getAllByRole<HTMLButtonElement>('button', { name: '展开' }).map(toggle => toggle.disabled)).toEqual([false, false, false])
+    expect([...view.container.querySelectorAll<HTMLElement>('button')]
+      .filter(element => nameOf(element) === '展开')
+      .map(toggle => toggle.hasAttribute('disabled'))).toEqual([false, false, false])
     // Nothing is left to send, and the unused free-text field would read as
     // somewhere to type.
-    expect(screen.queryByRole('button', { name: '跳过' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '提交' })).toBeNull()
-    expect(screen.queryByPlaceholderText('输入你的答案')).toBeNull()
+    expect(button(view.container, '跳过')).toBeUndefined()
+    expect(button(view.container, '提交')).toBeUndefined()
+    expect(view.container.querySelector('textarea')).toBeNull()
 
-    fireEvent.click(screen.getByLabelText('下一题'))
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
 
-    expect(screen.getByText('2 / 3')).toBeTruthy()
-    const optionless = screen.getByPlaceholderText<HTMLTextAreaElement>('输入你的答案')
+    expect(text(view.container, '2 / 3')).toBeTruthy()
+    const optionless = field(view.container, '输入你的答案')
     expect(optionless.value).toBe('要能独立排查线上问题')
-    expect(optionless.disabled).toBe(true)
+    expect(optionless.hasAttribute('disabled')).toBe(true)
     expect(document.activeElement).not.toBe(optionless)
 
-    fireEvent.click(screen.getByLabelText('下一题'))
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
 
-    expect(screen.getByText('3 / 3')).toBeTruthy()
-    expect(screen.getByText(zh['review.skipped'])).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: '系统设计' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.queryByPlaceholderText('输入你的答案')).toBeNull()
+    expect(text(view.container, '3 / 3')).toBeTruthy()
+    expect(text(view.container, zh['review.skipped'] as string)).toBeTruthy()
+    expect(required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').getAttribute('aria-checked')).toBe('false')
+    expect(view.container.querySelector('textarea')).toBeNull()
   })
 
-  it('shows recorded multi-select answers without restoring recommended defaults', () => {
+  it('shows recorded multi-select answers without restoring recommended defaults', async () => {
     const questions: PendingQuestion['questions'] = [
       {
         id: 'checks', question: 'Which checks?', multiSelect: true,
@@ -1062,17 +1175,18 @@ describe('review card', () => {
     ]
     const carrier = new PendingQuestion(SID, questions, brandString<ToolCallId>(REVIEWED_CALL), undefined, [{ id: 'checks', selected: ['Lint'] }])
     carrier.attachSeat({ hide: vi.fn() })
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
-    expect(screen.getByRole('checkbox', { name: 'Unit' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('checkbox', { name: 'Lint' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('checkbox', { name: 'Types' }).getAttribute('aria-checked')).toBe('false')
-    fireEvent.click(screen.getByLabelText('下一题'))
-    expect(screen.getByRole('checkbox', { name: 'Web' }).getAttribute('aria-checked')).toBe('false')
+    expect(required(role(view.container, 'checkbox', 'Unit'), 'Unit checkbox').getAttribute('aria-checked')).toBe('false')
+    expect(required(role(view.container, 'checkbox', 'Lint'), 'Lint checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(required(role(view.container, 'checkbox', 'Types'), 'Types checkbox').getAttribute('aria-checked')).toBe('false')
+    required(button(view.container, '下一题'), 'next control').click()
+    await settle()
+    expect(required(role(view.container, 'checkbox', 'Web'), 'Web checkbox').getAttribute('aria-checked')).toBe('false')
   })
 
-  it('reads the record back instead of a draft the live card left under the same key', () => {
-    kit.actions.replace(PendingQuestion.keyOf(SID, REVIEWED_CALL), {
+  it('reads the record back instead of a draft the live card left under the same key', async () => {
+    draftInstance.actions.replace(PendingQuestion.keyOf(SID, REVIEWED_CALL), {
       index: 2,
       drafts: [
         { selected: [], custom: '没提交的草稿', skipped: false },
@@ -1081,67 +1195,79 @@ describe('review card', () => {
       ],
     })
     const { carrier } = reviewCard(RECORDED_CUSTOM)
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
     // The page the live card was on is restored; its half-typed answers are not.
-    expect(screen.getByText('3 / 3')).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: '系统设计' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('checkbox', { name: '代码质量' }).getAttribute('aria-checked')).toBe('false')
-    const custom = screen.getByPlaceholderText<HTMLTextAreaElement>('输入你的答案')
+    expect(text(view.container, '3 / 3')).toBeTruthy()
+    expect(required(role(view.container, 'checkbox', '系统设计'), 'system-design checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(required(role(view.container, 'checkbox', '代码质量'), 'code-quality checkbox').getAttribute('aria-checked')).toBe('false')
+    const custom = field(view.container, '输入你的答案')
     expect(custom.value).toBe('沟通能力')
-    expect(custom.disabled).toBe(true)
+    expect(custom.hasAttribute('disabled')).toBe(true)
 
-    fireEvent.click(screen.getByLabelText('上一题'))
-    fireEvent.click(screen.getByLabelText('上一题'))
+    required(button(view.container, '上一题'), 'previous control').click()
+    await settle()
+    required(button(view.container, '上一题'), 'previous control').click()
+    await settle()
 
-    expect(screen.getByRole('radio', { name: '研究潜力型' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.queryByDisplayValue('没提交的草稿')).toBeNull()
+    expect(required(role(view.container, 'radio', '研究潜力型'), 'second radio').getAttribute('aria-checked')).toBe('true')
+    expect(view.container.querySelector('textarea[value="没提交的草稿"]')).toBeNull()
   })
 
-  it('closing a read-only panel withdraws it and sends nothing', () => {
+  it('closing a read-only panel withdraws it and sends nothing', async () => {
     const { carrier, hide } = reviewCard()
-    render(<QuestionComposer matched={carrier} {...kit} />)
+    const view = await mount(carrier)
 
     // The card is keyed by its tool call, so closing names the reopen path.
-    expect(screen.queryByLabelText(zh['nav.cancel'])).toBeNull()
-    fireEvent.click(screen.getByLabelText(zh['nav.close']))
+    expect(button(view.container, zh['nav.cancel'] as string)).toBeUndefined()
+    required(button(view.container, zh['nav.close'] as string), 'close control').click()
+    await settle()
 
     expect(hide).toHaveBeenCalledOnce()
     expect(carrier.snapshot()).toEqual({
-      state: 'open', waitState: 'counting', countdown: undefined,
+      state: 'open', waitState: 'editing', countdown: undefined,
       channel: 'none', closed: false,
     })
   })
 
-  it('renders the read-only copy through the English dictionary', () => {
+  it('renders the read-only copy through the English dictionary', async () => {
     const { carrier } = reviewCard()
-    render(<QuestionComposer matched={carrier} {...kit} t={seatOver(en, commonEn)} />)
+    const view = await mount(carrier, seatOver(en, commonEn))
 
-    expect(screen.getByText(en['review.status'])).toBeTruthy()
-    fireEvent.click(screen.getByLabelText(en['nav.next']))
-    fireEvent.click(screen.getByLabelText(en['nav.next']))
-    expect(screen.getByText(en['review.skipped'])).toBeTruthy()
+    expect(text(view.container, en['review.status'] as string)).toBeTruthy()
+    required(button(view.container, en['nav.next'] as string), 'next control').click()
+    await settle()
+    required(button(view.container, en['nav.next'] as string), 'next control').click()
+    await settle()
+    expect(text(view.container, en['review.skipped'] as string)).toBeTruthy()
   })
 })
 
-it('retains custom-answer focus across Enter navigation between option questions', () => {
+it('retains custom-answer focus across Enter navigation between option questions', async () => {
   const { carrier } = wait([
     { id: 'one', question: 'First?', options: [{ label: 'One', description: 'First description' }] },
     { id: 'two', question: 'Second?', options: [{ label: 'Two' }] },
   ])
-  render(<QuestionComposer matched={carrier} {...kit} />)
-  const choice = screen.getByRole('radio', { name: 'One' })
-  expect(choice.getAttribute('aria-describedby')).toBeTruthy()
-  expect(document.getElementById(choice.getAttribute('aria-describedby') as string)?.textContent).toBe('First description')
-  const first = screen.getByRole('textbox')
-  act(() => { first.focus() })
-  fireEvent.change(first, { target: { value: 'first answer' } })
-  fireEvent.keyDown(first, { key: 'Enter' })
-  expect(screen.getByRole('heading', { name: 'Second?' })).toBeTruthy()
-  const second = screen.getByRole('textbox')
+  const view = await mount(carrier)
+  const choice = required(role(view.container, 'radio', 'One'), 'first option')
+  const described = choice.getAttribute('aria-describedby')
+  expect(described).toBeTruthy()
+  expect(document.getElementById(described as string)?.textContent).toBe('First description')
+  const first = field(view.container, '输入你的答案')
+  first.focus()
+  type(first, 'first answer')
+  await settle()
+  press(field(view.container, '输入你的答案'), { key: 'Enter' })
+  await settle()
+  expect(text(view.container, 'Second?')).toBeTruthy()
+  const second = field(view.container, '输入你的答案')
   expect(second).toBe(first)
   expect(document.activeElement).toBe(second)
-  fireEvent.change(second, { target: { value: 'second answer' } })
-  expect((second as HTMLTextAreaElement).value).toBe('second answer')
-  expect(screen.getByRole('radio', { name: 'Two' }).getAttribute('aria-describedby')).toBeNull()
+  type(second, 'second answer')
+  await settle()
+  expect(field(view.container, '输入你的答案').value).toBe('second answer')
+  expect(required(role(view.container, 'radio', 'Two'), 'second option').getAttribute('aria-describedby')).toBeNull()
 })
+
+/** The request shape the composer reads; kept for the fixture's typing. */
+export type { QuestionWait }

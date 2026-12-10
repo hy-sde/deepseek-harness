@@ -18,14 +18,14 @@ const t = (key: string, values?: Record<string, unknown>) =>
 
 const labels = markdownLabels(t)
 let mounted: NativeMount | undefined
-afterEach(() => {
-  mounted?.dispose()
+afterEach(async () => {
+  await mounted?.dispose()
   mounted = undefined
   document.body.replaceChildren()
 })
 
-function render(blocks: readonly unknown[], extra: Record<string, unknown> = {}) {
-  mounted = mountNative(AssistantMarkdown, {
+async function render(blocks: readonly unknown[], extra: Record<string, unknown> = {}) {
+  mounted = await mountNative(AssistantMarkdown, {
     blocks,
     streaming: false,
     loadImage: () => undefined,
@@ -44,7 +44,7 @@ function render(blocks: readonly unknown[], extra: Record<string, unknown> = {})
 
 describe('AssistantMarkdown', () => {
   it('renders text and expands reasoning', async () => {
-    render([
+    await render([
       { kind: 'text', text: 'Hello **world**' },
       { kind: 'reasoning', text: 'first thought' },
     ])
@@ -58,7 +58,7 @@ describe('AssistantMarkdown', () => {
   })
 
   it('groups consecutive images into one gallery slot', async () => {
-    render([
+    await render([
       { kind: 'image', attachment: { name: 'a.png' } },
       { kind: 'image', attachment: { name: 'b.png' } },
     ])
@@ -67,7 +67,7 @@ describe('AssistantMarkdown', () => {
   })
 
   it('marks interrupted output and unknown blocks', async () => {
-    render([
+    await render([
       { kind: 'text', text: 'partial' },
       { kind: 'future-block', block: { value: 1 } },
     ], { interrupted: true })
@@ -78,13 +78,13 @@ describe('AssistantMarkdown', () => {
   })
 
   it('renders nothing for tool-call-only nodes', async () => {
-    const view = render([{ kind: 'tool-call' }])
+    const view = await render([{ kind: 'tool-call' }])
     await settle()
     expect(view.container.querySelector(`.${css.root}`)).toBeNull()
   })
 
   it('hides reasoning that the Turn disclosure owns', async () => {
-    render([{ kind: 'reasoning', text: 'hidden thought' }], { reasoningHidden: true })
+    await render([{ kind: 'reasoning', text: 'hidden thought' }], { reasoningHidden: true })
     await settle()
     expect(mounted!.container.querySelector(`.${css.reasoning}`)?.hasAttribute('hidden')).toBe(true)
   })

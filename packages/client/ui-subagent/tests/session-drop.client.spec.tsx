@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { trackSessionDrags } from '../src/client/sidebar-chat/index.ts'
-import { SessionDropZone, type SessionDrag, type SessionDropZoneProps } from '../src/client/sidebar-chat/SessionDropZone.ts'
+import { SessionDropZone, type SessionDrag } from '../src/client/SessionDropZone.ts'
 
 const MAIN = 'main' as SessionId
 const OTHER = 'other' as SessionId
 
 afterEach(() => {
-  cleanup()
+  document.body.replaceChildren()
 })
 
 /** jsdom lacks DragEvent; attach the transfer a browser would supply. */
@@ -19,6 +20,22 @@ function dispatchDrag(type: string, data: Record<string, string> = {}, target: E
   const event = new Event(type, { bubbles: true })
   Object.defineProperty(event, 'dataTransfer', { value: { getData: (format: string) => data[format] ?? '' } })
   target.dispatchEvent(event)
+}
+
+/** Dispatch one drag event on a drop target, with the transfer and related node a browser supplies. */
+function dragEvent(
+  target: Element,
+  type: 'dragenter' | 'dragover' | 'dragleave' | 'drop',
+  relatedTarget: Node | null = null,
+): { event: Event; transfer: { dropEffect: string } } {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  const transfer = { dropEffect: 'none' }
+  Object.defineProperties(event, {
+    dataTransfer: { value: transfer },
+    relatedTarget: { value: relatedTarget },
+  })
+  target.dispatchEvent(event)
+  return { event, transfer }
 }
 
 const outside = { sessionId: OTHER, targets: [{ left: 0, top: 0, width: 0, height: 0 }] }
@@ -134,86 +151,85 @@ describe('Session drag tracking', () => {
 })
 
 describe('Session drop zone', () => {
-  function mount(initial: SessionId | undefined) {
-    let current = initial
-    const openAside = vi.fn()
-    const source: HostObservable<SessionDrag | undefined> = {
-      getSnapshot: () => current === undefined ? undefined : {
-        sessionId: current,
-        targets: current === OTHER
-          ? [{ left: 924, top: 0, width: 516, height: 800 }]
-          : [{ paneId: 'p1' as PaneId, left: 920, top: 0, width: 260, height: 800 }, { paneId: 'p2' as PaneId, left: 1181, top: 0, width: 259, height: 800 }],
-      },
-      subscribe: () => () => {},
+  /** The drag the fixture publishes for one Session, with the panes that Session lands in. */
+  function dragOf(sessionId: SessionId | undefined): SessionDrag | undefined {
+    if (sessionId === undefined) return undefined
+    return {
+      sessionId,
+      targets: sessionId === OTHER
+        ? [{ left: 924, top: 0, width: 516, height: 800 }]
+        : [
+          { paneId: 'p1' as PaneId, left: 920, top: 0, width: 260, height: 800 },
+          { paneId: 'p2' as PaneId, left: 1181, top: 0, width: 259, height: 800 },
+        ],
     }
-    const props = {
-      useSessionDrag: <T,>(select: (value: SessionDrag | undefined) => T) => select(source.getSnapshot()),
+  }
+
+  /** Mount the zone over a drag source the fixture can move. */
+  async function mount(initial: SessionId | undefined) {
+    const drag = createSnapshotStore<SessionDrag | undefined>(dragOf(initial))
+    const openAside = vi.fn()
+    const view = await mountComponent(SessionDropZone as never, {
+      sources: { sessionDrag: drag as HostObservable<SessionDrag | undefined> },
       openAside,
       t: (key: string) => key === 'open.sidebar' ? 'Open in sidebar' : key,
-    } as Partial<SessionDropZoneProps>
-    const view = render(<SessionDropZone {...props} />)
+    } as never)
+    await settle()
     return {
-      ...view,
+      view,
       openAside,
-      set: (next: SessionId | undefined) => {
-        current = next
-        view.rerender(<SessionDropZone {...props} />)
+      set: async (next: SessionId | undefined) => {
+        drag.set(dragOf(next))
+        await settle()
       },
     }
   }
 
-  function fire(target: Element, kind: 'dragEnter' | 'dragOver' | 'dragLeave' | 'drop', relatedTarget?: Node | null) {
-    const event = createEvent[kind](target)
-    const transfer = { dropEffect: 'none' }
-    Object.defineProperties(event, { dataTransfer: { value: transfer }, relatedTarget: { value: relatedTarget ?? null } })
-    fireEvent(target, event)
-    return { event, transfer }
-  }
-
-  it('renders only during a Session drag and opens the dropped Session aside', () => {
-    const view = mount(undefined)
-    expect(document.querySelector('[data-session-drop-zone]')).toBeNull()
-    view.set(OTHER)
-    const label = screen.getByText('Open in sidebar')
-    // The zone portals to the body so it stacks above the narrow-window drawer mask.
-    const zone = document.querySelector<HTMLElement>('[data-session-drop-zone]')!
-    expect(zone.parentElement).toBe(document.body)
+  it('renders only during a Session drag and opens the dropped Session aside', async () => {
+    const mounted = await mount(undefined)
+    const zones = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-session-drop-zone]')]
+    expect(zones()).toEqual([])
+    await mounted.set(OTHER)
+    const zone = zones()[0]!
+    expect(zone.textContent).toContain('Open in sidebar')
+    // The zone is the overlay slot's own content, one target per landing area.
+    expect(mounted.view.container.contains(zone)).toBe(true)
     expect([zone.style.left, zone.style.top, zone.style.width, zone.style.height]).toEqual(['924px', '0px', '516px', '800px'])
-    expect(view.container.innerHTML).toBe('')
     expect(zone.hasAttribute('data-active')).toBe(false)
 
-    const over = fire(zone, 'dragOver')
+    const over = dragEvent(zone, 'dragover')
     expect(over.event.defaultPrevented).toBe(true)
     expect(over.transfer.dropEffect).toBe('copy')
     expect(zone.hasAttribute('data-active')).toBe(true)
     // Moving between the zone's own children keeps the highlight; leaving the zone clears it.
-    fire(zone, 'dragLeave', label)
+    dragEvent(zone, 'dragleave', zone.firstElementChild)
     expect(zone.hasAttribute('data-active')).toBe(true)
-    fire(zone, 'dragLeave', null)
+    dragEvent(zone, 'dragleave')
     expect(zone.hasAttribute('data-active')).toBe(false)
-    fire(zone, 'dragEnter')
+    dragEvent(zone, 'dragenter')
     expect(zone.hasAttribute('data-active')).toBe(true)
 
     const documentDrop = vi.fn()
     document.addEventListener('drop', documentDrop)
-    const drop = fire(zone, 'drop')
+    const drop = dragEvent(zone, 'drop')
     document.removeEventListener('drop', documentDrop)
     expect(drop.event.defaultPrevented).toBe(true)
     expect(documentDrop).not.toHaveBeenCalled()
-    expect(view.openAside).toHaveBeenCalledExactlyOnceWith(OTHER, undefined)
+    expect(mounted.openAside).toHaveBeenCalledExactlyOnceWith(OTHER, undefined)
     expect(zone.hasAttribute('data-active')).toBe(false)
 
     // A split Sidebar shows one target per pane, and a drop opens the Session in that pane.
-    view.set(MAIN)
-    const panes = document.querySelectorAll<HTMLElement>('[data-session-drop-zone]')
-    expect([...panes].map(element => element.dataset.sessionDropZone)).toEqual(['p1', 'p2'])
+    await mounted.set(MAIN)
+    const panes = zones()
+    expect(panes.map(element => element.dataset.sessionDropZone)).toEqual(['p1', 'p2'])
     // With several panes, each target keeps its card hidden until the pointer is over it.
-    expect([...panes].every(element => element.hasAttribute('data-quiet'))).toBe(true)
+    expect(panes.every(element => element.hasAttribute('data-quiet'))).toBe(true)
     expect(zone.hasAttribute('data-quiet')).toBe(false)
-    fire(panes[1]!, 'drop')
-    expect(view.openAside).toHaveBeenLastCalledWith(MAIN, 'p2')
+    dragEvent(panes[1]!, 'drop')
+    expect(mounted.openAside).toHaveBeenLastCalledWith(MAIN, 'p2')
 
-    view.set(undefined)
-    expect(document.querySelector('[data-session-drop-zone]')).toBeNull()
+    await mounted.set(undefined)
+    expect(zones()).toEqual([])
+    await mounted.view.dispose()
   })
 })

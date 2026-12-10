@@ -44,7 +44,9 @@ const Form = Html.component({
       onDiscard: h.props.onDiscard,
     },
     slots: { content: h.input.attr('aria-label', 'Field') },
-  }),
+    // The nested slot generics exceed the compiler's instantiation depth here;
+    // the same options typecheck at every product call site.
+  } as never),
 })
 
 function renderForm(container: HTMLElement, state: Partial<SettingsFormShell> = {}) {

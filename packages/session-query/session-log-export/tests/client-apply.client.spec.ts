@@ -1,4 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
@@ -18,6 +20,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** Native occupant for the root declaration in the apply bench; it never renders. */
+const RootFrame = Html.component({ name: 'SessionLogExportSpecRoot', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 function declare(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
@@ -27,7 +33,7 @@ function declare(slots: SlotRegistry): () => void {
       'shell.overlay': { kind: 'list', scope: 'root' },
       'contextMenu.icon': { kind: 'keyed', scope: 'root', inline: true },
     },
-  } as never, () => null)
+  } as never, RootFrame as never)
 }
 
 function injectedOf(entry: { inject?: ((...args: never[]) => object) | undefined } | undefined): object {

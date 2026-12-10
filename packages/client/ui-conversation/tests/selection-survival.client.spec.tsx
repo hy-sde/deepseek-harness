@@ -4,11 +4,30 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createConversationStore } from '../src/client/stores.ts'
+import { stubComponent } from './native.ts'
 
 const sid = (value: string): SessionId => value as SessionId
 
 type ConversationInstance = ReturnType<ReturnType<typeof createConversationStore>['create']>
+
+/** Native root frame: renders both Session seats so the store instances resolve. */
+const Frames = Html.component({
+  name: 'SelectionSurvivalFrames',
+  props: componentProps<PropsRenderSlots<'conversation.session' | 'conversation.session.header'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.div.style({ display: 'contents' }).children(
+    h.props.renderSlot(h, 'conversation.session', {}),
+    h.props.renderSlot(h, 'conversation.session.header', { hideChrome: false }),
+  ),
+})
 
 async function createBench() {
   const runtime = await SlotTestRuntime.create()
@@ -17,9 +36,9 @@ async function createBench() {
   await runtime.root.declare({
     'conversation.session': { kind: 'single', scope: 'session' },
     'conversation.session.header': { kind: 'single', scope: 'session' },
-  }, (_props: PropsRenderSlots<'conversation.session' | 'conversation.session.header'>) => null)
-  runtime.slots.register({ name: 'conversation.session', store: conversation }, () => null)
-  runtime.slots.register({ name: 'conversation.session.header', store: conversation }, () => null)
+  }, Frames as never)
+  runtime.slots.register({ name: 'conversation.session', store: conversation }, stubComponent('ConversationSessionStub') as never)
+  runtime.slots.register({ name: 'conversation.session.header', store: conversation }, stubComponent('ConversationHeaderStub') as never)
   runtime.renderRoot()
   return { runtime }
 }

@@ -9,6 +9,8 @@ import type { JobId } from '@deepseek-ai/dsh-jobs/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { describe, expect, it } from 'vitest'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
@@ -17,6 +19,13 @@ import { apply, inject } from '../src/client/index.ts'
 import type { JobsRunningIndicatorInjected, JobsSectionInjected } from '../src/client/JobsSection.ts'
 import { apply as applyNode } from '../src/index.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
+
+/** Occupant of the test-owned root slot: the suite declares the child slots, never renders this. */
+const RootStub = Html.component({
+  name: 'ui-jobs.test/root',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 /** Slot ledger reader: entry ids currently registered in the Session panel section list. */
 function sectionEntryIds(ctx: Context): (string | undefined)[] {
@@ -44,7 +53,7 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
       'conversation.session.panel.section': { kind: 'list', scope: 'session' },
       'conversation.session.panel.indicator': { kind: 'list', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, RootStub as never)
   ctx.provide('jobs', {
     state: { getSnapshot: () => ({ rows: {}, observed: {} }), subscribe: () => () => {} },
     watchRows: (sessionId: string) => {
@@ -88,7 +97,7 @@ describe('ui-jobs browser half', () => {
     const inject = entry?.inject as (() => JobsSectionInjected) | undefined
     if (inject === undefined) throw new Error('background-jobs entry registered no inject face')
     const face = inject()
-    expect(face.hooks.jobs).toBeDefined()
+    expect(face.sources.jobs).toBeDefined()
     const release = face.watchRows(brandString<SessionId>('session'))
     expect(watched).toEqual(['session'])
     release()

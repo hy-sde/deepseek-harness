@@ -1,33 +1,31 @@
 // @vitest-environment jsdom
 /** Terminal views, copy, and tab retention follow the plugin lifetime. */
-import { createElement } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { SidebarRightCloseHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SidebarRightOpenTab } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
-import { TerminalGuide, type TerminalGuideInjected } from '../src/client/TerminalGuide.tsx'
-import { LazyTerminalBody } from '../src/client/LazyTerminalBody.tsx'
-import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
-import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from '../src/client/AgentTerminalOpener.tsx'
+import { TerminalGuide, type TerminalGuideInjected } from '../src/client/TerminalGuide.ts'
+import { LazyTerminalBody } from '../src/client/LazyTerminalBody.ts'
+import { TerminalTitle } from '../src/client/TerminalTitle.ts'
+import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from '../src/client/AgentTerminalOpener.ts'
 import type { TerminalBodyInjected } from '../src/client/face.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn() }))
 const SHORTCUT_CATALOG: readonly never[] = []
 
-const renderedTerminal = vi.hoisted(() => vi.fn(() => null))
-vi.mock('../src/client/terminal.tsx', () => ({ TerminalBody: renderedTerminal }))
+const renderedTerminal = vi.hoisted(() => vi.fn())
+vi.mock('../src/client/terminal.ts', () => ({ TerminalBody: renderedTerminal }))
 
-afterEach(() => { cleanup(); renderedTerminal.mockClear() })
+afterEach(() => { document.body.replaceChildren(); renderedTerminal.mockClear() })
 
 async function mountPlugin() {
   const ctx = new Context()
@@ -112,8 +110,12 @@ it('registers terminal views and the agent terminal opener without recovery or c
     expect(definition.guide?.map(entry => [entry.order, entry.title(), entry.description?.()])).toEqual([[20, 'new', 'description']])
     const Icon = definition.guide?.[0]?.icon
     if (Icon === undefined) throw new Error('Terminal guide icon was not registered')
-    expect(renderToStaticMarkup(createElement(Icon, { size: 22 }))).toContain('width="22"')
-    expect(renderToStaticMarkup(createElement(Icon))).toContain('width="36"')
+    const sized = await mountComponent(Icon as never, { size: 22 })
+    expect(sized.container.querySelector('svg')?.getAttribute('width')).toBe('22')
+    await sized.dispose()
+    const defaulted = await mountComponent(Icon as never, {})
+    expect(defaulted.container.querySelector('svg')?.getAttribute('width')).toBe('36')
+    await defaulted.dispose()
     expect(definition.multiple).toBe(true)
     expect(h.dictionaries.get('sidebarTerminal')).toEqual({ en, zh, ja, es, fr, de, ru, pt })
     expect(h.entries.map(entry => [entry.name, entry.component, entry.locale])).toEqual([
@@ -130,9 +132,9 @@ it('registers terminal views and the agent terminal opener without recovery or c
     launcher.selectShell('/bin/bash')
     expect(h.terminals.selectShell).toHaveBeenCalledWith('/bin/bash')
     const face = h.entries[1]!.inject(sessionId) as TerminalBodyInjected
-    expect(face.hooks.theme.getSnapshot()).toBe(h.theme)
+    expect(face.sources.theme.getSnapshot()).toBe(h.theme)
     const changed = vi.fn()
-    const unsubscribe = face.hooks.theme.subscribe(changed)
+    const unsubscribe = face.sources.theme.subscribe(changed)
     h.emitTheme()
     expect(changed).toHaveBeenCalledOnce()
     unsubscribe()
@@ -146,7 +148,7 @@ it('registers terminal views and the agent terminal opener without recovery or c
     face.view('tab')
     expect(h.terminals.view).toHaveBeenLastCalledWith(sessionId, 'tab', 'sidebar://terminal/content', undefined, '/bin/bash')
     h.setParams({ terminalId })
-    expect(face.keyedHooks.terminal('tab')).toBe(h.model.state)
+    expect(face.keyedSources.terminal('tab')).toBe(h.model.state)
     expect(h.terminals.view).toHaveBeenLastCalledWith(sessionId, 'tab', 'sidebar://terminal/content', terminalId, undefined)
     expect(h.occurrence).toHaveBeenLastCalledWith(sessionId, { id: 'tab' })
     if (h.closeHandler === undefined) throw new Error('Terminal close handler was not registered')
@@ -185,8 +187,10 @@ it('opens a terminal for the command target and refuses without a selected Sessi
 })
 
 it('loads the terminal body implementation when its registered wrapper mounts', async () => {
-  render(createElement(LazyTerminalBody, {} as never))
-  await waitFor(() => { expect(renderedTerminal).toHaveBeenCalledOnce() })
+  const view = await mountComponent(LazyTerminalBody as never, {} as never)
+  for (let attempt = 0; attempt < 20 && renderedTerminal.mock.calls.length === 0; attempt++) await settle()
+  expect(renderedTerminal).toHaveBeenCalledOnce()
+  await view.dispose()
 })
 
 it('retains terminal metadata from dormant layouts and releases its inventory subscription on unload', async () => {
@@ -230,11 +234,12 @@ it('opens each running agent terminal once, binds its new tab and skips other te
     listener([pending])
     expect(h.openTabIn).toHaveBeenCalledTimes(2)
     expect(h.terminals.bind).toHaveBeenCalledOnce()
-    const props = { watchAgentTerminals: opener.watchAgentTerminals } as Parameters<typeof AgentTerminalOpener>[0]
-    const view = render(createElement(AgentTerminalOpener, props))
-    expect(view.container.innerHTML).toBe('')
-    view.unmount()
-    await waitFor(() => { expect(h.releaseRoster).toHaveBeenCalledOnce() })
+    h.releaseRoster.mockClear()
+    const view = await mountComponent(AgentTerminalOpener as never, { watchAgentTerminals: opener.watchAgentTerminals } as never)
+    expect(view.container.querySelector<HTMLElement>('span')?.style.display).toBe('none')
+    await view.dispose()
+    await settle()
+    expect(h.releaseRoster).toHaveBeenCalledOnce()
   } finally {
     await h.dispose()
   }

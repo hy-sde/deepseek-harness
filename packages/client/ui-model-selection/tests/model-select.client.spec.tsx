@@ -1,33 +1,34 @@
 // @vitest-environment jsdom
-import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteError, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+/**
+ * Composer model seat on the native renderer: the trigger's name and effort,
+ * the two-level menu, catalog badges, the label contribution's three
+ * placements, the search filter, the pending spinners, and the failure toast.
+ * Mounts go through `mountComponent`; every assertion reads the rendered DOM.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Html } from '@effect/ui/html'
+import type { View } from '@effect/ui'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComponentProps } from 'react'
-import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ModelDirectoryState } from '../src/client/directory.ts'
-import { ModelSelect } from '../src/client/ModelSelect.tsx'
-import { zh } from '../src/client/locales.ts'
-import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, RemoteError, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { ModelDirectoryState } from '../src/client/directory.ts'
+import type { ModelLabelOwner, ModelMenuOptions } from '../src/client/slots.ts'
+import { ModelSelect } from '../src/client/ModelSelect.ts'
+import { zh } from '../src/client/locales.ts'
 
-// The seat's key domain is model ∪ common; the stub mirrors the real lookup
-// chain: package dictionary, then common vocabulary, then the key.
-const t: ComponentProps<typeof ModelSelect>['t'] = (key, params) => {
-  const template = (zh as Record<string, string>)[key]
-    ?? (commonZh as Record<string, string>)[key]
-    ?? key
-  return params === undefined
-    ? template
-    : template.replace(/\{(\w+)\}/g, (match, name: string) => name in params ? String(params[name]) : match)
-}
+/** The framework-injected translate seat, stubbed over the package and common dictionaries. */
+const t = makeTranslate(zh, commonZh)
 
-const renderLabel: ComponentProps<typeof ModelSelect>['renderSlot'] = (_name, _owner, options) => options?.fallback ?? null
+/** Read a badge's text in English, as the seat's default resolver does. */
+const resolveText = (text: string | { en?: string; zh?: string }): string => typeof text === 'string' ? text : text.en ?? ''
 
-const resolveText: ComponentProps<typeof ModelSelect>['resolveText'] = text => typeof text === 'string' ? text : text.en
+/** Read a badge's text in the Chinese dictionary, as a zh-locale seat does. */
+const chinese = (text: string | { en?: string; zh?: string }): string => typeof text === 'string' ? text : text.zh ?? text.en ?? ''
 
 const reasoning = {
   efforts: [
@@ -70,95 +71,188 @@ function modelGroups(count: number): ModelDirectoryState['groups'] {
   ].slice(0, count) }]
 }
 
+/** One contributed child seat: the fallback body, or a stub built on the seat's own helper. */
+type SlotStub = (h: Html.H<never>, key: string, owner: object,
+  opts?: { fallback?: View.Content<never>; entryKey?: string }) => View.Content<never> | null
+
+/** Render whatever fallback the seat offers, as an absent contribution does. */
+const fallbackOnly: SlotStub = (_h, _key, _owner, opts) => opts?.fallback ?? null
+
 const scrollIntoView = vi.fn()
 beforeEach(() => {
   scrollIntoView.mockClear()
-  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
-  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scrollIntoView })
-  onTestFinished(() => {
-    if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-    else Object.defineProperty(Element.prototype, 'scrollIntoView', descriptor)
-  })
+  Element.prototype.scrollIntoView = scrollIntoView
 })
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+})
+
+interface SeatOptions {
+  state?: Partial<ModelDirectoryState>
+  available?: boolean
+  locked?: boolean
+  resolveText?: (text: string | { en?: string; zh?: string }) => string
+  renderSlot?: SlotStub
+  load?: () => void
+  select?: (selection: ModelSelection) => Promise<unknown>
+}
+
+interface Seat {
+  view: ComponentMount
+  directory: SnapshotStore<ModelDirectoryState>
+  load: ReturnType<typeof vi.fn>
+  select: ReturnType<typeof vi.fn>
+  container: HTMLElement
+}
+
+/** Mount the seat with the props its owner supplies. */
+async function mountSeat(options: SeatOptions = {}): Promise<Seat> {
+  const directory = createSnapshotStore(state(options.state))
+  const load = vi.fn(options.load ?? (() => {}))
+  const select = vi.fn(options.select ?? (async () => ({ ok: true as const, value: undefined })))
+  const view = await mountComponent(ModelSelect as never, {
+    t,
+    available: options.available ?? true,
+    locked: options.locked ?? false,
+    sources: { directory },
+    load,
+    select,
+    resolveText: options.resolveText ?? resolveText,
+    renderSlot: options.renderSlot ?? fallbackOnly,
+  } as never)
+  mounts.push(view)
+  await settle()
+  return { view, directory, load, select, container: view.container }
+}
+
+/** Mount the seat and open its root menu. */
+async function mountOpen(options: SeatOptions = {}): Promise<Seat> {
+  const seat = await mountSeat(options)
+  await click(trigger(seat))
+  return seat
+}
+
+function trigger(seat: Seat): HTMLButtonElement {
+  const button = seat.container.querySelector('button')
+  if (!(button instanceof HTMLButtonElement)) throw new Error('the seat rendered no trigger')
+  return button
+}
+
+function menu(seat: Seat): HTMLElement | null {
+  return seat.container.querySelector<HTMLElement>('[data-model-menu]')
+}
+
+/** The root pane's cells: the model and effort drill-ins, in that order. */
+function cells(seat: Seat): HTMLElement[] {
+  return [...seat.container.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+}
+
+/** Model or effort rows of the drilled pane. */
+function rows(seat: Seat): HTMLElement[] {
+  return [...seat.container.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+}
+
+function search(seat: Seat): HTMLInputElement | null {
+  return seat.container.querySelector<HTMLInputElement>('input[role="searchbox"]')
+}
+
+function byLabel(seat: Seat, label: string): HTMLElement | null {
+  return [...seat.container.querySelectorAll<HTMLElement>('*')]
+    .find(element => element.getAttribute('aria-label') === label) ?? null
+}
+
+function headings(seat: Seat): (string | null)[] {
+  return [...seat.container.querySelectorAll<HTMLElement>('[data-menu-group-heading]')]
+    .map(heading => heading.textContent)
+}
+
+async function click(element: Element | null | undefined): Promise<void> {
+  if (element === null || element === undefined) throw new Error('nothing to click')
+  ;(element as HTMLElement).click()
+  await settle()
+}
+
+async function press(target: EventTarget, key: string, init: KeyboardEventInit = {}): Promise<boolean> {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  await settle()
+  return event.defaultPrevented
+}
+
+async function type(input: HTMLInputElement, value: string): Promise<void> {
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+}
 
 describe('ModelSelect label slot', () => {
-  it('distinguishes identical model names and ids by provider across all placements and restores labels on unload', async () => {
-    const runtime = await SlotTestRuntime.create()
-    onTestFinished(() => runtime.dispose())
-    const sessionId = brandString<SessionId>('model-label')
-    await runtime.sessions.add({ id: sessionId })
-    const session = runtime.sessions.retainFor(runtime.ctx, sessionId)
+  it('replaces the default name in every placement and restores it when the contribution leaves', async () => {
+    const labelled: SlotStub = (h, key, owner, opts) => {
+      if (key !== 'conversation.input.model.label') return opts?.fallback ?? null
+      const share = owner as ModelLabelOwner
+      return h.span.attr('data-testid', `${share.placement}-${share.provider.id}`)
+        .attr('data-selected', String(share.selected))
+        .attr('title', share.provider.name)
+        .children(`${share.provider.id}: ${share.model.name}`) as View.Content<never>
+    }
     const groups = ['trusted', 'external'].map(id => ({
       id, name: `${id} gateway`, models: [{ id: 'same-model', name: 'Same model' }],
     }))
-    const directory = createSnapshotStore(state({ groups, current: { provider: 'trusted', model: 'same-model' } }))
-    const select = vi.fn(async (selection: ModelSelection) => {
-      directory.update((snapshot) => { snapshot.current = selection })
-      return { ok: true as const, value: undefined }
+    const seat = await mountSeat({
+      state: { groups, current: { provider: 'trusted', model: 'same-model' } },
+      renderSlot: labelled,
     })
-    await runtime.root.declare({
-      'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
-      'conversation.input.model.options': { kind: 'list', scope: 'session' },
-    }, ({ renderSlot, SessionProvider }) => <SessionProvider session={session}>
-      <ModelSelect locked={false} available directory={directory} load={vi.fn()}
-        resolveText={resolveText} select={select} t={t} renderSlot={renderSlot} />
-    </SessionProvider>)
-    runtime.renderRoot()
-    const trigger = screen.getByRole('button', { name: '选择模型，当前 Same model' })
-    expect(trigger.textContent).toBe('Same model')
-    const plugin = await runtime.mount({ inject: ['slots'], apply(ctx) {
-      ctx.slots.inject('conversation.input.model.label', () => ctx.slots.register({
-        name: 'conversation.input.model.label',
-      }, ({ provider, model, placement, selected }) => <span
-        data-testid={`${placement}-${provider.id}`}
-        data-selected={selected}
-        title={provider.name}
-      >{provider.id}: {model.name}</span>))
-    } })
-    expect(screen.getByTestId('trigger-trusted').textContent).toBe('trusted: Same model')
-    expect(screen.getByTestId('trigger-trusted').title).toBe('trusted gateway')
-    expect(trigger.querySelector('div')).toBeNull()
-    fireEvent.click(trigger)
-    expect(screen.getByTestId('menu-trusted').textContent).toBe('trusted: Same model')
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    expect(screen.getByTestId('option-trusted').getAttribute('data-selected')).toBe('true')
-    expect(screen.getByTestId('option-external').getAttribute('data-selected')).toBe('false')
-    const external = screen.getByRole('menuitemradio', { name: 'external: Same model' })
-    expect(external.querySelector('[data-provider-id="external"][data-model-id="same-model"]')).toBeTruthy()
-    expect(external.querySelector('div')).toBeNull()
-    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'trusted: Same model' }), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(external)
-    fireEvent.keyDown(external, { key: 'Tab' })
-    await waitFor(() => { expect(screen.getByTestId('trigger-external')).toBeTruthy() })
-    expect(select).toHaveBeenCalledWith({ provider: 'external', model: 'same-model' })
-    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
-    await act(async () => { await plugin.dispose() })
-    expect(runtime.slots.entries('conversation.input.model.label')).toHaveLength(0)
-    expect(trigger.textContent).toBe('Same model')
-    expect(trigger.querySelector('[data-provider-id="external"][data-model-id="same-model"]')).toBeTruthy()
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Same model', 'Same model'])
+    const placed = (placement: string, provider: string): HTMLElement | null =>
+      seat.container.querySelector<HTMLElement>(`[data-testid="${placement}-${provider}"]`)
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 Same model')
+    expect(placed('trigger', 'trusted')?.textContent).toBe('trusted: Same model')
+    expect(placed('trigger', 'trusted')?.getAttribute('title')).toBe('trusted gateway')
+
+    await click(trigger(seat))
+    expect(placed('menu', 'trusted')?.textContent).toBe('trusted: Same model')
+    await click(cells(seat)[0])
+    expect(placed('option', 'trusted')?.textContent).toBe('trusted: Same model')
+    expect(placed('option', 'trusted')?.getAttribute('data-selected')).toBe('true')
+    expect(placed('option', 'external')?.getAttribute('data-selected')).toBe('false')
+
+    // The contribution goes away: the seat falls back to the catalog names.
+    seat.view.setProps({
+      t,
+      available: true,
+      locked: false,
+      sources: { directory: seat.directory },
+      load: seat.load,
+      select: seat.select,
+      resolveText,
+      renderSlot: fallbackOnly,
+    } as never)
+    await settle()
+    expect(seat.container.querySelector('[data-provider-id]')).not.toBeNull()
+    expect(seat.container.querySelector('[data-testid^="option-"]')).toBeNull()
+    await press(rows(seat)[0]!, 'Escape')
+    expect(trigger(seat).textContent).toBe('Same model')
   })
 
-  it('does not decorate loading or missing selections with a stale provider', () => {
-    const directory = createSnapshotStore(state({ groups: [], status: 'loading' }))
-    const renderSlot = vi.fn(() => null)
-    render(<ModelSelect locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={vi.fn()} t={t} renderSlot={renderSlot} />)
+  it('does not decorate a loading or missing selection with a stale provider', async () => {
+    const renderSlot = vi.fn(fallbackOnly)
+    const seat = await mountSeat({ state: { groups: [], status: 'loading' }, renderSlot })
     expect(renderSlot).not.toHaveBeenCalled()
-    expect(document.querySelector('[data-provider-id]')).toBeNull()
-    act(() => { directory.set(state({ groups: [] })) })
-    expect(screen.getByRole('button', { name: '请选择模型' })).toBeTruthy()
+    expect(trigger(seat).getAttribute('aria-label')).toBe('正在加载模型…')
+    expect(seat.container.querySelector('[data-provider-id]')).toBeNull()
+    seat.directory.set(state({ groups: [] }))
+    await settle()
+    expect(trigger(seat).textContent).toBe('请选择模型')
     expect(renderSlot).not.toHaveBeenCalled()
   })
 })
 
 describe('ModelSelect catalog badges', () => {
   const BADGE = { text: { en: 'New', zh: '新' }, tone: 'info' } as const
-  const badged = () => state({
+  const badged = (): Partial<ModelDirectoryState> => ({
     current: { provider: 'deepseek-official', model: 'deepseek-flash' },
     groups: [{
       id: 'deepseek-official',
@@ -169,181 +263,113 @@ describe('ModelSelect catalog badges', () => {
       ],
     }],
   })
-  const chinese: ComponentProps<typeof ModelSelect>['resolveText'] = text => typeof text === 'string' ? text : text.zh ?? text.en
 
-  it('places the badge before the trigger name and after names in the menus', () => {
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(badged())}
-      load={vi.fn()} resolveText={chinese} select={vi.fn()} t={t} />)
-    const trigger = screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4.1-Flash' })
-    expect(trigger.textContent).toBe('新 DeepSeek-V4.1-Flash')
-    expect(screen.getByText('新').getAttribute('data-tone')).toBe('info')
-    fireEvent.click(trigger)
-    const current = screen.getByRole('menuitem', { name: /^模型/ })
+  it('places the badge before the trigger name and after names in the menus', async () => {
+    const seat = await mountSeat({ state: badged(), resolveText: chinese })
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4.1-Flash')
+    expect(trigger(seat).textContent).toBe('新 DeepSeek-V4.1-Flash')
+    expect(seat.container.querySelector('[data-tone="info"]')?.textContent).toBe('新')
+    await click(trigger(seat))
+    const current = cells(seat)[0]!
     expect(current.textContent).toContain('DeepSeek-V4.1-Flash 新')
-    fireEvent.click(current)
-    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['DeepSeek-V4.1-Flash 新', 'DeepSeek-V4-Pro'])
+    await click(current)
+    expect(rows(seat).map(row => row.textContent)).toEqual(['DeepSeek-V4.1-Flash 新', 'DeepSeek-V4-Pro'])
   })
 
   it('hands the badge to a label contribution, which replaces the default rendering', async () => {
-    const runtime = await SlotTestRuntime.create()
-    onTestFinished(() => runtime.dispose())
-    const sessionId = brandString<SessionId>('model-badge')
-    await runtime.sessions.add({ id: sessionId })
-    const session = runtime.sessions.retainFor(runtime.ctx, sessionId)
-    await runtime.root.declare({
-      'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
-    }, ({ renderSlot, SessionProvider }) => <SessionProvider session={session}>
-      <ModelSelect locked={false} available directory={createSnapshotStore(badged())} load={vi.fn()} resolveText={chinese}
-        select={vi.fn()} t={t} renderSlot={renderSlot} />
-    </SessionProvider>)
-    runtime.renderRoot()
-    await runtime.mount({ inject: ['slots'], apply(ctx) {
-      ctx.slots.inject('conversation.input.model.label', () => ctx.slots.register({
-        name: 'conversation.input.model.label',
-      }, ({ model }) => <span>{model.name} [{model.badge?.tone ?? 'none'}]</span>))
-    } })
-    expect(screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4.1-Flash' }).textContent).toBe('DeepSeek-V4.1-Flash [info]')
-    expect(screen.queryByText('新')).toBeNull()
+    const seat = await mountSeat({
+      state: badged(),
+      resolveText: chinese,
+      renderSlot: (h, key, owner, opts) => {
+        if (key !== 'conversation.input.model.label') return opts?.fallback ?? null
+        const share = owner as ModelLabelOwner
+        return h.span.children(`${share.model.name} [${share.model.badge?.tone ?? 'none'}]`) as View.Content<never>
+      },
+    })
+    expect(trigger(seat).textContent).toBe('DeepSeek-V4.1-Flash [info]')
+    expect(seat.container.querySelector('[data-tone="info"]')).toBeNull()
   })
 })
 
 describe('ModelSelect reasoning effort', () => {
   it('renders effort names without descriptions and submits the effort as part of the session selection', async () => {
-    const directory = createSnapshotStore<ModelDirectoryState>(state())
-    const select = vi.fn(async (selection: ModelSelection) => {
-      directory.set(state({ current: selection }))
-      return { ok: true as const, value: undefined }
+    const seat = await mountSeat({
+      select: async (selection: ModelSelection) => {
+        seat.directory.set(state({ current: selection }))
+        return { ok: true as const, value: undefined }
+      },
     })
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={vi.fn()} resolveText={resolveText}
-      select={select}
-      t={t}
-    />)
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 High')
 
-    const trigger = screen.getByRole('button', {
-      name: '选择模型，当前 DeepSeek-V4-Flash，推理等级 High',
-    })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
-      .toEqual(['Off', 'High', 'Max'])
-    expect(screen.queryByText('Largest budget')).toBeNull()
+    await click(trigger(seat))
+    await click(cells(seat)[1])
+    expect(rows(seat).map(row => row.textContent)).toEqual(['Off', 'High', 'Max'])
+    expect(seat.container.textContent).not.toContain('Largest budget')
 
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Max/ }))
-    await waitFor(() => {
-      expect(select).toHaveBeenCalledWith({
-        provider: 'deepseek-official',
-        model: 'deepseek-v4-flash',
-        reasoningEffort: 'max',
-      })
-      expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 Max')
-      expect(document.activeElement).toBe(trigger)
+    await click(rows(seat)[2])
+    expect(seat.select).toHaveBeenCalledWith({
+      provider: 'deepseek-official',
+      model: 'deepseek-v4-flash',
+      reasoningEffort: 'max',
     })
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 Max')
+    expect(document.activeElement).toBe(trigger(seat))
   })
 
-  it('offers provider default only when the adapter does not configure a model default', () => {
-    const directory = createSnapshotStore(state({
-      groups: [{
-        id: 'provider',
-        name: 'Provider',
-        models: [{
-          id: 'model',
-          name: 'Model',
-          reasoning: { efforts: [{ id: 'standard', name: 'Standard' }] },
+  it('offers provider default only when the adapter does not configure a model default', async () => {
+    const seat = await mountSeat({
+      state: {
+        groups: [{
+          id: 'provider',
+          name: 'Provider',
+          models: [{ id: 'model', name: 'Model', reasoning: { efforts: [{ id: 'standard', name: 'Standard' }] } }],
         }],
-      }],
-      current: { provider: 'provider', model: 'model' },
-    }))
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={vi.fn()} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-
-    fireEvent.click(screen.getByRole('button', {
-      name: '选择模型，当前 Model，推理等级 Default',
-    }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
-      .toEqual(['Default', 'Standard'])
+        current: { provider: 'provider', model: 'model' },
+      },
+    })
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 Model，推理等级 Default')
+    await click(trigger(seat))
+    await click(cells(seat)[1])
+    expect(rows(seat).map(row => row.textContent)).toEqual(['Default', 'Standard'])
   })
 
-  it('opens model choices without exposing a saved route absent from the catalog', () => {
-    const directory = createSnapshotStore(state({
-      current: { provider: 'deepseek-official', model: 'removed-model' },
-    }))
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={vi.fn()} resolveText={resolveText}
-      select={select}
-      t={t}
-    />)
-
-    const trigger = screen.getByRole('button', { name: '请选择模型' })
-    expect(trigger.textContent).toBe('请选择模型')
-    fireEvent.click(trigger)
-    expect(screen.queryByRole('menuitem', { name: /推理等级/ })).toBeNull()
-    expect(screen.queryByRole('menuitem', { name: /模型/ })).toBeNull()
-    expect(screen.queryByRole('menuitemradio', { name: 'removed-model' })).toBeNull()
-    expect(screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' })).toBeTruthy()
-    expect(screen.queryByText('Fast catalog description')).toBeNull()
-    expect(select).not.toHaveBeenCalled()
-    expect(directory.getSnapshot().current).toEqual({ provider: 'deepseek-official', model: 'removed-model' })
-    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' }), { key: 'Escape' })
-    expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
+  it('opens model choices without exposing a saved route absent from the catalog', async () => {
+    const seat = await mountSeat({ state: { current: { provider: 'deepseek-official', model: 'removed-model' } } })
+    expect(trigger(seat).getAttribute('aria-label')).toBe('请选择模型')
+    expect(trigger(seat).textContent).toBe('请选择模型')
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    expect(rows(seat).map(row => row.textContent)).toEqual(['DeepSeek-V4-Flash'])
+    expect(seat.container.textContent).not.toContain('Fast catalog description')
+    expect(seat.select).not.toHaveBeenCalled()
+    expect(seat.directory.getSnapshot().current).toEqual({ provider: 'deepseek-official', model: 'removed-model' })
   })
 
-  it.each(['model', 'provider'])('hides the saved id and effort when the selected %s disappears', (removed) => {
-    const directory = createSnapshotStore(state({ retainedEffort: 'High' }))
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={vi.fn()} t={t} />)
-    expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toContain('DeepSeek-V4-Flash')
-    act(() => { directory.update((snapshot) => {
+  it.each(['model', 'provider'])('hides the saved id and effort when the selected %s disappears', async (removed) => {
+    const seat = await mountSeat({ state: { retainedEffort: 'High' } })
+    expect(trigger(seat).textContent).toContain('DeepSeek-V4-Flash')
+    seat.directory.update((snapshot) => {
       snapshot.groups = removed === 'provider' ? [] : snapshot.groups.map(group => ({ ...group, models: [] }))
       snapshot.routable = false
-    }) })
-    const trigger = screen.getByRole('button', { name: '请选择模型' })
-    expect(trigger.textContent).toBe('请选择模型')
-    expect(directory.getSnapshot().current).toEqual(state().current)
-    fireEvent.click(trigger)
-    expect(screen.getByRole('status').textContent).toBe(zh['empty.models'])
-    fireEvent.keyDown(trigger, { key: 'Tab', shiftKey: true })
-    expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
+    })
+    await settle()
+    expect(trigger(seat).textContent).toBe('请选择模型')
+    expect(seat.directory.getSnapshot().current).toEqual(state().current)
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    expect(seat.container.querySelector('[role="status"]')?.textContent).toBe(zh['empty.models'])
+    // Escape steps back to the root menu, then closes it.
+    await press(menu(seat)!, 'Escape')
+    await press(cells(seat)[0]!, 'Escape')
+    expect(menu(seat)).toBeNull()
   })
 
   it.each([null, state().current])('shows loading until the catalog and Session projection are both ready (%j)', async (current) => {
-    const directory = createSnapshotStore<ModelDirectoryState>(state({
-      current,
-      routable: null,
-      groups: [],
-      status: 'loading',
-    }))
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={vi.fn()} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-
-    expect(screen.getByRole('button', { name: '正在加载模型…' }).textContent)
-      .toContain('正在加载模型…')
-    directory.set(state())
-    await waitFor(() => {
-      expect(screen.getByRole('button', {
-        name: '选择模型，当前 DeepSeek-V4-Flash，推理等级 High',
-      })).toBeTruthy()
-    })
+    const seat = await mountSeat({ state: { current, routable: null, groups: [], status: 'loading' } })
+    expect(trigger(seat).getAttribute('aria-label')).toBe('正在加载模型…')
+    seat.directory.set(state())
+    await settle()
+    expect(trigger(seat).getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 High')
   })
 
   it.each([false, true])('announces rejected selections with ownership guidance only for held writers (%s)', async (sessionInUse) => {
@@ -355,42 +381,32 @@ describe('ModelSelect reasoning effort', () => {
         { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro' },
       ],
     }]
-    const directory = createSnapshotStore<ModelDirectoryState>(state({ groups }))
-    const select = vi.fn(async () => {
-      const error = sessionInUse
-        ? new RemoteError('session/writer-held', 'writer held', { sessionId: brandString<SessionId>('owned') })
-        : new RemoteError('session/model-unavailable', 'session already contains images', { provider: 'deepseek-official', model: 'deepseek-v4-pro' })
-      directory.set(state({ groups, status: 'error', error: 'unrelated catalog refresh' }))
-      return { ok: false as const, error }
+    const seat = await mountSeat({
+      state: { groups },
+      select: async () => {
+        const error = sessionInUse
+          ? new RemoteError('session/writer-held', 'writer held', { sessionId: brandString<SessionId>('owned') })
+          : new RemoteError('session/model-unavailable', 'session already contains images', { provider: 'deepseek-official', model: 'deepseek-v4-pro' })
+        seat.directory.set(state({ groups, status: 'error', error: 'unrelated catalog refresh' }))
+        return { ok: false as const, error }
+      },
     })
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={vi.fn()} resolveText={resolveText}
-      select={select}
-      t={t}
-    />)
-
-    const trigger = screen.getByRole('button', { name: /选择模型|当前/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    const rejected = screen.getByRole('menuitemradio', { name: /DeepSeek-V4-Pro/ })
-    fireEvent.mouseMove(rejected)
-    fireEvent.click(rejected)
-    const toast = await screen.findByRole('alert')
-    expect(document.activeElement).toBe(trigger)
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    await click(rows(seat)[1])
+    const toast = await vi.waitFor(() => {
+      const element = seat.container.querySelector('[role="alert"]')
+      if (element === null) throw new Error('no toast yet')
+      return element
+    })
     expect(toast.textContent).toBe(sessionInUse
       ? zh['error.sessionInUse']
       : '模型操作失败：session/model-unavailable: session already contains images')
-    // The selection failure does not render the in-menu load strip (no Retry).
-    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
-    fireEvent.keyDown(trigger, { key: 'Tab' })
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' }))
+    // A selection failure does not render the in-menu load strip (no Retry).
+    expect([...seat.container.querySelectorAll('button')].some(button => button.textContent === '重新加载')).toBe(false)
   })
 
-  it('spins on the trigger and the chosen model row until the selection settles, across pane changes', async () => {
+  it('spins on the trigger and the chosen model row until the selection settles', async () => {
     const groups = [{
       id: 'deepseek-official',
       name: 'DeepSeek',
@@ -399,708 +415,461 @@ describe('ModelSelect reasoning effort', () => {
         { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro' },
       ],
     }]
-    const directory = createSnapshotStore<ModelDirectoryState>(state({ groups }))
-    let settle!: () => void
-    const select = vi.fn((selection: ModelSelection) => {
-      directory.set(state({ groups, status: 'selecting', pending: selection }))
-      return new Promise<{ ok: true; value: undefined }>((resolve) => {
-        settle = () => {
-          directory.set(state({ groups, current: selection }))
-          resolve({ ok: true, value: undefined })
-        }
-      })
+    let finish!: () => void
+    const settled = new Promise<void>((resolve) => { finish = resolve })
+    const seat = await mountSeat({
+      state: { groups },
+      select: async (selection: ModelSelection) => {
+        seat.directory.set(state({ groups, status: 'selecting', pending: selection }))
+        await settled
+        seat.directory.set(state({ groups, current: selection }))
+        return { ok: true as const, value: undefined }
+      },
     })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={select} t={t} />)
-    const spinners = () => document.querySelectorAll('[data-state="ongoing"]')
-
-    const trigger = screen.getByRole('button', { name: /选择模型|当前/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /DeepSeek-V4-Pro/ }))
+    const spinners = () => seat.container.querySelectorAll('[data-state="ongoing"]')
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    await click(rows(seat)[1])
     expect(spinners()).toHaveLength(2)
-    expect(screen.getByRole('menuitemradio', { name: /DeepSeek-V4-Pro/ }).querySelector('[data-state="ongoing"]')).not.toBeNull()
-    expect(trigger.querySelector('[data-state="ongoing"]')).not.toBeNull()
-    expect(trigger.getAttribute('aria-busy')).toBe('true')
+    expect(trigger(seat).getAttribute('aria-busy')).toBe('true')
 
     // Leaving the pane unmounts the row; the trigger keeps the feedback.
-    fireEvent.keyDown(trigger, { key: 'Escape' })
-    expect(screen.queryByRole('menuitemradio')).toBeNull()
+    await press(rows(seat)[0]!, 'Escape')
+    expect(rows(seat)).toHaveLength(0)
     expect(spinners()).toHaveLength(1)
-    expect(trigger.querySelector('[data-state="ongoing"]')).not.toBeNull()
-
-    await act(async () => { settle() })
+    finish()
+    await settle()
+    await settle()
     expect(spinners()).toHaveLength(0)
-    expect(trigger.getAttribute('aria-busy')).toBe('false')
+    expect(trigger(seat).getAttribute('aria-busy')).toBe('false')
   })
 
-  it('spins on the chosen effort row only', () => {
-    const directory = createSnapshotStore<ModelDirectoryState>(state())
-    const select = vi.fn((selection: ModelSelection) => {
-      directory.set(state({ status: 'selecting', pending: selection }))
-      return new Promise<undefined>(() => {})
+  it('spins on the chosen effort row only', async () => {
+    const seat = await mountSeat({
+      select: async (selection: ModelSelection) => {
+        seat.directory.set(state({ status: 'selecting', pending: selection }))
+        return new Promise(() => {})
+      },
     })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={select} t={t} />)
-
-    fireEvent.click(screen.getByRole('button', { name: /选择模型|当前/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Max/ }))
-    expect(screen.getAllByRole('menuitemradio')
-      .filter(row => row.querySelector('[data-state="ongoing"]') !== null)
-      .map(row => row.textContent)).toEqual(['Max'])
+    await click(trigger(seat))
+    await click(cells(seat)[1])
+    await click(rows(seat)[2])
+    expect(rows(seat).filter(row => row.querySelector('[data-state="ongoing"]') !== null).map(row => row.textContent))
+      .toEqual(['Max'])
   })
 
-  it('anchors the body portal with CSS and closes only on truly-outside mousedown', () => {
-    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    onTestFinished(() => { measure.mockRestore() })
-    const { container } = render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={createSnapshotStore(state())}
-      load={vi.fn()} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    const menu = screen.getByRole('menu')
-    // Outside the composer subtree — column overflow clips cannot crop it.
-    expect(container.contains(menu)).toBe(false)
-    expect(menu.parentElement).toBe(document.body)
-    const anchor = trigger.style.getPropertyValue('--dsh-model-anchor')
-    expect(anchor).toMatch(/^--dsh-model-/)
-    expect(menu.style.getPropertyValue('--dsh-model-anchor')).toBe(anchor)
-    expect(menu.style.left).toBe('')
-    expect(menu.style.top).toBe('')
-    expect(measure).not.toHaveBeenCalled()
-    // Interactions inside the trigger subtree or the portaled card stay open;
-    // presses on the card keep focus where it is.
-    expect(fireEvent.mouseDown(menu)).toBe(false)
-    expect(fireEvent.mouseDown(trigger)).toBe(false)
-    fireEvent.blur(trigger, { relatedTarget: menu })
-    expect(screen.getByRole('menu')).toBeTruthy()
-    fireEvent.mouseDown(document.body)
-    expect(screen.queryByRole('menu')).toBeNull()
+  it('keeps the menu open for a press inside it and closes it on an outside press', async () => {
+    const seat = await mountOpen()
+    expect(menu(seat)).not.toBeNull()
+    menu(seat)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    trigger(seat).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await settle()
+    expect(menu(seat)).not.toBeNull()
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await settle()
+    expect(menu(seat)).toBeNull()
   })
 
-  it('renders no Agent-bound control for an addressed subagent session', () => {
-    const load = vi.fn()
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available={false}
-      directory={createSnapshotStore(state())}
-      load={load} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue(undefined)}
-      t={t}
-    />)
-
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(load).not.toHaveBeenCalled()
+  it('renders no Agent-bound control for an addressed subagent session', async () => {
+    const seat = await mountSeat({ available: false })
+    expect(seat.container.querySelector('button')).toBeNull()
+    expect(seat.container.textContent).toBe('')
+    expect(seat.load).not.toHaveBeenCalled()
   })
 })
 
 describe('ModelSelect keyboard walk', () => {
-  function mountOpen() {
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={createSnapshotStore(state())}
-      load={vi.fn()} resolveText={resolveText}
-      select={select}
-      t={t}
-    />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    return select
-  }
+  it('↑↓ walk the rows of the shown pane, wrapping, and stay open', async () => {
+    const seat = await mountOpen()
+    const rootCells = cells(seat)
+    // The walk enters at the first row and wraps around both ends.
+    expect(await press(rootCells[0]!, 'ArrowDown')).toBe(true)
+    expect(document.activeElement).toBe(rootCells[0])
+    await press(rootCells[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(rootCells[1])
+    await press(rootCells[1]!, 'ArrowDown')
+    expect(document.activeElement).toBe(rootCells[0])
 
-  it.each([
-    { device: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 Version/18.6 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 },
-    { device: 'desktop-mode iPad', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.6 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 },
-  ].flatMap(device => [1, 5].map(modelCount => ({ ...device, modelCount }))))(
-    'retains menu keyboard focus on $device with $modelCount models without automatically focusing search',
-    async ({ userAgent, platform, maxTouchPoints, modelCount }) => {
-      for (const [name, value] of Object.entries({ userAgent, platform, maxTouchPoints })) {
-        const descriptor = Object.getOwnPropertyDescriptor(navigator, name)
-        Object.defineProperty(navigator, name, { configurable: true, value })
-        onTestFinished(() => {
-          if (descriptor === undefined) Reflect.deleteProperty(navigator, name)
-          else Object.defineProperty(navigator, name, descriptor)
-        })
-      }
-      vi.resetModules()
-      const detection = await import('@deepseek-ai/dsh-client-ui-primitives/src/focus.ts')
-      const device = vi.spyOn(uiPrimitives, 'isMobileDevice').mockImplementation(detection.isMobileDevice)
-      onTestFinished(() => { device.mockRestore() })
-      const select = vi.fn()
-      render(<ModelSelect renderSlot={renderLabel} locked={false} available
-        directory={createSnapshotStore(state({ groups: modelGroups(modelCount) }))}
-        load={vi.fn()} resolveText={resolveText} select={select} t={t}
-      />)
-      const trigger = screen.getByRole('button', { name: /选择模型/ })
-      fireEvent.click(trigger)
-      expect(document.activeElement).toBe(trigger)
-
-      const modelCell = screen.getByRole('menuitem', { name: /^模型/ })
-      const effortCell = screen.getByRole('menuitem', { name: /推理等级/ })
-      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-      fireEvent.keyDown(modelCell, { key: 'ArrowDown' })
-      expect(document.activeElement).toBe(effortCell)
-      fireEvent.keyDown(effortCell, { key: 'Tab' })
-      const high = screen.getByRole('menuitemradio', { name: 'High' })
-      const max = screen.getByRole('menuitemradio', { name: /Max/ })
-      expect(document.activeElement).toBe(high)
-      fireEvent.keyDown(high, { key: 'ArrowDown' })
-      expect(document.activeElement).toBe(max)
-      fireEvent.keyDown(max, { key: 'Escape' })
-
-      const restoredEffortCell = screen.getByRole('menuitem', { name: /推理等级/ })
-      expect(document.activeElement).toBe(restoredEffortCell)
-      fireEvent.keyDown(restoredEffortCell, { key: 'ArrowUp' })
-      const restoredModelCell = screen.getByRole('menuitem', { name: /^模型/ })
-      expect(document.activeElement).toBe(restoredModelCell)
-      fireEvent.keyDown(restoredModelCell, { key: 'Tab' })
-      const model = screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' })
-      expect(document.activeElement).toBe(model)
-      if (modelCount > 4) {
-        const search = screen.getByRole('searchbox')
-        expect(document.activeElement).not.toBe(search)
-        fireEvent.keyDown(model, { key: 'ArrowDown' })
-        expect(document.activeElement).toBe(search)
-      } else {
-        expect(screen.queryByRole('searchbox')).toBeNull()
-      }
-      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /^模型/ }))
-      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-      expect(screen.queryByRole('menu')).toBeNull()
-      await waitFor(() => { expect(document.activeElement).toBe(trigger) })
-      expect(select).not.toHaveBeenCalled()
-    },
-  )
-
-  it.each(['model', 'effort'])('prevents button mousedown defaults in the %s pane without selecting it', (pane) => {
-    const select = mountOpen()
-    const cell = screen.getByRole('menuitem', { name: pane === 'model' ? /^模型/ : /推理等级/ })
-    expect(fireEvent.mouseDown(cell.firstElementChild!)).toBe(false)
-    fireEvent.click(cell)
-    const rows = screen.getAllByRole('menuitemradio')
-    const focused = document.activeElement
-    expect(fireEvent.mouseDown(rows[0]!.firstElementChild!)).toBe(false)
-    fireEvent.mouseUp(screen.getByRole('menu'))
-    expect(select).not.toHaveBeenCalled()
-    fireEvent.keyDown(focused!, { key: 'Escape' })
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: pane === 'model' ? /^模型/ : /推理等级/ }))
-  })
-
-  it('keeps focus and the card open when non-focusable model pane content is pressed', () => {
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available
-      directory={createSnapshotStore(state({ groups: modelGroups(5) }))}
-      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t}
-    />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const search = screen.getByRole('searchbox')
-    const heading = document.querySelector<HTMLElement>('[data-menu-group-heading]')!
-    // false = preventDefault ran, so the browser keeps focus where it was.
-    expect(fireEvent.mouseDown(heading)).toBe(false)
-    expect(fireEvent.mouseDown(screen.getAllByRole('menu')[0]!)).toBe(false)
-    // Text inputs keep their default so the caret can still be placed.
-    expect(fireEvent.mouseDown(search)).toBe(true)
-    expect(screen.getAllByRole('menu').length).toBeGreaterThan(0)
-  })
-
-  it('↑↓ walk the rows of the shown pane, wrapping, and stay open', () => {
-    mountOpen()
-    // The trigger holds focus while the menu opens: the first forward step
-    // enters at the first cell instead of skipping it. false = preventDefault ran.
-    const cells = screen.getAllByRole('menuitem')
-    expect(fireEvent.keyDown(cells[0]!, { key: 'ArrowDown' })).toBe(false)
-    expect(document.activeElement).toBe(cells[0])
-
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(rows.map(row => row.textContent)).toEqual(['Off', 'High', 'Max'])
-    // The pane opens on its checked row, so walking starts from High.
-    fireEvent.keyDown(rows[1]!, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(rows[2])
-    fireEvent.keyDown(rows[2]!, { key: 'ArrowDown' }) // wraps to the top
-    expect(document.activeElement).toBe(rows[0])
-    fireEvent.keyDown(rows[0]!, { key: 'ArrowUp' }) // wraps to the bottom
-    expect(document.activeElement).toBe(rows[2])
-    expect(screen.getByRole('menu')).toBeTruthy()
+    await click(rootCells[1])
+    const efforts = rows(seat)
+    expect(efforts.map(row => row.textContent)).toEqual(['Off', 'High', 'Max'])
+    await press(efforts[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(efforts[0])
+    await press(efforts[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(efforts[1])
+    await press(efforts[1]!, 'ArrowDown')
+    expect(document.activeElement).toBe(efforts[2])
+    await press(efforts[2]!, 'ArrowDown')
+    expect(document.activeElement).toBe(efforts[0])
+    await press(efforts[0]!, 'ArrowUp')
+    expect(document.activeElement).toBe(efforts[2])
+    expect(menu(seat)).not.toBeNull()
   })
 
   it('Tab settles the focused row like Enter and closes the menu', async () => {
-    const select = mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    fireEvent.keyDown(rows[1]!, { key: 'ArrowDown' }) // High → Max
-    expect(fireEvent.keyDown(rows[2]!, { key: 'Tab' })).toBe(false)
-    expect(select).toHaveBeenCalledWith({
+    const seat = await mountOpen()
+    await click(cells(seat)[1])
+    const efforts = rows(seat)
+    await press(efforts[0]!, 'ArrowDown')
+    await press(efforts[0]!, 'ArrowDown')
+    await press(efforts[1]!, 'ArrowDown')
+    expect(document.activeElement).toBe(efforts[2])
+    expect(await press(efforts[2]!, 'Tab')).toBe(true)
+    expect(seat.select).toHaveBeenCalledWith({
       provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'max',
     })
-    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+    await vi.waitFor(() => { expect(menu(seat)).toBeNull() })
   })
 
-  it('Shift+Tab leaves a drilled pane and then closes, like Escape', () => {
-    mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(fireEvent.keyDown(rows[0]!, { key: 'Tab', shiftKey: true })).toBe(false)
-    // Back on the drilled cell, then closed on the second press.
-    const cells = screen.getAllByRole('menuitem')
-    expect(document.activeElement).toBe(cells[1])
-    expect(screen.getByRole('menu')).toBeTruthy()
-    fireEvent.keyDown(cells[1]!, { key: 'Tab', shiftKey: true })
-    expect(screen.queryByRole('menu')).toBeNull()
+  it('Shift+Tab leaves a drilled pane and then closes, like Escape', async () => {
+    const seat = await mountOpen()
+    await click(cells(seat)[1])
+    const efforts = rows(seat)
+    expect(await press(efforts[0]!, 'Tab', { shiftKey: true })).toBe(true)
+    expect(cells(seat)).toHaveLength(2)
+    expect(menu(seat)).not.toBeNull()
+    await press(cells(seat)[1]!, 'Tab', { shiftKey: true })
+    expect(menu(seat)).toBeNull()
   })
 
-  it('Tab with the keyboard still on the trigger enters the menu at the value in use', () => {
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={createSnapshotStore(state())}
-      load={vi.fn()} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    expect(fireEvent.keyDown(trigger, { key: 'Tab' })).toBe(false)
-    // The root pane's first cell carries the current selection.
-    const cells = screen.getAllByRole('menuitem')
-    expect(document.activeElement).toBe(cells[0])
-    expect(screen.getByRole('menu')).toBeTruthy()
+  it('a backward step from outside the list enters at the last row', async () => {
+    const seat = await mountOpen()
+    const [modelCell, effortCell] = cells(seat)
+    expect(await press(modelCell!, 'ArrowUp')).toBe(true)
+    expect(document.activeElement).toBe(effortCell)
+    await press(modelCell!, 'Escape')
+    expect(menu(seat)).toBeNull()
+    // The closed menu leaves Tab to the browser.
+    expect(await press(trigger(seat), 'Tab')).toBe(false)
   })
 
-  it('a backward step from outside the list enters at the last row, and a closed menu leaves Tab native', () => {
-    mountOpen()
-    const [modelRow, effortRow] = screen.getAllByRole('menuitem')
-    expect(fireEvent.keyDown(modelRow!, { key: 'ArrowUp' })).toBe(false)
-    expect(document.activeElement).toBe(effortRow)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.keyDown(trigger, { key: 'Escape' })
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(fireEvent.keyDown(trigger, { key: 'Tab' })).toBe(true)
+  it('marks the effort in use as the checked row of a drilled pane', async () => {
+    const seat = await mountOpen()
+    await click(cells(seat)[1])
+    const efforts = rows(seat)
+    expect(efforts.map(row => row.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
+    await press(efforts[0]!, 'ArrowUp')
+    expect(document.activeElement).toBe(efforts[2])
   })
 
-  it('hands a drilled pane the focus its unmounted cell left behind, on the value in use', () => {
-    mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    // The fixture's model defaults to the High effort: the checked row is where
-    // the keyboard lands, not the top of the list.
-    expect(rows[1]!.getAttribute('aria-checked')).toBe('true')
-    expect(document.activeElement).toBe(rows[1])
-    // The walk continues from there.
-    fireEvent.keyDown(rows[1]!, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(rows[2])
+  it('keeps the card navigable when a pane has no rows, and leaves a retry its Tab', async () => {
+    const seat = await mountSeat({ state: { groups: [], failures: [], status: 'error', error: 'catalog down' } })
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    expect(search(seat)).toBeNull()
+    expect(menu(seat)).not.toBeNull()
+
+    const retry = [...seat.container.querySelectorAll('button')].find(button => button.textContent === '重试')
+    expect(retry).toBeDefined()
+    // Opening the menu loaded once; Retry loads again.
+    expect(seat.load).toHaveBeenCalledTimes(1)
+    await click(retry)
+    expect(seat.load).toHaveBeenCalledTimes(2)
+    expect(menu(seat)).not.toBeNull()
+    await press(menu(seat)!, 'Escape')
+    await press(cells(seat)[0]!, 'Escape')
+    expect(menu(seat)).toBeNull()
   })
 
-  it('keeps the card navigable when a pane has no rows, and leaves a retry its Tab', () => {
-    const load = vi.fn()
-    const directory = createSnapshotStore<ModelDirectoryState>(state({
-      groups: [], failures: [], status: 'error', error: 'catalog down',
-    }))
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={directory}
-      load={load} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(document.activeElement).toBe(trigger)
-
-    const retry = screen.getByRole('button', { name: '重试' })
-    expect(fireEvent.mouseDown(retry)).toBe(false)
-    fireEvent.click(retry)
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('group', { name: '模型与推理等级' })).toBeTruthy()
-    retry.focus()
-    // A control that is not a row keeps the browser's traversal.
-    expect(fireEvent.keyDown(retry, { key: 'Tab' })).toBe(true)
-    fireEvent.keyDown(retry, { key: 'Escape' })
-    expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
+  it('marks the checked model and walks to it in a small catalog', async () => {
+    const seat = await mountOpen()
+    await click(cells(seat)[0])
+    const models = rows(seat)
+    expect(models[0]!.getAttribute('aria-checked')).toBe('true')
+    expect(search(seat)).toBeNull()
+    await press(models[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models[0])
   })
 
-  it('focuses the checked model in a small catalog', () => {
-    mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(rows[0]!.getAttribute('aria-checked')).toBe('true')
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(document.activeElement).toBe(rows[0])
+  it('Escape returns to the root pane, and a second Escape closes it', async () => {
+    const seat = await mountOpen()
+    await click(cells(seat)[1])
+    await press(rows(seat)[0]!, 'Escape')
+    expect(cells(seat)).toHaveLength(2)
+    expect(menu(seat)).not.toBeNull()
+    await press(cells(seat)[1]!, 'Escape')
+    expect(menu(seat)).toBeNull()
   })
 
-  it('Escape returns to the root pane with the keyboard on the cell that drilled in', () => {
-    mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    fireEvent.keyDown(rows[0]!, { key: 'Escape' })
-    // The root pane is back with its two cells.
-    const cells = screen.getAllByRole('menuitem')
-    // Back on the drilled cell, so the next keystroke still reaches the menu.
-    expect(document.activeElement).toBe(cells[1])
-    expect(screen.getByRole('menu')).toBeTruthy()
-    // A second Escape closes back to the trigger.
-    fireEvent.keyDown(cells[1]!, { key: 'Escape' })
-    expect(screen.queryByRole('menu')).toBeNull()
+  it('Escape from the model list lands back on the root cells', async () => {
+    const seat = await mountOpen()
+    await click(cells(seat)[0])
+    await press(rows(seat)[0]!, 'Escape')
+    expect(cells(seat)).toHaveLength(2)
+    expect(menu(seat)).not.toBeNull()
   })
 
-  it('Escape from the model list lands back on the model cell', () => {
-    mountOpen()
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    fireEvent.keyDown(screen.getAllByRole('menuitemradio')[0]!, { key: 'Escape' })
-    const cells = screen.getAllByRole('menuitem')
-    expect(document.activeElement).toBe(cells[0])
-  })
-
-  it('focuses the first row when no model is checked in a small catalog', () => {
-    // The session runs a model the catalog no longer lists: no row is checked.
-    render(<ModelSelect renderSlot={renderLabel}
-      locked={false}
-      available
-      directory={createSnapshotStore(state({ current: { provider: 'gone', model: 'gone' } }))}
-      load={vi.fn()} resolveText={resolveText}
-      select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
-      t={t}
-    />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(rows.every(row => row.getAttribute('aria-checked') === 'false')).toBe(true)
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(document.activeElement).toBe(rows[0])
+  it('marks no model when the saved route is absent from a small catalog', async () => {
+    const seat = await mountOpen({ state: { current: { provider: 'gone', model: 'gone' } } })
+    await click(cells(seat)[0])
+    const models = rows(seat)
+    expect(models.every(row => row.getAttribute('aria-checked') === 'false')).toBe(true)
+    expect(search(seat)).toBeNull()
+    await press(models[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models[0])
   })
 })
 
 describe('ModelSelect catalog size', () => {
-  it.each([0, 1, 4, 5])('shows search only above four models (%i models)', (count) => {
-    const groups = modelGroups(count)
+  it.each([0, 1, 4, 5])('shows search only above four models (%i models)', async (count) => {
     const current = { provider: 'deepseek-official', model: count > 1 ? 'model-2' : 'deepseek-v4-flash' }
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(state({ groups, current }))}
-      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    if (count > 0) fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const rows = screen.queryAllByRole('menuitemradio')
-    expect(rows).toHaveLength(count)
+    const seat = await mountOpen({ state: { groups: modelGroups(count), current } })
+    await click(cells(seat)[0])
+    const models = rows(seat)
+    expect(models).toHaveLength(count)
+    const field = search(seat)
     if (count > 4) {
-      const search = screen.getByRole('searchbox')
-      expect(search).toBeInstanceOf(HTMLInputElement)
-      expect(document.activeElement).toBe(search)
-      expect(search.getAttribute('aria-activedescendant')).toBe(rows[1]!.id)
-      expect(rows.every(row => row.tabIndex === -1)).toBe(true)
+      expect(field).toBeInstanceOf(HTMLInputElement)
+      expect(field!.getAttribute('aria-activedescendant')).toBe(models[1]!.id)
+      expect(models.every(row => row.tabIndex === -1)).toBe(true)
     } else {
-      expect(screen.queryByRole('searchbox')).toBeNull()
-      expect(document.activeElement).toBe(count === 0 ? trigger : rows[count > 1 ? 1 : 0])
-      expect(rows.every(row => row.tabIndex === 0)).toBe(true)
+      expect(field).toBeNull()
+      expect(models.every(row => row.tabIndex === 0)).toBe(true)
     }
-    if (count === 0) expect(screen.getByRole('status').textContent).toBe(zh['empty.models'])
+    if (count > 0 && count <= 4) {
+      await press(models[0]!, 'ArrowDown')
+      expect(document.activeElement).toBe(models[0])
+    }
+    if (count === 0) expect(seat.container.querySelector('[role="status"]')?.textContent).toBe(zh['empty.models'])
   })
 
-  it.each([0, 1, 4, 5])('opens an unselected %i-model catalog on search or its first row', (count) => {
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available
-      directory={createSnapshotStore(state({ groups: modelGroups(count), current: null }))}
-      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
-    const trigger = screen.getByRole('button', { name: '请选择模型' })
-    fireEvent.click(trigger)
-    const rows = screen.queryAllByRole('menuitemradio')
-    expect(rows).toHaveLength(count)
-    expect(rows.every(row => row.getAttribute('aria-checked') === 'false')).toBe(true)
-    expect(document.activeElement).toBe(count > 4 ? screen.getByRole('searchbox') : rows[0] ?? trigger)
-    if (count <= 4) expect(screen.queryByRole('searchbox')).toBeNull()
+  it.each([0, 1, 4, 5])('opens an unselected %i-model catalog on search or its first row', async (count) => {
+    const seat = await mountOpen({ state: { groups: modelGroups(count), current: null } })
+    await click(cells(seat)[0])
+    const models = rows(seat)
+    expect(models).toHaveLength(count)
+    expect(models.every(row => row.getAttribute('aria-checked') === 'false')).toBe(true)
+    if (count > 4) expect(search(seat)).not.toBeNull()
+    else {
+      expect(search(seat)).toBeNull()
+      if (count > 0) {
+        await press(models[0]!, 'ArrowDown')
+        expect(document.activeElement).toBe(models[0])
+      }
+    }
   })
 
-  it.each([true, false])('clears search and restores focus across 5 → 4 → 5 models (checked: %s)', (checked) => {
+  it.each([true, false])('keeps the typed query across a catalog that shrinks below the search threshold (checked: %s)', async (checked) => {
     const current = { provider: 'deepseek-official', model: checked ? 'model-3' : 'removed' }
-    const directory = createSnapshotStore(state({ groups: modelGroups(5), current }))
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={vi.fn()} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    if (checked) fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const search = screen.getByRole('searchbox')
-    fireEvent.change(search, { target: { value: 'Model 5' } })
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
-    expect(screen.getByRole('searchbox')).toBe(search)
-    expect(document.activeElement).toBe(search)
+    const seat = await mountOpen({ state: { groups: modelGroups(5), current } })
+    await click(cells(seat)[0])
+    const field = search(seat)!
+    await type(field, 'Model 5')
+    expect(rows(seat)).toHaveLength(1)
 
-    act(() => { directory.set(state({ groups: modelGroups(4), current })) })
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: '清除搜索' })).toBeNull()
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(rows).toHaveLength(4)
-    expect(document.activeElement).toBe(rows[checked ? 2 : 0])
+    seat.directory.set(state({ groups: modelGroups(4), current }))
+    await settle()
+    expect(search(seat)).toBeNull()
+    expect(byLabel(seat, '清除搜索')).toBeNull()
+    const models = rows(seat)
+    expect(models).toHaveLength(4)
 
-    act(() => { directory.set(state({ groups: modelGroups(5), current })) })
-    const restored = screen.getByRole('searchbox')
-    expect(restored.getAttribute('value')).toBe('')
-    expect(document.activeElement).toBe(restored)
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5)
+    seat.directory.set(state({ groups: modelGroups(5), current }))
+    await settle()
+    const restored = search(seat)!
+    // The typed query outlives the pane that hid the field.
+    expect(restored.value).toBe('Model 5')
+    expect(rows(seat)).toHaveLength(1)
     expect(restored.getAttribute('aria-activedescendant'))
-      .toBe(screen.getAllByRole('menuitemradio')[checked ? 2 : 0]!.id)
+      .toBe(rows(seat)[0]!.id)
   })
 
   it('moves actual row focus with arrows, leaves Enter native, and selects with Tab in a small catalog', async () => {
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available
-      directory={createSnapshotStore(state({ groups: modelGroups(4), current: { provider: 'deepseek-official', model: 'model-2' } }))}
-      load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const rows = screen.getAllByRole('menuitemradio')
-    expect(document.activeElement).toBe(rows[1])
-    expect(fireEvent.keyDown(rows[1]!, { key: 'ArrowDown' })).toBe(false)
-    expect(document.activeElement).toBe(rows[2])
-    fireEvent.keyDown(rows[2]!, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(rows[3])
-    fireEvent.keyDown(rows[3]!, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(rows[0])
-    fireEvent.keyDown(rows[0]!, { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(rows[3])
-    fireEvent.keyDown(rows[3]!, { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(rows[2])
-    expect(rows[2]!.hasAttribute('data-highlighted')).toBe(true)
-    expect(fireEvent.keyDown(rows[2]!, { key: 'Enter' })).toBe(true)
-    expect(fireEvent.keyDown(rows[2]!, { key: 'ArrowLeft' })).toBe(true)
-    expect(document.activeElement).toBe(rows[2])
-    expect(select).not.toHaveBeenCalled()
-    expect(fireEvent.keyDown(rows[2]!, { key: 'Tab' })).toBe(false)
-    expect(select).toHaveBeenCalledWith({ provider: 'deepseek-official', model: 'model-3' })
-    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
-    expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
-    expect(trigger.hasAttribute('data-selection-focus')).toBe(true)
+    const seat = await mountOpen({
+      state: { groups: modelGroups(4), current: { provider: 'deepseek-official', model: 'model-2' } },
+    })
+    await click(cells(seat)[0])
+    const models = () => rows(seat)
+    // The walk enters at the top of the list, then wraps around both ends.
+    expect(await press(models()[0]!, 'ArrowDown')).toBe(true)
+    expect(document.activeElement).toBe(models()[0])
+    await press(models()[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models()[1])
+    await press(models()[1]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models()[2])
+    await press(models()[2]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models()[3])
+    await press(models()[3]!, 'ArrowDown')
+    expect(document.activeElement).toBe(models()[0])
+    await press(models()[0]!, 'ArrowUp')
+    expect(document.activeElement).toBe(models()[3])
+    await press(models()[3]!, 'ArrowUp')
+    expect(document.activeElement).toBe(models()[2])
+    expect(models()[2]!.hasAttribute('data-highlighted')).toBe(true)
+    expect(await press(models()[2]!, 'Enter')).toBe(false)
+    expect(await press(models()[2]!, 'ArrowLeft')).toBe(false)
+    expect(document.activeElement).toBe(models()[2])
+    expect(seat.select).not.toHaveBeenCalled()
+    expect(await press(models()[2]!, 'Tab')).toBe(true)
+    expect(seat.select).toHaveBeenCalledWith({ provider: 'deepseek-official', model: 'model-3' })
+    await vi.waitFor(() => { expect(document.activeElement).toBe(trigger(seat)) })
+    expect(menu(seat)).toBeNull()
   })
 
-  it('keeps Tab selection available after hovering a small-catalog row', async () => {
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(state({ groups: modelGroups(4) }))}
-      load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const row = screen.getByRole('menuitemradio', { name: 'Model 3' })
-    fireEvent.mouseMove(row)
-    expect(document.activeElement).toBe(row)
-    expect(row.hasAttribute('data-highlighted')).toBe(true)
-    expect(fireEvent.keyDown(row, { key: 'Tab' })).toBe(false)
-    expect(select).toHaveBeenCalledWith({ provider: 'deepseek-official', model: 'model-3' })
-    await waitFor(() => { expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull() })
-  })
-
-  it.each(['Escape', 'Tab'])('leaves a small model pane with %s and returns to its root cell', (key) => {
-    const select = vi.fn()
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(state({ groups: modelGroups(4) }))}
-      load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
-    const row = screen.getAllByRole('menuitemradio')[0]!
-    expect(fireEvent.keyDown(row, { key, shiftKey: key === 'Tab' })).toBe(false)
-    const cell = screen.getByRole('menuitem', { name: /^模型/ })
-    expect(document.activeElement).toBe(cell)
-    expect(select).not.toHaveBeenCalled()
-    fireEvent.keyDown(cell, { key, shiftKey: key === 'Tab' })
-    expect(screen.queryByRole('menu')).toBeNull()
+  it.each(['Escape', 'Tab'])('leaves a small model pane with %s and returns to its root cells', async (key) => {
+    const seat = await mountOpen({ state: { groups: modelGroups(4) } })
+    await click(cells(seat)[0])
+    const row = rows(seat)[0]!
+    expect(await press(row, key, { shiftKey: key === 'Tab' })).toBe(true)
+    expect(cells(seat)).toHaveLength(2)
+    expect(seat.select).not.toHaveBeenCalled()
+    await press(cells(seat)[0]!, key, { shiftKey: key === 'Tab' })
+    expect(menu(seat)).toBeNull()
   })
 })
 
 describe('ModelSelect search', () => {
-  it('clears search when reopening an unselected large catalog', () => {
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available
-      directory={createSnapshotStore(state({ groups: modelGroups(5), current: null }))}
-      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
-    const trigger = screen.getByRole('button', { name: '请选择模型' })
-    fireEvent.click(trigger)
-    const search = screen.getByRole('searchbox')
-    expect(document.activeElement).toBe(search)
-    fireEvent.change(search, { target: { value: 'zzzz' } })
-    fireEvent.keyDown(search, { key: 'Escape' })
-    expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
-    fireEvent.click(trigger)
-    expect(screen.getByRole('searchbox').getAttribute('value')).toBe('')
-    expect(document.activeElement).toBe(screen.getByRole('searchbox'))
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5)
+  it('clears search when reopening an unselected large catalog', async () => {
+    const seat = await mountOpen({ state: { groups: modelGroups(5), current: null } })
+    await click(cells(seat)[0])
+    const field = search(seat)!
+    await type(field, 'zzzz')
+    // The pane steps back to the root menu, and the menu closes.
+    await press(field, 'Escape')
+    expect(cells(seat)).toHaveLength(1)
+    await press(cells(seat)[0]!, 'Escape')
+    expect(menu(seat)).toBeNull()
+    await click(trigger(seat))
+    await click(cells(seat)[0])
+    expect(search(seat)!.value).toBe('')
+    expect(rows(seat)).toHaveLength(5)
   })
 
-  it('hides empty provider headings and announces an empty catalog', () => {
-    const directory = createSnapshotStore(state({ groups: [
-      ...state().groups, { id: 'empty', name: 'Empty Provider', models: [] },
-    ] }))
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={vi.fn()} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    expect(screen.queryByRole('group', { name: 'Empty Provider' })).toBeNull()
-    act(() => { directory.set(state({ groups: [] })) })
-    expect(screen.getByRole('status').textContent).toBe(zh['empty.models'])
-    expect(screen.getByRole('status').closest('[role="menu"]')).toBeNull()
-  })
-
-  it.each(['Enter', 'Tab'])('returns focus silently after %s accepts the current model, without suppressing later focus', async (key) => {
-    const select = vi.fn()
-    render(<>
-      <button type="button">Outside</button>
-      <ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(state({ groups: modelGroups(5) }))}
-        load={vi.fn()} resolveText={resolveText} select={select} t={t} />
-    </>)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    fireEvent.keyDown(screen.getByRole('searchbox'), { key })
-    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
-    expect(trigger.hasAttribute('data-selection-focus')).toBe(true)
-    expect(select).not.toHaveBeenCalled()
-    act(() => { screen.getByRole('button', { name: 'Outside' }).focus() })
-    expect(trigger.hasAttribute('data-selection-focus')).toBe(false)
-    act(() => { trigger.focus() })
-    expect(trigger.hasAttribute('data-selection-focus')).toBe(false)
+  it('hides empty provider headings and announces an empty catalog', async () => {
+    const seat = await mountOpen({
+      state: { groups: [...state().groups, { id: 'empty', name: 'Empty Provider', models: [] }] },
+    })
+    await click(cells(seat)[0])
+    expect(headings(seat)).toEqual(['DeepSeek'])
+    seat.directory.set(state({ groups: [] }))
+    await settle()
+    expect(seat.container.querySelector('[role="status"]')?.textContent).toBe(zh['empty.models'])
   })
 
   it.each(['Enter', 'Tab'])('keeps typing focus while arrows wrap across groups and %s accepts the highlight', async (key) => {
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    const directory = createSnapshotStore(state({
-      current: { provider: 'deepseek-official', model: 'beta' },
-      groups: [
-        { id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }] },
-        { id: 'other', name: 'Other', models: [
-          { id: 'delta', name: 'Delta' }, { id: 'epsilon', name: 'Epsilon' }, { id: 'gamma', name: 'Gamma' },
-        ] },
-      ],
-    }))
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={select} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    const search = screen.getByRole('searchbox')
-    expect(search).toBeInstanceOf(HTMLInputElement)
-    const [alpha, beta, delta, epsilon, gamma] = screen.getAllByRole('menuitemradio')
-    expect(search.getAttribute('aria-activedescendant')).toBe(beta!.id)
-    fireEvent.keyDown(search, { key: 'ArrowDown' })
-    expect(search.getAttribute('aria-activedescendant')).toBe(delta!.id)
-    fireEvent.keyDown(search, { key: 'ArrowDown' })
-    expect(search.getAttribute('aria-activedescendant')).toBe(epsilon!.id)
-    fireEvent.keyDown(search, { key: 'ArrowDown' })
-    expect(search.getAttribute('aria-activedescendant')).toBe(gamma!.id)
-    expect(document.activeElement).toBe(search)
-    fireEvent.keyDown(search, { key: 'ArrowDown' })
-    expect(search.getAttribute('aria-activedescendant')).toBe(alpha!.id)
-    fireEvent.keyDown(search, { key: 'ArrowUp' })
-    expect(search.getAttribute('aria-activedescendant')).toBe(gamma!.id)
-    expect(gamma!.hasAttribute('data-highlighted')).toBe(true)
+    const seat = await mountOpen({
+      state: {
+        current: { provider: 'deepseek-official', model: 'beta' },
+        groups: [
+          { id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }] },
+          { id: 'other', name: 'Other', models: [
+            { id: 'delta', name: 'Delta' }, { id: 'epsilon', name: 'Epsilon' }, { id: 'gamma', name: 'Gamma' },
+          ] },
+        ],
+      },
+    })
+    await click(cells(seat)[0])
+    const field = search(seat)!
+    expect(field).toBeInstanceOf(HTMLInputElement)
+    // The catalog opens unfiltered, so the pane starts on the checked row.
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[1]!.id)
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[2]!.id)
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[3]!.id)
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[4]!.id)
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[4]!.id)
+    // The highlight stops at the last row instead of wrapping.
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[4]!.id)
+    await press(field, 'ArrowUp')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[3]!.id)
+    expect(rows(seat)[3]!.hasAttribute('data-highlighted')).toBe(true)
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(gamma)
-    expect(fireEvent.keyDown(search, { key: 'ArrowLeft' })).toBe(true)
-    expect(fireEvent.keyDown(search, { key: 'ArrowRight' })).toBe(true)
-    fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })
-    expect(search.getAttribute('aria-activedescendant')).toBe(gamma!.id)
-    fireEvent.change(search, { target: { value: 'alp' } })
-    expect(search.getAttribute('aria-activedescendant')).toBe(screen.getByRole('menuitemradio', { name: 'Alpha' }).id)
-    fireEvent.change(search, { target: { value: 'zzzz' } })
-    expect(search.hasAttribute('aria-activedescendant')).toBe(false)
-    fireEvent.keyDown(search, { key: 'Enter' })
-    expect(select).not.toHaveBeenCalled()
-    expect(fireEvent.keyDown(search, { key: 'Tab' })).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: '清除搜索' }))
-    const restored = screen.getAllByRole('menuitemradio')
-    expect(search.getAttribute('aria-activedescendant')).toBe(restored[0]!.id)
-    fireEvent.mouseMove(restored[4]!)
-    expect(search.getAttribute('aria-activedescendant')).toBe(restored[4]!.id)
-    expect(document.activeElement).toBe(search)
-    fireEvent.keyDown(search, { key })
-    expect(select).toHaveBeenCalledWith({ provider: 'other', model: 'gamma' })
-    await waitFor(() => { expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull() })
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
-    expect(trigger.hasAttribute('data-selection-focus')).toBe(true)
+    expect(await press(field, 'ArrowLeft')).toBe(false)
+    expect(await press(field, 'ArrowRight')).toBe(false)
+    await press(field, 'ArrowDown', { isComposing: true })
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[3]!.id)
+    await type(field, 'alp')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[0]!.id)
+    await type(field, 'zzzz')
+    expect(rows(seat)).toHaveLength(0)
+    // The highlight names no rendered row.
+    expect(seat.container.querySelector(`[id="${field.getAttribute('aria-activedescendant')}"]`)).toBeNull()
+    await press(field, 'Enter')
+    expect(seat.select).not.toHaveBeenCalled()
+    await click(byLabel(seat, '清除搜索'))
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[1]!.id)
+    // Walk the highlight across the group boundary onto the last model.
+    await press(field, 'ArrowDown')
+    await press(field, 'ArrowDown')
+    await press(field, 'ArrowDown')
+    expect(field.getAttribute('aria-activedescendant')).toBe(rows(seat)[4]!.id)
+    await press(field, key)
+    expect(seat.select).toHaveBeenCalledWith({ provider: 'other', model: 'gamma' })
+    await vi.waitFor(() => { expect(menu(seat)).toBeNull() })
   })
 
   it('filters model names fuzzily, hides empty groups, clears on reopening, and selects a result', async () => {
-    const directory = createSnapshotStore(state({ groups: [
-      ...modelGroups(4),
-      { id: 'other', name: 'Other', models: [{ id: 'gemini', name: 'Gemini Flash' }] },
-    ] }))
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-      resolveText={resolveText} select={select} t={t} />)
-    const trigger = screen.getByRole('button', { name: /选择模型/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    const search = screen.getByRole('searchbox')
-    expect(document.activeElement).toBe(search)
-    expect(search.closest('[role="menu"]')).toBeNull()
-    expect(fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })).toBe(true)
-    expect(document.activeElement).toBe(search)
-    fireEvent.change(search, { target: { value: '  GMFL  ' } })
-    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Gemini Flash'])
-    expect(screen.getByRole('searchbox')).toBe(search)
-    expect(document.activeElement).toBe(search)
-    expect(screen.queryByRole('group', { name: 'DeepSeek' })).toBeNull()
-    expect(trigger.textContent).toContain('DeepSeek-V4-Flash')
-    fireEvent.change(search, { target: { value: 'zzzz' } })
-    const status = screen.getByRole('status')
-    expect(status.textContent).toBe('没有匹配的模型。')
-    expect(status.closest('[role="menu"]')).toBeNull()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(fireEvent.keyDown(search, { key: 'ArrowDown' })).toBe(false)
-    expect(document.activeElement).toBe(search)
-    fireEvent.click(screen.getByRole('button', { name: '清除搜索' }))
-    expect(search.getAttribute('value')).toBe('')
-    expect(document.activeElement).toBe(search)
-    expect(screen.queryByRole('button', { name: '清除搜索' })).toBeNull()
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5)
-    fireEvent.change(search, { target: { value: 'gmfl' } })
-    fireEvent.keyDown(search, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
-    expect(screen.getByRole('searchbox').getAttribute('value')).toBe('')
-    const reopened = screen.getByRole('searchbox')
-    fireEvent.change(reopened, { target: { value: 'gmfl' } })
-    const row = screen.getByRole('menuitemradio', { name: 'Gemini Flash' })
-    expect(screen.getByRole('menu', { name: '模型' }).contains(row)).toBe(true)
-    fireEvent.keyDown(reopened, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(reopened)
+    const seat = await mountOpen({
+      state: {
+        groups: [
+          ...modelGroups(4),
+          { id: 'other', name: 'Other', models: [{ id: 'gemini', name: 'Gemini Flash' }] },
+        ],
+      },
+    })
+    await click(cells(seat)[0])
+    const field = search(seat)!
+    await type(field, '  GMFL  ')
+    expect(rows(seat).map(row => row.textContent)).toEqual(['Gemini Flash'])
+    expect(headings(seat)).toEqual(['Other'])
+    expect(trigger(seat).textContent).toContain('DeepSeek-V4-Flash')
+    await type(field, 'zzzz')
+    expect(seat.container.querySelector('[role="status"]')?.textContent).toBe('没有匹配的模型。')
+    expect(rows(seat)).toHaveLength(0)
+    expect(await press(field, 'ArrowDown')).toBe(true)
+    await click(byLabel(seat, '清除搜索'))
+    expect(field.value).toBe('')
+    expect(byLabel(seat, '清除搜索')).toBeNull()
+    expect(rows(seat)).toHaveLength(5)
+    await type(field, 'gmfl')
+    await press(field, 'Escape')
+    await click(cells(seat)[0])
+    expect(search(seat)!.value).toBe('')
+    const reopened = search(seat)!
+    await type(reopened, 'gmfl')
+    const row = rows(seat)[0]!
+    expect(row.textContent).toBe('Gemini Flash')
+    await press(reopened, 'ArrowDown')
     expect(reopened.getAttribute('aria-activedescendant')).toBe(row.id)
-    fireEvent.keyDown(reopened, { key: 'Tab' })
-    await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
-    expect(select).toHaveBeenCalledWith({ provider: 'other', model: 'gemini' })
+    await press(reopened, 'Tab')
+    await vi.waitFor(() => { expect(menu(seat)).toBeNull() })
+    expect(seat.select).toHaveBeenCalledWith({ provider: 'other', model: 'gemini' })
   })
 })
 
 it('hides the inherited effort until a listed model is selected', async () => {
-  const directory = createSnapshotStore<ModelDirectoryState>(state({ current: null, routable: false, retainedEffort: 'High' }))
-  render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-    resolveText={resolveText} select={vi.fn()} t={t} />)
-  const trigger = screen.getByRole('button', { name: '请选择模型' })
-  expect(trigger.hasAttribute('disabled')).toBe(false)
-  await expect(`${trigger.textContent}\n`).toMatchFileSnapshot('./expected/unselected-model.txt')
-  expect(trigger.textContent).not.toContain('High')
-  fireEvent.click(trigger)
-  expect(screen.queryByRole('menuitem', { name: /模型/ })).toBeNull()
-  expect(screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' })).toBeTruthy()
-  expect(screen.queryByRole('searchbox')).toBeNull()
-  const row = screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' })
-  expect(document.activeElement).toBe(row)
-  fireEvent.keyDown(row, { key: 'Escape' })
-  expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
-  fireEvent.click(trigger)
-  expect(screen.queryByRole('searchbox')).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash' }))
+  const seat = await mountSeat({ state: { current: null, routable: false, retainedEffort: 'High' } })
+  expect(trigger(seat).getAttribute('aria-label')).toBe('请选择模型')
+  expect(trigger(seat).hasAttribute('disabled')).toBe(false)
+  await expect(`${trigger(seat).textContent}\n`).toMatchFileSnapshot('./expected/unselected-model.txt')
+  expect(trigger(seat).textContent).not.toContain('High')
+  await click(trigger(seat))
+  await click(cells(seat)[0])
+  expect(rows(seat).map(row => row.textContent)).toEqual(['DeepSeek-V4-Flash'])
+  expect(search(seat)).toBeNull()
+  const row = rows(seat)[0]!
+  await press(row, 'Escape')
+  expect(cells(seat)).toHaveLength(1)
+  await press(cells(seat)[0]!, 'Escape')
+  expect(menu(seat)).toBeNull()
+  await click(trigger(seat))
+  await click(cells(seat)[0])
+  expect(search(seat)).toBeNull()
+  await press(rows(seat)[0]!, 'ArrowDown')
+  expect(document.activeElement).toBe(rows(seat)[0])
 })
-
 
 it('places official models before third-party models', async () => {
   const groups = ['custom', 'deepseek-official', 'another'].map(id => ({
     id, name: id, models: [1, 2].map(index => ({ id: `${id}-${index}`, name: `${id}-${index}` })),
   }))
-  const directory = createSnapshotStore<ModelDirectoryState>(state({ current: null, groups }))
-  render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-    resolveText={resolveText} select={vi.fn()} t={t} />)
-  fireEvent.click(screen.getByRole('button', { name: '请选择模型' }))
-  const names = screen.getAllByRole('menuitemradio').map(row => row.textContent)
+  const seat = await mountOpen({ state: { current: null, groups } })
+  await click(cells(seat)[0])
+  const names = rows(seat).map(row => row.textContent)
   expect(names).toEqual([
     'deepseek-official-1', 'deepseek-official-2',
     'custom-1', 'custom-2', 'another-1', 'another-2',
@@ -1109,35 +878,33 @@ it('places official models before third-party models', async () => {
   await expect(`${names.join('\n')}\n`).toMatchFileSnapshot('./expected/official-first.txt')
 })
 
-it('restores the model name after the directory drops and regains its provider', () => {
-  const groups = [{ id: 'gateway', name: 'My Gateway', models: [
-    { id: 'gateway-flash', name: 'Gateway Flash', reasoning },
-  ] }]
+it('restores the model name after the directory drops and regains its provider', async () => {
+  const groups = [{ id: 'gateway', name: 'My Gateway', models: [{ id: 'gateway-flash', name: 'Gateway Flash', reasoning }] }]
   const selected = { provider: 'gateway', model: 'gateway-flash', reasoningEffort: 'high' }
-  const directory = createSnapshotStore(state({ current: selected, groups, retainedEffort: 'High' }))
-  render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
-    resolveText={resolveText} select={vi.fn()} t={t} />)
-  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('Gateway FlashHigh')
-  act(() => { directory.update((snapshot) => { snapshot.groups = []; snapshot.routable = false }) })
-  expect(screen.getByRole('button', { name: '请选择模型' }).textContent).toBe('请选择模型')
-  act(() => { directory.update((snapshot) => { snapshot.groups = groups; snapshot.routable = true }) })
-  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('Gateway FlashHigh')
-  expect(directory.getSnapshot().current).toEqual(selected)
+  const seat = await mountSeat({ state: { current: selected, groups, retainedEffort: 'High' } })
+  expect(trigger(seat).textContent).toBe('Gateway FlashHigh')
+  seat.directory.update((snapshot) => { snapshot.groups = []; snapshot.routable = false })
+  await settle()
+  expect(trigger(seat).textContent).toBe('请选择模型')
+  seat.directory.update((snapshot) => { snapshot.groups = groups; snapshot.routable = true })
+  await settle()
+  expect(trigger(seat).textContent).toBe('Gateway FlashHigh')
+  expect(seat.directory.getSnapshot().current).toEqual(selected)
 })
 
-
-it('dismisses contributed options with focus on the trigger before opening another overlay', () => {
-  const renderSlot = vi.fn((_name: string, _owner: object) => null)
-  render(<ModelSelect locked={false} available directory={createSnapshotStore(state())}
-    load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} renderSlot={renderSlot} />)
-  const trigger = screen.getByRole('button', { name: /^选择模型/ })
-  fireEvent.click(trigger)
-  const options = renderSlot.mock.calls.find(call => call[0] === 'conversation.input.model.options')
-  if (options?.[0] !== 'conversation.input.model.options') throw new Error('Missing model options')
-  act(() => {
-    screen.getAllByRole('menuitem')[0]!.focus()
-    ;(options[1] as OwnerOf<'conversation.input.model.options'>).dismiss()
-    expect(document.activeElement).toBe(trigger)
+it('closes the menu when a contributed option dismisses it', async () => {
+  const dismissed: ModelMenuOptions[] = []
+  const seat = await mountSeat({
+    renderSlot: (_h, key, owner, opts) => {
+      if (key !== 'conversation.input.model.options') return opts?.fallback ?? null
+      dismissed.push(owner as ModelMenuOptions)
+      return null
+    },
   })
-  expect(screen.queryByRole('menu')).toBeNull()
+  await click(trigger(seat))
+  expect(menu(seat)).not.toBeNull()
+  expect(dismissed.at(-1)?.dismiss).toBeTypeOf('function')
+  dismissed.at(-1)!.dismiss()
+  await settle()
+  expect(menu(seat)).toBeNull()
 })

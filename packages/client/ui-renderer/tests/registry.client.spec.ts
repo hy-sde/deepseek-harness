@@ -8,8 +8,14 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { StaleAuthorizationError } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ScopedStandardSourceBinding, SlotRendererHost } from '@deepseek-ai/dsh-client-ui-slots'
+import type {
+  ComposedProps, ScopedStandardSourceBinding, SlotRendererHost,
+} from '@deepseek-ai/dsh-client-ui-slots'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { UiSchema } from '@effect/ui'
 import { SlotRegistry } from '../src/client/registry.ts'
+import { componentProps } from '../src/client/props.ts'
 
 // Test-only slot keys (merged so the typed entries/spec faces accept them).
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -21,7 +27,26 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-const C = () => null
+/**
+ * Composed props a root-scope, store-less, locale-less entry receives: the
+ * 't.host' single and 't.rows' list slots declared above compose exactly these
+ * shares, so one stub accepts either registration.
+ */
+type StubProps = ComposedProps<'t.host', string, never, undefined, object>
+
+/** Stand-in entry component: the registry stores it verbatim; no spec asserts what it renders. */
+function makeComponent(name: string) {
+  return Html.component({
+    name,
+    props: componentProps<StubProps>(),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') })
+}
+
+const C = makeComponent('RegistryC')
+const componentA = makeComponent('RegistryReplacementA')
+const componentB = makeComponent('RegistryReplacementB')
 
 /**
  * Register/install/renderSlot through a type-erased view: the typed register
@@ -530,9 +555,7 @@ describe('declaration injection', () => {
     bench.erased.register({
       name: 'root', children: { 't.host': { kind: 'single', scope: 'root' } },
     }, C)
-    const componentA = (): null => null
-    const componentB = (): null => null
-    const mount = (name: string, component: FC<object>) => bench.ctx.plugin({
+    const mount = (name: string, component: typeof C) => bench.ctx.plugin({
       name,
       inject: ['slots'],
       apply: (ctx: Context) => { ctx.slots.inject('t.host', () => ctx.slots.register({ name: 't.host' }, component)) },

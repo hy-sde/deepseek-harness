@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, within } from '@testing-library/dom'
 import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
@@ -31,6 +33,10 @@ async function flush(): Promise<void> {
   await settle()
 }
 
+/** Empty native occupant for a seat these specs only count. */
+const StubEntry = Html.component({ name: 'directory-flow-spec-stub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 const HOLES = [
   'conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow',
 ] as const
@@ -55,7 +61,7 @@ async function bench() {
   const declare = () => slots.register({
     name: 'root',
     children: Object.fromEntries(HOLES.map(name => [name, { kind: 'single', scope: 'root' }])),
-  } as never, () => null)
+  } as never, StubEntry as never)
   return { ctx, slots, listDirectory, createDirectory, declare }
 }
 
@@ -95,7 +101,7 @@ describe('directory-picker-browse client half', () => {
     b.declare()
     // Foreign occupant in the LAST registered hole: the hero and sidebar
     // registrations already landed when the third one throws.
-    b.slots.register({ name: HOLES[2] } as never, () => null)
+    b.slots.register({ name: HOLES[2] } as never, StubEntry as never)
     const rejections: unknown[] = []
     const onUnhandled = (reason: unknown): void => { rejections.push(reason) }
     process.on('unhandledRejection', onUnhandled)
@@ -116,7 +122,7 @@ describe('directory-picker-browse client half', () => {
     b.declare()
     // Foreign occupant in the SECOND registered hole: the pair construction
     // throws after the outer injection installed its subscription.
-    b.slots.register({ name: HOLES[1] } as never, () => null)
+    b.slots.register({ name: HOLES[1] } as never, StubEntry as never)
     const rejections: unknown[] = []
     const onUnhandled = (reason: unknown): void => { rejections.push(reason) }
     process.on('unhandledRejection', onUnhandled)
@@ -127,7 +133,7 @@ describe('directory-picker-browse client half', () => {
       // throw from its orphaned subscription against the HERO hole; the
       // rollback leaves only the activation failure itself (cordis re-raises
       // the apply throw as a late rejection — installFailLoud's contract).
-      const disposeProbe = b.slots.register({ name: HOLES[0] } as never, () => null)
+      const disposeProbe = b.slots.register({ name: HOLES[0] } as never, StubEntry as never)
       await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
       expect(rejections.map(String).filter(text => text.includes(HOLES[0]))).toEqual([])
       disposeProbe()
@@ -146,7 +152,7 @@ describe('directory-picker-browse client half', () => {
       // The rival subscribes first, so synchronous declaration notifications
       // let it occupy the set before this provider's waiting injection runs.
       b.slots.inject(HOLES[0], () => b.slots.inject(HOLES[1], () => b.slots.inject(HOLES[2], function* () {
-        for (const hole of HOLES) yield b.slots.register({ name: hole } as never, () => null)
+        for (const hole of HOLES) yield b.slots.register({ name: hole } as never, StubEntry as never)
       })))
       await b.ctx.plugin({ inject: [...inject], apply }).await()
       b.declare()

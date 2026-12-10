@@ -5,6 +5,8 @@
  * projections read the product's real sections, its connection control is the
  * roster's Connection, and it survives a Loader rebuild of the declarer.
  */
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
@@ -14,11 +16,24 @@ import { SettingsRoot } from '../src/client/SettingsRoot.ts'
 import type { DesktopUpdatePresentation } from '../src/types.ts'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-general'
+/** Empty native component: the projection specs care about entry options, not what a view renders. */
+const EmptyEntry = Html.component({
+  name: 'SettingsSpecEmptyEntry', model: Schema.Struct({}), message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
 const SIDEBAR = '@deepseek-ai/dsh-client-ui-sidebar'
 const it = createClientTest({ roster: webApp })
 const withoutSettingsAccess = createClientTest({ roster: webApp }, { access: action => action !== 'settings/describe' })
 /** The whole roster's first boot pays the cold module transform of every plugin package. */
 const COLD_BOOT_TIMEOUT_MS = 60_000
+
+/**
+ * Register one entry with the view-less stub: these specs read the ledger, never the rendered view.
+ * @param c - the booted test client.
+ * @param options - the slot registration options under test.
+ */
+function register(c: TestClient, options: Record<string, unknown>): void {
+  c.ctx.slots.register(options as never, EmptyEntry as never)
+}
 
 function injectedOf(c: TestClient): SettingsRootInjected {
   const entry = c.ctx.slots.entries('sidebar.settings')[0]!
@@ -102,9 +117,9 @@ describe('ui-settings-general shell', () => {
     const { sections } = injectedOf(c).sources
     const product = sections.getSnapshot()
     expect(product.map(row => row.id)).toEqual(PRODUCT_SECTIONS)
-    c.ctx.slots.register({ name: 'settings.section', id: 'z', order: 1_000, label: 'Z' } as never, () => null)
+    register(c, { name: 'settings.section', id: 'z', order: 1_000, label: 'Z' })
     // No order and no label: both projection defaults apply, and order 0 sorts among the product rows.
-    c.ctx.slots.register({ name: 'settings.section', id: 'a' } as never, () => null)
+    register(c, { name: 'settings.section', id: 'a' })
     const rows = sections.getSnapshot()
     expect(rows.at(-1)).toEqual({ id: 'z', order: 1_000, label: 'Z' })
     expect(rows.find(row => row.id === 'a')).toEqual({ id: 'a', order: 0, label: '' })
@@ -113,7 +128,7 @@ describe('ui-settings-general shell', () => {
     expect(sections.getSnapshot()).toBe(rows)
     const listener = vi.fn()
     const off = sections.subscribe(listener)
-    c.ctx.slots.register({ name: 'settings.section', id: 'b', order: 1, label: 'B' } as never, () => null)
+    register(c, { name: 'settings.section', id: 'b', order: 1, label: 'B' })
     await Promise.resolve()
     expect(listener).toHaveBeenCalled()
     expect(sections.getSnapshot()).not.toBe(rows)
@@ -134,9 +149,9 @@ describe('ui-settings-general shell', () => {
     const c = await start()
     const { onboardingSteps } = injectedOf(c).sources
     expect(onboardingSteps.getSnapshot()).toEqual(PRODUCT_ONBOARDING)
-    c.ctx.slots.register({ name: 'settings.onboarding', id: 'credential', order: 0 } as never, () => null)
-    c.ctx.slots.register({ name: 'settings.onboarding', id: 'welcome', order: -100 } as never, () => null)
-    c.ctx.slots.register({ name: 'settings.onboarding', id: 'default-order' } as never, () => null)
+    register(c, { name: 'settings.onboarding', id: 'credential', order: 0 })
+    register(c, { name: 'settings.onboarding', id: 'welcome', order: -100 })
+    register(c, { name: 'settings.onboarding', id: 'default-order' })
     const steps = onboardingSteps.getSnapshot()
     expect(steps.filter(step => !PRODUCT_ONBOARDING.some(known => known.id === step.id))).toEqual([
       { id: 'welcome', order: -100 },
@@ -146,7 +161,7 @@ describe('ui-settings-general shell', () => {
     expect(onboardingSteps.getSnapshot()).toBe(steps)
     const listener = vi.fn()
     const off = onboardingSteps.subscribe(listener)
-    c.ctx.slots.register({ name: 'settings.onboarding', id: 'later', order: 10 } as never, () => null)
+    register(c, { name: 'settings.onboarding', id: 'later', order: 10 })
     await Promise.resolve()
     expect(listener).toHaveBeenCalledOnce()
     off()

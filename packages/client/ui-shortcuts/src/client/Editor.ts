@@ -1,5 +1,5 @@
 /** Inline physical-key recording and revision-aware command editing. */
-import { Command, Component, Mount, UiSchema } from '@effect/ui'
+import { Command, Mount, UiSchema } from '@effect/ui'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
 import { ShortcutKeys, focusWithoutRing, observeComposition } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -75,6 +75,7 @@ const Recorder = Mount.makeStream('ShortcutEditor.recorder', {
     platform: Schema.Literals(['macos', 'windows', 'linux']),
     desktopChords: Schema.Boolean,
     targetId: Schema.String,
+    ready: Schema.Boolean,
     recording: Schema.declare<Shortcuts['recording']>((value): value is Shortcuts['recording'] => typeof value === 'function'),
     describeBinding: Schema.declare<Shortcuts['describeBinding']>((value): value is Shortcuts['describeBinding'] => typeof value === 'function'),
   }),
@@ -86,6 +87,8 @@ const Recorder = Mount.makeStream('ShortcutEditor.recorder', {
   const held = new Set<string>()
   const document = node.ownerDocument
   const composition = observeComposition(document)
+  const focusWhenReady = (ready: boolean): void => { if (ready) focusWithoutRing(node as HTMLButtonElement) }
+  focusWhenReady(initial.ready)
   const reset = (): void => { pending = null; held.clear(); blocked = false; dead = false }
   const report = (reason: string): void => { Queue.offerUnsafe(queue, EditorMessage.Rejected({ reason })) }
   yield* Effect.acquireRelease(
@@ -164,7 +167,7 @@ const Recorder = Mount.makeStream('ShortcutEditor.recorder', {
     document.removeEventListener('focusin', focus, true)
     document.removeEventListener('compositionstart', blur, true)
   }))
-  yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next }))
+  yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next; focusWhenReady(next.ready) }))
 }))))
 
 const SaveCommand = Command.make('ShortcutEditor.save', {
@@ -177,13 +180,6 @@ const SaveCommand = Command.make('ShortcutEditor.save', {
   Effect.promise(() => edit(operation, revision as ShortcutRevision)).pipe(
     Effect.map(result => EditorMessage.Settled({ result, operation })),
   ))
-
-const FocusRecorder = Mount.make('ShortcutEditor.focus', { args: { ready: Schema.Boolean } }, (node, args, changes) => Effect.gen(function*() {
-  const focus = (ready: boolean): void => { if (ready) focusWithoutRing(node as HTMLButtonElement) }
-  focus(args.ready)
-  yield* Stream.runForEach(changes, next => Effect.sync(() => { focus(next.ready) }))
-  return Component.noop
-}))
 
 /**
  * Render one command's inline editor: reset, clear, physical recording, and revision review.
@@ -281,10 +277,10 @@ export const ShortcutEditor = Html.component({
               platform: props.platform,
               desktopChords,
               targetId: props.target.id,
+              ready: model.nativeReady,
               recording: props.recording,
               describeBinding: props.describeBinding,
             }))
-            .onMount(FocusRecorder({ ready: model.nativeReady }))
             .children(model.captured && model.message === ''
               ? ShortcutKeys(h, { keys: model.candidate === null ? [] : props.describeBinding(model.candidate).keys,
                 className: css.recorded })

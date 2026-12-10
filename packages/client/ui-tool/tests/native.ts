@@ -3,14 +3,25 @@ import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import type { View } from '@effect/ui'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ContextMenuPart } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   mountComponent, settle, type ComponentMount,
 } from '@deepseek-ai/dsh-client-test-runtime'
 
 export { settle } from '@deepseek-ai/dsh-client-test-runtime'
 
-/** A pure native builder: the component-level equivalent of a view function. */
-export type ViewBuilder<Props extends object> = (h: Html.H<never>, props: Props) => View.Content<never>
+/**
+ * A pure native builder: the component-level equivalent of a view function.
+ * The content requirement stays open because the views under test pull
+ * renderers from the mounted tree, whose requirement type is not `never`.
+ */
+export type ViewBuilder<Props extends object> = (h: Html.H<never>, props: Props) => View.Content<never, unknown>
+
+/** The props-independent part of a mount: all a cleanup list needs to release it. */
+export type MountHandle = Pick<ComponentMount<object>, 'container' | 'dispose'>
+
+/** File gesture for a direct fixture whose menu never opens: decorates nothing. */
+export const noFileGesture: ContextMenuPart = builder => builder
 
 /**
  * Wrap one pure builder as a mountable native component.
@@ -24,7 +35,7 @@ export function builderComponent<Props extends object>(name: string, build: View
     props: componentProps<Props>(),
     model: Schema.Null,
     message: Schema.Never,
-  }).make({ init: () => null, update: $ => $.model, view: h => build(h as Html.H<never>, h.props) })
+  }).make({ init: () => null, update: $ => $.model, view: h => build(h as Html.H<never>, h.props) as View.Content<never> })
 }
 
 /**

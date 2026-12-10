@@ -4,11 +4,11 @@
  * must neither scan the store nor re-emit message Nodes.
  */
 import { describe, expect, it } from 'vitest'
-import type { ChatConversationViewNode } from '../src/client/contract/chat-nodes.ts'
+import type { ChatConversationViewNode, ChatNode } from '../src/client/contract/chat-nodes.ts'
 import type { ChatNodeStore } from '../src/client/contract/snapshot.ts'
 import { SkillNameProjector } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 
-function viewNode(kind: string, seq: number, data: Record<string, unknown>): ChatConversationViewNode {
+function viewNode(kind: string, seq: number, data: Record<string, unknown>): ChatNode {
   return {
     key: `${kind}:${seq}`,
     kind,
@@ -18,7 +18,7 @@ function viewNode(kind: string, seq: number, data: Record<string, unknown>): Cha
     location: { kind: 'session' },
     visibility: 'visible',
     data: { kind, seq, time: seq, ...data },
-  }
+  } as ChatNode
 }
 const user = (seq: number, text: string) =>
   viewNode('user', seq, { content: [{ type: 'text', text }], source: { kind: 'user' } })
@@ -29,7 +29,7 @@ const instructions = (seq: number) =>
 const assistant = (seq: number, text = 'answer') => viewNode('assistant-step', seq, { text })
 
 function storeOf(nodes: readonly ChatConversationViewNode[]): ChatNodeStore & { valuesCalls: number } {
-  const byKey = new Map(nodes.map(node => [node.key, node]))
+  const byKey = new Map<string, ChatNode>(nodes.map(node => [node.key, node as ChatNode]))
   const store = {
     valuesCalls: 0,
     get: (key: string) => byKey.get(key),

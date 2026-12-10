@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -10,10 +10,10 @@ import { CHAT_READ_MAX_LINES, readCallLine, readCardModel } from '../src/client/
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { ReadRow, readToolview } from '../src/client/tool/toolviews/read-row.ts'
-import { allText, button, click, findText, mountView } from './native.ts'
+import { ReadRow, readToolview, type ReadRowProps } from '../src/client/tool/toolviews/read-row.ts'
+import { allText, button, click, findText, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -79,7 +79,7 @@ type ViewBlock = StartedToolCall | ToolResultNode
 
 function ownerProps(block: ViewBlock): GenericToolCardProps {
   return {
-    getFileTriggerProps: () => (builder: unknown) => builder,
+    getFileTriggerProps: () => noFileGesture,
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     callId: 'c1', toolName: 'read',
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
@@ -89,7 +89,7 @@ function ownerProps(block: ViewBlock): GenericToolCardProps {
 
 async function mountGeneric(props: GenericToolCardProps) {
   const mount = await mountView('GenericToolCardHarness', (h, p: GenericToolCardProps) => GenericToolCard(h, p), props)
-  mounts.push(mount as never)
+  mounts.push(mount)
   return mount
 }
 
@@ -191,7 +191,7 @@ describe('readCallLine', () => {
 
 describe('GenericToolCard read body', () => {
   /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = async (view: ComponentMount) => {
+  const toggleRow = async (view: MountHandle) => {
     click(view.container.querySelector('[data-expandable]'))
     await settle()
   }
@@ -213,7 +213,7 @@ describe('GenericToolCard read body', () => {
       callId: 'c1', toolName: 'echo', phase: 'result' as const, block: settled({
         call: { name: 'echo', argsRaw: '{"text":"x"}' }, meta: undefined,
       }), openFile: vi.fn(), loadImage: vi.fn(() => Promise.reject(new Error('not used'))), t,
-      getFileTriggerProps: () => (builder: unknown) => builder,
+      getFileTriggerProps: () => noFileGesture,
     })
     await toggleRow(view)
     expect(view.container.querySelector('[data-read]')).toBeNull()
@@ -226,14 +226,14 @@ describe('GenericToolCard read body', () => {
 })
 
 describe('ReadRow keyed toolview', () => {
-  const rowProps = (block: ViewBlock, openFile = vi.fn()): Parameters<typeof ReadRow>[0] => ({
+  const rowProps = (block: ViewBlock, openFile = vi.fn()): ReadRowProps => ({
     callId: 'c1', toolName: 'read',
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile,
-    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     sessionId: SID,
     t,
-  } as unknown as Parameters<typeof ReadRow>[0])
+  } as unknown as ReadRowProps)
 
   async function mountRow(block: ViewBlock, openFile?: Mock) {
     const props = rowProps(block, openFile)
@@ -243,7 +243,7 @@ describe('ReadRow keyed toolview', () => {
   }
 
   /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = async (view: ComponentMount) => {
+  const toggleRow = async (view: MountHandle) => {
     click(view.container.querySelector('[data-expandable]'))
     await settle()
   }

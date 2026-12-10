@@ -11,7 +11,8 @@ import { readCallLine, readCardModel } from '../models/read-card-model.ts'
 import { readFamilyRow } from './read-family-row.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
-type ReadRowProps = ToolCallViewProps & ToolFileInjected & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the file read row. */
+export type ReadRowProps = ToolCallViewProps & ToolFileInjected & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 /**
  * Lets users expand a completed read result and open its reported path at the

@@ -71,13 +71,13 @@ const t = (key: string, values?: Record<string, unknown>) => {
 }
 
 const mounts: NativeMount[] = []
-function mount(component: Parameters<typeof mountNative>[0], props: Record<string, unknown>): NativeMount {
-  const mounted = mountNative(component, props)
+async function mount(component: object, props: object): Promise<NativeMount> {
+  const mounted = await mountNative(component, props)
   mounts.push(mounted)
   return mounted
 }
-afterEach(() => {
-  for (const mounted of mounts.splice(0).reverse()) mounted.dispose()
+afterEach(async () => {
+  for (const mounted of mounts.splice(0).reverse()) await mounted.dispose()
   document.body.replaceChildren()
 })
 
@@ -90,8 +90,8 @@ const compactionNode = {
 } as const
 
 describe('RunningWhaleTail', () => {
-  it('renders the static whale indicator', () => {
-    const { container } = mount(RunningWhaleTail, {})
+  it('renders the static whale indicator', async () => {
+    const { container } = await mount(RunningWhaleTail, {})
     const root = container.querySelector(`.${cssWhale.runningIcon}`)
     expect(root?.getAttribute('aria-hidden')).toBe('true')
     expect(container.querySelector(`.${cssWhale.runningWhaleAnimated}`)).not.toBeNull()
@@ -100,8 +100,8 @@ describe('RunningWhaleTail', () => {
 })
 
 describe('AgentGraphItem', () => {
-  it('renders the disabled marker for an active projection', () => {
-    const { container } = mount(AgentGraphItem, { graph: { status: 'active', work: [{}, {}] }, t })
+  it('renders the disabled marker for an active projection', async () => {
+    const { container } = await mount(AgentGraphItem, { graph: { status: 'active', work: [{}, {}] }, t })
     const button = container.querySelector(`.${cssMia.compactionButton}[data-agent-graph-item]`)
     expect(button?.getAttribute('data-agent-graph-status')).toBe('active')
     expect(button?.getAttribute('disabled')).toBe('true')
@@ -109,15 +109,15 @@ describe('AgentGraphItem', () => {
     expect(text(container)).toContain('active')
   })
 
-  it('renders nothing when no graph item resolves', () => {
-    const { container } = mount(AgentGraphItem, { graph: undefined, t })
+  it('renders nothing when no graph item resolves', async () => {
+    const { container } = await mount(AgentGraphItem, { graph: undefined, t })
     expect(container.querySelector('[data-agent-graph-item]')).toBeNull()
   })
 })
 
 describe('CommandStatusRow', () => {
   it('toggles the settled body open and shows the error state', async () => {
-    const { container } = mount(CommandStatusRow, {
+    const { container } = await mount(CommandStatusRow, {
       title: 'Compact context', state: 'ok', summary: 'Compacted 4 inputs', body: 'Full command output', t,
     })
     expect(container.querySelector('[data-disclosure-row]')?.getAttribute('aria-expanded')).toBe('false')
@@ -128,8 +128,8 @@ describe('CommandStatusRow', () => {
     expect(text(container)).toContain('Full command output')
   })
 
-  it('keeps a running row non-expandable and announces failure', () => {
-    const { container } = mount(CommandStatusRow, {
+  it('keeps a running row non-expandable and announces failure', async () => {
+    const { container } = await mount(CommandStatusRow, {
       title: 'Compact context', state: 'running', summary: 'Working', body: null, t,
     })
     expect(container.querySelector('[data-disclosure-row]')?.getAttribute('data-expandable')).toBeNull()
@@ -141,7 +141,7 @@ describe('CommandStatusRow', () => {
 describe('CompactionItem', () => {
   it('opens the summarized checkpoint and settles', async () => {
     const openCompaction = vi.fn(async () => null)
-    const { container } = mount(CompactionItem, { node: compactionNode, openCompaction, t })
+    const { container } = await mount(CompactionItem, { node: compactionNode, openCompaction, t })
     const button = container.querySelector(`.${cssMia.compactionButton}`)
     expect(button?.getAttribute('data-compaction-seq')).toBe('7')
     click(button)
@@ -152,7 +152,7 @@ describe('CompactionItem', () => {
   })
 
   it('renders the failure paragraph when the opener rejects', async () => {
-    const { container } = mount(CompactionItem, {
+    const { container } = await mount(CompactionItem, {
       node: compactionNode,
       openCompaction: async () => { throw new Error('Sidebar unavailable') },
       t,
@@ -164,8 +164,8 @@ describe('CompactionItem', () => {
 })
 
 describe('Command cards', () => {
-  it('derives generic card state from the command outcome', () => {
-    const { container } = mount(GenericCommandCard, {
+  it('derives generic card state from the command outcome', async () => {
+    const { container } = await mount(GenericCommandCard, {
       node: { seq: 3, name: 'compact-context', outcome: { kind: 'ok', text: 'Compacted 4 inputs' } }, t,
     })
     expect(text(container)).toContain('compact-context')
@@ -173,8 +173,8 @@ describe('Command cards', () => {
     expect(text(container)).toContain('Compacted 4 inputs')
   })
 
-  it('mounts the compaction marker when a summary is folded in', () => {
-    const { container } = mount(CompactionCommandCard, {
+  it('mounts the compaction marker when a summary is folded in', async () => {
+    const { container } = await mount(CompactionCommandCard, {
       node: { seq: 5, name: 'compact-context', outcome: { kind: 'ok', text: 'Compacted' } },
       compaction: compactionNode,
       t,
@@ -190,9 +190,9 @@ describe('TurnProcessNodeView', () => {
   }
   const node = { location: { kind: 'step', turn }, data: { turn: 2, messageCount: 3, toolCallCount: 1, subagentCount: 0 } }
 
-  it('reports the elapsed label and collapse face', () => {
+  it('reports the elapsed label and collapse face', async () => {
     const setOpen = vi.fn()
-    const { container } = mount(TurnProcessNodeView, {
+    const { container } = await mount(TurnProcessNodeView, {
       node,
       turnProcess: { foldable: true, open: true, hasContent: true, setOpen },
       t,
@@ -204,8 +204,8 @@ describe('TurnProcessNodeView', () => {
     expect(setOpen).toHaveBeenCalledWith(false)
   })
 
-  it('announces stopped turns', () => {
-    const { container } = mount(TurnProcessNodeView, {
+  it('announces stopped turns', async () => {
+    const { container } = await mount(TurnProcessNodeView, {
       node: {
         ...node,
         location: { kind: 'step', turn: { ...turn, end: { time: 91000, data: { reason: { kind: 'aborted' } } } } },
@@ -218,14 +218,14 @@ describe('TurnProcessNodeView', () => {
 })
 
 describe('MessageIconActions', () => {
-  it('shows the clock and a copy control', () => {
-    const { container } = mount(MessageIconActions, { text: 'hi', time: Date.now(), clock: 'start', t })
+  it('shows the clock and a copy control', async () => {
+    const { container } = await mount(MessageIconActions, { text: 'hi', time: Date.now(), clock: 'start', t })
     expect(container.querySelectorAll('button').length).toBe(1)
     expect(container.querySelector('[data-clock="start"]')).not.toBeNull()
   })
 
-  it('exposes branch availability without disabling hover', () => {
-    const { container } = mount(MessageIconActions, {
+  it('exposes branch availability without disabling hover', async () => {
+    const { container } = await mount(MessageIconActions, {
       text: 'hi', clock: 'end', onBranch: () => {}, branchUnavailable: true, t,
     })
     const branch = container.querySelector('[aria-label="Branch"]')
@@ -241,7 +241,7 @@ describe('TurnUsagePanel', () => {
       totalTokens: 1234, uncachedInputTokens: 100, cacheReadTokens: 200,
       cacheWriteTokens: 0, outputTokens: 934,
     }
-    const { container } = mount(TurnUsagePanel, { usage, t })
+    const { container } = await mount(TurnUsagePanel, { usage, t })
     expect(container.querySelector(`.${cssUsage.trigger}`)).not.toBeNull()
     click(container.querySelector(`.${cssUsage.trigger}`))
     await settle(80)
@@ -254,7 +254,7 @@ describe('TurnUsagePanel', () => {
 
 describe('ReasoningRow', () => {
   it('opens the complete reasoning text in place', async () => {
-    const { container } = mount(ReasoningRow, {
+    const { container } = await mount(ReasoningRow, {
       text: 'first line\nsecond line', running: false, reset: Atom.make(0), preview: true,
       body: () => 'Complete reasoning body', t,
     })

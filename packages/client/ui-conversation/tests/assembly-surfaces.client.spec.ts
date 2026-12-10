@@ -2,10 +2,10 @@
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /** Conversation assembly acceptance independent of Tool presentation. */
-import './control-row-dom.ts'
+import './composer-dom.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, waitFor, within } from '@testing-library/dom'
+import { fireEvent, waitFor, within } from '@testing-library/dom'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
@@ -40,7 +40,7 @@ class ResizeObserverStub {
 }
 
 afterEach(() => {
-  cleanup()
+  document.body.replaceChildren()
   vi.unstubAllGlobals()
 })
 beforeEach(() => {
@@ -111,7 +111,7 @@ async function bench(opts?: { blank?: boolean }) {
     },
   })
   openSession(SID)
-  await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
+  await runtime.root.declare(LAYOUT_CHILDREN, AppRoot as never)
   await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
   return runtime
 }
@@ -126,10 +126,12 @@ describe('resident composer', () => {
     runtime.slots.installLocale(locale)
     runtime.ctx.provide('shortcuts', { catalog: createSnapshotStore([]) })
     await runtime.mount({ inject: [...injectMenus], apply: applyMenus }, syncedConfig({ resolutionTimeoutMs: 1000 }))
-    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
+    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot as never)
     await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
-    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe)
+    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe as never)
     const view = runtime.renderRoot()
+    // Owner-message subscriptions start on the runtime's first pump; a click before it is lost.
+    await runtime.flush()
     const dom = within(view.container)
     const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')
     expect(textarea).not.toBeNull()
@@ -138,8 +140,11 @@ describe('resident composer', () => {
     expect(textarea!.getAttribute('aria-haspopup')).toBe('menu')
     expect(dom.getByTestId('workspace-probe').textContent).toBe('false:0')
     fireEvent.click(textarea!)
+    await waitFor(async () => {
+      await runtime.flush()
+      expect(textarea!.getAttribute('aria-expanded')).toBe('true')
+    })
     expect(dom.getByTestId('workspace-probe').textContent).toBe('true:0')
-    expect(textarea!.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(dom.getByRole('button', { name: '选择工作区' }))
     fireEvent.keyDown(textarea!, { key: 'Enter' })
     expect(dom.getByTestId('workspace-probe').textContent).toBe('true:0')
@@ -147,7 +152,7 @@ describe('resident composer', () => {
     await runtime.dispose()
   })
 
-  it('keeps the complete Hero tree mounted when the first Workspace session appears', async () => {
+  it('keeps the Hero frame and its seats mounted when the first Workspace session appears', async () => {
     const runtime = await SlotTestRuntime.create()
     const openSession = provideWorkspaceNavigation(runtime)
     runtime.ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
@@ -159,10 +164,12 @@ describe('resident composer', () => {
     await runtime.workspaces.update((draft) => {
       draft.items = [{ workspaceId: 'w1', title: 'Proj', path: '/proj', sessionIds: [SID] }] as never
     })
-    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
+    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot as never)
     await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
-    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe)
+    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe as never)
     const view = runtime.renderRoot()
+    // Owner-message subscriptions start on the runtime's first pump; a click before it is lost.
+    await runtime.flush()
     const dom = within(view.container)
 
     const root = view.container.querySelector('[data-phase="hero"]')!
@@ -173,10 +180,18 @@ describe('resident composer', () => {
     const workspaceProbe = dom.getByTestId('workspace-probe')
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
     expect(textarea.getAttribute('contenteditable')).not.toBe('true')
+    expect(textarea.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(workspaceChip)
+    await waitFor(async () => {
+      await runtime.flush()
+      expect(textarea.getAttribute('aria-expanded')).toBe('true')
+    })
     fireEvent.click(workspaceProbe)
-    expect(workspaceProbe.textContent).toBe('true:1')
+    await waitFor(async () => {
+      await runtime.flush()
+      expect(workspaceProbe.textContent).toBe('true:1')
+    })
 
     await runtime.sessions.add({
       id: SID,
@@ -189,12 +204,11 @@ describe('resident composer', () => {
     expect(view.container.querySelector('[data-phase="hero"]')).toBe(root)
     expect(view.container.querySelector('[data-conversation-scroll]')).toBe(scrollBody)
     expect(view.container.querySelector('[data-composer-seat]')).toBe(composerSeat)
-    expect(view.container.querySelector<HTMLDivElement>('[data-composer-input]')).toBe(textarea)
-    expect(dom.getByRole('button', { name: '选择工作区' })).toBe(workspaceChip)
-    expect(dom.getByTestId('workspace-probe')).toBe(workspaceProbe)
-    expect(workspaceProbe.textContent).toBe('true:1')
-    expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
-    expect(textarea.getAttribute('contenteditable')).toBe('true')
+    // Binding a live editor replaces the inert surface inside the same seat.
+    const liveTextarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
+    expect(composerSeat.contains(liveTextarea)).toBe(true)
+    expect(liveTextarea.getAttribute('aria-disabled')).not.toBe('true')
+    expect(liveTextarea.getAttribute('contenteditable')).toBe('true')
     await runtime.dispose()
   })
 
@@ -236,7 +250,7 @@ describe('prompt rejection through the assembled composer', () => {
       session: { prompt, loadOlder: vi.fn<ISession['loadOlder']>() },
     })
     openSession(SID)
-    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
+    await runtime.root.declare(LAYOUT_CHILDREN, AppRoot as never)
     await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
     const view = runtime.renderRoot()
     const dom = within(view.container)

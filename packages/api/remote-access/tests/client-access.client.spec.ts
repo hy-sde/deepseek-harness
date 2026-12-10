@@ -233,7 +233,7 @@ async function mounted(initial?: Baseline): Promise<{
   return {
     ctx,
     stream: () => stream as FakeAccessStream,
-    global: action => root?.keyedHooks?.['remoteAccess']?.(action),
+    global: action => root?.keyedSources?.['remoteAccess']?.(action),
     follow,
     mount: remote.$mount,
     unmount,

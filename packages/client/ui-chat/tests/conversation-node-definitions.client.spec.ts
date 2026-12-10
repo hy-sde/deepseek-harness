@@ -1135,9 +1135,7 @@ describe('built-in conversation node Definitions', () => {
       }),
     ])
     const assistants = snapshot(value).nodes.values()
-      .filter((candidate): candidate is ChatConversationViewNode & { data: AssistantChatData } => (
-        candidate.kind === 'assistant-step'
-      ))
+      .filter((candidate): candidate is ChatNode<'assistant-step'> => candidate.kind === 'assistant-step')
     const first = assistants.find(candidate => candidate.data.turn === 1)
     const second = assistants.find(candidate => candidate.data.turn === 2)
     if (first === undefined || second === undefined) throw new Error('Assistant fixtures are unavailable')

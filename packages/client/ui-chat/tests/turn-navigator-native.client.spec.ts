@@ -26,8 +26,8 @@ beforeEach(() => {
   height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 100 })
 })
-afterEach(() => {
-  mounted?.dispose()
+afterEach(async () => {
+  await mounted?.dispose()
   mounted = undefined
   if (height === undefined) delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
   else Object.defineProperty(HTMLElement.prototype, 'clientHeight', height)
@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('TurnNavigator', () => {
   it('renders a virtual window and follows the active turn', async () => {
-    mounted = mountNative(TurnNavigator, { items, activeTurn: 50, busyTurn: 50, onNavigate: () => {}, t })
+    mounted = await mountNative(TurnNavigator, { items, activeTurn: 50, busyTurn: 50, onNavigate: () => {}, t })
     await settle()
     const marks = [...mounted.container.querySelectorAll<HTMLElement>(`.${css.mark}`)]
     expect(marks.length).toBeGreaterThan(0)
@@ -46,14 +46,13 @@ describe('TurnNavigator', () => {
     expect(indexes).toContain(50)
     expect(mounted.container.querySelector(`.${css.markActive}`)?.getAttribute('aria-current')).toBe('true')
     expect(mounted.container.querySelector(`.${css.markBusy}`)?.getAttribute('aria-busy')).toBe('true')
-    const scroller = mounted.container.querySelector(`.${css.scroller}`)
-    expect(scroller?.classList.contains(css.fadeTop)).toBe(true)
-    expect(scroller?.classList.contains(css.fadeBottom)).toBe(true)
+    expect(mounted.container.querySelector(`.${css.scroller}.${css.fadeTop}`)).not.toBeNull()
+    expect(mounted.container.querySelector(`.${css.scroller}.${css.fadeBottom}`)).not.toBeNull()
   })
 
   it('shows pointer previews and dispatches the clicked turn', async () => {
     const onNavigate = vi.fn()
-    mounted = mountNative(TurnNavigator, { items, activeTurn: 1, busyTurn: null, onNavigate, t })
+    mounted = await mountNative(TurnNavigator, { items, activeTurn: 1, busyTurn: null, onNavigate, t })
     await settle()
     const mark = mounted.container.querySelector<HTMLElement>('[data-index="3"]')
     mark?.focus()
@@ -66,13 +65,13 @@ describe('TurnNavigator', () => {
     expect(mounted.container.querySelector('[role=tooltip]')).toBeNull()
   })
 
-  it('renders no rail for fewer than two turns', () => {
-    mounted = mountNative(TurnNavigator, { items: items.slice(0, 1), activeTurn: null, busyTurn: null, onNavigate: () => {}, t })
+  it('renders no rail for fewer than two turns', async () => {
+    mounted = await mountNative(TurnNavigator, { items: items.slice(0, 1), activeTurn: null, busyTurn: null, onNavigate: () => {}, t })
     expect(mounted.container.querySelector(`.${css.frame}`)).toBeNull()
   })
 
   it('marks unloaded turns as history jumps', async () => {
-    mounted = mountNative(TurnNavigator, {
+    mounted = await mountNative(TurnNavigator, {
       items: [
         { turn: 1, prompt: '', response: '', anchor: { kind: 'unloaded', seq: SessionSeq(10) } },
         { turn: 2, prompt: '', response: '', anchor: { kind: 'loaded', key: 'k' } },

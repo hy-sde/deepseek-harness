@@ -1,9 +1,10 @@
 /**
  * Settled rows the user cleared from the background-jobs section, whether the
- * user opened or folded the settled rows, and which of the section's two
- * groups the user unfolded past their row limit. The registration declares it
- * as an exclusive store, so each Session keeps its own while its scope is
- * retained, across hiding and showing the panel.
+ * user opened or folded the settled rows, which of the section's two groups
+ * the user unfolded past their row limit, which row holds the section's one
+ * kill affordance, and which row's output panel is open. The registration
+ * declares it as an exclusive store, so each Session keeps its own while its
+ * scope is retained, across hiding and showing the panel.
  */
 
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
@@ -21,6 +22,8 @@ export interface JobsSectionState {
   unfolded: Record<JobGroup, boolean>
   /** Expanded observable row key, or null when every row is collapsed. */
   expandedKey: string | null
+  /** Row key holding the section's one kill affordance, so arming a row disarms any other. */
+  killKey: string | null
 }
 
 /** The jobs section store's write set. */
@@ -29,6 +32,7 @@ type JobsSectionActions = {
   settledOpened: (draft: JobsSectionState, open: boolean) => void
   unfoldedSet: (draft: JobsSectionState, group: JobGroup, unfolded: boolean) => void
   expandedKey: (draft: JobsSectionState, key: string | null) => void
+  killArmed: (draft: JobsSectionState, key: string | null) => void
 }
 
 /** The jobs section's shared store handle type. */
@@ -40,7 +44,9 @@ export type JobsSectionStore = EngineStoreHandle<JobsSectionState, JobsSectionAc
  */
 export function createJobsSectionStore(): JobsSectionStore {
   return defineStore({
-    init: (): JobsSectionState => ({ cleared: {}, settledOpen: null, unfolded: { live: false, settled: false }, expandedKey: null }),
+    init: (): JobsSectionState => ({
+      cleared: {}, settledOpen: null, unfolded: { live: false, settled: false }, expandedKey: null, killKey: null,
+    }),
     actions: {
       /**
        * Hide settled rows from the section; the registry keeps their records.
@@ -76,6 +82,14 @@ export function createJobsSectionStore(): JobsSectionStore {
        */
       expandedKey: (d, key: string | null) => {
         d.expandedKey = key
+      },
+      /**
+       * Record which row holds the section's kill affordance, releasing any other row.
+       * @param d - draft state.
+       * @param key - row key that now owns the affordance, or null for none.
+       */
+      killArmed: (d, key: string | null) => {
+        d.killKey = key
       },
     },
   })

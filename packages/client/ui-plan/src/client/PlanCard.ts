@@ -97,7 +97,7 @@ export const PlanCards = Html.component({
         .attr('aria-label', t('preview.openNamed', { title: plan.title }))
         .on('click', () => { openPlan(plan.callId); return undefined })
         .children(
-          h.span.class(css.cardIcon).children(FileTypeIcon(h, { props: { kind: 'markdown', size: 20 } })),
+          h.span.class(css.cardIcon).children(FileTypeIcon(h, { key: plan.callId, props: { kind: 'markdown', size: 20 } })),
           h.span.class(css.cardDetails).children(
             h.span.class(css.cardTitle).children(plan.title),
             h.span.class(css.cardDescription).children(t('preview.document')),

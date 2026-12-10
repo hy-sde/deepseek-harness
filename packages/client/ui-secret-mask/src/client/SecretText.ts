@@ -13,7 +13,8 @@ const EYE_PATH = `${EYE_CONTOUR}M10 8C10 9.1 9.1 10 8 10C6.9 10 6 9.1 6 8C6 6.9 
 const EYE_OFF_PATH = `${EYE_CONTOUR}M2.5 2.5L13.5 13.5`
 const MASK_RUNS = new RegExp(`(\\${MASK}+)`, 'u')
 
-type SecretTextProps = ComposedProps<'conversation.user.text.node', 'secret', never, undefined, object, never, typeof NS>
+/** Props the masked credential renderer reads: its text node, original value, interactivity, and locale seat. */
+export type SecretTextProps = ComposedProps<'conversation.user.text.node', 'secret', never, undefined, object, never, typeof NS>
 
 /**
  * Draw one credential masked; interactive text adds a control that reveals or hides this value.

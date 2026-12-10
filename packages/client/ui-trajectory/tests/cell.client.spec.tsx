@@ -1,27 +1,26 @@
 // @vitest-environment jsdom
 /**
  * TrajectoryCell presentation: kind tags, ellipsis-hosting text, Message
- * metric columns, own-duration formatting, and selected ring.
+ * metric columns, own-duration formatting, and selected ring marker.
  */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+import { describe, expect, it } from 'vitest'
+import { within } from '@testing-library/dom'
+import type { TrajectoryCellViewProps } from '../src/client/TrajectoryCell.ts'
 import {
   formatElapsedSeconds as formatElapsedSecondsWithLocale,
-  TrajectoryCell as LocalizedTrajectoryCell,
+  TrajectoryCell,
   type TrajectoryCellKind,
 } from '../src/client/TrajectoryCell.ts'
 import { formatDurationMillis as formatDurationMillisWithLocale } from '../src/client/trajectory-record.ts'
 import { t } from './locale.client.ts'
+import { mountView } from './native-mount.client.ts'
 
 const formatDurationMillis = (value: number | null) => formatDurationMillisWithLocale(value, t)
 const formatElapsedSeconds = (value: number | null) => formatElapsedSecondsWithLocale(value, t)
 
-function TrajectoryCell(props: Omit<ComponentProps<typeof LocalizedTrajectoryCell>, 't'>) {
-  return <LocalizedTrajectoryCell {...props} t={t} />
+function mountCell(props: Omit<TrajectoryCellViewProps, 't'>) {
+  return mountView<TrajectoryCellViewProps>({ ...props, t }, (h, cellProps) => TrajectoryCell(h, cellProps))
 }
-
-afterEach(cleanup)
 
 describe('formatDurationMillis', () => {
   it('formats exact millisecond labels with thousands separators', () => {
@@ -51,62 +50,59 @@ describe('formatElapsedSeconds', () => {
 })
 
 describe('TrajectoryCell', () => {
-  it('renders index, kind tag, text, and time for a Tool row', () => {
-    render(
-      <TrajectoryCell
-        index={6}
-        kind="tool"
-        text="bash · Read src/index.ts"
-        timeSeconds={5}
-      />,
-    )
-    expect(screen.getByText('#6')).toBeTruthy()
-    expect(screen.getByText('TOOL')).toBeTruthy()
-    expect(screen.getByText('bash · Read src/index.ts')).toBeTruthy()
-    expect(screen.getByText('5,000 ms')).toBeTruthy()
+  it('renders index, kind tag, text, and time for a Tool row', async () => {
+    const view = await mountCell({
+      index: 6,
+      kind: 'tool',
+      text: 'bash · Read src/index.ts',
+      timeSeconds: 5,
+    })
+    const ui = within(view.container)
+    expect(ui.getByText('#6')).toBeTruthy()
+    expect(ui.getByText('TOOL')).toBeTruthy()
+    expect(ui.getByText('bash · Read src/index.ts')).toBeTruthy()
+    expect(ui.getByText('5,000 ms')).toBeTruthy()
   })
 
-  it('Message rows expose Input / Output / Think metric columns before time', () => {
-    const { container } = render(
-      <TrajectoryCell
-        index={3}
-        kind="message"
-        text="Let me now read the actual source files to understa..."
-        timeSeconds={235.2}
-        input={136}
-        output={381}
-        think={155}
-      />,
-    )
-    expect(screen.getByText('Message')).toBeTruthy()
-    expect(screen.getByText('136')).toBeTruthy()
-    expect(screen.getByText('381')).toBeTruthy()
-    expect(screen.getByText('155')).toBeTruthy()
-    expect(screen.getByText('235,200 ms')).toBeTruthy()
-    const texts = [...container.querySelectorAll('span')].map(el => el.textContent)
+  it('Message rows expose Input / Output / Think metric columns before time', async () => {
+    const view = await mountCell({
+      index: 3,
+      kind: 'message',
+      text: 'Let me now read the actual source files to understa...',
+      timeSeconds: 235.2,
+      input: 136,
+      output: 381,
+      think: 155,
+    })
+    const ui = within(view.container)
+    expect(ui.getByText('Message')).toBeTruthy()
+    expect(ui.getByText('136')).toBeTruthy()
+    expect(ui.getByText('381')).toBeTruthy()
+    expect(ui.getByText('155')).toBeTruthy()
+    expect(ui.getByText('235,200 ms')).toBeTruthy()
+    const texts = [...view.container.querySelectorAll('span')].map(el => el.textContent)
     expect(texts.indexOf('136')).toBeLessThan(texts.indexOf('381'))
     expect(texts.indexOf('381')).toBeLessThan(texts.indexOf('155'))
     expect(texts.indexOf('155')).toBeLessThan(texts.indexOf('235,200 ms'))
   })
 
-  it('selected marks the row for the brand-primary inset ring', () => {
-    const { container } = render(
-      <TrajectoryCell index={15} kind="message" text="pictur..." timeSeconds={123.6} selected />,
-    )
-    expect(container.firstElementChild?.getAttribute('data-selected')).toBe('true')
+  it('selected marks the row for the brand-primary inset ring', async () => {
+    const view = await mountCell({ index: 15, kind: 'message', text: 'pictur...', timeSeconds: 123.6, selected: true })
+    expect(view.container.firstElementChild?.hasAttribute('data-selected')).toBe(true)
   })
 
   it.each([
     ['user', 'USER'],
     ['tool', 'TOOL'],
-  ] as const)('kind %s shows the %s tag and no metric columns', (kind: TrajectoryCellKind, label: string) => {
-    const { container } = render(
-      <TrajectoryCell index={1} kind={kind} text="summary" timeSeconds={kind === 'user' ? 0 : null} input={1} output={2} think={3} />,
-    )
-    expect(screen.getByText(label)).toBeTruthy()
-    expect(container.querySelector('[data-kind]')?.getAttribute('data-kind')).toBe(kind)
-    expect(screen.queryByText('1')).toBeNull()
-    expect(screen.queryByText('2')).toBeNull()
-    expect(screen.queryByText('3')).toBeNull()
+  ] as const)('kind %s shows the %s tag and no metric columns', async (kind: TrajectoryCellKind, label: string) => {
+    const view = await mountCell({
+      index: 1, kind, text: 'summary', timeSeconds: kind === 'user' ? 0 : null, input: 1, output: 2, think: 3,
+    })
+    const ui = within(view.container)
+    expect(ui.getByText(label)).toBeTruthy()
+    expect(view.container.querySelector('[data-kind]')?.getAttribute('data-kind')).toBe(kind)
+    expect(ui.queryByText('1')).toBeNull()
+    expect(ui.queryByText('2')).toBeNull()
+    expect(ui.queryByText('3')).toBeNull()
   })
 })

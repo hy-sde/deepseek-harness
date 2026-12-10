@@ -15,14 +15,14 @@ const t = (key: string, values?: Record<string, unknown>) => {
 }
 
 let mounted: NativeMount | undefined
-afterEach(() => {
-  mounted?.dispose()
+afterEach(async () => {
+  await mounted?.dispose()
   mounted = undefined
   document.body.replaceChildren()
 })
 
-function render(content: Record<string, unknown>, interactive = true) {
-  mounted = mountNative(UserContent, {
+async function render(content: Record<string, unknown>, interactive = true) {
+  mounted = await mountNative(UserContent, {
     content,
     loadImage: () => undefined,
     facts: {},
@@ -40,7 +40,7 @@ function render(content: Record<string, unknown>, interactive = true) {
 
 describe('UserContent', () => {
   it('renders text, files, and the reference summary', async () => {
-    const view = render({
+    const view = await render({
       text: 'hello there',
       attachments: [{ type: 'file', file: { name: 'report.pdf', bytes: 2048 } }],
       extraBlocks: [],
@@ -55,7 +55,7 @@ describe('UserContent', () => {
   })
 
   it('renders each image through the dedicated slot and marks multiple images compact', async () => {
-    const view = render({
+    const view = await render({
       text: '',
       attachments: [
         { type: 'image', image: { preview: { url: 'blob:a' } } },
@@ -69,7 +69,7 @@ describe('UserContent', () => {
   })
 
   it('renders unknown blocks through the JSON disclosure', async () => {
-    const view = render({ text: 'body', attachments: [], extraBlocks: [{ weird: true }] })
+    const view = await render({ text: 'body', attachments: [], extraBlocks: [{ weird: true }] })
     await settle()
     expect(text(view.container)).toContain('Extra block')
     expect(text(view.container)).toContain('body')

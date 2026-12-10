@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** ToolCallTree-owned root/subcall markers and keyed Tool dispatch. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { Atom } from 'effect/reactivity'
 import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -21,6 +21,12 @@ afterEach(async () => {
 
 const t: ToolTreeProps['t'] = makeTranslate(zh, commonZh)
 
+/**
+ * Direct-mount props: the mount binds observable standard data to atoms, and
+ * these fixtures exercise the tree against the Host home fact alone.
+ */
+type DirectTreeProps = Omit<ToolTreeProps, 'sources'> & { sources: Pick<ToolTreeProps['sources'], 'hostInfo'> }
+
 /** Stand-in for the renderer's keyed outlet: one keyed child per dispatched call. */
 const SlotContent = Html.component({
   name: 'SlotContentStub',
@@ -39,13 +45,13 @@ function props(
   block: ToolCallBlock,
   home?: string,
   owners?: ToolCallOwnerProps[],
-  overrides: Partial<ToolTreeProps> = {},
-): ToolTreeProps {
+  overrides: Partial<DirectTreeProps> = {},
+): DirectTreeProps {
   const renderSlot = ((h: never, _key: string, owner: ToolCallOwnerProps, options?: { fallback?: unknown }) => {
     owners?.push(owner)
     return SlotContent(h, { key: owner.callId, props: { content: { fallback: options?.fallback } } })
   }) as unknown as ToolTreeProps['renderSlot']
-  const fixture: Partial<ToolTreeProps> = {
+  const fixture: Partial<DirectTreeProps> = {
     renderSlot,
     node: {
       key: `tool:${block.callId}`,
@@ -62,15 +68,15 @@ function props(
     forkAt: vi.fn(),
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     contextMenuPart: contextMenuHook(),
-    sessionId: 'original' as ToolTreeProps['sessionId'],
+    sessionId: 'original' as DirectTreeProps['sessionId'],
     resolveFilePath: path => path,
-    sources: { hostInfo: createSnapshotStore({ home }) },
+    sources: { hostInfo: Atom.make({ home, isLoopback: true }) },
     t,
   }
-  return { ...fixture, ...overrides } as ToolTreeProps
+  return { ...fixture, ...overrides } as DirectTreeProps
 }
 
-async function mountTree(input: ToolTreeProps) {
+async function mountTree(input: DirectTreeProps) {
   const mount = await mountComponent(ToolCallTree as never, input as never)
   mounts.push(mount)
   return mount
@@ -112,7 +118,7 @@ describe('ToolCallTree', () => {
     owners.length = 0
     const changed = { ...children[42]!, isError: true }
     const next = { ...block, subCalls: children.map((child, index) => index === 42 ? changed : child) }
-    await view.setProps({ ...initial, node: { ...initial.node, data: { root: next } } } as never)
+    view.setProps({ ...initial, node: { ...initial.node, data: { root: next } } } as never)
     await settle()
     const updated = new Map(owners.map(owner => [owner.callId, owner]))
     expect(updated.size).toBe(101)

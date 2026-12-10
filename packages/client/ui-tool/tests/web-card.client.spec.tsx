@@ -4,16 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import { contextMenuHook, makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
 import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.ts'
-import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.ts'
-import { click, disclosure, findText, keydown, mountView } from './native.ts'
+import { WebRow, webToolview, type WebRowProps } from '../src/client/tool/toolviews/web-row.ts'
+import { click, disclosure, findText, keydown, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
@@ -159,11 +159,11 @@ describe('chat row web body', () => {
   // WebRow reads only toolName/block off the full runtime share plus the locale
   // seat; the standard kit is unused, so the cast supplies the owner slice and
   // `t` alone (as BashRow's tests do for the terminal card).
-  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): Parameters<typeof WebRow>[0] =>
+  const rowProps = (block: StartedToolCall | ToolResultNode, toolName: string): WebRowProps =>
     ({
       ...ownerProps(block, toolName), t,
       contextMenuPart: contextMenuHook(), sessionId: 's1',
-    } as unknown as Parameters<typeof WebRow>[0])
+    } as unknown as WebRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
     const mount = await mountComponent(WebRow as never, rowProps(block, toolName) as never)
@@ -172,7 +172,7 @@ describe('chat row web body', () => {
   }
 
   /** The whole summary row is the expand toggle (ToolRow's unified interaction). */
-  const toggleRow = async (view: ComponentMount) => {
+  const toggleRow = async (view: MountHandle) => {
     click(view.container.querySelector('[data-expandable]'))
     await settle()
   }
@@ -282,7 +282,7 @@ describe('chat row web body', () => {
   async function mountGeneric(block: StartedToolCall | ToolResultNode, toolName: string) {
     const props = {
       ...ownerProps(block, toolName), t,
-      getFileTriggerProps: () => (builder: unknown) => builder,
+      getFileTriggerProps: () => noFileGesture,
     }
     const mount = await mountView('GenericToolCardHarness', (h, p: typeof props) => GenericToolCard(h, p as never), props)
     mounts.push(mount)

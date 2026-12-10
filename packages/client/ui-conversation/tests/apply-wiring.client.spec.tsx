@@ -1,18 +1,36 @@
 // @vitest-environment jsdom
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import './composer-dom.ts'
 import { describe, expect, it, vi } from 'vitest'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { apply, inject, type ConversationShellInjected, type ViewTab } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { stubComponent } from './native.ts'
 
 usePinnedBrowserLanguages('zh-CN')
 
 const SID = 'session-1' as SessionId
+
+/** Native root frame: renders the keyed main entry, as the shell does. */
+const AppFrame = Html.component({
+  name: 'ApplyWiringFrame',
+  props: componentProps<PropsRenderSlots<'main' | 'settings.general.item'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.props.renderSlot(h, 'main', {}, { entryKey: 'conversation' }),
+})
 
 async function bench(options: { declareConversation?: boolean } = {}) {
   const runtime = await SlotTestRuntime.create()
@@ -33,7 +51,7 @@ async function bench(options: { declareConversation?: boolean } = {}) {
     await runtime.root.declare({
       'main': { kind: 'keyed', scope: 'root' },
       'settings.general.item': { kind: 'list', scope: 'root' },
-    }, (_props: { renderSlot?: unknown }) => null)
+    }, AppFrame as never)
   }
   const feature = await runtime.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
   if (options.declareConversation !== false) runtime.renderRoot()
@@ -54,7 +72,7 @@ describe('target-neutral Conversation apply wiring', () => {
       const b = await bench()
       const header = b.runtime.slots.entries('conversation.session.header')[0]!
       type PinHooks = {
-        hooks: { entryPins: ObservableSnapshot<readonly string[]>; entryActions: ObservableSnapshot<boolean> }
+        sources: { entryPins: ObservableSnapshot<readonly string[]>; entryActions: ObservableSnapshot<boolean> }
         setPinned: (id: string, pinned: boolean) => void
       }
       const inject = header.inject as (sessionId: SessionId) => PinHooks
@@ -68,7 +86,7 @@ describe('target-neutral Conversation apply wiring', () => {
       const changed = vi.fn()
       actions.subscribe(changed)
       expect(actions.getSnapshot()).toBe(false)
-      b.runtime.slots.register({ name: 'conversation.session.header.views.actions', id: 'probe' }, (() => null) as never)
+      b.runtime.slots.register({ name: 'conversation.session.header.views.actions', id: 'probe' }, stubComponent('StubView') as never)
       expect(actions.getSnapshot()).toBe(true)
       await vi.waitFor(() => { expect(changed).toHaveBeenCalled() })
       await b.runtime.dispose()
@@ -80,9 +98,11 @@ describe('target-neutral Conversation apply wiring', () => {
   it('hides only the Trajectory View while developer tools are disabled and restores it when enabled', async () => {
     const b = await bench()
     const header = b.runtime.slots.entries('conversation.session.header')[0]!
-    const source = (header.inject!() as { hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> } }).sources.conversationViews
+    const source = (header.inject!() as {
+      sources: { conversationViews: ObservableSnapshot<readonly ViewTab[]> }
+    }).sources.conversationViews
     for (const id of ['chat', 'trajectory', 'probe']) {
-      b.runtime.slots.register({ name: 'conversation.view', id, label: id }, (() => null) as never)
+      b.runtime.slots.register({ name: 'conversation.view', id, label: id }, stubComponent('StubView') as never)
     }
     await vi.waitFor(() => { expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat', 'trajectory', 'probe']) })
     b.developerTools.set(false)
@@ -99,7 +119,7 @@ describe('target-neutral Conversation apply wiring', () => {
     await b.runtime.root.declare({
       'main': { kind: 'keyed', scope: 'root' },
       'settings.general.item': { kind: 'list', scope: 'root' },
-    }, (_props: { renderSlot?: unknown }) => null)
+    }, AppFrame as never)
     b.runtime.renderRoot()
     expect(b.runtime.slots.entries('main').map(row => row.options.key)).toEqual(['conversation'])
     expect(b.runtime.slots.entries('main.conversation')).toHaveLength(1)
@@ -146,8 +166,8 @@ describe('target-neutral Conversation apply wiring', () => {
     expect(b.runtime.ctx.uiSession.adapter.bindingSource(reference).getSnapshot().sources.conversationViews).toBeUndefined()
     const header = b.runtime.slots.entries('conversation.session.header')[0]
     const source = (header?.inject?.() as {
-      hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> }
-    } | undefined)?.hooks.conversationViews
+      sources: { conversationViews: ObservableSnapshot<readonly ViewTab[]> }
+    } | undefined)?.sources.conversationViews
     expect(source).toBeDefined()
     expect(source?.getSnapshot()).toBe(source?.getSnapshot())
 
@@ -155,7 +175,7 @@ describe('target-neutral Conversation apply wiring', () => {
       name: 'conversation.view',
       id: 'probe',
       label: () => b.runtime.ctx.locale.getSnapshot().active,
-    }, (() => null) as never)
+    }, stubComponent('StubView') as never)
     await vi.waitFor(() => {
       expect(source?.getSnapshot()).toEqual([{ id: 'probe', label: 'zh' }])
     })

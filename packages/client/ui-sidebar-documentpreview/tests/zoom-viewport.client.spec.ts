@@ -30,10 +30,11 @@ const ViewportFixture = Html.component({
   update: $ => $.model,
   view: h => ZoomViewport(h, {
     props: h.props.props,
+    // The slot content escapes the child's slot typing, as the preview bodies do.
     slots: {
       content: h.div.class(zoomSurfaceClass)
         .attr('data-document-zoom-surface', h.props.surface ? '' : undefined)
-        .style({ '--document-zoom-width': '1000px' }),
+        .style({ '--document-zoom-width': '1000px' }) as never,
     },
   }),
 })

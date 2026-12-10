@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SlotComponent, StoreHandle } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoreHandle } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { StandIn } from './native.ts'
 
 // 'root' is NOT merged here: ui-renderer owns the built-in row, and
 // the client aggregate program would see both merges collide.
@@ -15,12 +16,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'test.hoc.keyed': { kind: 'hoc'; scope: 'root' }
     'test.grandchild': { kind: 'single'; scope: 'root' }
   }
+
+  interface SlotFactoryMap {
+    'test.atomic-factory': {
+      scope: 'root'
+      children: {
+        'test.single': { kind: 'single'; scope: 'root' }
+        'test.session': { kind: 'single'; scope: 'session' }
+      }
+    }
+  }
 }
 
-// Wide-accepting fixture: assignable wherever the composed constraint is an
-// object type (children-declaring fixtures erase via `as never` instead —
-// RendersCheck would demand a renderSlot consumer).
-const Comp: SlotComponent<object> = () => null
+// StandIn declares no props, so it satisfies every composed share below: the
+// specs exercise the registry, not the components sitting in these seats.
 
 function fakeHandle(): StoreHandle<{ n: number }, Record<string, (d: { n: number }) => void>> {
   return {
@@ -41,9 +50,7 @@ function mountFrame(core: SlotCore) {
       'test.hoc': { kind: 'hoc', scope: 'root' },
       'test.hoc.keyed': { kind: 'hoc', scope: 'root' },
     },
-  // Type-level renderSlot presence is proven by the type-chain spec; erasing
-  // here keeps runtime fixtures terse.
-  }, Comp as never)
+  }, StandIn)
 }
 
 const flushMicrotasks = () => new Promise<void>((resolve) => { queueMicrotask(resolve) })
@@ -56,29 +63,29 @@ describe('a-priori root and declaration gate', () => {
 
   it('throws on registering into an undeclared slot', () => {
     const core = new SlotCore()
-    expect(() => core.register({ name: 'test.single' }, Comp)).toThrow('not declared')
+    expect(() => core.register({ name: 'test.single' }, StandIn)).toThrow('not declared')
   })
 
   it('root is single: a second frame registration throws', () => {
     const core = new SlotCore()
     mountFrame(core)
-    expect(() => core.register({ name: 'root' }, Comp)).toThrow('already has a registration')
+    expect(() => core.register({ name: 'root' }, StandIn)).toThrow('already has a registration')
   })
 
   it('children declaration makes child slots registerable, with specs recorded', () => {
     const core = new SlotCore()
     mountFrame(core)
     expect(core.specDynamic('test.session')).toEqual({ kind: 'single', scope: 'session' })
-    expect(() => core.register({ name: 'test.single' }, Comp)).not.toThrow()
+    expect(() => core.register({ name: 'test.single' }, StandIn)).not.toThrow()
   })
 
   it('duplicate child declaration throws naming the first declarer', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.single', children: { 'test.grandchild': { kind: 'single', scope: 'root' } } }, Comp as never)
+    core.register({ name: 'test.single', children: { 'test.grandchild': { kind: 'single', scope: 'root' } } }, StandIn)
     expect(() => core.register(
       { name: 'test.session', children: { 'test.grandchild': { kind: 'single', scope: 'root' } }, registrant: 'imposter' },
-      Comp as never,
+      StandIn,
     )).toThrow(/already declared.*test\.single/)
   })
 })
@@ -90,19 +97,14 @@ describe('lifecycle cascade (one axis)', () => {
     core.onMutate((key) => {
       if (key === 'test.single') observed.push(core.specDynamic('test.session'))
     })
-    const registerFactory = core.registerFactory as (
-      options: object,
-      component: unknown,
-    ) => () => void
-
-    registerFactory({
+    core.registerFactory({
       name: 'test.atomic-factory',
       scope: 'root',
       children: {
         'test.single': { kind: 'single', scope: 'root' },
         'test.session': { kind: 'single', scope: 'session' },
       },
-    }, Comp)
+    }, StandIn)
 
     expect(observed).toEqual([{ kind: 'single', scope: 'session' }])
   })
@@ -111,8 +113,8 @@ describe('lifecycle cascade (one axis)', () => {
     const core = new SlotCore()
     const disposeFrame = mountFrame(core)
     const disposeChild = core.register(
-      { name: 'test.single', children: { 'test.grandchild': { kind: 'single', scope: 'root' } } }, Comp as never)
-    core.register({ name: 'test.grandchild' }, Comp)
+      { name: 'test.single', children: { 'test.grandchild': { kind: 'single', scope: 'root' } } }, StandIn)
+    core.register({ name: 'test.grandchild' }, StandIn)
     expect(core.entries('test.grandchild')).toHaveLength(1)
 
     disposeFrame()
@@ -123,7 +125,7 @@ describe('lifecycle cascade (one axis)', () => {
     // Stale disposer of a cascaded-away entry is a no-op.
     expect(() => { disposeChild() }).not.toThrow()
     // Slots return to undeclared: contributing again throws until redeclared.
-    expect(() => core.register({ name: 'test.single' }, Comp)).toThrow('not declared')
+    expect(() => core.register({ name: 'test.single' }, StandIn)).toThrow('not declared')
   })
 
   it('registration disposers are idempotent', () => {
@@ -140,7 +142,7 @@ describe('lifecycle cascade (one axis)', () => {
   it('isLive tracks ledger membership across dispose', () => {
     const core = new SlotCore()
     mountFrame(core)
-    const dispose = core.register({ name: 'test.single' }, Comp)
+    const dispose = core.register({ name: 'test.single' }, StandIn)
     const entry = core.entries('test.single')[0]!
     expect(core.isLive(entry)).toBe(true)
     dispose()
@@ -152,23 +154,23 @@ describe('kind semantics', () => {
   it('keyed: duplicate key throws, missing key throws', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.keyed', key: 'a' }, Comp)
-    expect(() => core.register({ name: 'test.keyed', key: 'a' }, Comp)).toThrow('key "a"')
+    core.register({ name: 'test.keyed', key: 'a' }, StandIn)
+    expect(() => core.register({ name: 'test.keyed', key: 'a' }, StandIn)).toThrow('key "a"')
     // Statically rejected (KindOptions); runtime guard stays for dynamic callers.
     // @ts-expect-error keyed registration requires options.key
-    expect(() => core.register({ name: 'test.keyed' }, Comp)).toThrow('requires options.key')
-    expect(() => core.register({ name: 'test.keyed', key: 'b' }, Comp)).not.toThrow()
+    expect(() => core.register({ name: 'test.keyed' }, StandIn)).toThrow('requires options.key')
+    expect(() => core.register({ name: 'test.keyed', key: 'b' }, StandIn)).not.toThrow()
   })
 
   it('hoc: a cell is key plus id; same cell and priority throws; wildcard and keyed layers coexist', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.hoc.keyed', id: 'a' }, Comp)
-    core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts' }, Comp)
-    core.register({ name: 'test.hoc.keyed', id: 'a', key: 'md' }, Comp)
-    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a' }, Comp)).toThrow('with id "a"')
-    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts' }, Comp)).toThrow('id "a" for key "ts"')
-    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts', priority: -1 }, Comp)).not.toThrow()
+    core.register({ name: 'test.hoc.keyed', id: 'a' }, StandIn)
+    core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts' }, StandIn)
+    core.register({ name: 'test.hoc.keyed', id: 'a', key: 'md' }, StandIn)
+    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a' }, StandIn)).toThrow('with id "a"')
+    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts' }, StandIn)).toThrow('id "a" for key "ts"')
+    expect(() => core.register({ name: 'test.hoc.keyed', id: 'a', key: 'ts', priority: -1 }, StandIn)).not.toThrow()
     expect(core.entriesOfSlot('test.hoc.keyed').map(e => [e.options.key, e.options.id, e.options.priority]))
       .toEqual([['ts', 'a', -1], [undefined, 'a', undefined], ['md', 'a', undefined]])
   })
@@ -176,24 +178,24 @@ describe('kind semantics', () => {
   it('list: duplicate id throws, missing id throws, entries sort by order stably', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.list', id: 'c', order: 10 }, Comp)
-    core.register({ name: 'test.list', id: 'a' }, Comp)
-    core.register({ name: 'test.list', id: 'b' }, Comp)
-    expect(() => core.register({ name: 'test.list', id: 'a' }, Comp)).toThrow('id "a"')
+    core.register({ name: 'test.list', id: 'c', order: 10 }, StandIn)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
+    core.register({ name: 'test.list', id: 'b' }, StandIn)
+    expect(() => core.register({ name: 'test.list', id: 'a' }, StandIn)).toThrow('id "a"')
     // @ts-expect-error list registration requires options.id
-    expect(() => core.register({ name: 'test.list' }, Comp)).toThrow('requires options.id')
+    expect(() => core.register({ name: 'test.list' }, StandIn)).toThrow('requires options.id')
     expect(core.entries('test.list').map(e => e.options.id)).toEqual(['a', 'b', 'c'])
   })
 
   it('hoc: missing or duplicate id throws, layers sort by priority then order, one winner per id', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.hoc', id: 'inner', order: 10 }, Comp as never)
-    core.register({ name: 'test.hoc', id: 'outer' }, Comp as never)
-    expect(() => core.register({ name: 'test.hoc', id: 'outer' }, Comp as never)).toThrow('hoc slot "test.hoc" already has an entry with id "outer"')
+    core.register({ name: 'test.hoc', id: 'inner', order: 10 }, StandIn)
+    core.register({ name: 'test.hoc', id: 'outer' }, StandIn)
+    expect(() => core.register({ name: 'test.hoc', id: 'outer' }, StandIn)).toThrow('hoc slot "test.hoc" already has an entry with id "outer"')
     // @ts-expect-error hoc registration requires options.id
-    expect(() => core.register({ name: 'test.hoc' }, Comp)).toThrow('hoc slot "test.hoc" requires options.id')
-    core.register({ name: 'test.hoc', id: 'inner', priority: -1, registrant: 'shadow' }, Comp as never)
+    expect(() => core.register({ name: 'test.hoc' }, StandIn)).toThrow('hoc slot "test.hoc" requires options.id')
+    core.register({ name: 'test.hoc', id: 'inner', priority: -1, registrant: 'shadow' }, StandIn)
     expect(core.entries('test.hoc').map(e => e.options.id)).toEqual(['inner', 'outer', 'inner'])
     expect(core.entriesOfSlot('test.hoc').map(e => e.registrant ?? e.options.id)).toEqual(['shadow', 'outer'])
   })
@@ -203,9 +205,9 @@ describe('kind semantics', () => {
     mountFrame(core)
     // Statically rejected (KindOptions); runtime guard stays for dynamic callers.
     // @ts-expect-error chain registration requires options.select
-    expect(() => core.register({ name: 'test.chain' }, Comp)).toThrow('requires options.select')
+    expect(() => core.register({ name: 'test.chain' }, StandIn)).toThrow('requires options.select')
     const select = ({ tags }: { tags: string[] }) => tags[0] ?? null
-    core.register({ name: 'test.chain', select, priority: 5 }, Comp as never)
+    core.register({ name: 'test.chain', select, priority: 5 }, StandIn)
     const entry = core.entries('test.chain')[0]!
     expect(entry.select).toBe(select)
     expect(entry.options.priority).toBe(5)
@@ -215,10 +217,10 @@ describe('kind semantics', () => {
     const core = new SlotCore()
     mountFrame(core)
     const sel = () => null
-    core.register({ name: 'test.chain', select: sel, priority: 10, registrant: 'late' }, Comp as never)
-    core.register({ name: 'test.chain', select: sel, registrant: 'default-a' }, Comp as never)
-    core.register({ name: 'test.chain', select: sel, registrant: 'default-b' }, Comp as never)
-    core.register({ name: 'test.chain', select: sel, priority: -1, registrant: 'first' }, Comp as never)
+    core.register({ name: 'test.chain', select: sel, priority: 10, registrant: 'late' }, StandIn)
+    core.register({ name: 'test.chain', select: sel, registrant: 'default-a' }, StandIn)
+    core.register({ name: 'test.chain', select: sel, registrant: 'default-b' }, StandIn)
+    core.register({ name: 'test.chain', select: sel, priority: -1, registrant: 'first' }, StandIn)
     expect(core.entries('test.chain').map(e => e.registrant))
       .toEqual(['first', 'default-a', 'default-b', 'late'])
   })
@@ -226,11 +228,11 @@ describe('kind semantics', () => {
   it('single: second registration throws, disposer frees the seat', () => {
     const core = new SlotCore()
     mountFrame(core)
-    const dispose = core.register({ name: 'test.single' }, Comp)
-    expect(() => core.register({ name: 'test.single' }, Comp)).toThrow('already has a registration')
+    const dispose = core.register({ name: 'test.single' }, StandIn)
+    expect(() => core.register({ name: 'test.single' }, StandIn)).toThrow('already has a registration')
     dispose()
     expect(core.entries('test.single')).toHaveLength(0)
-    expect(() => core.register({ name: 'test.single' }, Comp)).not.toThrow()
+    expect(() => core.register({ name: 'test.single' }, StandIn)).not.toThrow()
   })
 })
 
@@ -239,8 +241,8 @@ describe('store scope pinning', () => {
     const core = new SlotCore()
     mountFrame(core)
     const handle = fakeHandle()
-    core.register({ name: 'test.session', store: handle }, Comp as never)
-    expect(() => core.register({ name: 'test.single', store: handle }, Comp as never))
+    core.register({ name: 'test.session', store: handle }, StandIn)
+    expect(() => core.register({ name: 'test.single', store: handle }, StandIn))
       .toThrow('one handle, one scope')
   })
 
@@ -248,33 +250,33 @@ describe('store scope pinning', () => {
     const core = new SlotCore()
     mountFrame(core)
     const handle = fakeHandle()
-    const d1 = core.register({ name: 'test.list', id: 'x', store: handle }, Comp as never)
-    const d2 = core.register({ name: 'test.list', id: 'y', store: handle }, Comp as never)
+    const d1 = core.register({ name: 'test.list', id: 'x', store: handle }, StandIn)
+    const d2 = core.register({ name: 'test.list', id: 'y', store: handle }, StandIn)
     d1()
     // Still mounted once — scope stays pinned.
-    expect(() => core.register({ name: 'test.session', store: handle }, Comp as never))
+    expect(() => core.register({ name: 'test.session', store: handle }, StandIn))
       .toThrow('one handle, one scope')
     d2()
     // All mounts gone: the handle may pin a new scope.
-    expect(() => core.register({ name: 'test.session', store: handle }, Comp as never)).not.toThrow()
+    expect(() => core.register({ name: 'test.session', store: handle }, StandIn)).not.toThrow()
   })
 
   it('factories are exempt from pinning (no shared identity)', () => {
     const core = new SlotCore()
     mountFrame(core)
     const factory = () => fakeHandle()
-    core.register({ name: 'test.session', store: factory }, Comp as never)
-    expect(() => core.register({ name: 'test.single', store: factory }, Comp as never)).not.toThrow()
+    core.register({ name: 'test.session', store: factory }, StandIn)
+    expect(() => core.register({ name: 'test.single', store: factory }, StandIn)).not.toThrow()
   })
 
   it('cascade releases store pins of collapsed child entries', () => {
     const core = new SlotCore()
     const disposeFrame = mountFrame(core)
     const handle = fakeHandle()
-    core.register({ name: 'test.session', store: handle }, Comp as never)
+    core.register({ name: 'test.session', store: handle }, StandIn)
     disposeFrame()
     mountFrame(core)
-    expect(() => core.register({ name: 'test.single', store: handle }, Comp as never)).not.toThrow()
+    expect(() => core.register({ name: 'test.single', store: handle }, StandIn)).not.toThrow()
   })
 })
 
@@ -286,7 +288,7 @@ describe('subscription API', () => {
     const disposeFrame = mountFrame(core)
     const declared = core.declarationEpoch('test.list')
     expect(declared).toBe(1)
-    const disposeEntry = core.register({ name: 'test.list', id: 'a' }, Comp)
+    const disposeEntry = core.register({ name: 'test.list', id: 'a' }, StandIn)
     disposeEntry()
     expect(core.declarationEpoch('test.list')).toBe(declared)
     disposeFrame()
@@ -298,10 +300,10 @@ describe('subscription API', () => {
   it('entries() returns a stable cached reference between mutations', () => {
     const core = new SlotCore()
     mountFrame(core)
-    core.register({ name: 'test.list', id: 'a' }, Comp)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
     const first = core.entries('test.list')
     expect(core.entries('test.list')).toBe(first)
-    core.register({ name: 'test.list', id: 'b' }, Comp)
+    core.register({ name: 'test.list', id: 'b' }, StandIn)
     expect(core.entries('test.list')).not.toBe(first)
   })
 
@@ -311,13 +313,13 @@ describe('subscription API', () => {
     const fn = vi.fn()
     core.subscribe('test.list', fn)
     const before = core.getVersion('test.list')
-    core.register({ name: 'test.list', id: 'a' }, Comp)
-    core.register({ name: 'test.list', id: 'b' }, Comp)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
+    core.register({ name: 'test.list', id: 'b' }, StandIn)
     expect(core.getVersion('test.list')).toBe(before + 2)
     expect(fn).not.toHaveBeenCalled()
     await flushMicrotasks()
     expect(fn).toHaveBeenCalledTimes(1)
-    core.register({ name: 'test.list', id: 'c' }, Comp)
+    core.register({ name: 'test.list', id: 'c' }, StandIn)
     await flushMicrotasks()
     expect(fn).toHaveBeenCalledTimes(2)
   })
@@ -337,7 +339,7 @@ describe('subscription API', () => {
     const unsubscribe = core.subscribeDeclaration('test.list', fn)
     const disposeFrame = mountFrame(core)
     expect(fn).toHaveBeenCalledTimes(1)
-    core.register({ name: 'test.list', id: 'ordinary' }, Comp)
+    core.register({ name: 'test.list', id: 'ordinary' }, StandIn)
     expect(fn).toHaveBeenCalledTimes(1)
     disposeFrame()
     expect(fn).toHaveBeenCalledTimes(2)
@@ -350,12 +352,12 @@ describe('subscription API', () => {
     const core = new SlotCore()
     let duplicateDeclaration: unknown
     const unsubscribe = core.subscribeDeclaration('test.single', () => {
-      core.register({ name: 'test.list', id: 'from-listener' }, Comp)
+      core.register({ name: 'test.list', id: 'from-listener' }, StandIn)
       try {
         core.register({
           name: 'test.single',
           children: { 'test.list': { kind: 'list', scope: 'root' } },
-        }, Comp as never)
+        }, StandIn)
       } catch (error) {
         duplicateDeclaration = error
       }
@@ -377,12 +379,12 @@ describe('subscription API', () => {
     const list = vi.fn()
     core.subscribe('test.single', single)
     const unsubscribe = core.subscribe('test.list', list)
-    core.register({ name: 'test.single' }, Comp)
+    core.register({ name: 'test.single' }, StandIn)
     await flushMicrotasks()
     expect(single).toHaveBeenCalledTimes(1)
     expect(list).not.toHaveBeenCalled()
     unsubscribe()
-    core.register({ name: 'test.list', id: 'a' }, Comp)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
     await flushMicrotasks()
     expect(list).not.toHaveBeenCalled()
   })
@@ -397,10 +399,10 @@ describe('subscription API', () => {
       seen.push(core.getVersion('test.list'))
       if (!reentered) {
         reentered = true
-        core.register({ name: 'test.list', id: 'reentrant' }, Comp)
+        core.register({ name: 'test.list', id: 'reentrant' }, StandIn)
       }
     })
-    core.register({ name: 'test.list', id: 'a' }, Comp)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
     await flushMicrotasks()
     await flushMicrotasks()
     expect(seen).toHaveLength(2)
@@ -425,10 +427,10 @@ describe('subscription API', () => {
     // Contribution first, then each declared child key.
     expect(keys).toEqual(['root', 'test.single', 'test.session', 'test.list', 'test.keyed', 'test.chain', 'test.hoc', 'test.hoc.keyed'])
     keys.length = 0
-    core.register({ name: 'test.list', id: 'a' }, Comp)
+    core.register({ name: 'test.list', id: 'a' }, StandIn)
     expect(keys).toEqual(['test.list'])
     off()
-    core.register({ name: 'test.list', id: 'b' }, Comp)
+    core.register({ name: 'test.list', id: 'b' }, StandIn)
     expect(keys).toHaveLength(1)
   })
 })

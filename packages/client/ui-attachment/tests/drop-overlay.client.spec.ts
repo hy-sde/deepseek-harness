@@ -14,7 +14,7 @@ function status(): HTMLElement {
 
 describe('DropOverlay', () => {
   it('portals the invitation with its title and limits desc to the body', async () => {
-    const view = await mountComponent(DropOverlay, {
+    const view = await mountComponent(DropOverlay as never, {
       disabled: false,
       labels: { title: '图片拖动到此处即可添加', desc: '最多 20 张，每张 5MB' },
     })
@@ -27,7 +27,7 @@ describe('DropOverlay', () => {
   })
 
   it('omits the desc line when none is resolved', async () => {
-    const view = await mountComponent(DropOverlay, {
+    const view = await mountComponent(DropOverlay as never, {
       disabled: false,
       labels: { title: '图片拖动到此处即可添加' },
     })
@@ -36,13 +36,13 @@ describe('DropOverlay', () => {
   })
 
   it('drops the desc and switches the illustration while disabled', async () => {
-    const enabled = await mountComponent(DropOverlay, {
+    const enabled = await mountComponent(DropOverlay as never, {
       disabled: false,
       labels: { title: '拖入', desc: '限制' },
     })
     const enabledSvg = status().querySelector('svg')!.innerHTML
     await enabled.dispose()
-    const disabled = await mountComponent(DropOverlay, {
+    const disabled = await mountComponent(DropOverlay as never, {
       disabled: true,
       labels: { title: '当前无法添加图片', desc: '限制' },
     })

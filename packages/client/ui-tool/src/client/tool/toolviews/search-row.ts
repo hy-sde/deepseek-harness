@@ -10,7 +10,8 @@ import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
-type SearchRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the search and glob rows. */
+export type SearchRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 const TITLES = { grep: 'tool.title.grep', glob: 'tool.title.glob' } as const
 

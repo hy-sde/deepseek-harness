@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
@@ -62,7 +63,7 @@ class DockedProbes extends Map<string, boolean> {
 }
 
 function renderSlot(owners: SessionPanelSectionOwnerProps[]): (h: Html.H<never>, key: string, owner: object,
-  opts?: { only?: string; entryKey?: string }) => View.Content<never> {
+  opts?: { only?: string; entryKey?: string }) => View.Content<never> | null {
   return (h, key, owner, opts) => {
     if (key === 'conversation.session.panel.section.actions') {
       return opts?.entryKey === 'change-requests'
@@ -168,7 +169,7 @@ describe('SessionPanel', () => {
   function panelSources(visibility: SessionPanelVisibility, probes: SessionPanelProbes = new DockedProbes(), sections = SECTIONS) {
     const owners: SessionPanelSectionOwnerProps[] = []
     const attached = vi.fn<(element: HTMLElement | null) => void>()
-    const probeStore = createSnapshotStore<SessionPanelProbes>(probes)
+    const probeStore: ObservableSnapshot<SessionPanelProbes> = createSnapshotStore<SessionPanelProbes>(probes)
     const visibilityStore = createSnapshotStore(visibility)
     const sectionsStore = createSnapshotStore(sections)
     const moveSection = vi.fn<(id: string, target: string, placement: 'before' | 'after') => void>()
@@ -179,7 +180,7 @@ describe('SessionPanel', () => {
         sections: sectionsStore,
         probes: probeStore,
       },
-      createProbeRef: (_sessionId: SessionId, _probe: string) => attached,
+      createProbeRef: (_sessionId: SessionId, _probe: string): ((element: HTMLElement | null) => void) => attached,
       closeOverlay: vi.fn(),
       moveSection,
       renderSlot: renderSlot(owners),

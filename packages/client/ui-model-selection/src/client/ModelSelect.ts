@@ -459,14 +459,16 @@ export const ModelSelect = Html.component({
           .attr('data-selection-focus', model.selectionFocus ? '' : undefined)
           .prop('disabled', h.props.locked).on('click', { _tag: 'Toggle' })
           .onMount(FocusTrigger({ tick: model.focusTick }))
+          // One view places several instances of the same icon or spinner, and the
+          // renderer requires a distinct child path per instance.
           .children(
-            IconDataOutlineRegular(h, { props: { className: css.triggerIcon, size: 16 } }),
+            IconDataOutlineRegular(h, { key: 'trigger-icon', props: { className: css.triggerIcon, size: 16 } }),
             h.span.class(css.triggerLabel).children(
               currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true),
             ),
             effortLabel !== undefined && h.span.class(css.triggerEffort).children(effortLabel),
             busy
-              ? StateDot(h, { props: { state: 'ongoing' } })
+              ? StateDot(h, { key: 'trigger-state', props: { state: 'ongoing' } })
               : IconChevronDownOutlineRegular(h, { props: { className: open ? `${css.chevron} ${css.chevronOpen}` : css.chevron } }),
           ),
         open && menuSurface(h, {
@@ -485,20 +487,20 @@ export const ModelSelect = Html.component({
                   h.span.class(css.cellValue).children(
                     currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'menu', true),
                   ),
-                  IconChevronRightOutlineRegular(h, { props: { className: css.cellChevron } }),
+                  IconChevronRightOutlineRegular(h, { key: 'model-cell-chevron', props: { className: css.cellChevron } }),
                 ),
               reasoning !== undefined && h.button.attr('type', 'button').attr('role', 'menuitem').class(css.cell)
                 .on('click', { _tag: 'DrillEffort' }).children(
                   h.span.class(css.cellLabel).children(t('menu.effort')),
                   h.span.class(css.cellValue).children(effortLabel),
-                  IconChevronRightOutlineRegular(h, { props: { className: css.cellChevron } }),
+                  IconChevronRightOutlineRegular(h, { key: 'effort-cell-chevron', props: { className: css.cellChevron } }),
                 ),
               h.props.renderSlot(h, 'conversation.input.model.options', controls),
             ),
             pane === 'model' && h.div.style({ display: 'contents' }).children(
               showSearch && h.div.class(css.searchRow).children(
                 Input(h, { className: model.query !== '' ? `${css.search} ${css.searchWithQuery}` : css.search },
-                  IconDataOutlineRegular(h, { props: { size: 14, className: css.searchIcon } }),
+                  IconDataOutlineRegular(h, { key: 'search-icon', props: { size: 14, className: css.searchIcon } }),
                 ).attr('type', 'text').attr('role', 'searchbox').attr('aria-label', t('search.placeholder'))
                   .attr('aria-controls', `${id}-models`)
                   .attr('aria-activedescendant', activeModelIndex < 0 ? undefined : `${id}-model-${activeModelIndex}`)
@@ -547,7 +549,7 @@ export const ModelSelect = Html.component({
                               ),
                               h.span.class(css.check).children(
                                 pending?.provider === group.id && pending.model === entry.id
-                                  ? StateDot(h, { props: { state: 'ongoing' } })
+                                  ? StateDot(h, { key: 'model-row-state', props: { state: 'ongoing' } })
                                   : selected ? IconCheckOutlineRegular(h, {}) : null,
                               ),
                             )
@@ -577,7 +579,7 @@ export const ModelSelect = Html.component({
                       h.span.class(css.check).children(
                         pending !== null && pending.provider === state.current?.provider
                           && pending.model === state.current.model && pending.reasoningEffort === level.effort
-                          ? StateDot(h, { props: { state: 'ongoing' } })
+                          ? StateDot(h, { key: 'effort-row-state', props: { state: 'ongoing' } })
                           : effectiveEffort === level.effort ? IconCheckOutlineRegular(h, {}) : null,
                       ),
                     )),

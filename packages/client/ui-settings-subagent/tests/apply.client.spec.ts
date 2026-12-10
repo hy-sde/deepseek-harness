@@ -1,6 +1,8 @@
 /** What the browser half registers, when, what refreshes the model catalogue, and that it all leaves with the fiber. */
 
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -11,6 +13,10 @@ import { apply, inject, NS } from '../src/client/index.ts'
 import type { SubagentCardFace } from '../src/client/index.ts'
 import { SubagentModelSelectionCardController } from '../src/client/subagent-model-selection-card-controller.ts'
 import { apply as hostApply } from '../src/index.ts'
+
+/** Empty native occupant for a seat this spec only counts. */
+const StubEntry = Html.component({ name: 'settings-subagent-spec-stub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 /** One Host view of a served namespace. */
 function view(ns: string, revision = 0) {
@@ -41,7 +47,7 @@ function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
     children: { 'settings.section': { kind: 'list', scope: 'root' } },
-  } as never, () => null)
+  } as never, StubEntry as never)
 }
 
 describe('ui-settings-subagent apply', () => {

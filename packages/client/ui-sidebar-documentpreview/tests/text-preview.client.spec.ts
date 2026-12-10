@@ -4,14 +4,15 @@ import { expect, it } from 'vitest'
 import { TextPreview, documentCandidates } from '../src/client/document/TextPreview.ts'
 import { TextBody } from '../src/client/text/TextBody.ts'
 import type { DocumentPreviewProps } from '../src/client/contract/document.ts'
-import type { TextPreviewProps } from '../src/client/document/TextPreview.ts'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import { textBodyDefinition, PLAIN_BODY_ID } from '../src/client/text/index.ts'
-import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
+import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import { mountNative, settle, until } from './native.ts'
-import { ABSOLUTE_PATH, failure, harness, page } from './fixtures.client.ts'
+import { ABSOLUTE_PATH, failure, harness, page, slotStub } from './fixtures.client.ts'
 
 const textDefinition = textBodyDefinition(() => 'Plain text')
-const bodySlot = (h: Parameters<TextPreviewProps['renderSlot']>[0], owner: object) => TextBody(h, { props: owner as DocumentPreviewProps })
+const bodySlot = (h: Html.H<never>, owner: unknown): View.Content<never> => TextBody(h, { props: owner as DocumentPreviewProps })
 
 const elements = (root: HTMLElement, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)]
 
@@ -96,13 +97,6 @@ it('toggles wrap off from the header and reloads only this tab', async () => {
   await until(() => { expect(h.read.mock.calls.length).toBe(reads + 1) })
 })
 
-it('bounds the refresh binding supplied by the tab owner', async () => {
-  const h = harness({ 1: page(1, ['x'], true) })
-  const bind = h.props().tabId
-  void bind
-  await settle()
-})
-
 it('opens a path menu with the preview pane and requested line', async () => {
   const h = harness({ 1: page(1, ['one'], true) })
   const opened: unknown[] = []
@@ -115,12 +109,12 @@ it('opens a path menu with the preview pane and requested line', async () => {
 
 it('keeps the navigator Factory positions and handoff stable from loading to text', async () => {
   const h = harness({ 1: page(1, ['body'], true) })
-  const root = await mountNative(TextPreview, { ...h.props(), renderSlot: (hh, key, owner, _options) =>
+  const root = await mountNative(TextPreview, { ...h.props(), renderSlot: slotStub((hh, key, owner, _options) =>
     key === 'sidebar.right.tab.document.actions'
       ? hh.div.attr('data-handoff', (owner as { absolutePath: string }).absolutePath)
       : key === 'sidebar.right.tab.document'
         ? bodySlot(hh, owner)
-        : null })
+        : null) })
   await until(() => { expect(root.container.textContent).toContain('body') })
   const factories = root.container.querySelectorAll('[data-navigator-factory]')
   expect(factories).toHaveLength(2)

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BrowserHost } from '@effect/ui/html'
-import { Effect } from 'effect'
+import { BrowserHost, Html } from '@effect/ui/html'
+import { Effect, Exit, Schema, Scope } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
@@ -24,6 +24,55 @@ const HOLES = [
 
 const HERO_HOLE = 'conversation.hero.brand.mark'
 
+/**
+ * The declaration owner: the registry needs a native occupant for the holes, and this frame renders nothing.
+ * It composes no slot props, so the registration casts it into the composed-props seat.
+ */
+const EmptyFrame = Html.component({
+  name: 'BrandPluginTestFrame', model: Schema.Struct({}), message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
+/** One directly mounted native component: where it renders, its prop updates, and its unmount. */
+interface NativeMount {
+  readonly container: HTMLElement
+  setProps(props: object): void
+  dispose(): void
+}
+
+/**
+ * Mount one native component with the renderer's own Scope and AtomRegistry. The shared test runtime's
+ * `mountComponent` is not a dependency of this package, and importing it undeclared fails the workspace
+ * dependency gate, so this copy keeps the same mount.
+ * @param component - native component definition.
+ * @param props - its data props.
+ * @returns the live mount.
+ */
+function mount(component: unknown, props: object): NativeMount {
+  const container = document.body.appendChild(document.createElement('div'))
+  const scope = Scope.makeUnsafe()
+  const registry = AtomRegistry.make()
+  let root!: { setProps(props: object): void }
+  const program = Effect.gen(function*() {
+    root = yield* BrowserHost.mountEffect(component as never, props as never, container, { head: false, key: 'brand-plugin' })
+      .pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry))
+    return undefined
+  }) as Effect.Effect<void, never, Scope.Scope>
+  Effect.runSync(Effect.provideService(program, Scope.Scope, scope))
+  return {
+    container,
+    setProps: (next) => { root.setProps(next) },
+    dispose: () => {
+      Effect.runSync(Scope.close(scope, Exit.void))
+      registry.dispose()
+    },
+  }
+}
+
+/** Let the renderer flush its commands. */
+function settle(): Promise<void> {
+  return new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
+}
+
 async function bench(declare = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
@@ -34,7 +83,7 @@ async function bench(declare = true) {
       kind: name === 'conversation.hero.frame' ? 'hoc' : 'single',
       scope: 'root',
     }])),
-  } as never, () => null)
+  } as never, EmptyFrame as never)
   const disposeHoles = declare ? declareHoles() : undefined
   return { ctx, slots, declareHoles, disposeHoles }
 }
@@ -104,22 +153,17 @@ describe('official browser-brand plugin', () => {
   })
 
   it('renders the official name independently from both requested mark sizes', async () => {
-    const name = document.body.appendChild(document.createElement('div'))
-    const nameRoot = await Effect.runPromise(BrowserHost.mountEffect(OfficialBrandName, {}, name).pipe(Effect.provide(AtomRegistry.layer)))
-    expect(name.querySelector('svg')?.getAttribute('viewBox')).toBe('26 0 156 24')
+    const name = mount(OfficialBrandName, {})
+    await settle()
+    expect(name.container.querySelector('svg')?.getAttribute('viewBox')).toBe('26 0 156 24')
 
-    const mark = document.body.appendChild(document.createElement('div'))
-    const markRoot = await Effect.runPromise(BrowserHost.mountEffect(OfficialBrandMark, { size: 34 },
-      mark).pipe(Effect.provide(AtomRegistry.layer)))
-    expect(mark.querySelector('svg')?.getAttribute('width')).toBe('34')
-    markRoot.setProps({ size: 24 })
-    await Effect.runPromise(Effect.promise(() => {
-      const { promise, resolve } = Promise.withResolvers<undefined>()
-      setTimeout(() => { resolve(undefined) }, 20)
-      return promise
-    }))
-    expect(mark.querySelector('svg')?.getAttribute('width')).toBe('24')
-    nameRoot.dispose()
-    markRoot.dispose()
+    const mark = mount(OfficialBrandMark, { size: 34 })
+    await settle()
+    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('34')
+    mark.setProps({ size: 24 })
+    await settle()
+    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('24')
+    name.dispose()
+    mark.dispose()
   })
 })

@@ -127,7 +127,7 @@ export const PresetGuideDialog = Html.component({
         .attr('tabindex', '0').children(
           section === 'usage'
             ? GuideUsage(h, { text: t(guide.usage), t })
-            : MarkdownText(h, { props: { text: t(guide.explanation), labels } }),
+            : MarkdownText(h, { key: 'explanation', props: { text: t(guide.explanation), labels } }),
         ))
     const body = h.div.class(css.guideLayout).attr('role', 'presentation').children(
       h.div.class(css.guideHeader).children(

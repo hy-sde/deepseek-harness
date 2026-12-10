@@ -7,7 +7,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import { en } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { en as common } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
-import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.ts'
+import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.ts'
 import { FileMutationRow } from '../src/client/tool/toolviews/file-mutation-row.ts'
 import { ReadRow } from '../src/client/tool/toolviews/read-row.ts'
 import { ReadImageRow } from '../src/client/tool/toolviews/read-image-row.ts'
@@ -18,15 +18,21 @@ import { TodoRow } from '../src/client/tool/toolviews/todo-row.ts'
 import { AskQuestionRow } from '../src/client/tool/toolviews/ask-question-row.ts'
 import { BashRow } from '../src/client/tool/toolviews/bash-sample.ts'
 import { parsedToolCall } from '../src/client/tool/models/raw-tool-call.ts'
+import type { AskQuestionRowProps } from '../src/client/tool/toolviews/ask-question-row.ts'
+import type { TodoRowProps } from '../src/client/tool/toolviews/todo-row.ts'
 import { toolRowModel } from '../src/client/tool/models/tool-call-model.ts'
-import { button, click, disclosure, findText, keydown, mountView } from './native.ts'
+import { button, click, disclosure, findText, keydown, mountView, noFileGesture, type MountHandle } from './native.ts'
 
-const mounts: ComponentMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0).reverse()) await mount.dispose()
 })
 
-type Props = Parameters<typeof GenericToolCard>[0] & Parameters<typeof TodoRow>[0]
+/**
+ * The preparation harness feeds one row the whole injected surface, because
+ * each row reads the faces it declares and ignores the rest.
+ */
+type Props = GenericToolCardProps & Partial<AskQuestionRowProps & TodoRowProps>
 
 
 const SESSIONS = createSnapshotStore<SessionListState>({
@@ -35,8 +41,8 @@ const SESSIONS = createSnapshotStore<SessionListState>({
 
 function preparation(name: string, args = new PartialArguments()): Extract<Props, { phase: 'preparing' }> {
   return {
-    getFileTriggerProps: () => (builder: unknown) => builder,
-    contextMenuPart: contextMenuHook(), resolveFilePath: path => path,
+    getFileTriggerProps: () => noFileGesture,
+    contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     phase: 'preparing', callId: 'call', toolName: name,
     block: { phase: 'preparing', args, callId: 'call', name, turn: 1, step: 1, time: 1, subCalls: [] },
     cwd: '/workspace', t: makeTranslate(en, common), openFile: vi.fn(), loadImage: vi.fn(),
@@ -50,9 +56,9 @@ function preparation(name: string, args = new PartialArguments()): Extract<Props
   } as unknown as Extract<Props, { phase: 'preparing' }>
 }
 
-async function mountRow(component: unknown, props: object): Promise<ComponentMount> {
+async function mountRow(component: unknown, props: Props): Promise<ComponentMount<Props>> {
   const mount = component === GenericToolCard
-    ? await mountView('GenericToolCardHarness', (h, p: Record<string, unknown>) => GenericToolCard(h, p as never), props as Record<string, unknown>)
+    ? await mountView('GenericToolCardHarness', (h, p: Props) => GenericToolCard(h, p), props)
     : await mountComponent(component as never, props)
   mounts.push(mount)
   return mount
@@ -104,18 +110,18 @@ describe('tool preparation', () => {
     const view = await mountRow(DetailsRow, props)
     expect(findText(view.container, title)).toBeTruthy()
     args.append('{"prompt":"Research products in detail.","description":"Research')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, 'Research')).toBeTruthy()
     args.append(' CLI products"}')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, 'Research CLI products')).toBeTruthy()
     const argsRaw = JSON.stringify({ description: 'Research CLI products', prompt: 'Research products in detail.' })
     const started: StartedToolCall = {
       ...props.block, phase: 'start', args: PartialArguments.fromText(argsRaw), argsRaw,
     }
-    await view.setProps({ ...props, phase: 'start', block: started })
+    view.setProps({ ...props, phase: 'start', block: started })
     await settle()
     expect(findText(view.container, 'Research CLI products')).toBeTruthy()
     const settled: ToolResultNode = {
@@ -123,7 +129,7 @@ describe('tool preparation', () => {
       args: started.args, call: { name, argsRaw }, isError: false, subCalls: [],
       content: [{ type: 'text', text: 'started subagent child-1' }],
     }
-    await view.setProps({ ...props, phase: 'result', block: settled })
+    view.setProps({ ...props, phase: 'result', block: settled })
     await settle()
     expect(findText(view.container, 'Research CLI products')).toBeTruthy()
     expect(findText(view.container, 'Agent response')).toBeUndefined()
@@ -139,12 +145,12 @@ describe('tool preparation', () => {
     const props = preparation('apply_patch', args)
     const view = await mountRow(FileMutationRow, props)
     args.append(String.raw`{"input":"*** Begin Patch\n*** Update File: src/a.ts\n@@\n-old\n+new`)
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(toolRowModel('apply_patch', props.block, '/workspace').summary).toBe('')
     expect(findText(view.container, 'src/a.ts')).toBeUndefined()
     args.append(String.raw`\n*** End Patch"}`)
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, 'Edit')).toBeTruthy()
     expect(findText(view.container, 'src/a.ts')).toBeTruthy()
@@ -156,21 +162,21 @@ describe('tool preparation', () => {
     const view = await mountRow(FileMutationRow, props)
     const preparingRow = view.container.querySelector('[data-tool="write"]')
     args.append('{"file_path":"hello')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(view.container.querySelector('button')).toBeNull()
     args.append('.txt"')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, 'hello.txt')).toBeTruthy()
     expect(findText(view.container, '1KB')).toBeUndefined()
     args.append(',"content":"hello')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, 'hello.txt')).toBeTruthy()
     expect(findText(view.container, '1KB')).toBeTruthy()
     args.append('"}')
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, '1KB')).toBeTruthy()
     click(findText(view.container, 'hello.txt'))
@@ -179,7 +185,7 @@ describe('tool preparation', () => {
       phase: 'start', args: PartialArguments.fromText('{"file_path":"hello.txt","content":"hello"}'), callId: 'call', name: 'write', turn: 1, step: 1, time: 2, subCalls: [],
       argsRaw: '{"file_path":"hello.txt","content":"hello"}',
     }
-    await view.setProps({ ...props, phase: 'start', block: started })
+    view.setProps({ ...props, phase: 'start', block: started })
     await settle()
     const row = view.container.querySelector('[data-tool="write"]')
     expect(row).toBe(preparingRow)
@@ -195,7 +201,7 @@ describe('tool preparation', () => {
       call: { name: 'write', argsRaw: started.argsRaw }, content: [], isError: false, subCalls: [],
       meta: { operation: 'create', path: '/workspace/hello.txt' },
     }
-    await view.setProps({ ...props, phase: 'result', block: result })
+    view.setProps({ ...props, phase: 'result', block: result })
     await settle()
     expect(view.container.querySelector('[data-tool="write"]')).toBe(row)
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
@@ -213,7 +219,7 @@ describe('tool preparation', () => {
     const row = view.container.querySelector('[data-tool="edit"]')
     expect(findText(view.container, '2KB')).toBeTruthy()
     const started: StartedToolCall = { ...props.block, phase: 'start', argsRaw }
-    await view.setProps({ ...props, phase: 'start', block: started })
+    view.setProps({ ...props, phase: 'start', block: started })
     await settle()
     expect(row?.textContent).toMatch(/2KB.*\+1 -1/)
     const result: ToolResultNode = {
@@ -221,7 +227,7 @@ describe('tool preparation', () => {
       name: 'edit', args, call: { name: 'edit', argsRaw }, content: [], isError: false, subCalls: [],
       meta: { diffs: [{ path: 'hello.txt', oldText: 'before', newText: 'after' }] },
     }
-    await view.setProps({ ...props, phase: 'result', block: result })
+    view.setProps({ ...props, phase: 'result', block: result })
     await settle()
     expect(view.container.querySelector('[data-tool="edit"]')).toBe(row)
     expect(row?.textContent).toMatch(/2KB.*\+1 -1/)
@@ -242,7 +248,7 @@ describe('tool preparation', () => {
       phase: 'start', args: PartialArguments.fromText('{"prompt":"Inspect this file"}'), callId: 'call', name, turn: 1, step: 1, time: 2, subCalls: [],
       argsRaw: '{"prompt":"Inspect this file"}',
     }
-    await view.setProps({ ...props, phase: 'start', block: started })
+    view.setProps({ ...props, phase: 'start', block: started })
     await settle()
     expect(findText(view.container, title)).toBeTruthy()
     expect(findText(view.container, summary)).toBeTruthy()
@@ -252,7 +258,7 @@ describe('tool preparation', () => {
       name, args: PartialArguments.fromText(started.argsRaw),
       call: { name, argsRaw: started.argsRaw }, content: [], isError: false, subCalls: [],
     }
-    await view.setProps({ ...props, phase: 'result', block: result })
+    view.setProps({ ...props, phase: 'result', block: result })
     await settle()
     expect(findText(view.container, title)).toBeTruthy()
     expect(findText(view.container, summary)).toBeTruthy()
@@ -268,7 +274,7 @@ describe('tool preparation', () => {
     expect(args.refresh()).toBe(false)
     args.append('b')
     expect(args.refresh()).toBe(true)
-    await view.setProps({ ...props, block: { ...props.block } })
+    view.setProps({ ...props, block: { ...props.block } })
     await settle()
     expect(findText(view.container, '2KB')).toBeTruthy()
   })

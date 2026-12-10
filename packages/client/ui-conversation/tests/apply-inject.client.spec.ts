@@ -4,8 +4,9 @@ import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-cli
 import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
 import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
+import './composer-dom.ts'
 import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -32,24 +33,13 @@ import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { InboxWireState } from '@deepseek-ai/dsh-agent/types'
 import { continuationTurn } from './continuation-fixture.ts'
+import { stubComponent } from './native.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     'quote-probe': { kind: 'single'; scope: 'session' }
   }
 }
-
-/** Native root frame: the keyed main entry, as the shell renders it. */
-const _MainFrame = Html.component({
-  name: 'ApplyInjectMainFrame',
-  props: componentProps<PropsRenderSlots<'main'>>(),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: $ => $.model,
-  view: h => h.props.renderSlot(h, 'main', {}, { entryKey: 'conversation' }),
-})
 
 /** Session-scoped probe rendering the quote Factory through the real registration. */
 const QuoteProbe = Html.component({
@@ -376,7 +366,7 @@ describe('Conversation inject API', () => {
     const b = await bench()
     const { injected } = b.conversationApi(ROOT)
     expect(b.sessionFake.loadOlder).not.toHaveBeenCalled()
-    expect(Object.keys(injected)).toEqual(['hooks', 'bindDraftPersistence', 'openView'])
+    expect(Object.keys(injected)).toEqual(['sources', 'bindDraftPersistence', 'openView'])
     expect(b.viewSource(ROOT).getSnapshot()).toEqual([])
     await b.runtime.dispose()
   })
@@ -395,7 +385,7 @@ describe('Conversation inject API', () => {
     })
     expect(source.getSnapshot()).toBeUndefined()
     const removeView = b.slots.register(
-      { name: 'conversation.view', id: 'trajectory' }, (() => null) as never,
+      { name: 'conversation.view', id: 'trajectory' }, stubComponent('StubView') as never,
     )
     await b.runtime.flush()
     const inspect = source.getSnapshot()!
@@ -415,7 +405,7 @@ describe('Conversation inject API', () => {
       create: () => ({ empty: null, replace: () => null, apply: () => null }),
     })
     const removePipelineView = b.slots.register(
-      { name: 'conversation.view', id: 'pipeline' }, (() => null) as never,
+      { name: 'conversation.view', id: 'pipeline' }, stubComponent('StubView') as never,
     )
     await b.runtime.flush()
     expect(source.getSnapshot()).toBe(inspect)
@@ -448,11 +438,11 @@ describe('Conversation inject API', () => {
     const activate = vi.spyOn(binding, 'activate')
     const removeChat = b.slots.register(
       { name: 'conversation.view', id: 'chat', order: 0 },
-      (() => null) as never,
+      stubComponent('StubView') as never,
     )
     const removeTrajectory = b.slots.register(
       { name: 'conversation.view', id: 'trajectory', order: 10 },
-      (() => null) as never,
+      stubComponent('StubView') as never,
     )
     await Promise.resolve()
     activate.mockClear()
@@ -486,7 +476,7 @@ describe('Conversation inject API', () => {
     const activate = vi.spyOn(binding, 'activate')
     const removeChat = b.slots.register(
       { name: 'conversation.view', id: 'chat', order: 0 },
-      (() => null) as never,
+      stubComponent('StubView') as never,
     )
     let removeCustom: (() => void) | undefined
     try {
@@ -501,7 +491,7 @@ describe('Conversation inject API', () => {
 
       removeCustom = b.slots.register(
         { name: 'conversation.view', id: 'custom', order: 10 },
-        (() => null) as never,
+        stubComponent('StubView') as never,
       )
       await b.runtime.flush()
       expect(activate).toHaveBeenLastCalledWith('custom')
@@ -789,7 +779,7 @@ describe('Conversation inject API', () => {
     const unsubscribe = source.subscribe(listener)
     const removeNamed = b.slots.register(
       { name: 'conversation.view', id: 'trajectory', order: 5, label: 'Trajectory' },
-      (() => null) as never,
+      stubComponent('StubView') as never,
     )
     await vi.waitFor(() => {
       expect(source.getSnapshot()).toEqual([{ id: 'trajectory', label: 'Trajectory' }])
@@ -799,7 +789,7 @@ describe('Conversation inject API', () => {
 
     const removeBare = b.slots.register(
       { name: 'conversation.view', id: 'bare', order: 6 },
-      (() => null) as never,
+      stubComponent('StubView') as never,
     )
     await vi.waitFor(() => {
       expect(source.getSnapshot().map(view => view.label)).toEqual(['Trajectory', 'bare'])

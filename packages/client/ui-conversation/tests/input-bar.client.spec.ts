@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import './composer-dom.ts'
 /** Resident composer bar: inert trigger state, send/stop actions, menus, slots, and paste routing. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
 import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -9,11 +11,12 @@ import type { InputActions, InputState } from '../src/client/contract/input.ts'
 import type { ComposerKeyboard } from '../src/client/contract/draft-editor.ts'
 import { en } from '../src/client/locales.ts'
 import { InputBar } from '../src/client/input/InputBar.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import css from '../src/client/input/InputBar.module.css'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en)
 const SID = 's1' as SessionId
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -37,7 +40,7 @@ interface BenchOptions {
   readonly inert?: boolean
   readonly keyboard?: Partial<ComposerKeyboard> | undefined
   readonly owners?: Array<{ key: string; owner: unknown }>
-  readonly placeholder?: string
+  readonly placeholder?: string | undefined
   readonly onRequestWorkspace?: () => void
 }
 
@@ -79,7 +82,7 @@ async function bench(options: BenchOptions = {}) {
     pruneAttachments: vi.fn(),
     submit: vi.fn(),
   }
-  const mounted = await mountNative(InputBar, {
+  const mounted = await mountComponent(InputBar as never, {
     sessionId: options.session === undefined ? undefined : SID,
     variant: 'composer',
     occurrence: 'main',
@@ -112,26 +115,29 @@ async function bench(options: BenchOptions = {}) {
     retry: vi.fn(),
     inputActions,
     registerFileIntake,
-    renderSlot: (h: never, key: string, owner: unknown, opts?: { fallback?: unknown }) => {
+    renderSlot: (h: Html.H<never>, key: string, owner: unknown, opts?: { fallback?: unknown }) => {
       owners.push({ key, owner })
       return opts?.fallback ?? h.span.attr('data-slot', key)
     },
-    renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+    renderSlotChain: (_h: Html.H<never>, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
     t,
   })
   mounts.push(mounted)
+  await settle()
   return { mount: mounted, owners, submit, stop, toggleCommandMenu, registerFileIntake, sessionStore, inputStore }
 }
 
-const button = (mount: NativeMount, label: string) =>
+const button = (mount: MountHandle, label: string) =>
   mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 
 describe('InputBar', () => {
   it('renders the inert workspace trigger in the same resident card', async () => {
     let requested = 0
-    const b = await bench({ placeholder: undefined, onRequestWorkspace: () => { requested += 1 } })
+    const b = await bench({
+      placeholder: t('placeholder.workspace'), inert: true, onRequestWorkspace: () => { requested += 1 },
+    })
     const card = b.mount.container.querySelector<HTMLElement>('[data-composer-card]')!
-    expect(card.classList.contains('cardWorkspaceTrigger')).toBe(true)
+    expect(card.classList.contains(css.cardWorkspaceTrigger!)).toBe(true)
     const surface = b.mount.container.querySelector('[data-composer-input]')!
     expect(surface.getAttribute('contenteditable')).toBe('false')
     expect(surface.getAttribute('aria-label')).toBe(t('hero.chooseWorkspace'))
@@ -147,12 +153,12 @@ describe('InputBar', () => {
   })
 
   it('submits the draft through the primary action', async () => {
-    const b = await bench({ session: snapshotSession(), input: { ...INPUT, draft: 'hello' } })
+    const b = await bench({ session: snapshotSession(), input: { ...INPUT, draft: 'hello' }, keyboard: {} })
     const send = button(b.mount, t('input.send'))!
     expect(send.disabled).toBe(false)
     send.click()
     await settle()
-    expect(b.submit).toHaveBeenCalledWith('enter', 'click')
+    expect(b.submit).toHaveBeenCalledWith('queue', 'click')
   })
 
   it('disables Send for an empty draft and shows Stop while running', async () => {
@@ -165,7 +171,7 @@ describe('InputBar', () => {
   })
 
   it('opens the command menu through the editor keyboard face', async () => {
-    const b = await bench({ session: snapshotSession(), input: { ...INPUT, draft: '/' } })
+    const b = await bench({ session: snapshotSession(), input: { ...INPUT, draft: '/' }, keyboard: {} })
     button(b.mount, t('input.commands'))!.click()
     await settle()
     expect(b.toggleCommandMenu).toHaveBeenCalledOnce()
@@ -179,7 +185,7 @@ describe('InputBar', () => {
   })
 
   it('renders the attachment slot with uploads and drop limits', async () => {
-    const b = await bench({ session: snapshotSession(), input: INPUT })
+    const b = await bench({ session: snapshotSession(), input: INPUT, keyboard: {} })
     const owner = b.owners.find(entry => entry.key === 'conversation.input.attachments')!.owner as {
       attachments: readonly unknown[]
       canAcceptDrop: boolean
@@ -193,7 +199,7 @@ describe('InputBar', () => {
   it('shows a session notice above the card', async () => {
     const atoms = new SnapshotAtoms()
     const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
-    const mounted = await mountNative(InputBar, {
+    const mounted = await mountComponent(InputBar as never, {
       sessionId: SID, variant: 'composer', occurrence: 'main',
       sources: {
         session: constant(snapshotSession()), input: constant(INPUT), notices: constant({ level: 'info', text: 'Heads up', seq: 1 }),
@@ -207,8 +213,8 @@ describe('InputBar', () => {
       resolveDraftAttachments: () => [], retryFileUpload: vi.fn(), toggleCommandMenu: undefined, stop: undefined, retry: undefined,
       inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
       registerFileIntake: () => () => {},
-      renderSlot: (h: never, key: string) => h.span.attr('data-slot', key),
-      renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+      renderSlot: (h: Html.H<never>, key: string) => h.span.attr('data-slot', key),
+      renderSlotChain: (_h: Html.H<never>, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
       t,
     })
     mounts.push(mounted)

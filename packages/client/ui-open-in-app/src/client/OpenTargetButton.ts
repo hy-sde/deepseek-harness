@@ -4,7 +4,7 @@ import { Command } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
-  componentProps, IconFolderOpenOutlineRegular, IconRightUpOutlineRegular,
+  componentProps, IconChevronDownOutlineRegular, IconFolderOpenOutlineRegular, IconRightUpOutlineRegular,
   Menu, MenuPopup, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -161,6 +161,17 @@ export const OpenTargetButton = Html.component({
       : revealDefault
         ? IconFolderOpenOutlineRegular(h, { props: { size } })
         : ApplicationIcon(h, { key: preferred?.icon ?? 'none', props: { source: preferred?.icon ?? null, size } })
+    // The menu anchor is the chevron, so the primary half keeps its single default action.
+    const chevron = hasMenu
+      ? h.button
+        .class(css.chevron)
+        .attr('type', 'button')
+        .attr('disabled', disabled ? 'true' : undefined)
+        .attr('aria-label', t('path.more'))
+        .attr('data-open-path-more', kind === 'file' && props.prominent !== true ? '' : undefined)
+        .on('click', () => ({ _tag: 'ToggleMenuOpen' }) as const)
+        .children(IconChevronDownOutlineRegular(h, { props: { size: props.prominent === true ? 14 : 10 } }))
+      : null
     const main = h.button
       .class(css.main)
       .attr('type', 'button')
@@ -209,7 +220,16 @@ export const OpenTargetButton = Html.component({
           portal: true,
         },
         view: tip => h.span.style({ display: 'contents' }).children(
-          menu.trigger(tip.trigger(main)),
+          h.span
+            .class(css.split)
+            .attr('data-open-target', kind)
+            .attr('data-size', props.prominent === true ? 'large' : 'compact')
+            .attr('data-state', disabled ? 'busy' : 'idle')
+            .attr('data-open-path', kind === 'file' && props.prominent !== true ? '' : undefined)
+            .children(
+              tip.trigger(main),
+              chevron === null ? null : menu.trigger(chevron),
+            ),
           tip.open ? tip.popup(h.span) : null,
           MenuPopup(h, menu, {
             icon: (iconH, item) => item.id === 'reveal'

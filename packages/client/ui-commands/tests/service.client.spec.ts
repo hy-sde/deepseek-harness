@@ -8,6 +8,8 @@
  * lifecycle, and the directory invalidation event subscriptions.
  */
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CommandDefinitionId, CommandResult } from '@deepseek-ai/dsh-commands/types'
@@ -366,7 +368,17 @@ describe('candidates', () => {
       { definitionId: brandString<CommandDefinitionId>('@deepseek-ai/dsh-plan-mode'), name: 'plan', description: 'Enter or leave plan mode', input: { hint: '[off|message]', attachments: true } },
       { name: 'deploy', description: 'third-party command' },
     ]
-    const Glyph = () => null
+    // A registerable icon is a native component, not a React function.
+    const Glyph = Html.component({
+      name: 'test-command-glyph',
+      props: Schema.Struct({ size: Schema.optional(Schema.Number), className: Schema.optional(Schema.String) }),
+      model: Schema.Void,
+      message: Schema.Never,
+    }).make({
+      init: () => undefined,
+      update: $ => $.model,
+      view: h => h.el('div'),
+    })
     const fileContribution = (run = vi.fn()): CommandContribution => ({
       name: 'file',
       label: () => 'command:label.file',

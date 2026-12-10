@@ -6,10 +6,11 @@ import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { Component } from '@effect/ui'
 import { SkillRow } from '../src/client/SkillRow.ts'
 import { zh } from '../src/client/locales.ts'
 
-type SkillRowProps = Parameters<typeof SkillRow>[0]
+type SkillRowProps = Component.Props<typeof SkillRow>
 
 const t: SkillRowProps['t'] = makeTranslate(zh, commonZh)
 

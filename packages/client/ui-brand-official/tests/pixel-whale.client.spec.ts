@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { BrowserHost } from '@effect/ui/html'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema } from 'effect'
+import { Effect, Exit, Schema, Scope } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -45,19 +45,52 @@ const Frame = Html.component({
 }).make({
   init: () => undefined,
   update: $ => $.model,
-  view: h => PixelWhale(h, { props: { hero: h.props.hero, children: Body(h, { props: {} }) } }),
+  // The frame's composed props carry the global standard seat, which needs the session and workspace atoms this
+  // fixture does not mount; the whale reads only its owner share.
+  view: h => PixelWhale(h, {
+    props: { hero: h.props.hero, children: Body(h, { props: {} }) } as never,
+  }),
 })
 
-const settle = Effect.promise(() => {
-  const { promise, resolve } = Promise.withResolvers<undefined>()
-  setTimeout(() => { resolve(undefined) }, 20)
-  return promise
-})
+/** Let the renderer flush its commands. */
+function settle(): Promise<void> {
+  return new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
+}
 
-async function mount(hero = true) {
+/** One directly mounted frame: where it renders, its prop updates, and its unmount. */
+interface NativeMount {
+  readonly container: HTMLElement
+  setProps(props: object): void
+  dispose(): void
+}
+
+/**
+ * Mount the frame with the renderer's own Scope and AtomRegistry. The shared test runtime's `mountComponent` is
+ * not a dependency of this package, and importing it undeclared fails the workspace dependency gate, so this
+ * copy keeps the same mount.
+ * @param hero - whether the blank home shows the whale canvas.
+ * @returns the live mount.
+ */
+async function mount(hero = true): Promise<NativeMount> {
   const container = document.body.appendChild(document.createElement('div'))
-  const root = await Effect.runPromise(BrowserHost.mountEffect(Frame, { hero }, container).pipe(Effect.provide(AtomRegistry.layer)))
-  return { container, root }
+  const scope = Scope.makeUnsafe()
+  const registry = AtomRegistry.make()
+  let root!: { setProps(props: object): void }
+  const program = Effect.gen(function*() {
+    root = yield* BrowserHost.mountEffect(Frame, { hero }, container, { head: false, key: 'pixel-whale' })
+      .pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry))
+    return undefined
+  }) as Effect.Effect<void, never, Scope.Scope>
+  Effect.runSync(Effect.provideService(program, Scope.Scope, scope))
+  await settle()
+  return {
+    container,
+    setProps: (next) => { root.setProps(next) },
+    dispose: () => {
+      Effect.runSync(Scope.close(scope, Exit.void))
+      registry.dispose()
+    },
+  }
 }
 
 function click(target: Element | null, button = 0) {
@@ -79,20 +112,20 @@ describe('pixel whale frame layer', () => {
 
   it('wraps its content without decoration outside the blank home', async () => {
     const whale = handle()
-    const { container, root } = await mount()
-    root.setProps({ hero: false })
-    await Effect.runPromise(settle)
-    expect(container.querySelector('canvas')).toBeNull()
-    expect(container.textContent).toContain('control')
+    const frame = await mount()
+    frame.setProps({ hero: false })
+    await settle()
+    expect(frame.container.querySelector('canvas')).toBeNull()
+    expect(frame.container.textContent).toContain('control')
     expect(whale.dispose).toHaveBeenCalledOnce()
-    click([...container.querySelectorAll('*')].find(node => node.textContent === 'control') ?? null)
+    click([...frame.container.querySelectorAll('*')].find(node => node.textContent === 'control') ?? null)
     expect(whale.play).not.toHaveBeenCalled()
   })
 
   it('plays only for primary clicks on blank space inside its own frame', async () => {
     const whale = handle()
     const { container } = await mount()
-    const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'control')
+    const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'control') ?? null
     click(button)
     click(container.querySelector('[data-composer-card] span'))
     click(container.querySelector('[data-testid="text"]'), 2)

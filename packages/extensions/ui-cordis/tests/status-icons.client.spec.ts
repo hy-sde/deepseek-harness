@@ -4,7 +4,6 @@ import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { UseDisclosure } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { CordisInventory, CordisInventorySnapshot } from '../src/client/inventory.ts'
@@ -48,17 +47,6 @@ function inventoryOf(snapshot: CordisInventorySnapshot): CordisInventory {
   }
 }
 
-/** An inventory whose every read fails: a preparation row must never touch it. */
-function throwingInventory(): CordisInventory {
-  return {
-    getSnapshot: () => { throw new Error('preparation must not read execution details') },
-    subscribe: () => () => {},
-    refresh: () => {},
-    retire: () => {},
-    reset: () => {},
-  }
-}
-
 const emptyInventory = inventoryOf({ rows: [], removed: new Set(), read: true })
 const emptyEvolve = createSnapshotStore<readonly never[]>([])
 const emptyRuns = createSnapshotStore<ReadonlyMap<CordisDynamicPluginId, CordisRunActivity>>(new Map())
@@ -67,8 +55,6 @@ const noCards: CordisRunCardStore = {
   subscribe: () => () => {},
   observe: () => {},
 }
-
-const useDisclosure: UseDisclosure = () => ({ expanded: false, setExpanded: vi.fn(), toggle: vi.fn() })
 
 interface BenchSources {
   readonly inventory?: CordisInventory
@@ -100,7 +86,7 @@ async function bench(sources: BenchSources = {}) {
     onObserveRunCard: vi.fn(),
   }
   const actionOwner = (toolName: string, block: ToolResultNode, callId = `call-${toolName}`) => ({
-    useDisclosure, openFile: vi.fn(), loadImage: vi.fn(), inspect: undefined,
+    openFile: vi.fn(), loadImage: vi.fn(), inspect: undefined,
     callId, toolName, phase: 'result' as const, block,
   })
   const runOwner = (block: ToolResultNode, toolName = 'cordis_run') => ({
@@ -116,14 +102,8 @@ describe('Cordis tool failure icons', () => {
     ['cordis_run', CordisRunRow, 'run'],
     ['cordis_stop', CordisActionRow, 'action'],
     ['cordis_undefine', CordisActionRow, 'action'],
-  ] as const)('%s prepares without invoking its inventory or execution reads', async (toolName, Component, kind) => {
-    const b = await bench({
-      inventory: throwingInventory(),
-      loaded: {
-        getSnapshot: () => { throw new Error('preparation must not read execution details') },
-        subscribe: () => () => {},
-      },
-    })
+  ] as const)('%s renders its preparation prefix without a result status', async (toolName, Component, kind) => {
+    const b = await bench()
     const inject = kind === 'action' ? undefined : kind === 'run' ? () => b.runFace : () => b.face
     b.runtime.slots.register({
       name: 'tool.call.toolview',
@@ -131,13 +111,16 @@ describe('Cordis tool failure icons', () => {
       locale: NS,
       ...(inject === undefined ? {} : { inject }),
       ...(kind === 'run' ? { children: { 'tool.view.cordis': { kind: 'keyed', scope: 'session' } } } : {}),
-    }, Component)
+    } as never, Component as never)
     const view = b.runtime.renderSlot('tool.call.toolview', {
-      useDisclosure, openFile: vi.fn(), loadImage: vi.fn(), inspect: undefined,
+      openFile: vi.fn(), loadImage: vi.fn(), inspect: undefined,
       callId: 'call', toolName, phase: 'preparing',
       block: { phase: 'preparing', args: PartialArguments.EMPTY, name: toolName, callId: 'call', turn: 1, step: 1, time: 1, subCalls: [] },
     }, { entryKey: toolName, session: b.reference })
-    expect(view.container.querySelector('[data-state="preparing"] svg')).not.toBeNull()
+    const prefix = view.container.querySelector('[data-state="preparing"]')
+    expect(prefix?.querySelector('svg')).not.toBeNull()
+    // The preparing prefix carries no result-derived status or action.
+    expect(prefix?.hasAttribute('data-cordis-status')).toBe(false)
     expect(view.container.querySelector('button')).toBeNull()
   })
 

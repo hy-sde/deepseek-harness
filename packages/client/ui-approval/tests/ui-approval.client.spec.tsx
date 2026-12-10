@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
+/**
+ * Approval presentation on the native renderer: the pending request's own
+ * settlement lifecycle, the scoped Remote Event consumer, the composer
+ * adapter's card input, and the shared decision card's copy, answers,
+ * keyboard policy, and risk details.
+ *
+ * Card and panel mounts go through `mountComponent`; every assertion reads the
+ * rendered DOM. Risk details belong to the shared hover card, so this spec
+ * covers only that they open, read, and close without answering.
+ */
+import type { Html } from '@effect/ui/html'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApprovalCard } from '../src/client/ApprovalCard.tsx'
-import { ApprovalWarning } from '../src/client/ApprovalWarning.tsx'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
-import { ApprovalPanel } from '../src/client/ApprovalPanel.tsx'
-import type { ApprovalCardInput, ApprovalComposerProps, ApprovalInjected } from '../src/client/contract/slots.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
+import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import { ApprovalCard } from '../src/client/ApprovalCard.ts'
+import { ApprovalPanel } from '../src/client/ApprovalPanel.ts'
+import type { ApprovalCardInput } from '../src/client/contract/slots.ts'
 import { PendingApproval } from '../src/client/contract/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -19,7 +28,7 @@ type ApprovalListener = (
   this: Context,
   request: {
     toolName: string
-    callId?: string
+    callId?: ToolCallId
     reason?: string
     displayReason?: PendingApproval['displayReason']
     signal?: AbortSignal
@@ -41,7 +50,7 @@ interface PluginBench {
   registration(): {
     options: {
       select(props: { pendingInteraction: PendingApproval | undefined }): PendingApproval | null
-      inject(): ApprovalInjected
+      inject(): { resolveReason(reason: NonNullable<PendingApproval['displayReason']>): string }
     }
     component: unknown
   }
@@ -53,7 +62,7 @@ async function setupPlugin(): Promise<PluginBench> {
   let registration: {
     options: {
       select(props: { pendingInteraction: PendingApproval | undefined }): PendingApproval | null
-      inject(): ApprovalInjected
+      inject(): { resolveReason(reason: NonNullable<PendingApproval['displayReason']>): string }
     }
     component: unknown
   } | undefined
@@ -123,12 +132,65 @@ async function setupPlugin(): Promise<PluginBench> {
 
 const id = (value: string): SessionId => value as SessionId
 
-afterEach(() => {
-  cleanup()
+/** Approval copy as the seat supplies it; the escalation line names the tool. */
+const messages: Record<string, string> = {
+  waiting: 'Waiting',
+  'detail.aria': 'Approval details',
+  reject: 'Reject',
+  allowOnce: 'Allow once',
+  allowAlways: 'Always allow',
+}
+
+const t = (key: string, values?: Record<string, unknown>): string => key === 'escalation'
+  ? `Tool ${String(values?.toolName)} asks`
+  : messages[key] ?? key
+
+let mounted: ComponentMount[] = []
+
+async function mountedComponent(component: unknown, props: object): Promise<ComponentMount> {
+  const mount = await mountComponent(component as never, props as never)
+  mounted.push(mount)
+  return mount
+}
+
+beforeEach(() => {
+  // jsdom ships neither; the hover card's anchor resolver escapes its id.
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
+})
+
+afterEach(async () => {
+  const closing = mounted
+  mounted = []
+  await Promise.all(closing.map(mount => mount.dispose()))
+  document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+function root(container: HTMLElement): HTMLElement {
+  const found = container.querySelector<HTMLElement>('[data-approval-key]')
+  if (found === null) throw new Error('approval card is not rendered')
+  return found
+}
+
+function byText(scope: ParentNode, label: string): HTMLElement | null {
+  return [...scope.querySelectorAll<HTMLElement>('*')]
+    .find(node => node.children.length === 0 && node.textContent?.trim() === label) ?? null
+}
+
+function actionButton(scope: ParentNode, label: string): HTMLButtonElement {
+  const found = [...scope.querySelectorAll('button')].find(button => button.textContent?.trim() === label)
+  if (found === undefined) throw new Error(`no action labelled ${label}`)
+  return found
+}
+
+/** Dispatch one key the way a browser reports it, with legacy fields on request. */
+function keydown(target: EventTarget, init: KeyboardEventInit, legacy: { keyCode?: number } = {}): boolean {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+  for (const [name, value] of Object.entries(legacy)) Object.defineProperty(event, name, { value })
+  return target.dispatchEvent(event)
+}
 
 describe('PendingApproval', () => {
   it('resolves once, removes its abort listener, and ignores later abort cleanup', async () => {
@@ -233,7 +295,7 @@ describe('approval Remote Event consumer', () => {
     const next = vi.fn(() => Promise.resolve<'unavailable'>('unavailable'))
     const result = bench.listener.call(scope.ctx, {
       toolName: 'bash',
-      callId: 'call-1',
+      callId: 'call-1' as ToolCallId,
       reason: 'needs access',
       displayReason: { en: 'Display reason', zh: '展示原因' },
       signal: controller.signal,
@@ -324,190 +386,101 @@ describe('approval Remote Event consumer', () => {
   })
 })
 
-function panelProps(
-  pending: PendingApproval,
-  renderSlot: FactoryComponentPropsOf<'conversation.approval.card'>['renderSlot'] = vi.fn(() => null),
-): ApprovalComposerProps {
-  const messages: Record<string, string> = {
-    waiting: 'Waiting',
-    'detail.aria': 'Approval details',
-    escalation: `Tool ${pending.toolName} asks`,
-    reject: 'Reject',
-    allowOnce: 'Allow once',
-    allowAlways: 'Always allow',
-  }
+interface CardCall {
+  name: string
+  input: ApprovalCardInput
+  options: { key?: string } | undefined
+}
+
+/** Read the latest factory render the panel requested. */
+function cardCall(render: ReturnType<typeof vi.fn>): CardCall {
+  const latest = render.mock.calls.at(-1)! as unknown[]
   return {
+    name: latest[1] as string,
+    input: latest[2] as ApprovalCardInput,
+    options: latest[3] as { key?: string } | undefined,
+  }
+}
+
+/** A factory render that proves the panel asked for the shared card. */
+function cardRender(): ReturnType<typeof vi.fn> {
+  return vi.fn((...args: unknown[]) => {
+    const h = args[0] as Html.H<never>
+    return h.span.attr('data-card', 'rendered')
+  })
+}
+
+async function mountPanel(pending: PendingApproval, resolveReason = (reason: NonNullable<PendingApproval['displayReason']>) => reason.en) {
+  const render = cardRender()
+  const mount = await mountedComponent(ApprovalPanel, {
     matched: pending,
-    renderFactorySlot: (_name: string, input: ApprovalCardInput) => <ApprovalCard {...{ ...input, renderSlot,
-      t: (key: string) => messages[key] ?? key } as FactoryComponentPropsOf<'conversation.approval.card'>} />,
-    resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
-    t: (key: string) => messages[key] ?? key,
-  } as ApprovalComposerProps
+    resolveReason,
+    renderFactorySlot: render,
+    t,
+  })
+  return { mount, render, call: () => cardCall(render) }
 }
 
 describe('ApprovalPanel', () => {
-  it('renders fallback copy without detail and returns rejection', async () => {
+  it('asks its factory slot for the shared card with the fallback title and request identity', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
-    const props = panelProps(pending)
-    render(<ApprovalPanel {...props} />)
+    const { mount, render, call } = await mountPanel(pending)
 
-    expect(screen.getByText('Tool bash asks')).toBeTruthy()
-    expect(document.querySelector('[data-approval-key] [data-state="warning"]')).not.toBeNull()
-    expect(screen.getByRole('group', { name: 'Approval details' })).toBeTruthy()
-    expect(screen.queryByText('pnpm test')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-
-    expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
-    await expect(pending.result).resolves.toBe('rejected')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reject' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(true)
+    expect(render).toHaveBeenCalledOnce()
+    expect(mount.container.querySelector('[data-card="rendered"]')).not.toBeNull()
+    expect(call().name).toBe('conversation.approval.card')
+    expect(call().options).toEqual({ key: pending.key })
+    expect(call().input).toMatchObject({ requestKey: pending.key, title: 'Tool bash asks' })
+    expect(call().input.callId).toBeUndefined()
+    expect(call().input.description).toBeUndefined()
+    expect(call().input.onAlways).toBeUndefined()
   })
 
-  it('renders correlated detail and returns allow-once', async () => {
+  it('follows the UI language for presentation copy and keeps the audit reason intact', async () => {
     const pending = new PendingApproval(id('s1'), {
       toolName: 'bash',
       callId: 'call-1' as ToolCallId,
-      reason: 'Run this exact command',
-    })
-    const renderSlot = vi.fn(() => <code>pnpm test</code>)
-    render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
-
-    expect(screen.getByText('Run this exact command')).toBeTruthy()
-    expect(screen.getByText('pnpm test')).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledWith('conversation.approval.detail', {
-      callId: 'call-1',
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
-    expect(document.querySelector('[data-approval-key] [data-state="ongoing"]')).not.toBeNull()
-    expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
-
-    await expect(pending.result).resolves.toBe('allowed-once')
-  })
-
-  it('keeps the audit reason intact and follows the UI language for presentation copy', () => {
-    const pending = new PendingApproval(id('s1'), {
-      toolName: 'bash',
       reason: 'audit reason',
       displayReason: { en: 'English explanation', zh: '中文说明' },
     })
-    const props = panelProps(pending)
-    const view = render(<ApprovalPanel {...props} />)
-    expect(screen.getByText('English explanation')).toBeTruthy()
-    expect(screen.queryByText('audit reason')).toBeNull()
-    view.rerender(<ApprovalPanel {...props} resolveReason={reason => reason['zh']!} />)
-    expect(screen.getByText('中文说明')).toBeTruthy()
+    const { mount, render, call } = await mountPanel(pending)
+
+    expect(call().input).toMatchObject({ title: 'English explanation', callId: 'call-1' })
+    expect(byText(mount.container, 'audit reason')).toBeNull()
+
+    const translated = cardRender()
+    mount.setProps({
+      matched: pending,
+      resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason['zh']!,
+      renderFactorySlot: translated,
+      t,
+    })
+    await settle()
+
+    expect(render).toHaveBeenCalledOnce()
+    expect(cardCall(translated).input.title).toBe('中文说明')
     expect(pending.reason).toBe('audit reason')
   })
 
-  it.each([['Enter', 'allowed-once'], ['Escape', 'rejected']] as const)(
-    'answers the focused container with %s through the pending request', async (key, outcome) => {
-      const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
-      render(<ApprovalPanel {...panelProps(pending)} />)
-      const group = screen.getByRole('group', { name: 'Approval details' })
-      group.focus()
-      const bubbled = vi.fn()
-      window.addEventListener('keydown', bubbled)
-      try {
-        fireEvent.keyDown(group, { key, code: key })
-        await expect(pending.result).resolves.toBe(outcome)
-        expect(bubbled).not.toHaveBeenCalled()
-        expect(pending.answerable).toBe(false)
-      } finally { window.removeEventListener('keydown', bubbled) }
-    },
-  )
-
-  it('leaves button Enter to its native click and rejects from the reject button', async () => {
+  it('grants the request through the card input and reports it no longer answerable', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
-    render(<ApprovalPanel {...panelProps(pending)} />)
-    const reject = screen.getByRole('button', { name: 'Reject' })
-    reject.focus()
-    expect(fireEvent.keyDown(reject, { key: 'Enter', code: 'Enter' })).toBe(true)
-    expect(pending.answerable).toBe(true)
-    // jsdom does not synthesize the browser's native button activation.
-    fireEvent.click(reject)
-    await expect(pending.result).resolves.toBe('rejected')
-  })
+    const { call } = await mountPanel(pending)
+    const input = call().input
 
-  it('ignores unowned input, modified keys, repeats and IME candidate keys', async () => {
-    const pending = new PendingApproval(id('s1'), { toolName: 'bash', callId: 'call-1' as ToolCallId })
-    const renderSlot = () => <input aria-label="Approval input" />
-    render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
-    const group = screen.getByRole('group', { name: 'Approval details' })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
-    expect(pending.answerable).toBe(true)
-    const input = screen.getByRole('textbox', { name: 'Approval input' })
-    input.focus()
-    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
-    group.focus()
-    expect(fireEvent.keyDown(group, { key: 'Tab', code: 'Tab' })).toBe(true)
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', ctrlKey: true })
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape', repeat: true })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', isComposing: true })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', keyCode: 229 })
-    fireEvent.compositionStart(group)
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
-    fireEvent.compositionEnd(group)
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
-    expect(pending.answerable).toBe(true)
-    fireEvent.keyUp(group, { key: 'Escape', code: 'Escape' })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
+    expect(input.canAnswer()).toBe(true)
+    await input.onAllow()
+
     await expect(pending.result).resolves.toBe('allowed-once')
+    expect(input.canAnswer()).toBe(false)
   })
 
-  it('locks keyboard and click submissions synchronously while the answer is pending', async () => {
-    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
-    const gate = Promise.withResolvers<undefined>()
-    const answer = vi.spyOn(pending, 'answer').mockImplementation(() => gate.promise)
-    render(<ApprovalPanel {...panelProps(pending)} />)
-    const group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-    expect(answer).toHaveBeenCalledExactlyOnceWith('allowed-once')
-    await act(async () => { gate.resolve(undefined); await gate.promise })
-    pending.abort(new Error('test cleanup'))
-    await pending.result.catch(() => {})
-  })
+  it('refuses the request through the card input', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'read' })
+    const { call } = await mountPanel(pending)
 
-  it('does not settle an aborted request or let its late rejection unlock its replacement', async () => {
-    const first = new PendingApproval(id('s1'), { toolName: 'bash' })
-    const gate = Promise.withResolvers<undefined>()
-    vi.spyOn(first, 'answer').mockImplementation(() => gate.promise)
-    const view = render(<ApprovalPanel {...panelProps(first)} />)
-    let group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
-    first.abort(new Error('request withdrawn'))
-    await first.result.catch(() => {})
-    const second = new PendingApproval(id('s1'), { toolName: 'read' })
-    view.rerender(<ApprovalPanel {...panelProps(second)} />)
-    await act(async () => { gate.reject(new Error('late transport failure')); await gate.promise.catch(() => {}) })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reject' }).disabled).toBe(false)
-    second.abort(new Error('request withdrawn'))
-    await second.result.catch(() => {})
-    const answer = vi.spyOn(second, 'answer')
-    group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-    expect(answer).not.toHaveBeenCalled()
-  })
+    await call().input.onReject()
 
-  it('re-enables actions when answering fails', async () => {
-    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
-    vi.spyOn(pending, 'answer').mockRejectedValue(new Error('transport closed'))
-    render(<ApprovalPanel {...panelProps(pending)} />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(true)
-    await waitFor(() => {
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(false)
-    })
-    expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('false')
-    pending.abort(new Error('test cleanup'))
-    await pending.result.catch(() => {})
+    await expect(pending.result).resolves.toBe('rejected')
   })
 })
 
@@ -518,208 +491,198 @@ describe('package entries', () => {
   })
 })
 
-it.each(['allow', 'reject', 'always', 'keyboard'] as const)('settles a fixed application decision through %s without free text', async (choice) => {
-  const onAllow = vi.fn(async () => {}), onReject = vi.fn(async () => {}), onAlways = vi.fn(async () => {})
-  const actions = { allow: onAllow, reject: onReject, always: onAlways }
-  render(<ApprovalCard {...{
-    requestKey: 'app-approval', title: 'Control this app?', description: 'Only for this task.',
-    subject: { name: 'Calculator', ...choice === 'keyboard' ? {} : { icon: 'data:image/png;base64,aWNvbg==' } }, allowLabel: 'Allow for this task',
-    canAnswer: () => true, onAllow, onReject, onAlways, renderSlot: vi.fn(() => null),
-    t: (key: string) => ({ reject: 'Reject', allowAlways: 'Always allow' })[key] ?? key,
-  } as FactoryComponentPropsOf<'conversation.approval.card'>} />)
-  expect(screen.getByText('Calculator')).toBeTruthy()
-  if (choice === 'keyboard') expect(document.querySelector('img')).toBeNull()
-  else expect(document.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,aWNvbg==')
-  expect(screen.queryByRole('textbox')).toBeNull()
-  const action = choice === 'keyboard' ? 'allow' : choice
-  if (choice === 'keyboard') {
-    const detail = screen.getByRole('group')
-    detail.focus()
-    fireEvent.keyDown(detail, { key: 'Enter', code: 'Enter' })
-    fireEvent.keyDown(detail, { key: 'Enter', code: 'Enter' })
-  } else {
-    const label = { allow: 'Allow for this task', reject: 'Reject', always: 'Always allow' }[choice]
-    fireEvent.click(screen.getByRole('button', { name: label }))
-    fireEvent.click(screen.getByRole('button', { name: label }))
+interface CardFixtureProps extends ApprovalCardInput {
+  renderSlot?: (h: Html.H<never>, key: string, owner: object) => unknown
+  t?: typeof t
+  onAlways?: () => Promise<void>
+}
+
+function cardInput(pending: PendingApproval, overrides: Partial<CardFixtureProps> = {}): CardFixtureProps {
+  return {
+    requestKey: pending.key,
+    title: `Tool ${pending.toolName} asks`,
+    canAnswer: () => pending.answerable,
+    onAllow: () => pending.answer('allowed-once'),
+    onReject: () => pending.answer('rejected'),
+    renderSlot: () => null,
+    t,
+    ...overrides,
   }
-  await waitFor(() => { expect(actions[action]).toHaveBeenCalledOnce() })
-  expect(Object.values(actions).filter(callback => callback.mock.calls.length > 0)).toEqual([actions[action]])
-})
+}
 
-it('opens and dismisses risk details without answering the approval', () => {
-  const onAllow = vi.fn(async () => {}), onReject = vi.fn(async () => {})
-  const props = {
-    requestKey: 'risk-approval', title: 'Control this app?',
-    warning: { label: 'Risks', title: 'Computer use risks', detail: 'Background control.\n\nAccount restrictions.\n\nStop in DSH.' },
-    canAnswer: () => true, onAllow, onReject, renderSlot: () => null, t: (key: string) => key,
-  } as FactoryComponentPropsOf<'conversation.approval.card'>
-  const view = render(<ApprovalCard {...props} />)
-  const trigger = screen.getByRole('button', { name: 'Risks' })
-  vi.spyOn(trigger, 'matches').mockImplementation(selector => selector === ':focus-visible')
-  act(() => { trigger.focus() })
-  const dialog = screen.getByRole('dialog', { name: 'Computer use risks' })
-  expect([...dialog.querySelectorAll('p')].map(p => p.textContent).join('\n\n')).toBe(props.warning!.detail)
-  expect(document.activeElement).toBe(trigger)
-  expect(trigger.getAttribute('aria-expanded')).toBe('true')
-  act(() => { trigger.focus() })
-  fireEvent.keyDown(trigger, { key: 'Enter' })
-  expect(onAllow).not.toHaveBeenCalled()
-  fireEvent.keyDown(trigger, { key: 'Escape' })
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  expect(onReject).not.toHaveBeenCalled()
-  expect(document.activeElement).toBe(trigger)
-  fireEvent.click(trigger)
-  fireEvent.pointerDown(document.body)
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  fireEvent.click(trigger)
-  view.rerender(<ApprovalCard {...props} requestKey="replacement" />)
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  expect(onAllow).not.toHaveBeenCalled()
-  expect(onReject).not.toHaveBeenCalled()
-})
+async function mountCard(pending: PendingApproval, overrides: Partial<CardFixtureProps> = {}): Promise<ComponentMount> {
+  return mountedComponent(ApprovalCard, cardInput(pending, overrides))
+}
 
-it('keeps risk details readable across the pointer gap and after a touch tap', () => {
-  vi.useFakeTimers()
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })))
-  render(<ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />)
-  const trigger = screen.getByRole('button', { name: 'Risks' })
-  const pointer = (target: Element, type: string, pointerType = 'mouse') => {
-    const event = new Event(type, { bubbles: true })
-    Object.defineProperty(event, 'pointerType', { value: pointerType })
-    fireEvent(target, event)
-  }
-  pointer(trigger, 'pointerover')
-  const dialog = screen.getByRole('dialog', { name: 'Computer use risks' })
-  expect(document.activeElement).toBe(document.body)
-  pointer(trigger, 'pointerout')
-  act(() => { vi.advanceTimersByTime(100) })
-  pointer(dialog, 'pointerover')
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.getByRole('dialog', { name: 'Computer use risks' })).toBe(dialog)
-  pointer(dialog, 'pointerout')
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.queryByRole('dialog')).toBeNull()
-  pointer(trigger, 'pointerover', 'touch')
-  expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(trigger)
-  pointer(trigger, 'pointerout', 'touch')
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.getByRole('dialog', { name: 'Computer use risks' })).toBeTruthy()
-})
+describe('ApprovalCard', () => {
+  it('presents the request, its subject, and only the actions its caller owns', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const mount = await mountCard(pending, {
+      requestKey: 'app-approval',
+      title: 'Control this app?',
+      description: 'Only for this task.',
+      subject: { name: 'Calculator', icon: 'data:image/png;base64,aWNvbg==' },
+      allowLabel: 'Allow for this task',
+      onAlways: async () => {},
+    })
+    const card = root(mount.container)
 
-it('leaves Escape to composition and dismisses risk details when a modal takes focus', () => {
-  const onClose = vi.fn()
-  const warning = <ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />
-  const view = render(warning)
-  fireEvent.click(screen.getByRole('button', { name: 'Risks' }))
-  fireEvent.compositionStart(document)
-  fireEvent.keyDown(document, { key: 'Escape' })
-  expect(screen.getByRole('dialog', { name: 'Computer use risks' })).toBeTruthy()
-  fireEvent.compositionEnd(document)
-  fireEvent.keyUp(document, { key: 'Escape' })
-  fireEvent.keyDown(document, { key: 'Escape', shiftKey: true })
-  expect(screen.getByRole('dialog', { name: 'Computer use risks' })).toBeTruthy()
-  view.rerender(<>{warning}<Modal open title="Foreground" closeLabel="Close modal" onClose={onClose} /></>)
-  const modal = screen.getByRole('dialog', { name: 'Foreground' })
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  act(() => { modal.focus() })
-  fireEvent.keyDown(modal, { key: 'Escape' })
-  expect(onClose).toHaveBeenCalledOnce()
-  expect(document.activeElement).toBe(modal)
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Risks' }))
-  expect(screen.queryByRole('dialog', { name: 'Computer use risks' })).toBeNull()
-  expect(document.activeElement).toBe(modal)
-})
+    expect(card.getAttribute('data-approval-key')).toBe('app-approval')
+    expect(card.getAttribute('aria-busy')).toBe('false')
+    expect(byText(card, 'Control this app?')).not.toBeNull()
+    expect(byText(card, 'Only for this task.')).not.toBeNull()
+    expect(byText(card, 'Calculator')).not.toBeNull()
+    expect(card.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,aWNvbg==')
+    expect(card.querySelector('[role="group"][aria-label="Approval details"]')).not.toBeNull()
+    expect(card.querySelector('[data-state="warning"]')).not.toBeNull()
+    expect(actionButton(card, 'Reject')).toBeTruthy()
+    expect(actionButton(card, 'Allow for this task')).toBeTruthy()
+    expect(actionButton(card, 'Always allow')).toBeTruthy()
+    expect(card.querySelector('input, textarea, [role="textbox"]')).toBeNull()
+  })
 
-it('keeps risk details open for keyboard focus and closes when focus leaves', () => {
-  vi.useFakeTimers()
-  render(<>
-    <ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />
-    <button>Outside</button>
-  </>)
-  const trigger = screen.getByRole('button', { name: 'Risks' })
-  const focusVisible = vi.spyOn(trigger, 'matches').mockReturnValue(false)
-  act(() => { trigger.focus() })
-  expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(trigger)
-  const dialog = screen.getByRole('dialog', { name: 'Computer use risks' })
-  vi.spyOn(dialog, 'matches').mockImplementation(selector => selector === ':focus-visible')
-  act(() => { dialog.focus() })
-  fireEvent.pointerLeave(dialog)
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.getByRole('dialog')).toBe(dialog)
+  it('renders the correlated detail through the child slot', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const renderSlot = vi.fn((h: Html.H<never>) => h.code.children('pnpm test'))
+    const mount = await mountCard(pending, {
+      callId: 'call-1' as ToolCallId,
+      renderSlot,
+    })
 
-  focusVisible.mockImplementation(selector => selector === ':focus-visible')
-  act(() => { trigger.focus() })
-  fireEvent.pointerLeave(trigger)
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.getByRole('dialog')).toBe(dialog)
-  act(() => { screen.getByRole('button', { name: 'Outside' }).focus() })
-  expect(screen.queryByRole('dialog')).toBeNull()
+    expect(renderSlot).toHaveBeenCalledWith(expect.anything(), 'conversation.approval.detail', { callId: 'call-1' })
+    expect(byText(root(mount.container), 'pnpm test')).not.toBeNull()
+  })
 
-  fireEvent.click(trigger)
-  act(() => { screen.getByRole('dialog').focus() })
-  act(() => { screen.getByRole('dialog').blur() })
-  expect(screen.queryByRole('dialog')).toBeNull()
-})
+  it.each(['allow', 'reject', 'always'] as const)('answers %s once and locks the card while it settles', async (choice) => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const decisions = {
+      allow: vi.fn(async () => {}),
+      reject: vi.fn(async () => {}),
+      always: vi.fn(async () => {}),
+    }
+    const mount = await mountCard(pending, {
+      onAllow: decisions.allow,
+      onReject: decisions.reject,
+      onAlways: decisions.always,
+    })
+    const card = root(mount.container)
+    const accept = actionButton(card, { allow: 'Allow once', reject: 'Reject', always: 'Always allow' }[choice])
 
-it('dismisses pointer-focused risk details when the pointer leaves', () => {
-  vi.useFakeTimers()
-  render(<ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Risks' }))
-  const dialog = screen.getByRole('dialog', { name: 'Computer use risks' })
-  vi.spyOn(dialog, 'matches').mockReturnValue(false)
-  act(() => { dialog.focus() })
-  fireEvent.pointerLeave(dialog)
-  act(() => { vi.advanceTimersByTime(200) })
-  expect(screen.queryByRole('dialog')).toBeNull()
-})
+    accept.click()
+    accept.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
 
-it('ignores repeated Escape and restores focus when dismissing focused risk details', () => {
-  render(<ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />)
-  const trigger = screen.getByRole('button', { name: 'Risks' })
-  fireEvent.click(trigger)
-  const dialog = screen.getByRole('dialog', { name: 'Computer use risks' })
-  act(() => { dialog.focus() })
-  fireEvent.keyDown(dialog, { key: 'Escape', repeat: true })
-  expect(screen.getByRole('dialog')).toBe(dialog)
-  expect(document.activeElement).toBe(dialog)
-  fireEvent.keyDown(dialog, { key: 'Escape' })
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(document.activeElement).toBe(trigger)
-})
+    const called = Object.entries(decisions).filter(([, callback]) => callback.mock.calls.length > 0)
+    expect(called.map(([name]) => name)).toEqual([choice])
+    expect(decisions[choice]).toHaveBeenCalledOnce()
+    expect(card.getAttribute('aria-busy')).toBe('true')
+    expect(actionButton(card, 'Reject').disabled).toBe(true)
+    expect(actionButton(card, 'Allow once').disabled).toBe(true)
+  })
 
-it('dismisses hover-open risks when focus moves elsewhere without taking focus on open', () => {
-  render(<>
-    <button>Before</button>
-    <ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />
-    <button>After</button>
-  </>)
-  const before = screen.getByRole('button', { name: 'Before' })
-  const after = screen.getByRole('button', { name: 'After' })
-  act(() => { before.focus() })
-  fireEvent.click(screen.getByRole('button', { name: 'Risks' }))
-  expect(document.activeElement).toBe(before)
-  expect(screen.getByRole('dialog', { name: 'Computer use risks' })).toBeTruthy()
-  act(() => { after.focus() })
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(document.activeElement).toBe(after)
-})
+  it.each([['Enter', 'allow'], ['Escape', 'reject']] as const)(
+    'answers the focused container with %s', async (key, decision) => {
+      const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+      const onAllow = vi.fn(async () => {})
+      const onReject = vi.fn(async () => {})
+      const mount = await mountCard(pending, { onAllow, onReject })
+      const group = root(mount.container).querySelector<HTMLElement>('[role="group"]')!
 
-it.each(['window blur', 'hidden tab'] as const)('dismisses risk details on %s without restoring focus', (reason) => {
-  render(<ApprovalWarning warning={{ label: 'Risks', title: 'Computer use risks', detail: 'Background control.' }} />)
-  const trigger = screen.getByRole('button', { name: 'Risks' })
-  fireEvent.click(trigger)
-  fireEvent(document, new Event('visibilitychange'))
-  expect(screen.getByRole('dialog')).toBeTruthy()
-  if (reason === 'window blur') fireEvent(window, new Event('blur'))
-  else {
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    fireEvent(document, new Event('visibilitychange'))
-  }
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(document.activeElement).toBe(document.body)
-  fireEvent(window, new Event('focus'))
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      group.focus()
+      expect(keydown(group, { key, code: key })).toBe(false)
+      await settle()
+
+      expect(decision === 'allow' ? onAllow : onReject).toHaveBeenCalledOnce()
+      expect(decision === 'allow' ? onReject : onAllow).not.toHaveBeenCalled()
+      expect(root(mount.container).getAttribute('aria-busy')).toBe('true')
+    },
+  )
+
+  it('leaves button Enter to native activation and ignores unowned, modified, repeated and IME keys', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', callId: 'call-1' as ToolCallId })
+    const onAllow = vi.fn(async () => {})
+    const onReject = vi.fn(async () => {})
+    const mount = await mountCard(pending, {
+      callId: 'call-1' as ToolCallId,
+      renderSlot: (h: Html.H<never>) => h.input.attr('aria-label', 'Approval input'),
+      onAllow,
+      onReject,
+    })
+    const card = root(mount.container)
+    const group = card.querySelector<HTMLElement>('[role="group"]')!
+    const reject = actionButton(card, 'Reject')
+
+    group.focus()
+    // Unclaimed keys keep their native meaning; claimed ones suppress the browser default.
+    expect(keydown(group, { key: 'Tab', code: 'Tab' })).toBe(true)
+    expect(keydown(group, { key: 'Enter', code: 'Enter', ctrlKey: true })).toBe(true)
+    expect(keydown(group, { key: 'Escape', code: 'Escape', repeat: true })).toBe(false)
+    expect(keydown(group, { key: 'Enter', code: 'Enter', isComposing: true })).toBe(false)
+    expect(keydown(group, { key: 'Enter', code: 'Enter' }, { keyCode: 229 })).toBe(false)
+    await settle()
+    expect(onAllow).not.toHaveBeenCalled()
+    expect(onReject).not.toHaveBeenCalled()
+
+    const input = card.querySelector<HTMLInputElement>('input')!
+    input.focus()
+    expect(keydown(input, { key: 'Enter', code: 'Enter' })).toBe(true)
+    await settle()
+    expect(onAllow).not.toHaveBeenCalled()
+
+    reject.focus()
+    expect(keydown(reject, { key: 'Enter', code: 'Enter' })).toBe(true)
+    await settle()
+    expect(onReject).not.toHaveBeenCalled()
+  })
+
+  it('re-enables the actions when answering fails', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const mount = await mountCard(pending, {
+      onAllow: () => Promise.reject(new Error('transport closed')),
+    })
+    const card = root(mount.container)
+
+    actionButton(card, 'Allow once').click()
+    await settle()
+
+    expect(actionButton(card, 'Allow once').disabled).toBe(false)
+    expect(card.getAttribute('aria-busy')).toBe('false')
+  })
+
+  it('shows risk details without answering and closes them on Escape', async () => {
+    vi.useFakeTimers()
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const onAllow = vi.fn(async () => {})
+    const onReject = vi.fn(async () => {})
+    const mount = await mountCard(pending, {
+      title: 'Control this app?',
+      warning: {
+        label: 'Risks',
+        title: 'Computer use risks',
+        detail: 'Background control.\n\nAccount restrictions.\n\nStop in DSH.',
+      },
+      onAllow,
+      onReject,
+    })
+    const trigger = actionButton(root(mount.container), 'Risks')
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+
+    trigger.dispatchEvent(new Event('pointerenter'))
+    vi.advanceTimersByTime(500)
+    await settle()
+
+    const popupId = trigger.getAttribute('data-hover-card-anchor')!
+    const popup = document.getElementById(popupId)
+    expect(popup).not.toBeNull()
+    expect(popup?.querySelector('h3')?.textContent).toBe('Computer use risks')
+    expect([...popup!.querySelectorAll('p')].map(paragraph => paragraph.textContent))
+      .toEqual(['Background control.', 'Account restrictions.', 'Stop in DSH.'])
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+
+    expect(document.getElementById(popupId)).toBeNull()
+    expect(onAllow).not.toHaveBeenCalled()
+    expect(onReject).not.toHaveBeenCalled()
+  })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paste } from './native-harness.ts'
+import { paste } from './native.ts'
 import type { ComposerFileIntakeTarget } from '../src/client/contract/slots.ts'
 import { createComposerFileIntake } from '../src/client/input/file-intake.ts'
 

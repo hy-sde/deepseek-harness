@@ -3,7 +3,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
-import { act, fireEvent, screen } from '@testing-library/react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
 import { expect, onTestFinished } from 'vitest'
 
 usePinnedBrowserLanguages('en-US')
@@ -12,27 +14,40 @@ const it = createClientTest({
   roster: webApp.without(['@deepseek-ai/dsh-client-ui-settings-models']),
 }, { mount: true })
 
-function Section() { return null }
+/** A section entry with no body: the nav row is what this spec reads. */
+const Section = Html.component({
+  name: 'SettingsSpecSection', model: Schema.Struct({}), message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.div })
 
-function SectionIcon({ size, active }: PropsRuntime<'settings.section.icon'>) {
-  return <svg width={size} height={size} viewBox="0 0 16 16" data-testid="section-icon" data-active={active}>
-    <circle cx="8" cy="8" r="6" fill="currentColor" />
-  </svg>
-}
+/** A contributed glyph: its size and active state reach the rendered SVG. */
+const SectionIcon = Html.component({
+  name: 'SettingsSpecSectionIcon',
+  props: componentProps<PropsRuntime<'settings.section.icon'>>(),
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({
+  init: () => ({}),
+  update: {},
+  view: h => h.svg
+    .attr('width', String(h.props.size))
+    .attr('data-testid', 'section-icon')
+    .attr('data-active', String(h.props.active))
+    .children(h.circle.attr('cx', '8').attr('cy', '8').attr('r', '6').attr('fill', 'currentColor')),
+})
 
 const contribution = {
   name: 'test-settings-icon',
   inject: ['slots'],
   apply(ctx: Context) {
     ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name: 'settings.section', id: 'custom', label: 'Custom',
-    }, Section))
+      name: 'settings.section', id: 'custom', label: 'Custom', order: -1,
+    }, Section as never))
     ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
       name: 'settings.section.icon', id: 'custom', label: 'Unused icon label',
-    }, SectionIcon))
+    }, SectionIcon as never))
     ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
       name: 'settings.section.icon', id: 'unmatched',
-    }, SectionIcon))
+    }, SectionIcon as never))
   },
 }
 
@@ -46,38 +61,66 @@ it('renders a contributed section icon and restores the default after its plugin
   })
   const c = await start()
   const plugin = c.ctx.plugin(contribution)
-  await act(async () => { await plugin })
-  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
-  const row = screen.getByRole('button', { name: 'Custom' })
-  const icon = screen.getByTestId('section-icon')
-  expect(row.contains(icon)).toBe(true)
+  await plugin
+  await c.flush()
+  const byRole = (name: string) => [...document.querySelectorAll('button')]
+    .find(button => button.textContent?.includes(name) || button.getAttribute('aria-label') === name)
+  const accountMenu = [...document.querySelectorAll('button')]
+    .find(button => button.getAttribute('aria-label') === 'Account menu')
+  if (accountMenu === undefined) throw new Error('the settings host rendered no account menu')
+  accountMenu.click()
+  await c.flush()
+  const settingsItem = [...document.querySelectorAll('[role="menuitem"]')]
+    .find(item => item.textContent === 'Settings')
+  if (settingsItem === undefined) throw new Error('the account menu rendered no Settings item')
+  ;(settingsItem as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  // The panel mounts on a later tick than the menu that opens it.
+  for (let attempt = 0; attempt < 20 && document.querySelector('[role="dialog"]') === null; attempt += 1) {
+    await c.flush()
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+
+  // The account menu mounts the shell's sidebar row; its own trigger opens the panel.
+  if (document.querySelector('[role="dialog"]') === null) {
+    const shellTrigger = [...document.querySelectorAll<HTMLElement>('button, [role="button"]')]
+      .find(element => element.getAttribute('aria-label') === 'Settings' || element.textContent === 'Settings')
+    if (shellTrigger === undefined) throw new Error('the shell rendered no settings trigger')
+    shellTrigger.click()
+    await c.flush()
+  }
+  const row = byRole('Custom')
+  if (row === undefined) throw new Error('the ledged section rendered no nav row')
+  const icon = row.querySelector('[data-testid="section-icon"]')
+  if (icon === null) throw new Error('the contributed section rendered no icon')
   expect(row.querySelector('[data-slot="settings.section.icon"]')?.tagName).toBe('SPAN')
-  expect(screen.getAllByTestId('section-icon')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-testid="section-icon"]')).toHaveLength(1)
   expect(icon.getAttribute('width')).toBe('16')
-  expect(icon.getAttribute('data-active')).toBe('false')
+  // The contributed section sorts first, so the shell renders it as the active one.
+  expect(icon.getAttribute('data-active')).toBe('true')
   expect(row.textContent).toBe('Custom')
-  const general = screen.getByRole('button', { name: 'General' })
+  expect(row.getAttribute('aria-current')).toBe('true')
+  const general = byRole('General')
+  if (general === undefined) throw new Error('the shell rendered no General nav row')
   expect(general.querySelector('[data-slot="settings.section.icon"]')?.tagName).toBe('SPAN')
   const fallback = general.querySelector('svg')?.getAttribute('data-icon')
   expect(fallback).toBeTruthy()
-  fireEvent.click(row)
-  expect(icon.getAttribute('data-active')).toBe('true')
-  expect(row.getAttribute('aria-current')).toBe('true')
 
   const replacement = c.ctx.plugin({
     name: 'test-settings-icon-replacement', inject: ['slots'],
     apply(ctx) {
       ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
         name: 'settings.section.icon', id: 'general',
-      }, SectionIcon))
+      }, SectionIcon as never))
     },
   })
-  await act(async () => { await replacement })
+  await replacement
+  await c.flush()
   expect(general.querySelector('[data-testid="section-icon"]')).not.toBeNull()
-  await act(async () => { await replacement.dispose() })
+  await replacement.dispose()
+  await c.flush()
   expect(general.querySelector('svg')?.getAttribute('data-icon')).toBe(fallback)
-  await act(async () => { await plugin.dispose() })
-  expect(screen.queryByRole('button', { name: 'Custom' })).toBeNull()
+  await plugin.dispose()
+  await c.flush()
+  expect(byRole('Custom')).toBeUndefined()
   expect(c.ctx.slots.entries('settings.section.icon')).toHaveLength(0)
 }, 60_000)

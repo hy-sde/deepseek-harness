@@ -24,7 +24,7 @@
 import { Context, Inject } from '@deepseek-ai/cordis'
 import type { Fiber, Plugin } from '@deepseek-ai/cordis'
 import { BrowserHost, Html } from '@effect/ui/html'
-import { UiSchema, type View } from '@effect/ui'
+import { Component, UiSchema, type View } from '@effect/ui'
 import { Effect, Exit, Schema, Scope } from 'effect'
 import * as Scheduler from 'effect/Scheduler'
 import { AtomRegistry } from 'effect/reactivity'
@@ -144,8 +144,12 @@ export interface FeatureHandle {
   dispose(): Promise<void>
 }
 
-/** Component shape `mountComponent` accepts (an `Html.component` definition). */
-export type MountableComponent = Parameters<typeof BrowserHost.mountEffect>[0]
+/**
+ * Component shape `mountComponent` accepts (any `Html.component` definition).
+ * Deliberately erased: `BrowserHost.mountEffect`'s own parameter type pins
+ * every prop to `unknown`, so a concrete component is not assignable to it.
+ */
+export type MountableComponent = Component.Any
 
 /** Options for {@link mountComponent}. */
 export interface ComponentMountOptions {
@@ -346,7 +350,9 @@ function startMount<Props extends object>(
   liveMounts.add(guard)
   let root!: { setProps(props: Props): void; model(): unknown; send(message: unknown): void }
   const program = Effect.gen(function*() {
-    root = yield* BrowserHost.mountEffect(component, props, container, { head: false, key })
+    // `MountableComponent` is erased to accept every component; `mountEffect`
+    // re-derives its own generic parameters from the call site.
+    root = yield* BrowserHost.mountEffect(component as never, props, container, { head: false, key })
       .pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry))
     return undefined
   }) as Effect.Effect<void, never, Scope.Scope>

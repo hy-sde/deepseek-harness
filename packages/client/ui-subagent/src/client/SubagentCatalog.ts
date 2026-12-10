@@ -315,6 +315,7 @@ function CatalogRow(
     readonly prepareLevel: CatalogTreeProps['prepareLevel']
     readonly onOpened: CatalogTreeProps['onOpened']
     readonly panelDetails: CatalogTreeProps['panelDetails']
+    readonly navigate: (key: string) => void
   },
 ): View.Content<CatalogMessage> {
   const { entry, summaries, catalogs, currentSessionId, expanded, level, now, dense, t } = props
@@ -352,8 +353,9 @@ function CatalogRow(
     props.openChild(address)
     props.onOpened()
   }
+  // Only opening a branch reads its children; collapsing one reads nothing.
   const toggle = (): TreeMessage => {
-    props.prepareLevel(entry.id)
+    if (!isExpanded) props.prepareLevel(entry.id)
     return { _tag: 'ToggleBranch', id: entry.id }
   }
   const row = h.div
@@ -372,6 +374,8 @@ function CatalogRow(
       } else if ((event.key === 'ArrowRight' && canExpand && !isExpanded)
         || (event.key === 'ArrowLeft' && isExpanded)) {
         return toggle()
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        props.navigate(event.key)
       }
       return undefined
     }, { preventDefault: true })
@@ -386,7 +390,7 @@ function CatalogRow(
           .on('click', () => toggle(), { preventDefault: true })
           .children(IconChevronRightOutlineRegular(h, {})),
       h.div.class(css.clickarea).children(
-        h.span.class(css.rowActivitySlot).children(StateDot(h, { props: { state: dotState } })),
+        h.span.class(css.rowActivitySlot).children(StateDot(h, { key: `${entry.id}:dot`, props: { state: dotState } })),
         h.span.class(css.content).children(
           h.span.class(css.label, isCurrent && css.currentLabel).children(primaryLabel),
           !dense && secondaryLabel !== undefined ? h.span.class(css.secondaryLabel).children(secondaryLabel) : undefined,
@@ -406,6 +410,7 @@ function CatalogRow(
           : external
             ? h.span.class(css.sidebarSpace)
             : Tooltip(h, {
+              key: `${entry.id}:aside`,
               props: { label: t('open.sidebar'), delayMs: 500, side: 'bottom', align: 'end' },
               view: tip => h.span.style({ display: 'contents' }).children(
                 tip.trigger(h.button
@@ -437,6 +442,7 @@ function CatalogRow(
     })
   const rowNode = dense && details !== undefined
     ? HoverCard(h, {
+      key: entry.id,
       props: { grouped: true },
       view: card => h.span.style({ display: 'contents' }).children(
         card.trigger(row),
@@ -484,6 +490,8 @@ function CatalogRows(
     readonly expanded: ReadonlySet<SessionId>
     readonly now: number
     readonly dense: boolean
+    /** Move focus among the tree's rows; each row owns the keys because the row's own handler shadows the tree's. */
+    readonly navigate: (key: string) => void
   },
 ): View.Input<CatalogMessage> {
   const { catalog, t } = props
@@ -525,6 +533,7 @@ function CatalogRows(
       prepareLevel: props.prepareLevel,
       onOpened: props.onOpened,
       panelDetails: props.panelDetails,
+      navigate: props.navigate,
     })),
   ]
 }
@@ -547,14 +556,17 @@ export const CatalogTree = Html.component({
   init: () => ({ expanded: new Set<SessionId>(), now: Date.now() }),
   update: ($, message) => {
     if (message._tag === 'Tick') return { ...$.model, now: message.now }
+    const id = message.id as SessionId
+    if (!$.model.expanded.has(id)) return { ...$.model, expanded: new Set([...$.model.expanded, id]) }
+    // Collapsing a branch takes its expanded descendants with it.
     const closing = new Set<SessionId>()
     const visit = (parentSessionId: SessionId): void => {
       if (closing.has(parentSessionId) || !$.model.expanded.has(parentSessionId)) return
       closing.add(parentSessionId)
       for (const entry of $.props.catalogs[parentSessionId]?.entries ?? []) visit(entry.id)
     }
-    visit(message.id as SessionId)
-    return { ...$.model, expanded: new Set([...$.model.expanded].filter(id => !closing.has(id))) }
+    visit(id)
+    return { ...$.model, expanded: new Set([...$.model.expanded].filter(expanded => !closing.has(expanded))) }
   },
   view: (h, model) => {
     const props = h.props
@@ -577,13 +589,13 @@ export const CatalogTree = Html.component({
         h.div
           .attr('role', 'tree')
           .attr('aria-label', props.t('tree.aria'))
-          .on('keydown', ({ key }) => { navigate(key) }, { preventDefault: 'always' })
           .children(
             CatalogRows(h, {
               ...props,
               expanded: model.expanded,
               now: model.now,
               dense,
+              navigate,
             }),
           ),
       )

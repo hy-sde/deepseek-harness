@@ -10,7 +10,8 @@ import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
-type WebRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
+/** Props of the web search and fetch rows. */
+export type WebRowProps = ToolCallViewProps & PropsRenderSlots<never> & PropsLocale<'conversation'>
 
 const FAILURE_KEYS = {
   WEB_FETCH_DNS_FAILED: 'tool.webFetch.failure.dns',

@@ -60,7 +60,7 @@ export function PresentedFileCard<Msg>(h: Html.H<Msg>, props: PresentedFileCardP
   const preview = contextMenuPart === undefined ? previewButton : contextMenuPart(menuTarget)(previewButton)
   return h.div.class(css.file).attr('data-presented-file', '').children(
     preview,
-    h.span.class(css.fileIcon).children(FileTypeIcon(h, { props: { path: file.path, size: 20 } })),
+    h.span.class(css.fileIcon).children(FileTypeIcon(h, { key: file.path, props: { path: file.path, size: 20 } })),
     h.div.class(css.fileBody).children(
       h.div.class(css.details).children(
         h.span.class(css.fileName).children(name),

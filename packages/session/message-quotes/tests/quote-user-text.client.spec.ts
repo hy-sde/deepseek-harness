@@ -4,7 +4,7 @@ import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context } from '@deepseek-ai/cordis'
 import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { UserTextRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/user-text-registry.ts'
-import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { UserTextFacts, UserTextNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { quoteRule } from '../src/client/quote-rule.ts'
 import { QuotedUserText } from '../src/client/QuotedUserText.ts'
@@ -27,11 +27,13 @@ async function renderQuote(text: string, interactive = false) {
   const sessionId = await runtime.sessions.add({ id: 'quote-user-text' })
   const reference = runtime.sessions.retainFor(ctx, sessionId)
   await reference.ready
-  const view = runtime.renderSlot('conversation.user.text.node', {
+  // The keyed dispatch site supplies the key-dependent `node` share alongside the owner share.
+  const owner: { readonly node: UserTextNode; readonly raw: string; readonly interactive: boolean } = {
     node: { id: 'quote', start: 0, end: text.length, data: { text } },
     raw: `> ${text}`,
     interactive,
-  }, { entryKey: 'quote', session: reference })
+  }
+  const view = runtime.renderSlot('conversation.user.text.node', owner, { entryKey: 'quote', session: reference })
   return { runtime, view }
 }
 

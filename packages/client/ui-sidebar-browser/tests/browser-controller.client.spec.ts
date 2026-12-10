@@ -60,7 +60,7 @@ describe('BrowserController', () => {
     h.store.actions.replace(TAB, saved)
     const tabLifetime = lifetime()
     h.mount(tabLifetime.signal)
-    const state = h.face.keyedHooks.browserState(TAB)!
+    const state = h.face.keyedSources.browserState(TAB)!
     expect(state.getSnapshot().restoreTarget?.title).toBe('Saved page')
     expect(state.getSnapshot().frame.target).toBeUndefined()
     const rebound = createBrowserStore().create('rebound-browser-controller')
@@ -78,7 +78,7 @@ describe('BrowserController', () => {
     h.face.restore(TAB)
     h.face.setSandbox(TAB, false)
     h.mount(tabLifetime.signal)()
-    expect(h.face.keyedHooks.browserState(TAB)).toBeUndefined()
+    expect(h.face.keyedSources.browserState(TAB)).toBeUndefined()
   })
 
   it('refresh restores a saved page and ignores cancellation from a retired physical mount', () => {
@@ -162,9 +162,9 @@ describe('BrowserController', () => {
     const { store, face, mount, iframe, close } = harness()
     const tabLifetime = lifetime()
     mount(tabLifetime.signal)
-    const state = face.keyedHooks.browserState(TAB)!
+    const state = face.keyedSources.browserState(TAB)!
     mount(tabLifetime.signal)
-    expect(face.keyedHooks.browserState(TAB)).toBe(state)
+    expect(face.keyedSources.browserState(TAB)).toBe(state)
     face.goBack(TAB)
     face.goForward(TAB)
     face.reload(TAB)
@@ -200,7 +200,7 @@ describe('BrowserController', () => {
     face.goForward(TAB)
     face.reload(TAB)
     expect(store.getSnapshot().byTab[TAB]).toBeUndefined()
-    expect(face.keyedHooks.browserState(TAB)).toBeUndefined()
+    expect(face.keyedSources.browserState(TAB)).toBeUndefined()
   })
 
   it('does not let an old occurrence delete a replacement controller', () => {
@@ -208,23 +208,23 @@ describe('BrowserController', () => {
     const first = lifetime()
     const second = lifetime()
     mount(first.signal)
-    const original = face.keyedHooks.browserState(TAB)
+    const original = face.keyedSources.browserState(TAB)
     mount(second.signal)
-    const replacement = face.keyedHooks.browserState(TAB)
+    const replacement = face.keyedSources.browserState(TAB)
     expect(replacement).not.toBe(original)
     first.abort()
     expect(store.getSnapshot().byTab[TAB]).toBeUndefined()
     face.loadUrl(TAB, 'https://example.test/')
     expect(store.getSnapshot().byTab[TAB]).toBeDefined()
     mount(second.signal)
-    expect(face.keyedHooks.browserState(TAB)).toBe(replacement)
+    expect(face.keyedSources.browserState(TAB)).toBe(replacement)
   })
 
   it('loads loopback under sandbox and reloads it across sandbox changes', () => {
     const { store, face, mount, iframe } = harness()
     const tabLifetime = lifetime()
     mount(tabLifetime.signal)
-    const state = face.keyedHooks.browserState(TAB)!
+    const state = face.keyedSources.browserState(TAB)!
 
     face.loadUrl(TAB, 'http://localhost:5173/app')
     expect(state.getSnapshot().frame).toMatchObject({
@@ -252,7 +252,7 @@ describe('BrowserController', () => {
     mount(tabLifetime.signal)
 
     face.loadUrl(TAB, 'http://example.test/path')
-    const state = face.keyedHooks.browserState(TAB)!
+    const state = face.keyedSources.browserState(TAB)!
     expect(state.getSnapshot().frame).toMatchObject({
       sandboxEnabled: true,
       target: { url: 'http://example.test/path' },

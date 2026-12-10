@@ -110,7 +110,7 @@ const SwitcherIcon = <Msg>(h: Html.H<Msg>) => h.svg
 export const SubagentHeaderLineage = Html.component({
   name: 'SubagentHeaderLineage',
   props: componentProps<HeaderProps>(),
-  model: Schema.Struct({ open: Schema.optional(Schema.Boolean) }),
+  model: Schema.Struct({ open: Schema.optional(Schema.Boolean), mode: Schema.optional(Schema.String) }),
   message: Schema.Struct({ _tag: Schema.Literals(['Open', 'Close']), mode: Schema.optional(Schema.String) }),
   reads: {
     parent: { owner: LineageParentRead, select: (_model, props) => props },
@@ -120,7 +120,7 @@ export const SubagentHeaderLineage = Html.component({
   init: () => ({}),
   update: ($, message) => message._tag === 'Close'
     ? $.set({ open: false })
-    : $.set({ open: true }),
+    : $.set({ open: true, mode: message.mode }),
   view: (h, model) => {
     const { lineageSessionId, openTitle, openChild, openChildAside, prepareCatalog, t } = h.props
     const parentFacts = h.reads.parent
@@ -132,6 +132,8 @@ export const SubagentHeaderLineage = Html.component({
     const catalog = catalogs[parentId] ?? { entries: [], state: 'idle' as const, error: null }
     const prepareLevel = levelPreparer(prepareCatalog)
     const open = model.open === true
+    // A keyboard open hands focus to the first row as soon as the parent level has one.
+    const focusRows = open && model.mode === 'keyboard' && catalog.entries.length > 0
     return h.div
       .class(css.root, css.switcherRoot)
       .attr('data-subagent-action', '')
@@ -189,6 +191,7 @@ export const SubagentHeaderLineage = Html.component({
                     openChildAside,
                     prepareLevel,
                     onOpened: () => { /* the menu closes through the owner's open handler */ },
+                    focusFirst: focusRows,
                     t,
                   },
                 }),

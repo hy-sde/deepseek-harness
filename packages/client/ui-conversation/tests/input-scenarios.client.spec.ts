@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import './composer-dom.ts'
 /** Composer intake and notice surfaces: attachment limits, file picker, prompt-error toast. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
 import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -9,12 +11,12 @@ import type { InputState } from '../src/client/contract/input.ts'
 import type { ComposerKeyboard } from '../src/client/contract/draft-editor.ts'
 import { en } from '../src/client/locales.ts'
 import { InputBar } from '../src/client/input/InputBar.ts'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en)
 const SID = 's1' as SessionId
 const INPUT: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -38,16 +40,17 @@ async function bench(options: {
 } = {}) {
   const atoms = new SnapshotAtoms()
   const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
+  const sessionStore = createSnapshotStore<SessionSnapshot>(options.session ?? session())
   const addFiles = options.addFiles ?? vi.fn(() => null)
   const keyboard: ComposerKeyboard = {
     editor: null as never, snapshot: INPUT, submit: vi.fn(), steerQueue: vi.fn(), paste: vi.fn(),
     caretSpan: () => ({ start: 0, end: 0 }), arbitrate: () => 'pass', space: () => false,
     dismissPopup: vi.fn(), recallHistory: () => false, bindFilePicker: () => () => {},
   }
-  const mounted = await mountNative(InputBar, {
+  const mounted = await mountComponent(InputBar as never, {
     sessionId: SID, variant: 'composer', occurrence: 'main',
     sources: {
-      session: constant(options.session ?? session()), input: constant(INPUT), notices: constant(null),
+      session: atoms.of(sessionStore), input: constant(INPUT), notices: constant(null),
       busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
     },
     keyedSources: {
@@ -60,15 +63,15 @@ async function bench(options: {
     stop: vi.fn(), retry: vi.fn(),
     inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
     registerFileIntake: () => () => {},
-    renderSlot: (h: never, key: string) => h.span.attr('data-slot', key),
-    renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+    renderSlot: (h: Html.H<never>, key: string) => h.span.attr('data-slot', key),
+    renderSlotChain: (_h: Html.H<never>, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
     t,
   })
   mounts.push(mounted)
-  return { mount: mounted, addFiles }
+  return { mount: mounted, addFiles, sessionStore }
 }
 
-function pick(mount: NativeMount, ...files: File[]): void {
+function pick(mount: MountHandle, ...files: File[]): void {
   const input = mount.container.querySelector<HTMLInputElement>('[data-composer-file-input]')!
   Object.defineProperty(input, 'files', { value: files, configurable: true })
   input.dispatchEvent(new Event('change', { bubbles: true }))
@@ -99,7 +102,7 @@ describe('composer intake scenarios', () => {
     const toggleCommandMenu = vi.fn()
     const atoms = new SnapshotAtoms()
     const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
-    const mounted = await mountNative(InputBar, {
+    const mounted = await mountComponent(InputBar as never, {
       sessionId: SID, variant: 'composer', occurrence: 'main',
       sources: {
         session: constant(session()), input: constant(INPUT), notices: constant(null),
@@ -119,8 +122,8 @@ describe('composer intake scenarios', () => {
       toggleCommandMenu, stop: vi.fn(), retry: vi.fn(),
       inputActions: { persistDraft: vi.fn(), pruneAttachments: vi.fn() },
       registerFileIntake: () => () => {},
-      renderSlot: (h: never, key: string) => h.span.attr('data-slot', key),
-      renderSlotChain: (h: never, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
+      renderSlot: (h: Html.H<never>, key: string) => h.span.attr('data-slot', key),
+      renderSlotChain: (_h: Html.H<never>, _key: string, _owner: unknown, opts?: { fallback?: unknown }) => opts?.fallback ?? null,
       t,
     })
     mounts.push(mounted)
@@ -132,11 +135,13 @@ describe('composer intake scenarios', () => {
   })
 
   it('announces a prompt failure as a transient alert', async () => {
-    const b = await bench({ session: session({
+    const b = await bench({ session: session() })
+    b.sessionStore.set(session({
       promptError: { op: 'send', error: { code: 'session/writer-held', message: 'Writer held' } as never },
-    }) })
+    }))
     await settle()
-    const alert = b.mount.container.querySelector('[role="alert"]')!
+    // The toast is anchored to the composer card and portals out of the mounted container.
+    const alert = document.querySelector('[role="alert"]')!
     expect(alert.textContent).toContain(t('error.sessionInUse'))
   })
 })

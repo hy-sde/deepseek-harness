@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mountNative, keyDown, type NativeMount } from './native-harness.ts'
+import { keyDown, mountComponent, type MountHandle } from './native.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ComposerBlock } from '../src/client/contract/composer-blocks.ts'
 import {
@@ -16,7 +16,7 @@ import {
 import { $selectDetectSpan } from '../src/client/input/editor/span-map.ts'
 
 const quote = 'selected source text'
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -57,7 +57,7 @@ describe('QuoteNode composer lifecycle', () => {
   it('renders quote text as a non-interactive container and keeps close accessible', async () => {
     const dispatchCommand = vi.fn((_command: unknown, _payload: unknown) => true)
     const editor = { dispatchCommand } as never
-    const mount = await mountNative(QuoteNodeView, {
+    const mount = await mountComponent(QuoteNodeView as never, {
       editor, nodeKey: 'quote-key', text: quote, labels: { remove: 'Remove quote' },
     })
     mounts.push(mount)
@@ -101,7 +101,7 @@ describe('QuoteNode composer lifecycle', () => {
     expect(shell.actions.insertQuote(quote, summary)).toBe(true)
     const persisted = mirrored.at(-1)
     expect(persisted).toEqual({ text: '> selected source text ', references: [], quotes: [{ offset: 0, length: 22, text: quote, summary }] })
-    const mount = await mountNative(QuoteNodeView, {
+    const mount = await mountComponent(QuoteNodeView as never, {
       editor: shell.editor, nodeKey: 'quote-key', text: quote, summary, labels: { remove: 'Remove quote' },
     })
     expect(mount.container.querySelector('[data-quote-preview-text]')?.textContent)

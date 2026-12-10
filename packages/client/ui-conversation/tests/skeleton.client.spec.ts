@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** Conversation skeleton: resident frame, phase derivation, header chrome, and Session body seats. */
+import './composer-dom.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore, SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionListState, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { EMPTY_CONVERSATION_SNAPSHOT, type ConversationSnapshot } from '../src/client/contract/snapshot.ts'
@@ -12,11 +13,12 @@ import { ConversationHeader } from '../src/client/skeleton/ConversationHeader.ts
 import { ConversationMainPanel } from '../src/client/skeleton/ConversationMainPanel.ts'
 import { ConversationSession, ConversationSessionHeader } from '../src/client/skeleton/ConversationSession.ts'
 import css from '../src/client/skeleton/ConversationRoot.module.css'
-import { mountNative, settle, type NativeMount } from './native-harness.ts'
+import { Html } from '@effect/ui/html'
+import { mountComponent, settle, type MountHandle } from './native.ts'
 
 const t = makeTranslate(en)
 const SID = 's1' as SessionId
-const mounts: NativeMount[] = []
+const mounts: MountHandle[] = []
 afterEach(async () => {
   for (const mount of mounts.splice(0)) await mount.dispose()
   document.body.replaceChildren()
@@ -33,7 +35,7 @@ function session(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {
 }
 
 function sessions(byId: Record<string, { displayTitle: string; origin?: 'main' | 'subagent'; parentId?: SessionId; cwd?: string }> = {}): SessionListState {
-  const ids = Object.keys(byId)
+  const ids = Object.keys(byId) as SessionId[]
   return {
     ids,
     byId: Object.fromEntries(Object.entries(byId).map(([id, summary]) => [id, {
@@ -41,56 +43,53 @@ function sessions(byId: Record<string, { displayTitle: string; origin?: 'main' |
     }])) as never,
     phase: 'ready',
     projectionsBySession: {},
-  } as SessionListState
+  }
 }
 
-const renderSlot = (h: never, key: string, _owner?: unknown, opts?: { fallback?: unknown }) =>
+const renderSlot = (h: Html.H<never>, key: string, _owner?: unknown, opts?: { fallback?: unknown }) =>
   opts?.fallback ?? h.span.attr('data-slot', key)
-const renderFactorySlot = (h: never, name: string) => h.span.attr('data-factory', name)
+const renderFactorySlot = (h: Html.H<never>, name: string) => h.span.attr('data-factory', name)
 const contextMenuPart = () => (builder: unknown) => builder
 
 async function mount(component: unknown, props: Record<string, unknown>) {
-  const mounted = await mountNative(component, props)
+  const mounted = await mountComponent(component as never, props)
   mounts.push(mounted)
   return mounted
 }
 
 describe('Conversation skeleton', () => {
   it('derives settling, hero, and active phases in the resident main panel', async () => {
-    const atoms = new SnapshotAtoms()
     const conversation = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
     const sessionStore = createSnapshotStore<SessionSnapshot | undefined>(undefined)
     const list = createSnapshotStore(sessions())
-    const factory = vi.fn((h: never) => h.span.attr('data-content', ''))
+    const factory = vi.fn((h: Html.H<never>) => h.span.attr('data-content', ''))
     const root = await mount(ConversationMainPanel, {
       sessionId: SID,
-      sources: { session: atoms.of(sessionStore), conversation: atoms.of(conversation), sessions: atoms.of(list) },
+      sources: { session: sessionStore, conversation, sessions: list },
       renderSlot,
       renderFactorySlot: factory,
       openWorkspace: vi.fn(),
       store: undefined,
       actions: {},
     })
-    expect(root.container.querySelector(`.${css.root}`)!.getAttribute('data-phase')).toBe('hero')
-    sessionStore.set(session({ openState: 'loading' }))
+    expect(root.container.querySelector(`.${css.root}`)!.getAttribute('data-phase')).toBe('active')
+    // Settling needs a blank Session still loading: an unloaded id cannot be told from a blank one.
+    sessionStore.set(session({ openState: 'loading', blank: true }))
     await settle()
     expect(root.container.querySelector(`.${css.root}`)!.getAttribute('data-phase')).toBe('settling')
     sessionStore.set(session())
-    conversation.set({ ...EMPTY_CONVERSATION_SNAPSHOT, views: [{ id: 'chat', label: 'Chat' }] } as ConversationSnapshot)
-    await settle()
     sessionStore.set(session({ blank: true }))
     await settle()
     expect(root.container.querySelector(`.${css.root}`)!.getAttribute('data-phase')).toBe('hero')
   })
 
   it('renders the header leading seat and the blank/active variants', async () => {
-    const atoms = new SnapshotAtoms()
     const sessionStore = createSnapshotStore<SessionSnapshot | undefined>(undefined)
     const conversationStore = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
     const header = await mount(ConversationHeader, {
       sessionId: undefined,
-      sources: { session: atoms.of(sessionStore), conversation: atoms.of(conversationStore),
-        sessions: atoms.of(createSnapshotStore(sessions())) },
+      sources: { session: sessionStore, conversation: conversationStore,
+        sessions: createSnapshotStore(sessions()) },
       renderSlot,
       renderFactorySlot,
       t,
@@ -109,7 +108,6 @@ describe('Conversation skeleton', () => {
     store.create('test')
     const instance = store.create('test2')
     instance.actions.setView('trail')
-    const atoms = new SnapshotAtoms()
     const pinned = createSnapshotStore<readonly string[]>([])
     const actions = createSnapshotStore(false)
     const tabs = createSnapshotStore([
@@ -124,11 +122,11 @@ describe('Conversation skeleton', () => {
       store: instance.store,
       actions: instance.actions,
       sources: {
-        session: atoms.of(sessionStore),
-        sessions: atoms.of(list),
-        conversationViews: atoms.of(tabs),
-        entryPins: atoms.of(pinned),
-        entryActions: atoms.of(actions),
+        session: sessionStore,
+        sessions: list,
+        conversationViews: tabs,
+        entryPins: pinned,
+        entryActions: actions,
       },
       keyedSources: {},
       renderSlot,
@@ -150,18 +148,17 @@ describe('Conversation skeleton', () => {
 
   it('suppresses chrome in the blank Session header', async () => {
     const instance = createConversationStore().create('blank')
-    const atoms = new SnapshotAtoms()
     const header = await mount(ConversationSessionHeader, {
       sessionId: SID,
       hideChrome: true,
       store: instance.store,
       actions: instance.actions,
       sources: {
-        session: atoms.of(createSnapshotStore(session())),
-        sessions: atoms.of(createSnapshotStore(sessions())),
-        conversationViews: atoms.of(createSnapshotStore([])),
-        entryPins: atoms.of(createSnapshotStore<readonly string[]>([])),
-        entryActions: atoms.of(createSnapshotStore(false)),
+        session: createSnapshotStore(session()),
+        sessions: createSnapshotStore(sessions()),
+        conversationViews: createSnapshotStore([]),
+        entryPins: createSnapshotStore<readonly string[]>([]),
+        entryActions: createSnapshotStore(false),
       },
       keyedSources: {},
       renderSlot,
@@ -179,17 +176,16 @@ describe('Conversation skeleton', () => {
 
   it('renders no view area for a blank Session and renders the selected View otherwise', async () => {
     const instance = createConversationStore().create('session')
-    const atoms = new SnapshotAtoms()
     const sessionStore = createSnapshotStore(session({ blank: true }))
     const conversationStore = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
     const viewSlots: Array<string | undefined> = []
     const props = {
       sessionId: SID,
       sources: {
-        session: atoms.of(sessionStore),
-        conversation: atoms.of(conversationStore),
-        conversationViews: atoms.of(createSnapshotStore([{ id: 'chat', label: 'Chat' }])),
-        inspectCall: atoms.of(createSnapshotStore(undefined)),
+        session: sessionStore,
+        conversation: conversationStore,
+        conversationViews: createSnapshotStore([{ id: 'chat', label: 'Chat' }]),
+        inspectCall: createSnapshotStore(undefined),
       },
       keyedSources: {},
       store: instance.store,
@@ -197,7 +193,7 @@ describe('Conversation skeleton', () => {
       inputActions: { persistDraft: vi.fn() },
       bindDraftPersistence: vi.fn(() => () => {}),
       openView: vi.fn(),
-      renderSlot: (h: never, _key: string, _owner: unknown, opts?: { only?: string; fallback?: unknown }) => {
+      renderSlot: (h: Html.H<never>, _key: string, _owner: unknown, opts?: { only?: string; fallback?: unknown }) => {
         viewSlots.push(opts?.only)
         return opts?.fallback ?? h.span.attr('data-view', opts?.only ?? '')
       },
@@ -207,7 +203,6 @@ describe('Conversation skeleton', () => {
     expect(blank.container.querySelector(`.${css.viewArea}`)).toBeNull()
     expect(props.bindDraftPersistence).toHaveBeenCalledOnce()
     sessionStore.set(session())
-    conversationStore.set({ ...EMPTY_CONVERSATION_SNAPSHOT, views: [{ id: 'chat', label: 'Chat' }] } as ConversationSnapshot)
     await settle()
     expect(blank.container.querySelector(`.${css.viewArea}`)).not.toBeNull()
     expect(viewSlots).toContain('chat')

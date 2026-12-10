@@ -4,6 +4,8 @@
  * registration follows the slot declaration, resolves the per-session controller from the slot's
  * sessionId, and unregisters on fiber teardown.
  */
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -15,6 +17,18 @@ import type { MenuViewInjected } from '@deepseek-ai/dsh-client-ui-input-trigger/
 
 const sid = (k: string): SessionId => k as SessionId
 
+/** Stand-in root occupant: the declaration needs a native component, not a React one. */
+const TestRootFrame = Html.component({
+  name: 'TestRootFrame',
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.el('div'),
+})
+
 async function bench() {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
@@ -24,7 +38,7 @@ async function bench() {
   // signal.
   slots.register(
     { name: 'root', children: { 'conversation.input.overlay': { kind: 'list', scope: 'session' } } } as never,
-    () => null,
+    TestRootFrame as never,
   )
   // Sessions face: mint one real scope for session 'a' and resolve it by id.
   const scope = createScope(ctx, sid('a'))
@@ -84,8 +98,8 @@ describe('apply', () => {
     const controller = inputTriggers.sessionOf(
       ctx.sessions.scope(sid('a'))!,
     )
-    expect(injected.menu).toBe(controller.menu)
-    expect(injected.headers).toBe(controller.headers)
+    expect(injected.sources.menu).toBe(controller.menu)
+    expect(injected.sources.headers).toBe(controller.headers)
     // The pick face routes into the controller pipeline (closed menu → no-op).
     injected.onPick('command', 0)
     expect(controller.menu.getSnapshot().open).toBe(false)

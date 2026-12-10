@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
-import { keyDown } from './native-harness.ts'
+import { keyDown } from './native.ts'
 import {
   $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, CLEAR_HISTORY_COMMAND, createEditor, KEY_ARROW_UP_COMMAND,
   UNDO_COMMAND,
@@ -60,7 +60,7 @@ function triggers(claim: CommandClaim): InputTriggerController {
     arbitrate: () => 'pass',
     onSpace: () => false,
     serializeReference: (_source, ref) => Promise.resolve(ref),
-    adjudicate: () => Promise.resolve(),
+    adjudicate: () => Promise.resolve(undefined),
     resolveClaim: () => Promise.resolve(claim),
     openReference: () => false,
     toggleSource: () => {},

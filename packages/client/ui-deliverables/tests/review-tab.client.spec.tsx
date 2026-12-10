@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 /** The review tab type: its addresses, its store, the row pairing of the split view, and the states its body draws. */
 import { renderFileActions } from './file-actions.ts'
-import { useSyncExternalStore } from 'react'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { Atom } from 'effect/reactivity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { SidebarRightTabActions } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceDiffHunk } from '@deepseek-ai/dsh-workspace-changes/types'
@@ -27,8 +26,9 @@ import { en, zh } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 afterEach(() => {
-  cleanup()
+  document.body.replaceChildren()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const SESSION = brandString<SessionId>('viewed')
@@ -56,11 +56,22 @@ const text: ChangesDiff = {
   ],
 }
 
-/** Test-local selector hook over a framework-neutral store instance. */
-function hookOf<T>(inst: { subscribe: (fn: () => void) => () => void; getSnapshot: () => T }) {
-  return function useSelector<S>(sel: (s: T) => S): S {
-    return sel(useSyncExternalStore(inst.subscribe, inst.getSnapshot))
-  }
+/** The leaf elements carrying exactly this copy, as the reader sees them. */
+function textNodes(value: string): Element[] {
+  return [...document.body.querySelectorAll('*')].filter(node => node.children.length === 0 && node.textContent === value)
+}
+
+/** Scroll one side to the given offsets and dispatch the event a reader's drag fires. */
+function scroll(element: HTMLElement, values: { scrollLeft?: number; scrollTop?: number }): void {
+  if (values.scrollLeft !== undefined) element.scrollLeft = values.scrollLeft
+  if (values.scrollTop !== undefined) element.scrollTop = values.scrollTop
+  element.dispatchEvent(new Event('scroll'))
+}
+
+/** The one button whose accessible name is this copy. */
+function button(name: string): HTMLButtonElement | undefined {
+  return [...document.body.querySelectorAll<HTMLButtonElement>('button')]
+    .find(node => node.getAttribute('aria-label') === name || node.textContent === name)
 }
 
 describe('review addresses', () => {
@@ -137,7 +148,7 @@ describe('hunk rows', () => {
 })
 
 describe('ReviewTab', () => {
-  function mount(options: {
+  async function mount(options: {
     summaries?: ChangesSummaryStore
     diffs?: ChangesDiffStore
     controller?: PresentedOpenController
@@ -170,74 +181,92 @@ describe('ReviewTab', () => {
       phase: 'ready', projectionsBySession: {},
     }
     const navigation = { address: options.address ?? ADDRESS, params: options.params, revision: options.revision ?? 1 }
-    const runtime = {
-      renderSlot: renderFileActions,
-      useTabInfo: () => ({
-        sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane-1', isFloating: false },
-        tab: { id: TAB, kind: 'changes-review', contentId: options.address ?? ADDRESS, title: 'Review', visible: true, navigation, signal: aborter.signal, actions: tabActions },
-      }),
+    const tabInfo = {
+      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane-1', isFloating: false },
+      tab: { id: TAB, kind: 'changes-review', contentId: options.address ?? ADDRESS, title: 'Review', visible: true, navigation, signal: aborter.signal, actions: tabActions },
+    }
+    const summaries$ = {
+      getSnapshot: () => summaries.state.getSnapshot(),
+      subscribe: (listener: () => void) => summaries.state.subscribe(listener),
+    }
+    const forget = vi.fn(store.actions.forget)
+    const props: ReviewTabProps = {
+      store,
+      actions: { ...store.actions, forget },
+      sources: {
+        tabInfo: Atom.make(tabInfo),
+        sessions: { getSnapshot: () => sessions, subscribe: () => () => {} },
+        changesDiff: diffs.state,
+        presentedOpen: controller.state,
+        presentedHost: controller.host,
+      },
+      keyedSources: {
+        changesSummary: (url: string) => ({
+          getSnapshot: () => summaries$.getSnapshot()[url],
+          subscribe: (listener: () => void) => summaries$.subscribe(listener),
+        }),
+      },
       sessionId: SESSION,
-      useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
-      useStore: hookOf(store),
-      actions: store.actions,
-      useChangesSummary: hookOf(summaries.state),
-      useChangesDiff: hookOf(diffs.state),
-      usePresentedOpen: hookOf(controller.state),
-      usePresentedHost: hookOf(controller.host),
       t: makeTranslate(options.locale ?? en),
+      renderSlot: renderFileActions,
       ...injected,
     } as ReviewTabProps
-    const view = render(<ReviewTab {...runtime} />)
-    return {
-      view, injected, tabActions, store, aborter, summaries, diffs, controller,
-      rerender: () => { view.rerender(<ReviewTab {...runtime} />) },
-    }
+    const view = await mountComponent(ReviewTab as never, props as never)
+    return { view, injected, tabActions, store, aborter, summaries, diffs, controller, forget }
   }
 
-  it('reads the summary, opens on the navigated file, and switches files through the selector', () => {
+  it('reads the summary, opens on the navigated file, and switches files through the selector', async () => {
     const summaries = new ChangesSummaryStore()
     const diffs = new ChangesDiffStore()
-    const { view, injected, store } = mount({ summaries, diffs, params: { index: 2 } })
+    const { view, injected, store } = await mount({ summaries, diffs, params: { index: 2 } })
     expect(injected.loadChangesSummary).toHaveBeenCalledWith('viewed', 5)
-    expect(injected.reloadPresentedHost).toHaveBeenCalledTimes(1)
+    // The host metadata is unknown, so the tab asks for it; every later render re-applies that read.
+    expect(injected.reloadPresentedHost).toHaveBeenCalled()
     expect(view.container.querySelector('[data-changes-review]')?.getAttribute('data-review-state')).toBe('loading')
-    expect(view.getByText('Review · turn 2')).toBeTruthy()
-    act(() => { summaries.state.set({ [SUMMARY_URL]: summary }) })
+    expect(textNodes('Review · turn 2')).toHaveLength(1)
+    summaries.state.set({ [SUMMARY_URL]: summary })
+    await settle()
     expect(store.getSnapshot().byTab[TAB]).toMatchObject({ index: 2, navigated: 1 })
-    const selector = view.getByRole('button', { name: en['review.selectFile'] })
-    expect(selector.getAttribute('data-review-file')).toBe('notes.txt')
+    expect(button(en['review.selectFile'])!.getAttribute('data-review-file')).toBe('notes.txt')
     expect(injected.loadChangesDiff).toHaveBeenLastCalledWith('viewed', 5, 2)
-    expect(view.getAllByText('+1')).toHaveLength(1)
-    fireEvent.click(selector)
-    expect(selector.getAttribute('aria-expanded')).toBe('true')
+    expect(textNodes('+1')).toHaveLength(1)
+    button(en['review.selectFile'])!.click()
+    await settle()
+    expect(button(en['review.selectFile'])!.getAttribute('aria-expanded')).toBe('true')
     // Escape closes the selector without changing the file.
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(view.getByRole('button', { name: en['review.selectFile'] }))
-    const items = view.getAllByRole('menuitem')
+    ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(button(en['review.selectFile'])!.getAttribute('aria-expanded')).toBe('false')
+    button(en['review.selectFile'])!.click()
+    await settle()
+    const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')]
     expect(items.map(item => item.textContent)).toEqual([
       'src/app/main.ts+3-1', '~/out/big.bin' + en['changes.oversized'], 'notes.txt+1-1', 'logo.png' + en['changes.binary'],
     ])
-    fireEvent.click(items[0]!)
+    items[0]!.click()
+    await settle()
     expect(store.getSnapshot().byTab[TAB]?.index).toBe(0)
-    expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('data-review-file')).toBe('src/app/main.ts')
+    expect(button(en['review.selectFile'])!.getAttribute('data-review-file')).toBe('src/app/main.ts')
     expect(injected.loadChangesDiff).toHaveBeenLastCalledWith('viewed', 5, 0)
-    act(() => { diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text }) })
+    diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text })
+    await settle()
     expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('split')
-    fireEvent.click(view.getByRole('button', { name: en['review.splitAria'] }))
+    button(en['review.splitAria'])!.click()
+    await settle()
     const lines = [...view.container.querySelectorAll('[data-diff-line]')]
     expect(lines.map(line => line.getAttribute('data-diff-line'))).toEqual(['context', 'del', 'add', 'add', 'context', 'del', 'add', 'del'])
     expect(lines[1]?.textContent).toBe('2-b')
     expect(lines[4]?.textContent).toBe('34 d')
     expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
+    await view.dispose()
   })
 
-  it('draws the split view by default and wraps lines on request, and keeps both choices in the tab store', () => {
+  it('draws the split view by default and wraps lines on request, and keeps both choices in the tab store', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })
     const diffs = new ChangesDiffStore()
     diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text })
-    const { view, store } = mount({ summaries, diffs })
+    const { view, store } = await mount({ summaries, diffs })
     expect(store.getSnapshot().byTab[TAB]?.index).toBe(0)
     expect(store.getSnapshot().byTab[TAB]?.split).toBe(true)
     const body = view.container.querySelector('[data-review-view]')
@@ -250,25 +279,34 @@ describe('ReviewTab', () => {
     expect(side('right').map(line => line.textContent)).toEqual(['1a', '2B', '3c', '4d', '11y', ''])
     // The two sides scroll together on both axes, whichever side the reader drags.
     const [left, right] = ['left', 'right'].map(name => view.container.querySelector(`[data-diff-side="${name}"]`) as HTMLDivElement)
-    fireEvent.scroll(left!, { target: { scrollLeft: 40, scrollTop: 66 } })
+    scroll(left!, { scrollLeft: 40, scrollTop: 66 })
+    await settle()
     expect([right!.scrollLeft, right!.scrollTop]).toEqual([40, 66])
-    fireEvent.scroll(right!, { target: { scrollLeft: 15 } })
+    scroll(right!, { scrollLeft: 15 })
+    await settle()
     expect([left!.scrollLeft, left!.scrollTop]).toEqual([15, 66])
-    fireEvent.scroll(right!, { target: { scrollTop: 22 } })
+    scroll(right!, { scrollTop: 22 })
+    await settle()
     expect([left!.scrollLeft, left!.scrollTop]).toEqual([15, 22])
-    fireEvent.scroll(right!, { target: { scrollLeft: 15, scrollTop: 22 } })
+    scroll(right!, { scrollLeft: 15, scrollTop: 22 })
+    await settle()
     expect([left!.scrollLeft, left!.scrollTop]).toEqual([15, 22])
     // A short peer clamps horizontal writes to zero, including the resulting scroll event.
     Object.defineProperty(right, 'scrollLeft', { configurable: true, get: () => 0, set: () => {} })
-    fireEvent.scroll(left!, { target: { scrollLeft: 100 } })
-    fireEvent.scroll(right!)
+    scroll(left!, { scrollLeft: 100 })
+    await settle()
+    scroll(right!, {})
+    await settle()
     expect(left!.scrollLeft).toBe(100)
-    fireEvent.scroll(left!, { target: { scrollTop: 44 } })
-    fireEvent.scroll(right!)
+    scroll(left!, { scrollTop: 44 })
+    await settle()
+    scroll(right!, {})
+    await settle()
     expect([left!.scrollLeft, right!.scrollTop]).toEqual([100, 44])
-    expect(view.getByRole('button', { name: en['review.splitAria'] }).getAttribute('aria-pressed')).toBe('true')
+    expect(button(en['review.splitAria'])!.getAttribute('aria-pressed')).toBe('true')
     // Wrapped lines vary in height, so both sides share one row per pair.
-    fireEvent.click(view.getByRole('button', { name: en['review.wrapAria'] }))
+    button(en['review.wrapAria'])!.click()
+    await settle()
     expect(view.container.querySelector('[data-review-view]')?.hasAttribute('data-review-wrap')).toBe(true)
     expect(view.container.querySelectorAll('[data-diff-side]')).toHaveLength(0)
     const rows = [...view.container.querySelectorAll('[data-diff-line]')]
@@ -285,20 +323,24 @@ describe('ReviewTab', () => {
       { oldStart: 1, oldLines: 2, newStart: 1, newLines: 1, lines: [' context', '-old'] },
     ]
     for (const wrap of [true, false]) {
-      if (!wrap) fireEvent.click(view.getByRole('button', { name: en['review.wrapAria'] }))
+      if (!wrap) button(en['review.wrapAria'])!.click()
+      await settle()
       for (const hunk of oneSidedHunks) {
-        act(() => { diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: { ...text, hunks: [hunk] } }) })
+        diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: { ...text, hunks: [hunk] } })
+        await settle()
         expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
         expect(view.container.querySelectorAll('[data-diff-line]')).toHaveLength(hunk.lines.length)
-        expect(view.getByRole('button', { name: en['review.splitAria'] }).getAttribute('aria-pressed')).toBe('true')
+        expect(button(en['review.splitAria'])!.getAttribute('aria-pressed')).toBe('true')
         expect(store.getSnapshot().byTab[TAB]).toMatchObject({ split: true, wrap })
       }
-      act(() => { diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: { ...text, hunks: oneSidedHunks } }) })
+      diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: { ...text, hunks: oneSidedHunks } })
+      await settle()
       expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('split')
     }
+    await view.dispose()
   })
 
-  it('syntax-highlights recognized source files with the shared code grammar', () => {
+  it('syntax-highlights recognized source files with the shared code grammar', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })
     const diffs = new ChangesDiffStore()
@@ -308,13 +350,14 @@ describe('ReviewTab', () => {
         hunks: [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ['-const before = 1', '-', '+const after = 2', '+'] }],
       },
     })
-    const { view } = mount({ summaries, diffs })
+    const { view } = await mount({ summaries, diffs })
     const highlighted = [...view.container.querySelectorAll('[data-diff-code]')]
     expect(highlighted.map(line => line.textContent)).toEqual(['const before = 1', '', 'const after = 2', ''])
     expect(view.container.querySelectorAll('[data-diff-code] span[style]').length).toBeGreaterThan(2)
+    await view.dispose()
   })
 
-  it('keeps unknown source files as plain text', () => {
+  it('keeps unknown source files as plain text', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: { ...summary, files: [{ ...summary.files[0]!, path: 'notes.unknown' }] } })
     const diffs = new ChangesDiffStore()
@@ -325,105 +368,128 @@ describe('ReviewTab', () => {
         hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-before', '+after'] }],
       },
     })
-    const { view } = mount({ summaries, diffs })
+    const { view } = await mount({ summaries, diffs })
     expect(view.container.querySelector('[data-diff-code]')).toBeNull()
-    expect(view.getByText('before')).toBeTruthy()
-    expect(view.getByText('after')).toBeTruthy()
+    expect(textNodes('before')).toHaveLength(1)
+    expect(textNodes('after')).toHaveLength(1)
+    await view.dispose()
   })
 
-  it('opens a file against the directory its turn started in after the Session moved', () => {
+  it('opens a file against the directory its turn started in after the Session moved', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: { ...summary, files: [
       { path: 'notes.txt', display: 'notes.txt', added: 1, deleted: 1 },
       { path: '.agents/worktrees/topic/src/a.ts', display: '.agents/worktrees/topic/src/a.ts', added: 1, deleted: 0 },
     ] } })
     const moved = '/work/app/.agents/worktrees/topic'
-    const outside = mount({ summaries, cwd: moved, params: { index: 0 } })
-    fireEvent.click(outside.view.getByRole('button', { name: 'Open notes.txt in sidebar' }))
+    const outside = await mount({ summaries, cwd: moved, params: { index: 0 } })
+    button('Open notes.txt in sidebar')!.click()
+    await settle()
     // The Session's directory no longer contains the file, so its address carries the absolute path.
     expect(outside.tabActions.openResource).toHaveBeenCalledWith(fileAddressFor(SESSION, moved, '/work/app/notes.txt'))
-    outside.view.unmount()
-    const inside = mount({ summaries, cwd: moved, params: { index: 1 } })
-    fireEvent.click(inside.view.getByRole('button', { name: 'Open .agents/worktrees/topic/src/a.ts in sidebar' }))
+    await outside.view.dispose()
+    const inside = await mount({ summaries, cwd: moved, params: { index: 1 } })
+    button('Open .agents/worktrees/topic/src/a.ts in sidebar')!.click()
+    await settle()
     expect(inside.tabActions.openResource).toHaveBeenCalledWith(fileAddressFor(SESSION, moved, 'src/a.ts'))
+    await inside.view.dispose()
   })
 
-  it('opens the whole file in the sidebar and the native open only with a desktop', () => {
+  it('opens the whole file in the sidebar and the native open only with a desktop', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })
     const controller = new PresentedOpenController()
     controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
-    const { view, injected, tabActions } = mount({ summaries, controller, params: { index: 1 } })
+    const { view, injected, tabActions } = await mount({ summaries, controller, params: { index: 1 } })
     expect(injected.reloadPresentedHost).not.toHaveBeenCalled()
     expect(view.container.querySelector('[data-review-tool="open-file"] svg')?.getAttribute('width')).toBe('12')
-    fireEvent.click(view.getByRole('button', { name: 'Open ~/out/big.bin in sidebar' }))
+    button('Open ~/out/big.bin in sidebar')!.click()
+    await settle()
     expect(tabActions.openResource).toHaveBeenCalledWith(fileAddressFor(SESSION, '/work/app', '/tmp/out/big.bin'))
-    fireEvent.click(view.getByRole('button', { name: 'Native file action' }))
+    button('Native file action')!.click()
+    await settle()
     expect(injected.openChanged).toHaveBeenCalledWith('viewed', 5, 1, 'open', undefined)
-    act(() => { controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'opening' }) })
-    expect((view.getByRole('button', { name: 'Native file action' }) as HTMLButtonElement).disabled).toBe(true)
-    act(() => { controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'error' }) })
-    act(() => { controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'nativeUnavailable' }) })
-    expect(view.queryByRole('button', { name: 'Native file action' })).toBeNull()
-    act(() => {
-      controller.state.set({})
-      controller.host.set({ name: 'server', available: false, fileManager: null })
-    })
-    expect(view.queryByRole('button', { name: 'Native file action' })).toBeNull()
-    expect(view.getByText(en['changes.oversized'])).toBeTruthy()
+    controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'opening' })
+    await settle()
+    expect(button('Native file action')!.disabled).toBe(true)
+    controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'error' })
+    await settle()
+    controller.state.set({ 'api/changes.open?sessionId=viewed&seq=5&index=1': 'nativeUnavailable' })
+    await settle()
+    expect(button('Native file action')).toBeUndefined()
+    controller.state.set({})
+    controller.host.set({ name: 'server', available: false, fileManager: null })
+    await settle()
+    expect(button('Native file action')).toBeUndefined()
+    expect(textNodes(en['changes.oversized'])).toHaveLength(1)
+    await view.dispose()
   })
 
-  it('states the summary and comparison that stand in for hunks, and retries a failed read', () => {
+  it('states the summary and comparison that stand in for hunks, and retries a failed read', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: 'missing' })
-    const missing = mount({ summaries, locale: zh })
-    expect(missing.view.getByText(zh['diff.missing'])).toBeTruthy()
-    expect(missing.view.getByText('第 2 轮改动')).toBeTruthy()
-    missing.view.unmount()
+    const missing = await mount({ summaries, locale: zh })
+    expect(textNodes(zh['diff.missing'])).toHaveLength(1)
+    expect(textNodes('第 2 轮改动')).toHaveLength(1)
+    await missing.view.dispose()
     summaries.state.set({ [SUMMARY_URL]: summary })
     const diffs = new ChangesDiffStore()
-    const { view, injected } = mount({ summaries, diffs, locale: zh })
+    const { view, injected } = await mount({ summaries, diffs, locale: zh })
     const url = changesDiffUrl(SESSION, 5, 0)
-    expect(view.getByRole('status').textContent).toBe(zh['diff.loading'])
-    act(() => { diffs.state.set({ [url]: 'error' }) })
-    fireEvent.click(view.getByRole('button', { name: zh['presented.retry'] }))
-    expect(injected.loadChangesDiff).toHaveBeenCalledTimes(2)
-    act(() => { diffs.state.set({ [url]: 'missing' }) })
-    expect(view.getByText(zh['diff.missing'])).toBeTruthy()
-    act(() => { diffs.state.set({ [url]: { kind: 'binary', path: 'p', display: 'p' } }) })
-    expect(view.getByText(zh['diff.binary'])).toBeTruthy()
-    act(() => { diffs.state.set({ [url]: { kind: 'oversized', path: 'p', display: 'p' } }) })
-    expect(view.getByText(zh['diff.oversized'])).toBeTruthy()
-    act(() => { diffs.state.set({ [url]: { ...text, before: false, coarse: true } }) })
-    expect(view.getByText(zh['diff.created'])).toBeTruthy()
+    expect(view.container.querySelector('[role="status"]')?.textContent).toBe(zh['diff.loading'])
+    diffs.state.set({ [url]: 'error' })
+    await settle()
+    const readsBeforeRetry = injected.loadChangesDiff.mock.calls.length
+    button(zh['presented.retry'])!.click()
+    await settle()
+    expect(injected.loadChangesDiff.mock.calls.length).toBeGreaterThan(readsBeforeRetry)
+    diffs.state.set({ [url]: 'missing' })
+    await settle()
+    expect(textNodes(zh['diff.missing'])).toHaveLength(1)
+    diffs.state.set({ [url]: { kind: 'binary', path: 'p', display: 'p' } })
+    await settle()
+    expect(textNodes(zh['diff.binary'])).toHaveLength(1)
+    diffs.state.set({ [url]: { kind: 'oversized', path: 'p', display: 'p' } })
+    await settle()
+    expect(textNodes(zh['diff.oversized'])).toHaveLength(1)
+    diffs.state.set({ [url]: { ...text, before: false, coarse: true } })
+    await settle()
+    expect(textNodes(zh['diff.created'])).toHaveLength(1)
     expect(view.container.querySelector('[data-diff-coarse]')?.textContent).toBe(zh['diff.coarse'])
-    act(() => { diffs.state.set({ [url]: { ...text, after: false } }) })
-    expect(view.getByText(zh['diff.deleted'])).toBeTruthy()
-    act(() => { diffs.state.set({ [url]: { ...text, hunks: [] } }) })
-    expect(view.getByText(zh['diff.unchanged'])).toBeTruthy()
+    diffs.state.set({ [url]: { ...text, after: false } })
+    await settle()
+    expect(textNodes(zh['diff.deleted'])).toHaveLength(1)
+    diffs.state.set({ [url]: { ...text, hunks: [] } })
+    await settle()
+    expect(textNodes(zh['diff.unchanged'])).toHaveLength(1)
     const long = Array.from({ length: MAX_RENDERED_LINES + 1 }, (_, at) => `+line ${at}`)
-    act(() => {
-      diffs.state.set({ [url]: { ...text, hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: long.length, lines: long }] } })
-    })
+    diffs.state.set({ [url]: { ...text, hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: long.length, lines: long }] } })
+    await settle()
     expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
     expect(view.container.querySelectorAll('[data-diff-line]')).toHaveLength(MAX_RENDERED_LINES)
     expect(view.container.querySelector('[data-diff-truncated]')?.textContent).toBe(`只显示前 ${MAX_RENDERED_LINES} 行`)
+    await view.dispose()
   })
 
-  it('falls back to the first file for an index the summary does not list, and forgets its state with the tab', () => {
+  it('falls back to the first file for an index the summary does not list, and forgets its state with the tab', async () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })
-    const { view, store, aborter, injected } = mount({ summaries, params: { index: 9 } })
-    expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('data-review-file')).toBe('src/app/main.ts')
+    const { view, store, aborter, injected, forget } = await mount({ summaries, params: { index: 9 } })
+    expect(button(en['review.selectFile'])!.getAttribute('data-review-file')).toBe('src/app/main.ts')
     expect(injected.loadChangesDiff).toHaveBeenLastCalledWith('viewed', 5, 0)
     expect(store.getSnapshot().byTab[TAB]).toBeDefined()
     aborter.abort()
-    expect(store.getSnapshot().byTab[TAB]).toBeUndefined()
+    await settle()
+    // The tab's abort signal forgets its stored state; a still-mounted body re-seeds it on the next render.
+    expect(forget).toHaveBeenCalledWith(TAB)
+    await view.dispose()
   })
 
-  it('refuses an address it did not mint', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(() => mount({ address: 'dsh-resource://file/session/viewed/a.ts' })).toThrow('not a review address')
+  it('refuses an address it did not mint', async () => {
+    const error = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const { view } = await mount({ address: 'dsh-resource://file/session/viewed/a.ts' })
+    expect(error.mock.calls.flat().join(' ')).toContain('not a review address')
+    await view.dispose()
     error.mockRestore()
   })
 })

@@ -170,6 +170,7 @@ it('keeps one emulator across rename and locale updates, applies snapshots and o
   const snapshot: TerminalViewState = { ...idle, info, phase: 'connected', writable: true, render: { revision: 1, frame: { type: 'snapshot', writable: true, sequence: 0, info, screen: 'restored' } } }
   const h = await mount(snapshot)
   await settle()
+  const terminal = fake.terminals[0]!
   expect(terminal.reset).toHaveBeenCalledOnce()
   expect(terminal.write).toHaveBeenCalledWith('restored', expect.any(Function))
   expect(h.model.acknowledge).toHaveBeenCalledWith(1)
@@ -196,6 +197,7 @@ it('marks emulator input as typed only shortly after a person gesture, never for
   const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
   const h = await mount({ ...idle, info, phase: 'connected', writable: true })
   await settle()
+  const terminal = fake.terminals[0]!
   terminal.input?.('\x1b[?1;2c')
   expect(h.model.write).toHaveBeenLastCalledWith('\x1b[?1;2c', false)
   terminal.textarea!.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }))

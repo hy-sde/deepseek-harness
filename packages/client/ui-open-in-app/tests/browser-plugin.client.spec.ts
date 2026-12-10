@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { createElement } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { fireEvent } from '@testing-library/dom'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { makeTranslate, mountComponent, settle, type ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FrameMachine } from '@deepseek-ai/dsh-client-ui-layout/src/client/frame-machine.ts'
@@ -24,14 +25,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply, inject, type OpenInAppActionInjected, type OpenPathInjected } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { OpenInAppAction } from '../src/client/OpenInAppAction.ts'
-import { OpenPathAction } from '../src/client/OpenPathAction.ts'
-import { OpenPathEmptyAction } from '../src/client/OpenPathEmptyAction.ts'
+import { OpenPathAction, OpenPathEmptyAction } from '../src/client/OpenPathAction.ts'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
 import type { OpenTargetReporter } from '../src/client/OpenTargetButton.ts'
-import { FileRouteAction } from '../src/client/FileRouteAction.ts'
+import { FileRouteAction, type FileRouteActionProps } from '../src/client/FileRouteAction.ts'
 import { ContextMenuApplicationIcon } from '../src/client/context-menus.ts'
 import type { OpenInAppOutcome } from '../src/client/outcome.ts'
-import { OpenInAppToast, type OpenInAppToastProps, type OpenInAppToastSource } from '../src/client/open-toast.ts'
+import { OpenInAppToast, type OpenInAppToastSource } from '../src/client/open-toast.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async original => ({
@@ -41,8 +41,25 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async original => ({
 
 beforeEach(() => { vi.mocked(isMobileDevice).mockReturnValue(false) })
 
-afterEach(() => {
-  cleanup()
+/** Native occupant of the test-owned root slot: this suite declares the child slots and never renders it. */
+const RootStub = Html.component({
+  name: 'ui-open-in-app.test/root',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
+/** Every mount this test made, disposed newest-first so no renderer outlives its test. */
+const mounts: ComponentMount[] = []
+
+async function mountNative(component: unknown, props: object): Promise<ComponentMount> {
+  const view = await mountComponent(component as never, props as never)
+  mounts.push(view)
+  return view
+}
+
+afterEach(async () => {
+  for (const view of mounts.splice(0).reverse()) await view.dispose()
+  document.body.replaceChildren()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -76,7 +93,7 @@ async function bench() {
       'shell.overlay': { kind: 'list', scope: 'root' },
       'contextMenu.icon': { kind: 'keyed', scope: 'root', inline: true },
     },
-  } as never, () => null)
+  } as never, RootStub as never)
   const list = createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
   const commands = new Map<string, ShortcutCommand>()
   const layoutStore = createLayoutStore().create()
@@ -131,15 +148,18 @@ function toastSource(ctx: Context): Omit<OpenInAppToastSource, 'report'> {
 }
 
 describe('open-in-app browser half', () => {
-  it('renders captured application images and the default glyph without an image URL', () => {
-    const view = render(createElement(ContextMenuApplicationIcon, { icon: { key: 'open-in-app.application', src: '/captured.png' } }))
+  it('renders captured application images and the default glyph without an image URL', async () => {
+    const view = await mountNative(ContextMenuApplicationIcon, { icon: { key: 'open-in-app.application', src: '/captured.png' } })
     expect(view.container.querySelector('img')?.getAttribute('src')).toBe('/captured.png')
     fireEvent.error(view.container.querySelector('img')!)
+    await settle()
     expect(view.container.querySelector('img')).toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
-    view.rerender(createElement(ContextMenuApplicationIcon, { icon: { key: 'open-in-app.application', src: '/new.png' } }))
+    view.setProps({ icon: { key: 'open-in-app.application', src: '/new.png' } })
+    await settle()
     expect(view.container.querySelector('img')?.getAttribute('src')).toBe('/new.png')
-    view.rerender(createElement(ContextMenuApplicationIcon, { icon: { key: 'open-in-app.application' } }))
+    view.setProps({ icon: { key: 'open-in-app.application' } })
+    await settle()
     expect(view.container.querySelector('img')).toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
   })
@@ -166,8 +186,8 @@ describe('open-in-app browser half', () => {
       menu.select(menu.source.getSnapshot()[0]!.children![0]!.id)
       menu.dispose()
       const face: Partial<OpenInAppActionInjected> = ctx.slots.entries('sidebar.right.tab.files.actions')[0]!.inject!()
-      await vi.waitFor(() => { expect(face.hooks?.openInAppLaunch.getSnapshot().phase).toBe(success ? 'idle' : 'error') })
-      expect(toast.hooks.toast.getSnapshot()).toEqual(success
+      await vi.waitFor(() => { expect(face.sources?.openInAppLaunch.getSnapshot().phase).toBe(success ? 'idle' : 'error') })
+      expect(toast.sources.toast.getSnapshot()).toEqual(success
         ? mobile ? { kind: 'opened', seq: 1 } : null
         : { kind: 'failed', failure: 'openError', seq: 1 })
       expect(notify).not.toHaveBeenCalled()
@@ -198,11 +218,11 @@ describe('open-in-app browser half', () => {
       const result = command.resolve(context)
       if (result.status !== 'handled') throw new Error('Expected an available workspace')
       const toast = toastSource(ctx)
-      expect(toast.hooks.toast.getSnapshot()).toBeNull()
+      expect(toast.sources.toast.getSnapshot()).toBeNull()
       result.run()
       // The keyboard path has no control of its own: its failure reaches the same overlay store.
       await vi.waitFor(() => {
-        expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'openError', seq: 1 })
+        expect(toast.sources.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'openError', seq: 1 })
       })
     } finally { await fiber.dispose() }
   })
@@ -219,7 +239,7 @@ describe('open-in-app browser half', () => {
     } }) }
     const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
     const face = (entry?.inject as unknown as () => OpenInAppActionInjected)()
-    await vi.waitFor(() => { expect(face.hooks.openInAppApps.getSnapshot()).toEqual(['finder', 'cursor']) })
+    await vi.waitFor(() => { expect(face.sources.openInAppApps.getSnapshot()).toEqual(['finder', 'cursor']) })
     select('/first')
     face.choose('cursor')
     const command = commands.get('workspace.openLocal')!
@@ -236,7 +256,7 @@ describe('open-in-app browser half', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]?.[1]?.body).toBe(JSON.stringify({ app: 'cursor', path: '/first' }))
     finish(new Response('{}'))
-    await vi.waitFor(() => { expect(face.hooks.openInAppLaunch.getSnapshot().phase).toBe('idle') })
+    await vi.waitFor(() => { expect(face.sources.openInAppLaunch.getSnapshot().phase).toBe('idle') })
     await fiber.dispose()
     expect(commands.size).toBe(0)
   })
@@ -255,34 +275,48 @@ describe('open-in-app browser half', () => {
       : Response.json([{ id: 'editor', name: 'Editor', default: true, icon: null }])))
     const { ctx, fiber } = await bench()
     const pending = Promise.withResolvers<OpenInAppOutcome>()
+    const onAction = vi.fn(() => pending.promise)
+    const toast = toastSource(ctx)
+    const announcement = await mountNative(OpenInAppToast, {
+      sources: { toast: toast.sources.toast }, dismiss: toast.dismiss, t: makeTranslate(en),
+    })
+    const entry = ctx.slots.entries('deliverables.file.actions')[0]!
+    const injected = entry.inject!() as {
+      report: OpenTargetReporter['report']
+      keyedSources: FileRouteActionProps['keyedSources']
+      refreshFileApplications: FileRouteActionProps['refreshFileApplications']
+    }
+    const control = await mountNative(FileRouteAction, {
+      report: injected.report,
+      actionUrl: 'api/present.open?sessionId=s&seq=2&index=0',
+      available: true,
+      pending: false,
+      keyedSources: injected.keyedSources,
+      refreshFileApplications: injected.refreshFileApplications,
+      onAction,
+      t: makeTranslate(en),
+    })
     try {
-      const entry = ctx.slots.entries('deliverables.file.actions')[0]!
-      const report = entry.inject!().report as OpenTargetReporter['report']
-      const toast = toastSource(ctx)
-      render(createElement(OpenInAppToast, {
-        useToast: bindSnapshotSelector(toast.hooks.toast), dismiss: toast.dismiss, t: makeTranslate(en),
-      } as OpenInAppToastProps))
-      const onAction = vi.fn(() => pending.promise)
-      const control = render(createElement(FileRouteAction, {
-        report, actionUrl: 'api/present.open?sessionId=s&seq=2&index=0',
-        available: true, pending: false, onAction, t: makeTranslate(en),
-      }))
-      await screen.findByRole('button', { name: 'Open in Editor' })
+      const open = (): HTMLElement | null => control.container.querySelector<HTMLElement>('button[aria-label="Open in Editor"]')
+      await vi.waitFor(() => { expect(open()).not.toBeNull() })
       if (action === 'reveal') {
-        fireEvent.click(screen.getByRole('button', { name: en['path.more'] }))
-        fireEvent.click(screen.getByRole('menuitem', { name: en['path.reveal'] }))
-      } else fireEvent.click(screen.getByRole('button', { name: 'Open in Editor' }))
+        fireEvent.click(control.container.querySelector<HTMLElement>(`button[aria-label="${en['path.more']}"]`)!)
+        await settle()
+        const rows = [...control.container.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        fireEvent.click(rows.find(row => row.textContent === en['path.reveal'])!)
+      } else fireEvent.click(open()!)
+      await settle()
       expect(onAction).toHaveBeenCalledWith(action, undefined)
-      control.unmount()
-      expect(screen.queryByRole('button')).toBeNull()
-      expect(screen.queryByRole('alert')).toBeNull()
       expect(ctx.slots.entries('shell.overlay')).toHaveLength(1)
-      await act(async () => { pending.resolve(outcome) })
-      expect(screen.getByRole('alert').textContent).toBe(en[message])
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ ...outcome, seq: 1 })
+      pending.resolve(outcome)
+      await settle()
+      // The announcement outlives the card whose gesture produced it.
+      await control.dispose()
+      mounts.splice(mounts.indexOf(control), 1)
+      expect(control.container.querySelector('button')).toBeNull()
+      expect(announcement.container.querySelector('[role="alert"]')?.textContent).toBe(en[message])
+      expect(toast.sources.toast.getSnapshot()).toEqual({ ...outcome, seq: 1 })
     } finally {
-      await act(async () => { pending.resolve({ kind: 'skipped' }) })
-      cleanup()
       await fiber.dispose()
     }
   })
@@ -304,7 +338,7 @@ describe('open-in-app browser half', () => {
       } })
       const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
       const face = (entry?.inject as unknown as () => OpenInAppActionInjected)()
-      await vi.waitFor(() => { expect(face.hooks.openInAppApps.getSnapshot()).toEqual(['finder']) })
+      await vi.waitFor(() => { expect(face.sources.openInAppApps.getSnapshot()).toEqual(['finder']) })
       const command = commands.get('workspace.openLocal')!
       const context = { region: 'page', modal: null, target: null } as const
       expect(command.resolve(context).status).toBe('handled')
@@ -318,9 +352,9 @@ describe('open-in-app browser half', () => {
       const resolution = command.resolve(context)
       if (resolution.status !== 'handled') throw new Error('visible Session header was blocked')
       resolution.run()
-      await vi.waitFor(() => { expect(face.hooks.openInAppLaunch.getSnapshot().phase).toBe('idle') })
+      await vi.waitFor(() => { expect(face.sources.openInAppLaunch.getSnapshot().phase).toBe('idle') })
       expect(fetcher.mock.calls.filter(([input]) => input === 'open-in-app/open')).toHaveLength(1)
-      expect(toastSource(ctx).hooks.toast.getSnapshot()).toBeNull()
+      expect(toastSource(ctx).sources.toast.getSnapshot()).toBeNull()
     } finally { await fiber.dispose() }
   })
 
@@ -335,15 +369,17 @@ describe('open-in-app browser half', () => {
     expect(header?.options).toMatchObject({ id: 'open-in-app' })
     const face = (header?.inject as unknown as () => OpenPathInjected)()
     const emptyFace = (empty?.inject as unknown as () => OpenPathInjected)()
-    expect(emptyFace.hooks.openInAppDesktop).toBe(face.hooks.openInAppDesktop)
-    expect(emptyFace.applications).toBe(face.applications)
-    expect(face.hooks.openInAppDesktop.getSnapshot()).toBeNull()
+    expect(emptyFace.sources.openInAppDesktop).toBe(face.sources.openInAppDesktop)
+    expect(face.sources.openInAppDesktop.getSnapshot()).toBeNull()
     await Promise.all([face.loadDesktop(), emptyFace.loadDesktop()])
     expect(remote.session.canOpenWorkspacePath).toHaveBeenCalledOnce()
-    const signal = new AbortController().signal
-    await expect(face.applications('/w/clip.mp4', signal)).resolves.toEqual([])
-    expect(remote.session.workspacePathApplications).toHaveBeenCalledWith({ path: '/w/clip.mp4' }, signal)
-    expect(face.hooks.openInAppDesktop.getSnapshot()).toBe(true)
+    // Both entries share one association read, which asks the Host once its first control subscribes.
+    const association = face.keyedSources.fileApplications('/w/clip.mp4', 'path')
+    const release = emptyFace.keyedSources.fileApplications('/w/clip.mp4', 'path').subscribe(() => {})
+    await vi.waitFor(() => { expect(association.getSnapshot()).toEqual({ apps: [], loading: false, failed: false }) })
+    expect(remote.session.workspacePathApplications).toHaveBeenCalledWith({ path: '/w/clip.mp4' }, expect.any(AbortSignal))
+    release()
+    expect(face.sources.openInAppDesktop.getSnapshot()).toBe(true)
     expect(await face.openPath('/w/clip.mp4', 'reveal')).toEqual({ kind: 'revealed' })
     expect(remote.session.openWorkspacePath).toHaveBeenLastCalledWith({ path: '/w/clip.mp4', action: 'reveal' })
     await fiber.dispose()
@@ -376,7 +412,7 @@ describe('open-in-app browser half', () => {
     const entry = ctx.slots.entries('deliverables.review.file.actions')[0]
     const face = (entry?.inject as () => OpenTargetReporter & Record<string, unknown>)()
     face.report({ kind: 'failed', failure: 'revealError' })
-    expect(toastSource(ctx).hooks.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: 1 })
+    expect(toastSource(ctx).sources.toast.getSnapshot()).toEqual({ kind: 'failed', failure: 'revealError', seq: 1 })
     await fiber.dispose()
     expect(ctx.slots.entries('deliverables.review.file.actions')).toHaveLength(0)
     expect(ctx.slots.entries('shell.overlay')).toHaveLength(0)
@@ -405,23 +441,23 @@ describe('open-in-app browser half', () => {
     const { ctx, fiber } = await bench()
     const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
     const injected: Partial<OpenInAppActionInjected> | undefined = entry?.inject?.()
-    if (injected?.hooks === undefined || injected.iconUrl === undefined
+    if (injected?.sources === undefined || injected.iconUrl === undefined
       || injected.choose === undefined || injected.launch === undefined || injected.report === undefined) {
       throw new Error('expected the injected open-in-app actions')
     }
-    const { hooks } = injected
+    const { sources } = injected
 
     await vi.waitFor(() => {
-      expect(hooks.openInAppApps.getSnapshot()).toEqual(['finder', 'cursor'])
+      expect(sources.openInAppApps.getSnapshot()).toEqual(['finder', 'cursor'])
     })
     expect(injected.iconUrl('cursor')).toBe('open-in-app/icon/cursor')
 
     injected.choose('cursor')
-    expect(hooks.openInAppChoice.getSnapshot()).toBe('cursor')
+    expect(sources.openInAppChoice.getSnapshot()).toBe('cursor')
 
     const toast = toastSource(ctx)
     injected.report({ kind: 'revealed' })
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.sources.toast.getSnapshot()).toBeNull()
 
     await expect(injected.launch('cursor', '/w/dir')).resolves.toEqual({ kind: 'opened' })
     const openCall = fetcher.mock.calls.find(call => call[0] === 'open-in-app/open')
@@ -441,10 +477,10 @@ describe('open-in-app browser half', () => {
     const { ctx, fiber } = await bench()
     const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
     const injected: Partial<OpenInAppActionInjected> | undefined = entry?.inject?.()
-    if (injected?.hooks === undefined || injected.launch === undefined) throw new Error('expected the injected launch action')
-    const { hooks } = injected
+    if (injected?.sources === undefined || injected.launch === undefined) throw new Error('expected the injected launch action')
+    const { sources } = injected
     await vi.waitFor(() => {
-      expect(hooks.openInAppApps.getSnapshot()).toEqual([])
+      expect(sources.openInAppApps.getSnapshot()).toEqual([])
     })
     await expect(injected.launch('finder', '/w/dir')).resolves.toEqual({ kind: 'failed', failure: 'openError' })
     await fiber.dispose()

@@ -14,14 +14,14 @@ import { graphFromRoster } from '@deepseek-ai/dsh-client-test-runtime/src/assemb
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
-import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
-import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
-import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
-import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.tsx'
+import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.ts'
+import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.ts'
+import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.ts'
+import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.ts'
 import type { DesktopChannelBridge } from '../src/types.ts'
-import { GeneralSection } from '../src/client/GeneralSection.tsx'
-import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
-import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
+import { GeneralSection } from '../src/client/GeneralSection.ts'
+import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.ts'
+import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.ts'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-general'
 const SIDEBAR = '@deepseek-ai/dsh-client-ui-sidebar'
@@ -119,9 +119,9 @@ describe('ui-settings-general apply', () => {
     const setEnabled = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockResolvedValue(undefined)
     await developer.setEnabled(true)
     expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
-    const { controller, hooks } = actionInjectedOf(c)
+    const { controller, sources } = actionInjectedOf(c)
     expect(controller.store.getSnapshot().status).toBe('idle')
-    expect(hooks.snapshot).toBe(controller.store)
+    expect(sources.snapshot).toBe(controller.store)
     // Copy rides the standard locale seat: every row this plugin seats declares the namespace.
     for (const [name, component] of SEATS) {
       expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
@@ -228,14 +228,14 @@ describe('ui-settings-general apply', () => {
     expect(save).toHaveBeenCalledWith('stable')
     const toast = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'desktop-channel-toast')!
     const injected = toast.inject!()
-    const hooks = injected.sources as DesktopChannelToastInjected['sources']
+    const sources = injected.sources as DesktopChannelToastInjected['sources']
     const dismiss = injected.dismiss as DesktopChannelToastInjected['dismiss']
     const openConfiguration = injected.openConfiguration as DesktopChannelToastInjected['openConfiguration']
     openConfiguration()
     expect(open).toHaveBeenCalledOnce()
-    expect(hooks.channel.getSnapshot().notice?.outcome).toBe('applied')
+    expect(sources.channel.getSnapshot().notice?.outcome).toBe('applied')
     dismiss(1)
-    expect(hooks.channel.getSnapshot().notice).toBeUndefined()
+    expect(sources.channel.getSnapshot().notice).toBeUndefined()
     await c.unload(SELF)
     await c.flush()
     expect(unsubscribe).toHaveBeenCalledOnce()
@@ -383,11 +383,11 @@ describe('ui-settings-general apply', () => {
     expect(overlay()?.component).toBe(HostReleasePrompt)
     expect(overlay()?.locale).toBe(NS)
     const face = overlay()!.inject!()
-    const { dismissRelease, reloadPage, hooks } = face
-    if (typeof dismissRelease !== 'function' || typeof reloadPage !== 'function' || typeof hooks !== 'object' || hooks === null) {
+    const { dismissRelease, reloadPage, sources } = face
+    if (typeof dismissRelease !== 'function' || typeof reloadPage !== 'function' || typeof sources !== 'object' || sources === null) {
       throw new TypeError('host-release-change inject face is incomplete')
     }
-    const injected = { dismissRelease, reloadPage, hooks } as HostReleasePromptInjected
+    const injected = { dismissRelease, reloadPage, sources } as HostReleasePromptInjected
     expect(injected.sources.releaseChange).toBe(c.ctx.modules.entries.releaseChange)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const release = { version: '2.0.0' }

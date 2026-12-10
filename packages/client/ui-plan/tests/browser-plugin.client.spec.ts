@@ -6,6 +6,8 @@
  * empties the seat (HMR safety).
  */
 import { ConversationEventRegistry } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -25,6 +27,10 @@ import { apply as nodeApply } from '../src/index.ts'
 import { createSidebarRightController } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/service.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { createSidebarRightStore } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts'
+
+/** An empty native occupant for a seat this spec only counts. */
+const StubEntry = Html.component({ name: 'ui-plan-spec-stub', model: Schema.Struct({}), message: Schema.Struct({}) })
+  .make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 function providePreview(ctx: Context) {
   const events = new ConversationEventRegistry(ctx)
@@ -62,7 +68,7 @@ async function bench() {
       'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
       'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, (() => null) as never)
   const execute = vi.fn((_sessionId: SessionId, _line: string) =>
     Promise.resolve({ ok: true, value: { commandId: 'c1', result: { kind: 'success' as const } } }))
   const commandsRemote = { execute }
@@ -89,12 +95,12 @@ describe('ui-plan browser apply', () => {
       const entry = b.slots.entries('conversation.chat.turnTail')[0]!
       const resolve = entry.inject as NonNullable<typeof entry.inject> & ((sessionId: SessionId) => PlanCardsInjected)
       const injected = resolve(SID)
-      const source = injected.keyedHooks.plans('7')
+      const source = injected.keyedSources.plans('7')
       expect(turnDataSource).toHaveBeenCalledExactlyOnceWith(7, 'submitted-plan')
       expect(source.getSnapshot()).toEqual([])
-      expect(injected.keyedHooks.plans('7')).toBe(source)
+      expect(injected.keyedSources.plans('7')).toBe(source)
       b.chat.set(undefined)
-      expect(() => injected.keyedHooks.plans('7')).toThrow('Chat target is unavailable')
+      expect(() => injected.keyedSources.plans('7')).toThrow('Chat target is unavailable')
       b.binding.mockReturnValueOnce(undefined)
       expect(() => resolve(SID)).toThrow('unknown session')
     } finally {
@@ -163,7 +169,7 @@ describe('ui-plan browser apply', () => {
     expect(ctx.slots.entries('conversation.input.plan')).toHaveLength(0)
     ctx.slots.register({
       name: 'root', children: { 'conversation.input.plan': { kind: 'single', scope: 'session' } },
-    } as never, () => null)
+    } as never, (() => null) as never)
     await Promise.resolve()
     expect(ctx.slots.entries('conversation.input.plan')).toHaveLength(1)
   })
@@ -203,7 +209,9 @@ describe('ui-plan browser apply', () => {
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     try {
       await fiber.await()
-      const removeFileEntry = b.slots.register({ name: 'conversation.chat.turnTail', id: 'test-file-deliveries' }, () => null)
+      const removeFileEntry = b.slots.register({
+        name: 'conversation.chat.turnTail', id: 'test-file-deliveries', inject: () => ({}),
+      }, StubEntry as never)
       expect(b.slots.entries('conversation.chat.turnTail')).toHaveLength(2)
       removeFileEntry()
       const address = 'dsh-resource://plan/s-plan/call'
@@ -221,7 +229,7 @@ describe('ui-plan browser apply', () => {
       expect(review.component).toBe(PlanReviewOpen)
       const reviewInjected = (review.inject as unknown as (sessionId: SessionId) => PlanReviewOpenInjected)(SID)
       // The automatic open reads the service's on-screen Session source, not a copy.
-      expect(reviewInjected.hooks.sidebarMounted).toBe(b.mounted)
+      expect(reviewInjected.sources.sidebarMounted).toBe(b.mounted)
       const pending = { id: 'review', question: 'Approve?', plan: plan.markdown, callId: plan.callId, approve: { label: 'Approve' } }
       reviewInjected.openReview(pending, 'question:1')
       expect(b.openResource).toHaveBeenLastCalledWith(address)

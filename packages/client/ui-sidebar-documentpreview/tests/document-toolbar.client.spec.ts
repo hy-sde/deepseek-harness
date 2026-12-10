@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 /** Document implementation selection, loading modes, and empty states over the native body. */
 import { describe, expect, it, vi } from 'vitest'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import { TextPreview } from '../src/client/document/TextPreview.ts'
 import { TextBody } from '../src/client/text/TextBody.ts'
 import type { DocumentPreviewProps, DocumentContent } from '../src/client/contract/document.ts'
 import type { TextPreviewProps } from '../src/client/document/TextPreview.ts'
-import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
+import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import { PLAIN_BODY_ID, textBodyDefinition } from '../src/client/text/index.ts'
 import { pdfBodyDefinition } from '../src/client/pdf/index.ts'
 import { imageBodyDefinition } from '../src/client/image/index.ts'
 import { htmlBodyDefinition } from '../src/client/html/index.ts'
 import { SnapshotAtoms } from '@deepseek-ai/dsh-client-store'
-import { harness, page, settle } from './fixtures.client.ts'
+import { harness, page, settle, slotStub } from './fixtures.client.ts'
 import { mountNative, until } from './native.ts'
 
 const plain = textBodyDefinition(() => 'Plain text')
@@ -20,11 +22,11 @@ const binary: DocumentPreviewDefinition = {
   binaryExtensions: ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'],
   title: () => 'Complete document', loading: 'bytes-complete',
 }
-const documentSlot = (h: Parameters<TextPreviewProps['renderSlot']>[0], owner: object) => TextBody(h, { props: owner as DocumentPreviewProps })
+const documentSlot = (h: Html.H<never>, owner: unknown): View.Content<never> => TextBody(h, { props: owner as DocumentPreviewProps })
 
 function preview(h: ReturnType<typeof harness>, overrides: Parameters<typeof h.props>[0] & { renderSlot?: TextPreviewProps['renderSlot'] } = {}) {
   const props = h.props(overrides)
-  return mountNative(TextPreview, { ...props, renderSlot: overrides.renderSlot ?? ((hh, key, owner) => key === 'sidebar.right.tab.document' ? documentSlot(hh, owner) : null) })
+  return mountNative(TextPreview, { ...props, renderSlot: overrides.renderSlot ?? slotStub((hh, key, owner) => key === 'sidebar.right.tab.document' ? documentSlot(hh, owner) : null) })
 }
 
 describe('document toolbar', () => {
@@ -84,11 +86,11 @@ describe('document toolbar', () => {
     const renderer = vi.fn((_h, _owner) => null)
     const root = await preview(h, {
       definitions: [custom],
-      renderSlot: (hh, key, owner) => {
+      renderSlot: slotStub((hh, key, owner) => {
         if (key !== 'sidebar.right.tab.document') return null
         renderer(hh, owner)
         return hh.p.children(`${(owner as { content: DocumentContent }).content.kind} body`)
-      },
+      }),
     })
     await until(() => { expect(root.container.textContent).toContain('renderer body') })
     expect(renderer).toHaveBeenCalled()

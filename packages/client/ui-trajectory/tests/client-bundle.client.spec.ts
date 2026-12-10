@@ -89,7 +89,7 @@ describe('tsdown client artifact', () => {
     slots.register({
       name: 'root',
       children: { 'conversation.view': { kind: 'list', scope: 'session' } },
-    }, (_p: { renderSlot?: unknown }) => null)
+    } as never, ((_p: { renderSlot?: unknown }) => null) as never)
     // Paging is session-owned; this registration-only probe never renders the
     // entry, so the binding stays deliberately empty. The locale plugin backs
     // the locale-aware view tab label (its settings scope needs a connection

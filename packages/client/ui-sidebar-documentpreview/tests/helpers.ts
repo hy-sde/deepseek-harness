@@ -1,37 +1,33 @@
-/** Local doubles for engine and component specs, independent of the React test runtime. */
+/** Local doubles for engine and component specs. */
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
+import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/contract/document'
 
-/** Serializable remote failure matching the wire error surface. */
-export class RemoteError extends Error {
-  readonly code: string
-  readonly details: Record<string, unknown>
-  readonly isDSHRemoteError = true as const
+/** The wire failure a Remote call answers, so a scripted result is the one the Client face reads. */
+export { RemoteError }
 
-  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
-    super(message)
-    this.name = 'RemoteError'
-    this.code = code
-    this.details = details
-  }
-}
-
-/** A failure-shaped value for resource and Remote doubles. */
+/**
+ * A failure-shaped value for a code this spec states as plain text.
+ * @param code - the failure code the double answers with.
+ * @param message - its human diagnostic.
+ * @param details - its structured payload.
+ * @returns the failure the Remote result carries.
+ */
 export function remoteFailure(code: string, message = 'boom', details: Record<string, unknown> = {}): RemoteFailure {
-  return new RemoteError(code, message, details) as unknown as RemoteFailure
+  return new RemoteError(code as never, message, details as never)
 }
 
 /**
  * Build a dictionary translator that echoes missing keys.
  * @param dictionary - namespace dictionary.
- * @returns translate function accepting the dictionary's keys.
+ * @returns translate function for any key; a dictionary miss shows the key.
  */
 export function makeTranslate<Key extends string>(dictionary: Partial<Record<Key, string>>) {
-  return (key: Key, params?: Record<string, unknown>): string => {
-    const template = dictionary[key] ?? (key)
+  return (key: string, params?: Record<string, unknown>): string => {
+    const template = dictionary[key as Key] ?? key
     return params === undefined
       ? template
-      : template.replace(/\{(\w+)\}/g, (hit, name: string) => String(params[name] ?? hit))
+      : template.replace(/\{(\w+)\}/g, (hit: string, name: string) => String(params[name] ?? hit))
   }
 }
 
