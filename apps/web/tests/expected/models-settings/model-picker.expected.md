@@ -6,13 +6,16 @@
   - button "取消全选"
   - list:
     - listitem:
-      - checkbox "MiniMax-M2.7" [checked]
-      - text: MiniMax-M2.7
+      - checkbox "kimi-k2.6" [checked]
+      - text: kimi-k2.6
     - listitem:
-      - checkbox "MiniMax-M2.7-highspeed" [checked]
-      - text: MiniMax-M2.7-highspeed
+      - checkbox "kimi-k2.7-code" [checked]
+      - text: kimi-k2.7-code
     - listitem:
-      - checkbox "MiniMax-M3" [checked]
-      - text: MiniMax-M3
+      - checkbox "kimi-k2.7-code-highspeed" [checked]
+      - text: kimi-k2.7-code-highspeed
+    - listitem:
+      - checkbox "kimi-k3" [checked]
+      - text: kimi-k3
   - button "取消"
   - button "更新列表"

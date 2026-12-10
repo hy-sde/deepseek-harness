@@ -2,7 +2,7 @@
 // wire — the one add card offers the dormant pi-ai catalog on its third-party
 // mode and the create form on its custom-API mode, a blank key saves a
 // reference-free profile for provider-native auth, and typing an API key later
-// stores it write-only under the derived reference (`MINIMAX_CN_API_KEY`)
+// stores it write-only under the derived reference (`MOONSHOTAI_API_KEY`)
 // while the settings document records only that reference. Each saved row
 // appears after route topology invalidation without presenting liveness as
 // provider status. The customized-settings fold writes its curated fields —
@@ -10,9 +10,10 @@
 // the reasoning levels of its models — as merge patches against the stored profile. Zero
 // model calls: configuration is pure settings/credentials/llm-domain traffic,
 // so there is no fixture and a stray stream would fail loud because the
-// adapter registry is empty. The provider under test is
-// minimax-cn so a developer's real ANTHROPIC/OPENAI environment keys can
-// never shadow the derived reference. The deletion dialog distinguishes a
+// adapter registry is empty. The provider under test is one this fork's
+// vendored catalog installs, moonshotai, so a developer's real ANTHROPIC or
+// OPENAI environment keys cannot shadow the reference the page derives for it.
+// The deletion dialog distinguishes a
 // reference-free profile from a page-managed key before the credential and
 // settings unsets reach the wire.
 import { assertModelInputLayout } from './model-input-layout.ts'
@@ -22,6 +23,7 @@ import { join } from 'node:path'
 import type { Browser, Page, Request, Route } from 'playwright'
 import { chromium, webkit } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
+import { builtinProviders } from '@deepseek-ai/pi-ai/providers/all'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
@@ -120,17 +122,20 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await modes.getByRole('tab', { name: '第三方模型提供商' }).getAttribute('aria-selected')).toBe('true')
     const pick = dialog.getByLabel('提供商', { exact: true })
     await pick.waitFor({ timeout: 10_000 })
-    await expect.poll(async () => pick.locator('option').count(), { timeout: 10_000 }).toBeGreaterThan(30)
-    const options = await pick.locator('option').allTextContents()
-    expect(options).toContain('anthropic')
-    expect(options).toContain('minimax-cn')
+    // The select lists exactly the providers this fork's trimmed pi-ai catalog
+    // installs, not the whole upstream directory.
+    const shipped = builtinProviders().map(provider => provider.id)
+    await expect.poll(
+      async () => new Set(await pick.locator('option').allTextContents()),
+      { timeout: 10_000 },
+    ).toEqual(new Set(shipped))
     await pick.selectOption('openai-codex')
     await expect.poll(async () => dialog.getByRole('textbox', { name: 'API 密钥', exact: true }).count(), { timeout: 10_000 }).toBe(0)
     expect(await dialog.getByRole('button', { name: '认证说明', exact: true }).count()).toBe(0)
     expect(await dialog.textContent()).not.toMatch(/oauth/i)
     const nativeSnapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(NATIVE_KEYLESS_EXPECTED, nativeSnapshot, MODE)
-    await pick.selectOption('minimax-cn')
+    await pick.selectOption('moonshotai')
     await dialog.getByRole('textbox', { name: 'API 密钥', exact: true }).waitFor({ timeout: 10_000 })
     const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(EMPTY_EXPECTED, snapshot, MODE)
@@ -145,7 +150,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     // A key no HTTP header can carry would save cleanly and fail the first
     // turn with a ByteString TypeError; the form names the offending field
     // instead.
-    await key.fill('sk-\u{1F600}minimax')
+    await key.fill('sk-\u{1F600}moonshot')
     expect(await key.getAttribute('type')).toBe('password')
     await dialog.getByRole('button', { name: '显示密钥', exact: true }).click()
     expect(await key.getAttribute('type')).toBe('text')
@@ -165,25 +170,25 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-native-auth'))
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    const row = dialog.getByText('minimax-cn', { exact: true }).first()
+    const row = dialog.getByText('moonshotai', { exact: true }).first()
     await row.waitFor({ timeout: 10_000 })
-    await dialog.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 10_000 })
+    await dialog.getByText('已保存 moonshotai。', { exact: true }).waitFor({ timeout: 10_000 })
     expect(await dialog.getByRole('img', { name: 'API 密钥已配置' }).count()).toBe(0)
     expect(await dialog.getByRole('img', { name: 'API 密钥缺失' }).count()).toBe(0)
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
-    expect(document).toContain('minimax-cn: {}')
-    expect(document).not.toContain('MINIMAX_CN_API_KEY')
+    expect(document).toContain('moonshotai: {}')
+    expect(document).not.toContain('MOONSHOTAI_API_KEY')
   }, 60_000)
 
   it('describes reference-free deletion without claiming a credential exists', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-native-delete'))
     const settingsDialog = page.getByRole('dialog', { name: '设置' })
-    await settingsDialog.getByRole('button', { name: '删除 minimax-cn', exact: true }).click()
-    const deleteDialog = page.getByRole('dialog', { name: '删除 minimax-cn？' })
+    await settingsDialog.getByRole('button', { name: '删除 moonshotai', exact: true }).click()
+    const deleteDialog = page.getByRole('dialog', { name: '删除 moonshotai？' })
     await deleteDialog.waitFor({ timeout: 10_000 })
     const snapshot = await captureStableAria(
       page,
-      '[role="dialog"][aria-label="删除 minimax-cn？"]',
+      '[role="dialog"][aria-label="删除 moonshotai？"]',
       scaffold.workspaceCwd,
     )
     await compareOrRefreshGolden(NATIVE_DELETE_EXPECTED, snapshot, MODE)
@@ -193,8 +198,8 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
   it('stores the key under the derived reference and keeps the route live', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-add'))
     const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.getByRole('button', { name: '编辑 minimax-cn' }).click()
-    await dialog.getByRole('textbox', { name: 'API 密钥', exact: true }).fill('sk-e2e-minimax')
+    await dialog.getByRole('button', { name: '编辑 moonshotai' }).click()
+    await dialog.getByRole('textbox', { name: 'API 密钥', exact: true }).fill('sk-e2e-moonshot')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     // The profile lands in cordis.patch.yml with only the derived reference, the
     // key value lands in the harness home's .credentials.yaml, the dormant route
@@ -204,40 +209,40 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       { timeout: 10_000 },
     ).toBe(0)
     await dialog.getByRole('img', { name: 'API 密钥已配置' }).waitFor({ timeout: 10_000 })
-    await dialog.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 10_000 })
+    await dialog.getByText('已保存 moonshotai。', { exact: true }).waitFor({ timeout: 10_000 })
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
-    expect(document).toContain('minimax-cn:')
-    expect(document).toContain('apiKeyEnv: MINIMAX_CN_API_KEY')
-    expect(document).not.toContain('sk-e2e-minimax')
+    expect(document).toContain('moonshotai:')
+    expect(document).toContain('apiKeyEnv: MOONSHOTAI_API_KEY')
+    expect(document).not.toContain('sk-e2e-moonshot')
     const credentialFile = join(scaffold.harnessHome, '.credentials.yaml')
     await expect.poll(
       async () => readFile(credentialFile, 'utf8').catch(() => ''),
       { timeout: 10_000 },
-    ).toContain('MINIMAX_CN_API_KEY: sk-e2e-minimax')
-    expect(await page.content()).not.toContain('sk-e2e-minimax')
+    ).toContain('MOONSHOTAI_API_KEY: sk-e2e-moonshot')
+    expect(await page.content()).not.toContain('sk-e2e-moonshot')
   }, 60_000)
 
   it('applies a customized-settings field as a merge patch', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-customized'))
     const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.getByRole('button', { name: '编辑 minimax-cn' }).click()
-    await dialog.getByPlaceholder('•'.repeat('sk-e2e-minimax'.length), { exact: true }).waitFor({ timeout: 10_000 })
+    await dialog.getByRole('button', { name: '编辑 moonshotai' }).click()
+    await dialog.getByPlaceholder('•'.repeat('sk-e2e-moonshot'.length), { exact: true }).waitFor({ timeout: 10_000 })
     expect(await dialog.textContent()).not.toContain('API 密钥来源：')
     expect(await dialog.textContent()).not.toMatch(/oauth/i)
     await dialog.getByText('自定义设置').click()
     const url = dialog.getByLabel('API 地址')
     await url.waitFor({ timeout: 10_000 })
-    await url.fill('https://gateway.minimax.example/v1')
+    await url.fill('https://gateway.moonshot.example/v1')
     await dialog.getByRole('combobox', { name: '重试策略', exact: true }).selectOption('normal')
     await dialog.getByLabel('最大重试次数', { exact: true }).fill('3')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     // The editor closes back to the row; the fold's write merged into the
     // stored profile beside the reference.
     await expect.poll(async () => dialog.getByLabel('API 地址').count(), { timeout: 10_000 }).toBe(0)
-    await dialog.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 10_000 })
+    await dialog.getByText('已保存 moonshotai。', { exact: true }).waitFor({ timeout: 10_000 })
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
-    expect(document).toContain('baseURL: https://gateway.minimax.example/v1')
-    expect(document).toContain('apiKeyEnv: MINIMAX_CN_API_KEY')
+    expect(document).toContain('baseURL: https://gateway.moonshot.example/v1')
+    expect(document).toContain('apiKeyEnv: MOONSHOTAI_API_KEY')
     expect(document).toMatch(/retryPolicy:\n\s+mode: normal\n\s+maxRetries: 3\n/u)
     const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(CONFIGURED_EXPECTED, snapshot, MODE)
@@ -247,7 +252,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
   it('filters the discovered model catalog and deselects only visible candidates', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-picker'))
     const settingsDialog = page.getByRole('dialog', { name: '设置' })
-    await settingsDialog.getByRole('button', { name: '编辑 minimax-cn' }).click()
+    await settingsDialog.getByRole('button', { name: '编辑 moonshotai' }).click()
     await settingsDialog.getByText('自定义设置').click()
     await settingsDialog.getByRole('button', { name: '获取可用模型' }).click()
 
@@ -272,7 +277,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     await expect.poll(async () => boxes.count()).toBe(count)
     const restored = await boxes.evaluateAll(nodes => nodes.map(node => (node as HTMLInputElement).checked))
     expect(restored.filter(checked => !checked)).toHaveLength(1)
-    expect(await picker.getByRole('checkbox', { name: 'MiniMax-M2.7-highspeed', exact: true }).isChecked()).toBe(false)
+    expect(await picker.getByRole('checkbox', { name: 'kimi-k2.7-code-highspeed', exact: true }).isChecked()).toBe(false)
     await picker.getByRole('button', { name: '全选' }).waitFor()
     await picker.getByRole('button', { name: '全选' }).click()
     const snapshot = await captureStableAria(
@@ -338,10 +343,10 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     })
 
     // The tag follows the adapter's installed catalog: this route is in no
-    // catalog, while minimax-cn is — even though both now have profiles.
+    // catalog, while moonshotai is — even though both now have profiles.
     const rowCard = (name: string) => dialog.locator('li').filter({ hasText: name }).first()
     await expect.poll(async () => rowCard('Acme Gateway').getByText('自定义').count(), { timeout: 10_000 }).toBe(1)
-    expect(await rowCard('minimax-cn').getByText('自定义').count()).toBe(0)
+    expect(await rowCard('moonshotai').getByText('自定义').count()).toBe(0)
 
     const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(DECLARED_EXPECTED, snapshot, MODE)
@@ -641,7 +646,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
         { id: 'order-third', name: 'order-third' },
         { id: 'acme-large', input: ['image'], reasoningEfforts: { off: null, low: 'low', high: 'deep' } },
       ] },
-      'minimax-cn': { apiKeyEnv: 'MINIMAX_CN_API_KEY', baseURL: 'https://gateway.minimax.example/v1' },
+      'moonshotai': { apiKeyEnv: 'MOONSHOTAI_API_KEY', baseURL: 'https://gateway.moonshot.example/v1' },
     } })
     await edit.click()
     await dialog.getByText('自定义设置').click()
@@ -864,29 +869,29 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-delete'))
     expect(await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')).not.toContain('openai:')
     const settingsDialog = page.getByRole('dialog', { name: '设置' })
-    await settingsDialog.getByRole('button', { name: '删除 minimax-cn', exact: true }).click()
-    const deleteDialog = page.getByRole('dialog', { name: '删除 minimax-cn？' })
+    await settingsDialog.getByRole('button', { name: '删除 moonshotai', exact: true }).click()
+    const deleteDialog = page.getByRole('dialog', { name: '删除 moonshotai？' })
     await deleteDialog.waitFor({ timeout: 10_000 })
     const snapshot = await captureStableAria(
       page,
-      '[role="dialog"][aria-label="删除 minimax-cn？"]',
+      '[role="dialog"][aria-label="删除 moonshotai？"]',
       scaffold.workspaceCwd,
     )
     await compareOrRefreshGolden(DELETE_EXPECTED, snapshot, MODE)
 
     await deleteDialog.getByRole('button', { name: '取消', exact: true }).click()
-    expect(await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')).toContain('minimax-cn:')
-    await settingsDialog.getByRole('button', { name: '删除 minimax-cn', exact: true }).click()
-    await page.getByRole('dialog', { name: '删除 minimax-cn？' })
-      .getByRole('button', { name: '删除 minimax-cn', exact: true }).click()
+    expect(await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')).toContain('moonshotai:')
+    await settingsDialog.getByRole('button', { name: '删除 moonshotai', exact: true }).click()
+    await page.getByRole('dialog', { name: '删除 moonshotai？' })
+      .getByRole('button', { name: '删除 moonshotai', exact: true }).click()
     await expect.poll(
       async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'),
       { timeout: 10_000 },
-    ).not.toContain('minimax-cn:')
+    ).not.toContain('moonshotai:')
     expect(await readFile(join(scaffold.harnessHome, '.credentials.yaml'), 'utf8'))
-      .not.toContain('MINIMAX_CN_API_KEY')
+      .not.toContain('MOONSHOTAI_API_KEY')
     await expect.poll(
-      async () => page.getByRole('dialog', { name: '删除 minimax-cn？' }).count(),
+      async () => page.getByRole('dialog', { name: '删除 moonshotai？' }).count(),
       { timeout: 10_000 },
     ).toBe(0)
     await page.keyboard.press('Escape')
