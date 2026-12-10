@@ -16,9 +16,11 @@ describe('terminal client artifacts', () => {
     expect(entry).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
     expect([...terminal.matchAll(/require\((["'`])(\.\/client[^"'`/]*\.js)\1\)/gu)].map(match => match[2]))
       .toEqual([])
-    // Minification drops the module-path comments, so the maps name the bundled inputs.
+    // Minification drops the module-path comments, so the maps name the bundled inputs. pnpm's store
+    // layout chooses the prefix around the package directory (a virtual-store '@xterm+xterm@' entry,
+    // or the store's links directory), so match the package directory every layout keeps.
     const sources = (path: string): string[] => (JSON.parse(readFileSync(`${path}.map`, 'utf8')) as { sources: string[] }).sources
-    expect(sources(entryPath).some(source => source.includes('/@xterm+xterm@'))).toBe(false)
-    expect(sources(terminalPath).some(source => source.includes('/@xterm+xterm@'))).toBe(true)
+    expect(sources(entryPath).some(source => source.includes('/@xterm/xterm/'))).toBe(false)
+    expect(sources(terminalPath).some(source => source.includes('/@xterm/xterm/'))).toBe(true)
   })
 })
