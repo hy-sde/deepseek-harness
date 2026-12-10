@@ -8,6 +8,7 @@
  * end of the top-right pane's tab strip.
  */
 import { Component, Mount } from '@effect/ui'
+import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
@@ -22,7 +23,7 @@ import type {} from '../contract/slots.ts'
 import {
   canSplit, dockPaneIds, DockLayout, findPaneContentTab,
 } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { DockIntents, HalvesFit, LayoutState, PaneId, TabId, TabRecord, TabRenderer } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { DockIntents, HalvesFit, LayoutState, PaneId, TabId, TabRecord, TabRenderer, TabTriggerPartFactory } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { GUIDE_KIND, isContentTab, pageAddress } from '../contract/seed.ts'
 import { dockLabels } from '../labels.ts'
@@ -170,20 +171,40 @@ const RetainBody = Mount.make('RightbarRetainBody', { args: { config: Schema.Unk
     return Component.noop
   })))
 
-/** Report the panel's presentation on each change, and hand the track back on unmount. */
+/**
+ * Report the panel's presentation on each change, and hand the track back on unmount.
+ * A fullscreen entry leaves the previous column report in force until its own
+ * slide finishes, so the frame never sizes the column to a panel that is still
+ * moving; a zero-duration, finished or cancelled transition reports at once.
+ */
 const SyncPresentation = Mount.make('RightbarSyncPresentation', { args: { config: Schema.Unknown } },
   (node: HTMLElement, initial: Config, changes: Stream.Stream<Config>) => Effect.scoped(Effect.gen(function*() {
-    void node
     let current = initial.config as {
       readonly shown: boolean
       readonly track: boolean
       readonly fullscreen: boolean
       readonly sync: SidebarRightInjected['syncPresentation']
     }
+    let disposed = false
+    let generation = 0
     const report = (): void => { current.sync({ shown: current.shown, track: current.track, fullscreen: current.fullscreen }) }
-    report()
-    yield* Effect.addFinalizer(() => Effect.sync(() => { current.sync({ shown: false, track: false, fullscreen: false }) }))
-    yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current; report() }))
+    const reportWhenCovered = (mine: number): void => {
+      if (disposed || mine !== generation) return
+      const entering = current.shown && current.fullscreen
+        ? node.getAnimations({ subtree: true }).filter(animation => 'transitionProperty' in animation
+          && animation.transitionProperty === 'transform'
+          && animation.playState !== 'finished' && animation.playState !== 'idle')
+        : []
+      if (entering.length === 0) { report(); return }
+      void Promise.allSettled(entering.map(animation => animation.finished)).then(() => { reportWhenCovered(mine) })
+    }
+    const request = (): void => { generation += 1; reportWhenCovered(generation) }
+    request()
+    yield* Effect.addFinalizer(() => Effect.sync(() => {
+      disposed = true
+      current.sync({ shown: false, track: false, fullscreen: false })
+    }))
+    yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current; request() }))
     return Component.noop
   })))
 
@@ -207,31 +228,40 @@ const OpenSurface = Mount.make('RightbarOpenSurface', { args: { config: Schema.U
     return Component.noop
   }))
 
-/** Collapse a shown panel that cannot keep a track in a narrow frame. */
+/** Collapse a shown panel that cannot keep a track in a narrow frame, however the frame narrows. */
 const GuardExpanded = Mount.make('RightbarGuardExpanded', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, initial: Config) => Effect.sync(() => {
+  (node: HTMLElement, initial: Config, changes: Stream.Stream<Config>) => Effect.scoped(Effect.gen(function*() {
     void node
-    const args = initial.config as {
+    let current = initial.config as {
       readonly shown: boolean
       readonly fullscreen: boolean
       readonly canShow: boolean
       readonly collapse: () => void
     }
-    if (args.shown && !args.fullscreen && !args.canShow) args.collapse()
+    const apply = (): void => { if (current.shown && !current.fullscreen && !current.canShow) current.collapse() }
+    apply()
+    yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current; apply() }))
     return Component.noop
-  }))
+  })))
 
-/** Play one glow request, at most once, while the session is on screen. */
+/**
+ * Play one glow request, at most once, while the session is on screen. Hiding
+ * the Session ends a glow in progress, so a later mount never replays it.
+ */
 const FlashPanel = Mount.make('RightbarFlashPanel', { args: { config: Schema.Unknown } },
   (node: HTMLElement, initial: Config, changes: Stream.Stream<Config>) => Effect.scoped(Effect.gen(function*() {
     let current = initial.config as { readonly flash: SidebarRightFlash | undefined; readonly active: boolean }
     let played = current.flash?.serial
+    let clear: (() => void) | undefined
     const play = (): void => {
+      clear?.()
+      clear = undefined
       if (current.flash === undefined || current.flash.serial === played) return
       played = current.flash.serial
-      if (current.active) flashPane(node, current.flash)
+      if (current.active) clear = flashPane(node, current.flash)
     }
     play()
+    yield* Effect.addFinalizer(() => Effect.sync(() => { clear?.() }))
     yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current; play() }))
     return Component.noop
   })))
@@ -242,20 +272,31 @@ const OpeningWatcher = Mount.makeStream('RightbarOpeningWatcher', { args: { conf
     Stream.callback<typeof SeatMessage.Type>(queue => Effect.scoped(Effect.gen(function*() {
       let current = initial.config as { readonly expanded: boolean; readonly active: boolean }
       let previous = current.expanded
+      let marking = false
       let timer: number | undefined
       const view = node.ownerDocument.defaultView ?? window
       const set = (value: boolean): void => { Queue.offerUnsafe(queue, { _tag: 'Opening' as const, value }) }
       const stop = (): void => { view.clearTimeout(timer); timer = undefined }
+      // The slide's own end clears the mark; the timer covers a panel whose
+      // animation never reports one, such as a reduced-motion entry.
+      const end = (): void => { if (!marking) return; marking = false; stop(); set(false) }
       const apply = (): void => {
-        const entering = current.expanded && current.active && !previous
-        previous = current.expanded
-        if (!entering) { stop(); set(false); return }
-        set(true)
-        stop()
-        timer = view.setTimeout(() => { set(false); timer = undefined }, 250)
+        // The mark follows the column's own expansion, so returning from a global
+        // panel redraws a panel already in place without replaying its slide.
+        if (previous !== current.expanded) {
+          previous = current.expanded
+          marking = current.expanded && current.active
+          stop()
+          set(marking)
+          if (marking) timer = view.setTimeout(end, 250)
+          return
+        }
+        // Leaving the screen cancels the slide.
+        if (marking && !current.active) { marking = false; stop(); set(false) }
       }
       apply()
-      yield* Effect.addFinalizer(() => Effect.sync(() => { stop() }))
+      node.addEventListener('transitionend', end)
+      yield* Effect.addFinalizer(() => Effect.sync(() => { stop(); node.removeEventListener('transitionend', end) }))
       yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current; apply() }))
     }))))
 
@@ -313,6 +354,22 @@ function PanelChrome<Msg>(h: Html.H<Msg>, options: {
   ]
 }
 
+/**
+ * One chip's title seat. A strip draws a title outlet per tab, and the renderer
+ * needs a component path of its own per outlet, so each chip keys this host by
+ * its tab rather than sharing the strip's path.
+ */
+const TabTitleSeat = Html.component({
+  name: 'RightbarTabTitleSeat',
+  props: componentProps<{ readonly content: View.Content<never> }>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.props.content as never,
+})
+
 /** The right column's occupant: stable tab containers, docked or floating. */
 export const RightbarSeat = Html.component({
   name: 'RightbarSeat',
@@ -346,6 +403,12 @@ export const RightbarSeat = Html.component({
     const tabTypes = h.reads.tabTypes
     const contextTarget = h.reads.contextTarget
     const tabMenuOpen = contextTarget?.kind === 'tab' && contextTarget.value.sessionId === sessionId
+    // The tab menu is the shared context menu: each chip binds the target it
+    // stands for, and its extension rows come from the overlay's own slot.
+    const bindTabMenu = props.contextMenuPart
+    const tabTrigger: TabTriggerPartFactory | undefined = bindTabMenu === undefined
+      ? undefined
+      : (tab, paneId) => bindTabMenu({ kind: 'tab', value: { sessionId, paneId, tab } })
     const intents = intentsFor(sessionId, props.actions, props.openTab, props.closeTab, props.splitPane)
     const labelRows = dockLabels(t, shortcuts.find(entry => entry.id === 'pane.split'), shortcuts.find(entry => entry.id === 'page.close'))
 
@@ -386,12 +449,13 @@ export const RightbarSeat = Html.component({
       const definition = tabTypes.find(type => type.kind === tab.kind)
       const context = contextFor(tab, true)
       const occurrence = props.occurrence(tab)
+      const content = props.renderSlot(inner, 'sidebar.right.pane.tab.title', {}, {
+        entryKey: definition?.id ?? tab.kind,
+        hookContext: context,
+        fallback: tab.title as never,
+      })
       return inner.span.class(css.tabTitle).attr('data-sidebar-right-tab', tab.id).attr('data-sidebar-right-occurrence', occurrence.id)
-        .children(props.renderSlot(inner, 'sidebar.right.pane.tab.title', {}, {
-          entryKey: definition?.id ?? tab.kind,
-          hookContext: context,
-          fallback: tab.title as never,
-        }))
+        .children(TabTitleSeat(inner, { key: `title:${tab.id}`, props: { content: content as View.Content<never> } }) as never)
     }
 
     const panel = h.div
@@ -415,7 +479,7 @@ export const RightbarSeat = Html.component({
                   .onMount(FlashPanel({ config: { flash: h.reads.flash, active } }))
                   .children(
                     h.span.style({ display: 'contents' })
-                      .onMount(OpeningWatcher({ config: { expanded: shown, active } }))
+                      .onMount(OpeningWatcher({ config: { expanded: layout.expanded, active } }))
                       .children(
                         DockLayout(h, {
                           state: layout,
@@ -428,7 +492,7 @@ export const RightbarSeat = Html.component({
                           labels: labelRows,
                           renderTab: bodyRenderer,
                           renderTabTitle: titleRenderer,
-                          tabTrigger: undefined,
+                          tabTrigger,
                           tabMenuOpen,
                           active,
                           keepMounted: tab => retainsBody(tab, tabTypes.find(type => type.kind === tab.kind)),

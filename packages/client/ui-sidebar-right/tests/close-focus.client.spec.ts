@@ -7,6 +7,10 @@ import { closeWithPaneFocus, openWithPaneFocus } from '../src/client/shell/close
 
 const session = 'closing-session' as SessionId
 afterEach(() => { document.body.replaceChildren() })
+
+/** The turn the helpers focus on, after the renderer has committed the layout change. */
+const committed = (): Promise<void> => Promise.resolve()
+
 it('keeps focus when opening selects no pane', () => {
   const first = pane('first')
   first.focus()
@@ -26,7 +30,7 @@ function pane(id: string, floating = false, ownerSession = session) {
   return element
 }
 
-it.each([false, true])('focuses the surviving pane after removing a focused page (floating: %s)', (floating) => {
+it.each([false, true])('focuses the surviving pane after removing a focused page (floating: %s)', async (floating) => {
   const first = pane('first', floating)
   first.focus()
   let survivor: HTMLElement | undefined
@@ -34,12 +38,14 @@ it.each([false, true])('focuses the surviving pane after removing a focused page
     first.parentElement!.remove()
     survivor = pane('second')
   })
+  await committed()
   expect(document.activeElement).toBe(survivor)
   closeWithPaneFocus(document, session, 'second' as PaneId, () => { survivor!.parentElement!.remove() })
+  await committed()
   expect(document.activeElement).toBe(document.body)
 })
 
-it('prefers another tab in the same pane, then the active visible pane', () => {
+it('prefers another tab in the same pane, then the active visible pane', async () => {
   const first = pane('first')
   const second = pane('second')
   second.dataset.dockkitPaneActive = ''
@@ -47,12 +53,14 @@ it('prefers another tab in the same pane, then the active visible pane', () => {
   first.append(input)
   input.focus()
   closeWithPaneFocus(document, session, 'first' as PaneId, () => { input.remove() })
+  await committed()
   expect(document.activeElement).toBe(first)
   closeWithPaneFocus(document, session, 'first' as PaneId, () => { first.parentElement!.remove() })
+  await committed()
   expect(document.activeElement).toBe(second)
 })
 
-it('ignores hidden panes and other Sessions and preserves cleanup failure or explicit focus movement', () => {
+it('ignores hidden panes and other Sessions and preserves cleanup failure or explicit focus movement', async () => {
   const first = pane('first')
   const hidden = pane('hidden')
   delete hidden.parentElement!.dataset.sidebarRightOpen
@@ -63,10 +71,13 @@ it('ignores hidden panes and other Sessions and preserves cleanup failure or exp
   expect(() => { closeWithPaneFocus(document, session, 'first' as PaneId, () => { throw new Error('cleanup') }) }).toThrow('cleanup')
   expect(document.activeElement).toBe(first)
   closeWithPaneFocus(document, session, 'first' as PaneId, () => { composer.focus() })
+  await committed()
   expect(document.activeElement).toBe(composer)
   closeWithPaneFocus(document, session, 'first' as PaneId, () => {})
+  await committed()
   expect(document.activeElement).toBe(composer)
   first.focus()
   closeWithPaneFocus(document, session, 'first' as PaneId, () => { first.parentElement!.remove() })
+  await committed()
   expect(document.activeElement).toBe(document.body)
 })
