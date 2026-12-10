@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Component-level native fixtures: direct mounts, prop updates, messages, and source binding. */
 import { describe, expect, it } from 'vitest'
-import { UiSchema } from '@effect/ui'
+import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 import { atomRead, createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
@@ -11,6 +11,23 @@ import { mountComponent, settle } from '../src/index.ts'
 
 const Message = UiSchema.TaggedEnum({ Bump: {} })
 const Never = UiSchema.TaggedEnum({})
+
+/**
+ * A mount that never settles: its body yields without end, so the synchronous
+ * scheduler dispatches task after task and no timer can run between them.
+ */
+const Spin = Mount.make('TestRuntimeSpin', {}, () => Effect.forever(Effect.yieldNow))
+
+const Spinning = Html.component({
+  name: 'TestRuntimeSpinningMount',
+  props: componentProps<{}>(),
+  model: Schema.Null,
+  message: Never,
+}).make({
+  init: () => null,
+  update: () => null,
+  view: h => h.div.onMount(Spin()).children('spinning'),
+})
 
 const Counter = Html.component({
   name: 'TestRuntimeCounter',
@@ -131,6 +148,20 @@ describe('mountComponent', () => {
       turn.publish()
       await settle()
       expect(mount.container.textContent).toBe('light/second')
+    } finally {
+      await mount.dispose()
+    }
+  })
+
+  it('fails a mount that never settles instead of hanging the worker', async () => {
+    const mount = await mountComponent(Spinning, {})
+    try {
+      // A timer cannot run while the mount's chain spins: it fires only once the
+      // budget stops the chain, which is what a hung spec never reached.
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+      await expect(settle()).rejects.toThrow(
+        /client-test-runtime: the TestRuntimeSpinningMount mount dispatched 10001 scheduler tasks without settling/,
+      )
     } finally {
       await mount.dispose()
     }

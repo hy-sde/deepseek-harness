@@ -106,6 +106,7 @@ test('registers into the sidebar', async ({ remote, start }) => {
 - **已声明服务未提供**——`mount` 自明报错并列出缺失名称；请先用 `provide()` 提供。
 - **在 `declare` 之前尝试渲染**——`renderSlot` 自明报错；请先声明该 key。
 - **测试调用会话行为桩上未打桩的动词**——fixture 桩按设计自明报错，缺失的桩会在调用点浮现，而非静默通过。
+- **挂载反复重发 args**——某个挂载派发 10,000 个调度器任务仍未落定，会在下一次 `mountComponent`、`settle`、`send`、`setProps` 或 `dispose` 时以 `client-test-runtime: the <name> mount dispatched 10001 scheduler tasks without settling` 让测试失败，而不是让 worker 空转。onMount 流对每次 args 发布都回一条消息、update 又重发这些 args 时，事件循环永远轮不到，定时器、`settle` 与 Vitest 自身的超时都不会触发。
 
 -----
 

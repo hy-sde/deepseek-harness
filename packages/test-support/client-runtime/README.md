@@ -106,6 +106,7 @@ Use the bench for feature suites that exercise slots, stores, rendering, and dis
 - **A declared service is not provided** — `mount` fails loud with the missing names; `provide()` them first.
 - **A render is attempted before `declare`** — `renderSlot` fails loud; declare the key first.
 - **A spec calls an unstubbed verb on a session behavior stub** — fixture stubs fail loud by design, so a missing stub surfaces at the call site rather than silently passing.
+- **A mount keeps republishing its args** — a mount that dispatches 10,000 scheduler tasks without settling fails the spec with `client-test-runtime: the <name> mount dispatched 10001 scheduler tasks without settling` at the next `mountComponent`, `settle`, `send`, `setProps` or `dispose`, instead of spinning the worker. A mount stream that answers every args publish with a message, and an update that republishes those args, never lets the event loop run, so timers, `settle` and Vitest's own timeout never fire.
 
 -----
 

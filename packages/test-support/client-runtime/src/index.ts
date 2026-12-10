@@ -26,6 +26,7 @@ import type { Fiber, Plugin } from '@deepseek-ai/cordis'
 import { BrowserHost, Html } from '@effect/ui/html'
 import { UiSchema, type View } from '@effect/ui'
 import { Effect, Exit, Schema, Scope } from 'effect'
+import * as Scheduler from 'effect/Scheduler'
 import { AtomRegistry } from 'effect/reactivity'
 import {
   SlotRegistry, SlotOutlet,
@@ -168,7 +169,8 @@ export interface ComponentMount<Props extends object = Record<string, unknown>> 
   setProps(props: Props): void
   /**
    * Unmount the component and release its AtomRegistry.
-   * @returns completion of the unmount.
+   * @returns completion of the unmount, or a rejection when the mount kept
+   * dispatching scheduler tasks past its budget instead of settling.
    */
   dispose(): Promise<void>
 }
@@ -235,6 +237,86 @@ function outletOptions(options: SlotTestRenderOptions): RenderOpts {
   }
 }
 
+/**
+ * Scheduler tasks one mount may dispatch before the runtime calls it a runaway.
+ * A settled fixture in this repository dispatched well under a hundred; a mount
+ * that never settles dispatches without end, so the budget only has to be
+ * larger than the busiest legitimate tree.
+ */
+const RUNAWAY_TASK_BUDGET = 10_000
+
+/** Live mounts, so `settle` and `mountComponent` fail on one no handle reached. */
+const liveMounts = new Set<MountGuard>()
+
+/**
+ * The scheduler a mount runs its fibers on, which stops a mount that never
+ * settles.
+ *
+ * It dispatches exactly like the synchronous `MixedScheduler` that
+ * `Effect.runSync` installs, so a settled spec keeps its synchronous commands
+ * and messages. A mount stream that answers every args publish with a message,
+ * and whose update republishes those args, dispatches one task per round; that
+ * chain never lets the event loop run, so the spec's timers, `settle` and
+ * vitest's own timeout never fire and the worker prints no result.
+ */
+class MountGuard implements Scheduler.Scheduler {
+  readonly executionMode = 'sync'
+  private readonly inner = new Scheduler.MixedScheduler('sync')
+  private dispatched = 0
+  private stopped: Error | undefined
+  private reported = false
+
+  constructor(private readonly mount: string) {}
+
+  shouldYield(fiber: Parameters<Scheduler.Scheduler['shouldYield']>[0]): boolean {
+    return this.inner.shouldYield(fiber)
+  }
+
+  makeDispatcher(): Scheduler.SchedulerDispatcher {
+    const dispatcher = this.inner.makeDispatcher()
+    return {
+      scheduleTask: (task, priority) => {
+        if (this.stopped !== undefined) return
+        this.dispatched++
+        if (this.dispatched > RUNAWAY_TASK_BUDGET) {
+          this.stopped = new Error(
+            `client-test-runtime: the ${this.mount} mount dispatched ${String(this.dispatched)} scheduler tasks without settling. `
+              + 'A mount stream that answers every args publish with a message, and an update that republishes those args, '
+              + 'never lets the event loop run, so timers, settle() and the vitest timeout never fire. '
+              + 'Keep the model for a repeated message, or make the view stop publishing new args.',
+          )
+          return
+        }
+        dispatcher.scheduleTask(task, priority)
+      },
+      flush: () =>{  dispatcher.flush() },
+    }
+  }
+
+  /** Whether this mount kept dispatching past the budget. */
+  get runaway(): Error | undefined {
+    return this.stopped
+  }
+
+  /** Fail with the runaway once, then stay quiet so one failure is not reported twice. */
+  report(): void {
+    const stopped = this.stopped
+    if (stopped === undefined || this.reported) return
+    this.reported = true
+    throw stopped
+  }
+}
+
+/** The name a mount reports when it runs away: the component's, or its mount key for an outlet tree. */
+function mountName(component: MountableComponent, key: string): string {
+  return (component as { definition?: { name?: string } }).definition?.name ?? key
+}
+
+/** Fail on the first live mount that kept dispatching past the budget. */
+function reportRunaway(): void {
+  for (const guard of liveMounts) guard.report()
+}
+
 /** One live mount handle over a native root. */
 interface NativeRoot<Props extends object> {
   setProps(props: Props): void
@@ -256,25 +338,35 @@ function startMount<Props extends object>(
   props: Props,
   container: HTMLElement,
   key: string,
+  name: string = mountName(component, key),
 ): NativeRoot<Props> {
   const scope = Scope.makeUnsafe()
   const registry = AtomRegistry.make()
+  const guard = new MountGuard(name)
+  liveMounts.add(guard)
   let root!: { setProps(props: Props): void; model(): unknown; send(message: unknown): void }
   const program = Effect.gen(function*() {
     root = yield* BrowserHost.mountEffect(component, props, container, { head: false, key })
       .pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry))
     return undefined
   }) as Effect.Effect<void, never, Scope.Scope>
-  Effect.runSync(Effect.provideService(program, Scope.Scope, scope))
+  try {
+    Effect.runSync(Effect.provideService(Effect.provideService(program, Scope.Scope, scope), Scheduler.Scheduler, guard))
+  } catch (error) {
+    liveMounts.delete(guard)
+    throw guard.runaway ?? error
+  }
   return {
-    setProps: (next) =>{  root.setProps(next) },
+    setProps: (next) =>{  guard.report(); root.setProps(next) },
     model: () => root.model(),
-    send: (message) =>{  root.send(message) },
+    send: (message) =>{  guard.report(); root.send(message) },
     dispose() {
+      liveMounts.delete(guard)
       const close = Scope.closeUnsafe(scope, Exit.void)
       if (close !== undefined) Effect.runSync(close)
       registry.dispose()
       container.replaceChildren()
+      guard.report()
     },
   }
 }
@@ -284,7 +376,7 @@ function mountTree(request: Record<string, unknown>, key: string): MountedTree {
   const container = document.createElement('div')
   container.setAttribute('data-test-runtime', key)
   document.body.append(container)
-  const root = startMount(OutletMount as never, { request }, container, key)
+  const root = startMount(OutletMount as never, { request }, container, key, key)
   return {
     container,
     setProps(next) {
@@ -347,6 +439,12 @@ const ABSENT_SOURCE = { getSnapshot: () => undefined, subscribe: () => () => {} 
  * Mount one native component directly (no Slot declaration), for
  * component-level specs. The mount owns its `Scope` and `AtomRegistry`, and
  * observable `sources`/`keyedSources`/`store` props are bound to atoms.
+ *
+ * A mount that keeps dispatching scheduler tasks without settling — a mount
+ * stream that answers every args publish with a message while its update
+ * republishes those args, for instance — fails with a `client-test-runtime:`
+ * error instead of hanging the worker: while that chain spins, no timer,
+ * `settle` or Vitest timeout can run.
  * @param component - native component to mount.
  * @param props - its data props.
  * @param options - optional caller-owned container element.
@@ -363,6 +461,7 @@ export async function mountComponent<Props extends object>(
   const atoms = new SnapshotAtoms()
   const root = startMount(component as never, bindComponentProps(props, atoms), container, 'component')
   await flushRendererWork()
+  reportRunaway()
   return {
     container,
     model: () => root.model(),
@@ -379,10 +478,12 @@ export async function mountComponent<Props extends object>(
 /**
  * Drain the native renderer's microtask flush chain, for mutations made
  * outside a runtime/view method (Atom stores, direct controller writes).
- * @returns completion of the flush.
+ * @returns completion of the flush, or a rejection when a live mount kept
+ * dispatching scheduler tasks past its budget instead of settling.
  */
 export async function settle(): Promise<void> {
   await flushRendererWork()
+  reportRunaway()
 }
 
 /**
