@@ -435,6 +435,20 @@ describe('scrollbar.css rendering paths', () => {
 })
 
 describe('elevated surface rebinds', () => {
+  /**
+   * Sheets whose elevated fills sit behind content inside the scroll container
+   * rather than under its bar, keyed by path below `packages/`. The Excel
+   * viewer's grid viewport scrolls on `--dsw-alias-bg-layer-0`, and its
+   * `bg-layer-2` fills belong to the sticky header and index cells that travel
+   * with the grid over that base surface, so its bars read the l1 thumb. A
+   * sheet that starts scrolling on an elevated surface itself still fails; the
+   * list is asserted against the sheets that currently need it, so one that no
+   * longer qualifies fails here too.
+   */
+  const INTERIOR_ELEVATION_SHEETS = new Set([
+    'client/ui-sidebar-documentpreview/src/client/excel/ExcelBody.module.css',
+  ])
+
   it('at least one surface rebinds the indirection', () => {
     expect(rebindRules.length).toBeGreaterThan(0)
   })
@@ -524,9 +538,16 @@ describe('elevated surface rebinds', () => {
     // button or an inline code span reaching the same rung is out of scope
     // (ChatView's `.toBottom`, CodeBlock's banner). Geometry cannot make that
     // call — a floating button carries a radius, a shadow, and a fixed size.
+    const exempted: string[] = []
     for (const [file, surfaces] of sheetSurfaces) {
       if (!surfaces.scrolls || surfaces.rebindsElevation) continue
+      const belowPackages = file.slice(file.lastIndexOf('/packages/') + '/packages/'.length)
+      if (INTERIOR_ELEVATION_SHEETS.has(belowPackages)) {
+        exempted.push(belowPackages)
+        continue
+      }
       expect([...surfaces.elevated], `${file} scrolls on an elevated surface without rebinding`).toEqual([])
     }
+    expect(exempted.sort()).toEqual([...INTERIOR_ELEVATION_SHEETS].sort())
   })
 })

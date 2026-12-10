@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { parseRules, varReferences } from './stylesheet-scan.ts'
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/styles/design-platform.css'), 'utf8')
-const illustration = readFileSync(resolve(import.meta.dirname, '../../ui-schedule/src/client/ScheduleEmptyIllustration.tsx'), 'utf8')
+const illustration = readFileSync(resolve(import.meta.dirname, '../../ui-schedule/src/client/ScheduleEmptyIllustration.ts'), 'utf8')
 const rules = parseRules(stylesheet)
 const PREFIX = '--dsw-alias-illustration-'
 const ROLES = ['background', 'backing', 'detail', 'inset', 'shadow', 'surface'] as const
