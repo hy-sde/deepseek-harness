@@ -1,9 +1,10 @@
+/* The pill is the disclosure header's accessory, so the header gap owns the
+   space before it; a margin here would double that spacing. */
 .panelButton {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 8px;
   padding: 0 10px;
   height: calc(22px + var(--dsh-content-font-delta, 0px));
   border: none;
