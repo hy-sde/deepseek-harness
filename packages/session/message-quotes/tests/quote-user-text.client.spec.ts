@@ -5,14 +5,20 @@ import { Context } from '@deepseek-ai/cordis'
 import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { UserTextRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/user-text-registry.ts'
 import type { UserTextFacts, UserTextNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { quoteRule } from '../src/client/quote-rule.ts'
 import { QuotedUserText } from '../src/client/QuotedUserText.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
+beforeEach(() => {
+  // jsdom ships no CSS.escape; the hover card's anchor resolver needs one.
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
+})
+
 afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -34,6 +40,8 @@ async function renderQuote(text: string, interactive = false) {
     interactive,
   }
   const view = runtime.renderSlot('conversation.user.text.node', owner, { entryKey: 'quote', session: reference })
+  // Mounts register their DOM listeners on the render flush, after the tree is written.
+  await runtime.flush()
   return { runtime, view }
 }
 
@@ -72,8 +80,8 @@ describe('quote UserText', () => {
     })
   })
 
-  it('formats a quoted message without metadata', () => {
-    expect(formatQuoteText('> excerpt')).toBe('> excerpt')
+  it('nests an already-quoted line without adding metadata', () => {
+    expect(formatQuoteText('> excerpt')).toBe('> > excerpt')
   })
 
   it('retains parsed quote nodes across unchanged evaluations', async () => {
