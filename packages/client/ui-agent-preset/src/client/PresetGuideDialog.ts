@@ -70,18 +70,18 @@ function GuideUsage<Msg>(h: Html.H<Msg>, { text, t }: {
     },
     footnotes: t('guideFootnotes'),
   }
-  return text.split(/(?=^### )/m).map((section) => {
+  return text.split(/(?=^### )/m).map((section, index) => {
     const headingEnd = section.indexOf('\n')
     const title = section.slice(4, headingEnd)
     return h.section.key(title).class(css.guideExample).children(
       h.div.class(css.guideExampleHeader).children(
         h.h3.children(title),
         Tag(h, { tone: 'neutral', className: css.guideExampleTag }).children(
-          IconListPenOutlineRegular(h, { props: { size: 12 } }),
+          IconListPenOutlineRegular(h, { key: `example:${String(index)}`, props: { size: 12 } }),
           t('guideExampleTask'),
         ),
       ),
-      MarkdownText(h, { props: { text: section.slice(headingEnd + 1), labels } }),
+      MarkdownText(h, { key: `body:${String(index)}`, props: { text: section.slice(headingEnd + 1), labels } }),
     )
   })
 }
@@ -127,7 +127,7 @@ export const PresetGuideDialog = Html.component({
         .attr('tabindex', '0').children(
           section === 'usage'
             ? GuideUsage(h, { text: t(guide.usage), t })
-            : MarkdownText(h, { key: 'explanation', props: { text: t(guide.explanation), labels } }),
+            : MarkdownText(h, { key: `${section}:body`, props: { text: t(guide.explanation), labels } }),
         ))
     const body = h.div.class(css.guideLayout).attr('role', 'presentation').children(
       h.div.class(css.guideHeader).children(
