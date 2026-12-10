@@ -169,6 +169,10 @@ const FileRequestBind = Mount.makeStream('ChatView.FileRequests', { args: FileRe
     const stop = initial.requests.subscribe(publish)
     yield* Effect.addFinalizer(() => Effect.sync(stop))
     publish()
+    // The mount owns the request subscription for the Chat view's lifetime: an
+    // effect that returns here closes its scope at once, which would run the
+    // finalizer and leave every later file request unpublished.
+    yield* Effect.never
   }))),
 )
 
