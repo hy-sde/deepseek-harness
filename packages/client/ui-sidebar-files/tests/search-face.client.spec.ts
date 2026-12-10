@@ -163,10 +163,10 @@ describe('the face\'s search', () => {
     const one = session('s-1', book)
     const two = session('s-2', book)
     const elsewhere = session('s-3', book)
-    expect(two.face.keyedHooks.searchPreferences(ROOT)).toBe(one.face.keyedHooks.searchPreferences(`${ROOT}/`))
+    expect(two.face.keyedSources.searchPreferences(ROOT)).toBe(one.face.keyedSources.searchPreferences(`${ROOT}/`))
     two.face.setQuery(PANE, ROOT, 'a')
     elsewhere.face.setQuery(PANE, '/work/other', 'a')
-    const before = one.face.keyedHooks.searchPreferences('/work/other').getSnapshot()
+    const before = one.face.keyedSources.searchPreferences('/work/other').getSnapshot()
     one.face.setSearchPreferences(ROOT, { rules: [], showHidden: true })
     expect(two.search).toHaveBeenLastCalledWith(
       's-2', { query: 'a', excludedPaths: [], includeHidden: true, respectGitignore: true }, expect.any(AbortSignal),
@@ -174,7 +174,7 @@ describe('the face\'s search', () => {
     await searchesSettled()
     expect(two.result()).toMatchObject({ hiddenLeftOut: false, excluded: false })
     expect(elsewhere.search).toHaveBeenCalledOnce()
-    expect(one.face.keyedHooks.searchPreferences('/work/other').getSnapshot()).toBe(before)
+    expect(one.face.keyedSources.searchPreferences('/work/other').getSnapshot()).toBe(before)
     // The `.gitignore` choice is a preference like the others.
     one.face.setSearchPreferences(ROOT, { respectGitignore: false })
     expect(two.search).toHaveBeenLastCalledWith('s-2', expect.objectContaining({ respectGitignore: false }), expect.any(AbortSignal))

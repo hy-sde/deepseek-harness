@@ -10,7 +10,7 @@ import { atomRead } from '@deepseek-ai/dsh-client-store'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
-  IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Tooltip, componentProps,
+  IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, PathLabel, Tooltip, componentProps,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
@@ -97,13 +97,12 @@ export const FilesBody = Html.component({
       if (panel.isFloating) tab.actions.openResource(address)
       else tab.actions.openResource(address, { paneId: panel.id })
     }
-    const path = h.span
-      .class(css.path)
-      .attr('data-files-path', '')
-      .attr('title', cwd)
-      .children(cwd)
+    // The label takes the mount that measures its clipping, so the menu trigger wraps it.
+    const label = h.span.style({ display: 'contents' }).children(
+      PathLabel(h, { path: cwd, className: css.path }).attr('data-files-path', ''),
+    )
     const header = h.div.class(css.header).children(
-      (h.props.contextMenuPart ?? (() => builder => builder))({ kind: 'directory', value: { sessionId: h.props.sessionId, path: cwd } })(path),
+      (h.props.contextMenuPart ?? (() => builder => builder))({ kind: 'directory', value: { sessionId: h.props.sessionId, path: cwd } })(label),
       h.span.attr('hidden', '').children(h.button
         .attr('type', 'button').class(css.tool).attr('aria-label', h.props.t('autoRefresh'))
         .attr('aria-pressed', automatic ? 'true' : 'false').prop('disabled', autoRefresh === undefined)
@@ -111,6 +110,7 @@ export const FilesBody = Html.component({
         .on('click', () => { h.props.setAutoRefresh(panel.id, !automatic); return undefined })
         .children(automatic ? IconPauseOutlineRegular(h, { props: {} }) : IconPlayOutlineRegular(h, { props: {} }))),
       Tooltip(h, {
+        key: 'reload',
         props: { label: h.props.t('reload'), side: 'bottom', delayMs: 500, ...(tab.refreshShortcut?.keys === undefined ? {} : { shortcutKeys: tab.refreshShortcut.keys }) },
         view: tip => h.span.style({ display: 'contents' }).children(
           tip.trigger(h.button.attr('type', 'button').class(css.tool).attr('aria-label', h.props.t('reload'))
@@ -121,13 +121,17 @@ export const FilesBody = Html.component({
         ),
       }),
       Tooltip(h, {
+        key: 'search',
         props: { label: h.props.t('search.placeholder'), side: 'bottom', delayMs: 500 },
         view: tip => h.span.style({ display: 'contents' }).children(
           tip.trigger(h.button.attr('type', 'button').class(css.tool).attr('aria-label', h.props.t('search.placeholder'))
             .attr('aria-expanded', searchBarOpen ? 'true' : 'false').attr('data-files-search-toggle', '')
             .on('click', () => {
-              if (searchBarOpen) h.props.actions.searchBarShown(panel.id, false)
-              else h.props.focus(panel.id)
+              if (searchBarOpen) {
+                // The bar goes, so the keyboard stays on the control that closed it.
+                h.props.actions.searchBarShown(panel.id, false)
+                document.querySelector<HTMLElement>(`[data-files-page="${String(panel.id)}"] [data-files-search-toggle]`)?.focus()
+              } else h.props.focus(panel.id)
               return undefined
             })
             .children(IconSearchOutlineRegular(h, { props: {} }))),
@@ -141,7 +145,7 @@ export const FilesBody = Html.component({
     })
     return h.div
       .class(css.page)
-      .attr('data-files-page', '')
+      .attr('data-files-page', String(panel.id))
       .onMount(PageLifecycle({
         bindCommands: () => tab.actions.bindCommands({ refresh: () => { h.props.refresh(panel.id) } }),
         placeBeside: () => h.props.placeBeside(tab.id),

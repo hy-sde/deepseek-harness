@@ -140,12 +140,15 @@ interface TreeContext<Msg> {
   readonly factorySlot: FactoryComponentPropsOf<'sidebar.files.tree'>['factorySlot']
 }
 
-/** Keep the current row's reference bound while it draws. */
+/** Keep the current row's reference bound while it draws, and clear it when the row goes. */
 const CurrentRow = Mount.make('FilesTreeCurrentRow', { args: { ref: componentProps<(row: HTMLElement | null) => void>() } },
-  (node: HTMLElement, initial: { readonly ref: (row: HTMLElement | null) => void }) => Effect.sync(() => {
-    initial.ref(node)
-    return Component.noop
-  }))
+  (node: HTMLElement, initial: { readonly ref: (row: HTMLElement | null) => void }) => Effect.acquireRelease(
+    Effect.sync(() => {
+      initial.ref(node)
+      return Component.noop
+    }),
+    () => Effect.sync(() => { initial.ref(null) }),
+  ))
 
 /** One entry's name, with the occurrences of the text to highlight marked. */
 function Name<Msg>(h: Html.H<Msg>, name: string, highlight: string | undefined): View.Content<Msg> {
@@ -162,28 +165,47 @@ function Name<Msg>(h: Html.H<Msg>, name: string, highlight: string | undefined):
   return h.span.class(css.name).children(...parts)
 }
 
+/**
+ * One row's local accessory. Each row renders its own instance, because a
+ * local slot hands every occurrence the same child key: two accessories in one
+ * view would share a path, and the renderer refuses that.
+ */
+const RowAccessory: SlotComponent<{ readonly entry: TreeEntry; readonly factorySlot: FactoryComponentPropsOf<'sidebar.files.tree'>['factorySlot'] }> = Html.component({
+  name: 'FilesTreeRowAccessory',
+  props: componentProps<{ readonly entry: TreeEntry; readonly factorySlot: FactoryComponentPropsOf<'sidebar.files.tree'>['factorySlot'] }>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.div.class(css.accessory).children(h.props.factorySlot(h, 'accessory', EmptyAccessory as never, { entry: h.props.entry })),
+})
+
 /** One entry's row, and its children when it is an expanded directory. */
 function Entry<Msg>(node: TreeNode, tree: TreeContext<Msg>): View.Content<Msg> {
   const { h, input, factorySlot } = tree
   const { entry, kind } = node
   const hidden = entry.meta?.hidden === true
   const label = Name(h, entry.name, input.highlight)
-  const accessory = h.div.class(css.accessory).children(factorySlot(h, 'accessory', EmptyAccessory as never, { entry }))
+  const accessory = RowAccessory(h, { key: entry.path, props: { entry, factorySlot } as never })
   if (kind === 'directory') {
     const expanded = tree.expanded.has(entry.path)
-    let button = h.button
+    const button = h.button
       .attr('type', 'button')
       .class(css.action, hidden && css.hidden)
       .attr('aria-expanded', expanded ? 'true' : 'false')
       .on('click', () => { input.onToggle(entry, !expanded); return undefined })
       .children(
-        expanded ? IconFolderOpenRegular(h, { props: { className: css.icon } }) : IconFolderCloseRegular(h,
-          { props: { className: css.icon } }),
+        expanded
+          ? IconFolderOpenRegular(h, { key: `${entry.path}:icon`, props: { className: css.icon } })
+          : IconFolderCloseRegular(h, { key: `${entry.path}:icon`, props: { className: css.icon } }),
         label,
       )
-    button = (input.rowTrigger?.(entry, 'directory')?.(button) ?? button) as never
+    // The menu trigger takes the row's one mount, so the button keeps its own.
+    const row = h.div.class(css.row)
+    const triggered = input.rowTrigger?.(entry, 'directory')?.(row) ?? row
     return h.li.class(css.item).attr('data-files-entry', 'directory').attr('data-files-path', entry.path).children(
-      h.div.class(css.row).children(button, accessory),
+      triggered.children(button, accessory),
       expanded ? h.ul.class(css.level).children(Level(h, entry.path, tree)) : null,
     )
   }
@@ -194,11 +216,15 @@ function Entry<Msg>(node: TreeNode, tree: TreeContext<Msg>): View.Content<Msg> {
       .class(css.action, hidden && css.hidden)
       .attr('aria-current', current ? 'true' : undefined)
       .on('click', () => { input.onOpen(entry); return undefined })
-      .children(FileTypeIcon(h, { props: { kind: classifyFileType(entry.name), size: 16, className: css.fileIcon } }), label)
+      .children(
+        FileTypeIcon(h, { key: `${entry.path}:icon`, props: { kind: classifyFileType(entry.name), size: 16, className: css.fileIcon } }),
+        label,
+      )
     if (current && input.currentRef !== undefined) button = button.onMount(CurrentRow({ ref: input.currentRef }))
-    button = (input.rowTrigger?.(entry, 'file')?.(button) ?? button) as never
+    const row = h.div.class(css.row, current && css.current)
+    const triggered = input.rowTrigger?.(entry, 'file')?.(row) ?? row
     return h.li.class(css.item).attr('data-files-entry', 'file').attr('data-files-path', entry.path).children(
-      h.div.class(css.row, current && css.current).children(button, accessory),
+      triggered.children(button, accessory),
     )
   }
   const file = kind === 'file'
@@ -206,8 +232,10 @@ function Entry<Msg>(node: TreeNode, tree: TreeContext<Msg>): View.Content<Msg> {
     h.div.class(css.row, css.inactive).children(
       h.span.class(css.action, hidden && css.hidden, css.other).attr('aria-disabled', 'true')
         .attr('title', tree.t(file ? 'entry.noViewer' : 'entry.other'))
-        .children(file ? FileTypeIcon(h, { props: { kind: classifyFileType(entry.name), size: 16, className: css.fileIcon } }) : null,
-          label),
+        .children(file
+          ? FileTypeIcon(h, { key: `${entry.path}:icon`, props: { kind: classifyFileType(entry.name), size: 16, className: css.fileIcon } })
+          : null,
+        label),
       accessory,
     ),
   )
@@ -234,7 +262,7 @@ function Level<Msg>(h: Html.H<Msg>, path: string, tree: TreeContext<Msg>): View.
   )
 }
 
-/** The tree's empty accessory fallback. */
+/** The tree's empty accessory fallback: zero-length content, which leaves the wrapper empty and CSS-hidden. */
 const EmptyAccessory: SlotComponent<{ readonly entry: TreeEntry }> = Html.component({
   name: 'FilesTreeEmptyAccessory',
   props: componentProps<{ readonly entry: TreeEntry }>(),

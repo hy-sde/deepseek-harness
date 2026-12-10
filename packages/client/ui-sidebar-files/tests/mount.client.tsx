@@ -2,30 +2,34 @@
  * Mount the files page or a preview's navigator over a real store instance,
  * a real face, and a scripted listing.
  *
- * Unused Factory framework props throw if called. The row the navigator
- * measures reports a width the spec sets, because jsdom lays nothing out.
+ * The components are native, so the harness composes the framework props a
+ * Slot entry would: atom-bound standard sources, the injected face, the locale
+ * seat, and the two slot renderers. Unused Factory framework props throw if
+ * called. The row the navigator measures reports a width the spec sets,
+ * because jsdom lays nothing out.
  */
-import { useSyncExternalStore } from 'react'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ReactNode } from 'react'
-import { render } from '@testing-library/react'
-import type { RenderResult } from '@testing-library/react'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { onTestFinished, vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { within } from '@testing-library/dom'
+import { SnapshotAtoms, createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { makeTranslate, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import { createContextMenuPart } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/trigger.ts'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarRightTabActions, SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { TreeFixture } from './tree-fixture.client.tsx'
-import type { FileTreeInput } from '../src/client/FileTree.tsx'
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import { act, cleanupMounts, mountInto } from './native-view.client.ts'
+import { TreeFixture } from './tree-fixture.client.tsx'
+import type { FileTreeInput } from '../src/client/FileTree.ts'
 import { filesFace } from '../src/client/face.ts'
 import type { FilesInjected } from '../src/client/face.ts'
-import { FileNavigator } from '../src/client/FileNavigator.tsx'
-import { FilesBody } from '../src/client/FilesBody.tsx'
-import type { FilesBodyProps } from '../src/client/FilesBody.tsx'
-import { NavigatorToggle } from '../src/client/NavigatorToggle.tsx'
+import { FileNavigator } from '../src/client/FileNavigator.ts'
+import { FilesBody } from '../src/client/FilesBody.ts'
+import type { FilesBodyProps } from '../src/client/FilesBody.ts'
+import { NavigatorToggle } from '../src/client/NavigatorToggle.ts'
 import { zh } from '../src/client/locales.ts'
 import type { WorkspaceSearchPreferenceBook } from '../src/client/search-preferences.ts'
 import { createFilesStore } from '../src/client/store.ts'
@@ -34,17 +38,18 @@ import { scriptedList } from './scripted-list.client.ts'
 import type { ScriptedList } from './scripted-list.client.ts'
 import { memoryBook, scriptedSearch, type ScriptedSearch } from './search-fixture.client.ts'
 
+// jsdom ships no `CSS.escape`, which tooltip placement uses to find its anchor
+// by id; without it every anchored tooltip fails its mount in these specs.
+globalThis.CSS ??= {
+  escape: (value: string) => value.replace(/[^\w-]/g, character => `\\${character}`),
+} as unknown as typeof CSS
+
 export const SESSION = 's-test' as SessionId
 export const ROOT = '/work/app'
 export const TAB = 'tab-1' as TabId
 export const PANE = 'pane-1' as PaneId
 
-/** Test-local selector hook over a framework-neutral store instance. */
-function hookOf<T>(inst: { subscribe: (fn: () => void) => () => void; getSnapshot: () => T }) {
-  return function useSelector<S>(sel: (s: T) => S): S {
-    return sel(useSyncExternalStore(inst.subscribe, inst.getSnapshot))
-  }
-}
+export { act, cleanupMounts }
 
 /** The owner's tab actions as recording mocks. */
 interface MockedTabActions {
@@ -67,37 +72,82 @@ export interface Placement {
   cwd: string | null
 }
 
+/** The role and text queries a spec runs over one drawing. */
+export interface ViewQueries {
+  /** @param role - the accessible role. @param options - the accessible name to match. @returns the matching element. */
+  getByRole(role: string, options?: { readonly name?: string | RegExp }): HTMLElement
+  /** @param role - the accessible role. @param options - the accessible name to match. @returns the matching element, or null. */
+  queryByRole(role: string, options?: { readonly name?: string | RegExp }): HTMLElement | null
+  /** @param text - the text to match. @returns the matching element. */
+  getByText(text: string | RegExp): HTMLElement
+}
+
 /** What a spec holds after mounting: the rendered view and every hand on the tree. */
-export interface Mounted {
-  readonly shared: ReturnType<typeof harness>['shared']
-  readonly view: RenderResult
-  readonly instance: FilesStoreInstance
-  readonly script: ScriptedList
-  /** The search the face calls; it matches nothing until a spec gives it matches. */
-  readonly search: ScriptedSearch['search']
-  /** That search's script: the searches it started, and how it answers later ones. */
-  readonly searches: ScriptedSearch
-  /** The search preferences of every workspace, which another mount may share. */
-  readonly book: WorkspaceSearchPreferenceBook
-  readonly face: FilesInjected
-  /** The first tab's lifetime. */
-  readonly controller: AbortController
-  /** Whether a registered tab type opens files; `set` it and every drawing hears it. */
-  readonly viewers: { readonly set: (open: boolean) => void }
-  readonly tabActions: MockedTabActions
-  readonly onOpen: Mock<(address: string) => void>
-  /** The tab's address and the pane's presentation, read on every render. */
-  readonly placement: Placement
-  /** The width the navigator's row reports. */
-  readonly row: ReturnType<typeof measureRows>['row']
-  /** The fullscreen media query, notified independently of row measurements. */
-  readonly viewport: ReturnType<typeof measureRows>['viewport']
-  /** Whether a navigator that can draw a tree has the face placed beside a tab's content. */
-  readonly beside: (tabId: TabId) => boolean
-  /** Render again in place, after changing `placement` or `row`. */
-  readonly rerender: () => void
-  /** Render a fresh drawing over the same store and face, as a tab switch remounts it. */
-  readonly remount: () => RenderResult
+export type Mounted =
+  & ViewQueries
+  & {
+    readonly shared: ReturnType<typeof harness>['shared']
+    /** The drawing, which a remount replaces. */
+    readonly view: ViewQueries & {
+      readonly container: HTMLElement
+      /** Unmount this drawing, as a closing tab does. */
+      unmount(): Promise<void>
+    }
+    /** The drawing's container, also reachable as `view.container`. */
+    readonly container: HTMLElement
+    /** Unmount this drawing, as a closing tab does. */
+    unmount(): Promise<void>
+    readonly instance: FilesStoreInstance
+    readonly script: ScriptedList
+    /** The search the face calls; it matches nothing until a spec gives it matches. */
+    readonly search: ScriptedSearch['search']
+    /** That search's script: the searches it started, and how it answers later ones. */
+    readonly searches: ScriptedSearch
+    /** The search preferences of every workspace, which another mount may share. */
+    readonly book: WorkspaceSearchPreferenceBook
+    readonly face: FilesInjected
+    /** The first tab's lifetime. */
+    readonly controller: AbortController
+    /** Whether a registered tab type opens files; `set` it and every drawing hears it. */
+    readonly viewers: { readonly set: (open: boolean) => void }
+    readonly tabActions: MockedTabActions
+    readonly onOpen: Mock<(address: string) => void>
+    /** The tab's address and the pane's presentation, read on every render. */
+    readonly placement: Placement
+    /** The width the navigator's row reports. */
+    readonly row: ReturnType<typeof measureRows>['row']
+    /** The fullscreen media query, notified independently of row measurements. */
+    readonly viewport: ReturnType<typeof measureRows>['viewport']
+    /** Whether a navigator that can draw a tree has the face placed beside a tab's content. */
+    readonly beside: (tabId: TabId) => boolean
+    /** Draw again after changing `placement` or `row`. */
+    readonly rerender: () => Promise<void>
+    /** Draw a fresh tree over the same store and face, as a tab switch remounts it. */
+    readonly remount: () => Promise<Mounted>
+  }
+
+/** The tab as the session's tab source reports it. */
+function tabInfoOf(placement: Placement, tabActions: MockedTabActions): SidebarRightTabInfo {
+  return {
+    sidebar: { expanded: true, fullscreen: false },
+    panel: { id: PANE, isFloating: placement.isFloating ?? false },
+    tab: {
+      id: placement.tabId, kind: 'files', contentId: placement.contentId, title: zh['type.label'], visible: true,
+      navigation: { address: placement.contentId, params: undefined, revision: 1 },
+      signal: placement.signal,
+      actions: tabActions, refreshShortcut: placement.refreshShortcut,
+    },
+  }
+}
+
+/** The session list as `useSessions` reports it, for the session's working directory. */
+function sessionsAt(cwd: string | null): SessionListState {
+  return {
+    ids: cwd === null ? [] : [SESSION],
+    byId: cwd === null ? {} : { [SESSION]: { id: SESSION, displayTitle: 'files', running: false, retainedBy: {}, blank: false, updatedAt: 0, cwd } },
+    phase: 'ready',
+    projectionsBySession: {},
+  }
 }
 
 /** One store instance, one face, one owner share. */
@@ -140,52 +190,87 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
     openTab: vi.fn<SidebarRightTabActions['openTab']>(),
     close: vi.fn<SidebarRightTabActions['close']>(),
   }
-  const sessionsAt = (cwd: string | null): SessionListState => ({
-    ids: cwd === null ? [] : [SESSION],
-    byId: cwd === null ? {} : { [SESSION]: { id: SESSION, displayTitle: 'files', running: false, retainedBy: {}, blank: false, updatedAt: 0, cwd } },
-    phase: 'ready',
-    projectionsBySession: {},
-  })
-  const useTabInfo = (): SidebarRightTabInfo => ({
-    sidebar: { expanded: true, fullscreen: false },
-    panel: { id: PANE, isFloating: placement.isFloating ?? false },
-    tab: {
-      id: placement.tabId, kind: 'files', contentId: placement.contentId, title: zh['type.label'], visible: true,
-      navigation: { address: placement.contentId, params: undefined, revision: 1 },
-      signal: placement.signal,
-      actions: tabActions, refreshShortcut: placement.refreshShortcut,
-    },
-  })
-  const { hooks, keyedHooks, ...members } = face
-  const t = makeTranslate(zh)
+  const tabInfo = createSnapshotStore<SidebarRightTabInfo>(tabInfoOf(placement, tabActions))
+  const sessions = createSnapshotStore<SessionListState>(sessionsAt(placement.cwd))
+  // The renderer binds host observables to atoms; composing the props here does the same once.
+  const atoms = new SnapshotAtoms()
+  const { sources: faceSources, keyedSources: faceKeyed, ...members } = face
+  const sources = {
+    tabInfo: atoms.of(tabInfo),
+    sessions: atoms.of(sessions),
+    canOpen: atoms.of(faceSources.canOpen),
+  }
+  const keyedSources = {
+    rowWidth: (paneId: string) => atoms.of(faceKeyed.rowWidth(paneId)),
+    searchPreferences: (cwd: string) => atoms.of(faceKeyed.searchPreferences(cwd)),
+  }
   const onOpen = vi.fn<(address: string) => void>()
   const openMenu = vi.fn()
+  const t = makeTranslate(zh)
   const shared = {
     onOpen,
-    useTabInfo,
-    renderSlot: () => null,
     openMenu,
-    useContextMenu: contextMenuHook(openMenu),
-    renderFactorySlot: (name: string, input: object) => name === 'sidebar.files.tree' ? <TreeFixture {...input as FileTreeInput} t={t} /> : null,
-    sessionId: SESSION,
-    useSessions: <S,>(sel: (s: SessionListState) => S) => sel(sessionsAt(placement.cwd)),
-    useStore: hookOf(instance),
+    // The navigator draws its tree through the Factory renderer, over the input it hands the occurrence.
+    renderFactorySlot: (ih: never, name: string, input: object) => name === 'sidebar.files.tree'
+      ? TreeFixture(ih, { props: { ...input as FileTreeInput, t } } as never)
+      : (ih as unknown as Html.H<never>).text(''),
+    sources,
+    keyedSources,
+    store: atoms.of(instance),
     actions: instance.actions,
+    tabInfo: sources.tabInfo,
+    sessionId: SESSION,
+    contextMenuPart: createContextMenuPart(openMenu as never, () => true),
+    // The seats every Slot entry composes; a component that reads none leaves them alone.
+    useRemoteAccess: () => true,
+    inputActions: unusedFactoryProps.inputActions,
     ...members,
-    useRowWidth: (paneId: string) => {
-      const source = keyedHooks.rowWidth(paneId)
-      return useSyncExternalStore(listener => source.subscribe(listener), () => source.getSnapshot())
-    },
-    useCanOpen: <S,>(sel: (check: (address: string) => boolean) => S) =>
-      sel(useSyncExternalStore(listener => hooks.canOpen.subscribe(listener), () => hooks.canOpen.getSnapshot())),
-    useSearchPreferences: (cwd: string) => {
-      const source = keyedHooks.searchPreferences(cwd)
-      return useSyncExternalStore(listener => source.subscribe(listener), () => source.getSnapshot())
-    },
     t,
   }
-  return { instance, script, search, searches, book, face, controller, viewers, tabActions, onOpen, beside, shared }
+  return {
+    instance, script, search, searches, book, face, controller, viewers, tabActions, onOpen, beside, shared,
+    tabInfo, sessions, rewrite(placement: Placement): void {
+      tabInfo.set(tabInfoOf(placement, tabActions))
+      sessions.set(sessionsAt(placement.cwd))
+    },
+  }
 }
+
+/** The page body's props, which draw the real navigator through the Factory renderer. */
+const PageRoot = Html.component({
+  name: '@dsh/test/files-page-root',
+  props: componentProps<{ readonly body: object; readonly navigator: object }>(),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: $ => $.model,
+  view: h => FilesBody(h, {
+    key: 'page',
+    props: {
+      ...h.props.body,
+      renderFactorySlot: (ih: never, name: string, input: object) => name === 'sidebar.files.navigator'
+        ? FileNavigator(ih, { props: { ...h.props.navigator, ...input } } as never) as never
+        : (ih as unknown as Html.H<never>).text(''),
+    },
+  } as never) as never,
+})
+
+/** A preview's navigator and its toggle, as the document preview draws their Factories. */
+const NavigatorRoot = Html.component({
+  name: '@dsh/test/files-navigator-root',
+  props: componentProps<{ readonly toggle: object; readonly navigator: object }>(),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: $ => $.model,
+  view: h => h.div.style({ display: 'contents' }).children(
+    NavigatorToggle(h, { key: 'toggle', props: h.props.toggle } as never),
+    // The slot renderer wraps an occurrence without a box of its own.
+    h.div.style({ display: 'contents' }).children(FileNavigator(h, { key: 'navigator', props: h.props.navigator } as never)),
+  ) as never,
+})
 
 /**
  * Report the spec's row width for the rows a navigator measures: the
@@ -248,7 +333,6 @@ const unusedFactoryProps = {
   useSessionAccess: unusedFrameworkProp,
   useWorkspaces: unusedFrameworkProp,
   useWorkspaceAccess: unusedFrameworkProp,
-  useRemoteAccess: unusedFrameworkProp,
   usePanelInfo: unusedFrameworkProp,
   useResource: unusedFrameworkProp,
   useConversation: unusedFrameworkProp,
@@ -268,54 +352,59 @@ const unusedFactoryProps = {
   },
 }
 
-type NavigatorProps = FactoryComponentPropsOf<'sidebar.files.navigator'>
-
-/**
- * Complete the shared Factory props without the occurrence's `page` input.
- * @param shared - the harness's typed data, hooks, actions, and copy.
- * @returns props shared by the navigator and its toggle.
- */
-function factoryProps(
-  shared: Omit<NavigatorProps, keyof typeof unusedFactoryProps | 'page'>,
-) {
-  return { ...unusedFactoryProps, ...shared } satisfies Omit<NavigatorProps, 'page'>
-}
-
-/**
- * The framework-injected kit the files page receives, of which it reads only
- * the part `harness` builds.
- * @param shared - the harness props with the page's Factory renderer.
- * @returns the page's declared props.
- */
-function bodyProps(shared: object): FilesBodyProps {
-  return shared as unknown as FilesBodyProps
-}
-
 /**
  * Mount one drawing and wire its rerender and remount.
  * @param placement - the tab's address, the pane's presentation, and the session's working directory.
- * @param draw - the drawing over the shared props.
+ * @param component - the native root that draws it.
+ * @param compose - the root props over the harness hands.
  * @param recordObservers - capture navigator measurement notifications.
  * @param book - the search preferences, shared with another mount when given.
  * @returns the mounted hands.
  */
-function mount(
+async function mount(
   given: Omit<Placement, 'tabId' | 'signal'>,
-  draw: (shared: ReturnType<typeof harness>['shared']) => ReactNode,
+  component: unknown,
+  compose: (hands: ReturnType<typeof harness>) => object,
   recordObservers = false,
   book: WorkspaceSearchPreferenceBook = memoryBook(),
-): Mounted {
-  const controller = new AbortController()
-  const placement: Placement = { ...given, tabId: TAB, signal: controller.signal }
-  const { shared, ...hands } = harness(placement, controller, book)
+  reused?: { readonly hands: ReturnType<typeof harness>; readonly placement: Placement },
+): Promise<Mounted> {
+  const controller = reused?.hands.controller ?? new AbortController()
+  const placement: Placement = reused?.placement ?? { ...given, tabId: TAB, signal: controller.signal }
+  const hands = reused?.hands ?? harness(placement, controller, book)
   const { row, viewport } = measureRows(recordObservers)
-  const element = (): ReactNode => <div data-test-row>{draw(shared)}</div>
-  const view = render(element())
-  return {
-    ...hands, shared, view, placement, row, viewport,
-    rerender: () => { view.rerender(element()) },
-    remount: () => render(element()),
+  const container = document.createElement('div')
+  // The row the preview's own content sits in, as the sidebar-right host draws it.
+  const host = document.createElement('div')
+  host.setAttribute('data-test-row', '')
+  container.append(host)
+  document.body.append(container)
+  const props = compose(hands)
+  const mountHandle = await mountInto(component, props, host)
+  const view = {
+    ...within(mountHandle.container),
+    container,
+    unmount: () => mountHandle.dispose(),
+  } as unknown as Mounted['view']
+  const mounted: Mounted = {
+    ...hands, ...view, shared: hands.shared, view, placement, row, viewport,
+    rerender: async () => {
+      hands.rewrite(placement)
+      await settle()
+    },
+    // A remount keeps the store and the face, as a tab switch over a live pane
+    // does, and reports the placement as it stands: the successor draws before
+    // the task ends, so what the pane left for that same task is still open.
+    remount: async () => {
+      hands.rewrite(placement)
+      const closed = mountHandle.dispose()
+      container.remove()
+      const next = await mount(given, component, compose, recordObservers, book, { hands, placement })
+      await closed
+      return next
+    },
   }
+  return mounted
 }
 
 /**
@@ -324,14 +413,15 @@ function mount(
  * @param placement - the pane's presentation and the tab's refresh binding.
  * @returns the mounted hands.
  */
-export function mountBody(cwd: string | null = ROOT, placement: Partial<Placement> = {}): Mounted {
-  return mount({ contentId: 'sidebar://files', ...placement, cwd }, (shared) => {
-    // The Factory occurrence receives the same store and face as the page.
-    const renderFactorySlot = (name: string, input: Pick<NavigatorProps, 'useTabInfo' | 'page' | 'onOpen'>): ReactNode => name === 'sidebar.files.navigator'
-      ? <FileNavigator {...factoryProps(shared)} {...input} />
-      : null
-    return <FilesBody {...bodyProps({ ...shared, renderFactorySlot })} />
-  })
+export async function mountBody(cwd: string | null = ROOT, placement: Partial<Placement> = {}): Promise<Mounted> {
+  return await mount({ contentId: 'sidebar://files', ...placement, cwd }, PageRoot, hands => ({
+    body: {
+      ...hands.shared,
+      // The page draws the tab's external actions through a slot this harness leaves empty.
+      renderSlot: (ih: Html.H<never>) => ih.text(''),
+    } as unknown as FilesBodyProps,
+    navigator: hands.shared,
+  }))
 }
 
 /**
@@ -342,19 +432,14 @@ export function mountBody(cwd: string | null = ROOT, placement: Partial<Placemen
  * @param book - the search preferences, shared with another mount when given.
  * @returns the mounted hands.
  */
-export function mountNavigator(
+export async function mountNavigator(
   contentId: string,
   placement: Partial<Placement> = {},
   cwd: string | null = ROOT,
   book?: WorkspaceSearchPreferenceBook,
-): Mounted {
-  return mount({ contentId, ...placement, cwd }, shared => (
-    <>
-      <NavigatorToggle {...factoryProps(shared)} />
-      {/* The slot renderer wraps an occurrence without a box of its own. */}
-      <div style={{ display: 'contents' }}>
-        <FileNavigator {...factoryProps(shared)} page={false} />
-      </div>
-    </>
-  ), true, book)
+): Promise<Mounted> {
+  return await mount({ contentId, ...placement, cwd }, NavigatorRoot, hands => ({
+    toggle: hands.shared,
+    navigator: { ...hands.shared, page: false },
+  }), true, book)
 }

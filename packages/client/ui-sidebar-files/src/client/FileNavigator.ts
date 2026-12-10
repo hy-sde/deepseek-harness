@@ -3,11 +3,11 @@
  * resizes it. The `files` page draws it below its header; beside a preview the
  * preview's own header is the only one.
  */
-import { Command, Component, Mount } from '@effect/ui'
+import { Component, Mount, Subscription } from '@effect/ui'
 import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Atom } from 'effect/reactivity'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -23,7 +23,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TreeEntry, TreeDirectoryState } from './FileTree.ts'
 import { addRule, defaultRules, defaultSearchPreferences, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
 import {
-  DEFAULT_NAVIGATOR_WIDTH, navigatorGeometry, type FilesPaneState, type FilesSearchResult, type FilesState,
+  DEFAULT_NAVIGATOR_WIDTH, locateFile, navigatorGeometry, relativeFileOf,
+  type FilesPaneState, type FilesSearchResult, type FilesState,
 } from './store.ts'
 import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceEntries } from './workspace-tree.ts'
 import { FILL_BELOW } from './navigator-layout.ts'
@@ -118,26 +119,98 @@ const prefsRead = atomRead('FilesNavigator.prefs', (value: ReturnType<typeof def
 interface BodyShellArgs {
   readonly bind: (element: HTMLElement | null) => void
   readonly scroll: (top: number) => void
+  /** Which view the body draws; a change registers the element again. */
+  readonly view: string
 }
 
-/** Publish the body element and report its scroll position as one element mount. */
+/**
+ * Publish the body element and report its scroll position as one element mount.
+ * A switch between the tree and the results registers the element again, as
+ * the face restores that view's own scroll offset when a body arrives.
+ */
 const BodyShell = Mount.make('FilesNavigator.body', {
   args: {
     bind: componentProps<(element: HTMLElement | null) => void>(),
     scroll: componentProps<(top: number) => void>(),
+    view: Schema.String,
   },
-}, (node: HTMLElement, initial: BodyShellArgs) => Effect.acquireRelease(
+}, (node: HTMLElement, initial: BodyShellArgs, changes) => Effect.scoped(Effect.gen(function*() {
+  let current = initial
+  const onScroll = (): void => { current.scroll(node.scrollTop) }
+  node.addEventListener('scroll', onScroll, { passive: true })
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    node.removeEventListener('scroll', onScroll)
+    current.bind(null)
+  }))
+  yield* Effect.sync(() => { current.bind(node) })
+  yield* Stream.runForEach(changes, next => Effect.sync(() => {
+    const switched = next.view !== current.view
+    current = next
+    if (!switched) return
+    initial.bind(null)
+    next.bind(node)
+  })).pipe(Effect.forkScoped)
+  yield* Effect.never
+})))
+
+/** Bind one drawn element to its owner, reporting `null` when the element goes. */
+const ElementSeat = Mount.make('FilesNavigator.seat', {
+  args: { bind: componentProps<(element: HTMLElement | null) => void>() },
+}, (node: HTMLElement, initial: { readonly bind: (element: HTMLElement | null) => void }) => Effect.acquireRelease(
   Effect.sync(() => {
-    const onScroll = (): void => { initial.scroll(node.scrollTop) }
     initial.bind(node)
-    node.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      node.removeEventListener('scroll', onScroll)
-      initial.bind(null)
-    }
+    return () => { initial.bind(null) }
   }),
   release => Effect.sync(release),
 ).pipe(Effect.as(Component.noop)))
+
+/**
+ * Close the search settings when focus leaves them for anything but the
+ * magnifier that opens them: a press on that control releases focus to the
+ * control whose click closes the panel, and a press anywhere else — the eye,
+ * the toolbar, the page — ends the panel here.
+ *
+ * The panel also keeps its own Escape. Both are native listeners on the
+ * panel's element, because a key or a focus move inside the panel reaches the
+ * control's own handler and no delegated handler above it, while the row's
+ * Escape and the action that closes over it listen on ancestors.
+ */
+const SettingsFocus = Mount.makeStream('FilesNavigator.settingsFocus', { args: {} }, (node: HTMLElement) =>
+  Stream.callback<BodyMessage>(queue => Effect.scoped(Effect.gen(function*() {
+    const out = (event: FocusEvent): void => {
+      const next = event.relatedTarget
+      const magnifier = node.closest('[data-files-navigator]')?.querySelector('[data-files-search-settings-toggle]')
+      if (next instanceof Node && (node.contains(next) || magnifier?.contains(next) === true)) return
+      Queue.offerUnsafe(queue, { _tag: 'CloseSettings', refocus: false })
+    }
+    const key = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      Queue.offerUnsafe(queue, { _tag: 'CloseSettings', refocus: true })
+    }
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        node.addEventListener('focusout', out)
+        node.addEventListener('keydown', key)
+      }),
+      () => Effect.sync(() => {
+        node.removeEventListener('focusout', out)
+        node.removeEventListener('keydown', key)
+      }),
+    )
+    yield* Effect.never
+  }))))
+
+/** Take the keyboard as the settings panel opens, on the field that adds a path. */
+const SettingsField = Mount.make('FilesNavigator.settingsField', { args: {} }, (node: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      node.focus()
+      return Component.noop
+    }),
+    () => Effect.sync(() => {}),
+  ))
 
 interface ResizeArgs {
   readonly width: number
@@ -146,85 +219,121 @@ interface ResizeArgs {
   readonly resize: (width: number) => void
 }
 
-/** Pointer and keyboard resizing of the navigator edge. */
-const ResizeEdge = Mount.make('FilesNavigatorResize', { args: { config: Schema.Unknown } },
-  (node: HTMLElement, raw: { readonly config: unknown },
-    changes: Stream.Stream<{ readonly config: unknown }>) => Effect.scoped(Effect.gen(function*() {
-    let current = raw.config as ResizeArgs
-    let drag: { readonly x: number; readonly width: number } | undefined
-    const clamp = (width: number): number => Math.min(Math.max(width, current.minimum), current.maximum)
-    const down = (event: PointerEvent): void => {
-      if (event.button !== 0) return
-      event.preventDefault()
-      node.setPointerCapture(event.pointerId)
-      drag = { x: event.clientX, width: current.width }
-    }
-    const move = (event: PointerEvent): void => {
-      if (drag === undefined) return
-      current.resize(clamp(drag.width + drag.x - event.clientX))
-    }
-    const up = (event: PointerEvent): void => {
-      if (drag === undefined) return
-      node.releasePointerCapture(event.pointerId)
-      drag = undefined
-    }
-    const key = (event: KeyboardEvent): void => {
-      const next = event.key === 'ArrowLeft' ? current.width + RESIZE_STEP
-        : event.key === 'ArrowRight' ? current.width - RESIZE_STEP
-          : event.key === 'Home' ? current.minimum
-            : event.key === 'End' ? current.maximum
-              : undefined
-      if (next === undefined) return
-      event.preventDefault()
-      current.resize(clamp(next))
-    }
-    node.addEventListener('pointerdown', down)
-    node.addEventListener('pointermove', move)
-    node.addEventListener('pointerup', up)
-    node.addEventListener('lostpointercapture', up)
-    node.addEventListener('keydown', key)
-    yield* Effect.addFinalizer(() => Effect.sync(() => {
-      node.removeEventListener('pointerdown', down)
-      node.removeEventListener('pointermove', move)
-      node.removeEventListener('pointerup', up)
-      node.removeEventListener('lostpointercapture', up)
-      node.removeEventListener('keydown', key)
-    }))
-    yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current }))
-    return Component.noop
-  })))
+/** Pointer and keyboard resizing of the navigator edge, reporting whether a drag holds it. */
+const ResizeEdge = Mount.makeStream('FilesNavigatorResize', { args: { config: Schema.Unknown } },
+  (node: HTMLElement, raw: { readonly config: unknown }, changes: Stream.Stream<{ readonly config: unknown }>) =>
+    Stream.callback<BodyMessage>(queue => Effect.scoped(Effect.gen(function*() {
+      let current = raw.config as ResizeArgs
+      let drag: { readonly x: number; readonly width: number } | undefined
+      const clamp = (width: number): number => Math.min(Math.max(width, current.minimum), current.maximum)
+      const down = (event: PointerEvent): void => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        node.setPointerCapture(event.pointerId)
+        drag = { x: event.clientX, width: current.width }
+        Queue.offerUnsafe(queue, { _tag: 'Dragging', dragging: true })
+      }
+      const move = (event: PointerEvent): void => {
+        if (drag === undefined) return
+        current.resize(clamp(drag.width + drag.x - event.clientX))
+      }
+      const up = (event: PointerEvent): void => {
+        if (drag === undefined) return
+        node.releasePointerCapture(event.pointerId)
+        drag = undefined
+        Queue.offerUnsafe(queue, { _tag: 'Dragging', dragging: false })
+      }
+      const key = (event: KeyboardEvent): void => {
+        const next = event.key === 'ArrowLeft' ? current.width + RESIZE_STEP
+          : event.key === 'ArrowRight' ? current.width - RESIZE_STEP
+            : event.key === 'Home' ? current.minimum
+              : event.key === 'End' ? current.maximum
+                : undefined
+        if (next === undefined) return
+        event.preventDefault()
+        current.resize(clamp(next))
+      }
+      node.addEventListener('pointerdown', down)
+      node.addEventListener('pointermove', move)
+      node.addEventListener('pointerup', up)
+      node.addEventListener('lostpointercapture', up)
+      node.addEventListener('keydown', key)
+      yield* Effect.addFinalizer(() => Effect.sync(() => {
+        node.removeEventListener('pointerdown', down)
+        node.removeEventListener('pointermove', move)
+        node.removeEventListener('pointerup', up)
+        node.removeEventListener('lostpointercapture', up)
+        node.removeEventListener('keydown', key)
+      }))
+      yield* Stream.runForEach(changes, args => Effect.sync(() => { current = args.config as typeof current })).pipe(Effect.forkScoped)
+      yield* Effect.never
+    }))))
 
-interface NavKeysArgs {
+/**
+ * What one drawing tells the navigator's element mount: the face's own
+ * functions and the pane's plain facts, so a drawing that writes the store
+ * keeps one mount rather than one per render. A hidden navigator still holds
+ * the pane's lifetimes, as a preview's toggle keeps them.
+ */
+interface ShellArgs {
+  readonly attach: FilesInjected['attach']
+  readonly hold: FilesInjected['hold']
+  readonly placeBeside: FilesInjected['placeBeside']
+  readonly navigatorDrawn: FilesInjected['navigatorDrawn']
+  readonly setQuery: FilesInjected['setQuery']
+  readonly paneId: string
+  readonly tabId: string
+  readonly signal: unknown
+  readonly cwd: string | undefined
+  readonly cwdQuery: string
+  readonly open: boolean
+  readonly page: boolean
   readonly query: string
   readonly searchBarOpen: boolean
-  readonly clear: () => void
 }
 
-/** Bind the navigator element, its pane lifetimes, and its key handling as one element mount. */
+/** Hold the pane's lifetimes and, while the navigator draws, bind its element and keys. */
 const NavigatorShell = Mount.make('FilesNavigator.shell', {
   args: {
-    bind: componentProps<(element: HTMLElement | null) => void>(),
-    attach: componentProps<() => () => void>(),
-    hold: componentProps<() => () => void>(),
-    keys: componentProps<NavKeysArgs>(),
+    attach: componentProps<FilesInjected['attach']>(),
+    hold: componentProps<FilesInjected['hold']>(),
+    placeBeside: componentProps<FilesInjected['placeBeside']>(),
+    navigatorDrawn: componentProps<FilesInjected['navigatorDrawn']>(),
+    setQuery: componentProps<FilesInjected['setQuery']>(),
+    paneId: Schema.String,
+    tabId: Schema.String,
+    signal: Schema.Unknown,
+    cwd: Schema.UndefinedOr(Schema.String),
+    cwdQuery: Schema.String,
+    open: Schema.Boolean,
+    page: Schema.Boolean,
+    query: Schema.String,
+    searchBarOpen: Schema.Boolean,
   },
-}, (node: HTMLElement, initial: {
-  readonly bind: (element: HTMLElement | null) => void
-  readonly attach: () => () => void
-  readonly hold: () => () => void
-  readonly keys: NavKeysArgs
-}, changes: Stream.Stream<{
-  readonly bind: (element: HTMLElement | null) => void
-  readonly attach: () => () => void
-  readonly hold: () => () => void
-  readonly keys: NavKeysArgs
-}>) => Effect.scoped(Effect.gen(function*() {
-  initial.bind(node)
-  const releaseAttach = initial.attach()
-  const releaseHold = initial.hold()
-  let current = initial.keys
+}, (node: HTMLElement, initial: ShellArgs, changes: Stream.Stream<ShellArgs>) => Effect.scoped(Effect.gen(function*() {
+  let current = initial
+  let release: () => void = () => {}
+  const draw = (args: ShellArgs): void => {
+    release()
+    const releases: (() => void)[] = []
+    if (args.cwd !== undefined && !args.page) releases.push(args.placeBeside(args.tabId as never))
+    // Attach first: a hold only opens the tree of a pane whose lifetime the attach stated.
+    releases.push(args.attach(args.paneId as never, args.tabId as never, args.signal as AbortSignal))
+    if (args.cwd !== undefined && args.open) releases.push(args.hold(args.paneId as never, args.cwd))
+    // Each drawing owns its observation, so a drawing that ends releases only its own.
+    releases.push(args.navigatorDrawn(args.paneId as never, node, !args.page))
+    if (args.open) node.addEventListener('keydown', key)
+    release = () => {
+      node.removeEventListener('keydown', key)
+      for (const undo of releases.reverse()) undo()
+    }
+  }
+  const clear = (): void => {
+    current.setQuery(current.paneId as never, current.cwdQuery, '')
+    document.querySelector<HTMLInputElement>('[data-files-search]')?.focus()
+  }
   const key = (event: KeyboardEvent): void => {
-    if (event.defaultPrevented) return
+    if (!current.open || event.defaultPrevented || event.isComposing) return
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const stops = [...node.querySelectorAll<HTMLElement>('[data-files-search], [data-files-body] [data-files-path] > div > button')]
       const at = stops.findIndex(stop => stop === event.target)
@@ -236,16 +345,18 @@ const NavigatorShell = Mount.make('FilesNavigator.shell', {
     event.preventDefault()
     event.stopPropagation()
     if (!current.searchBarOpen) node.querySelector<HTMLElement>('[data-files-body]')?.focus()
-    current.clear()
+    clear()
   }
-  node.addEventListener('keydown', key)
-  yield* Effect.addFinalizer(() => Effect.sync(() => {
-    node.removeEventListener('keydown', key)
-    releaseHold()
-    releaseAttach()
-    initial.bind(null)
+  draw(initial)
+  yield* Effect.addFinalizer(() => Effect.sync(() => { release() }))
+  // Typing and opening the search bar change only what the keys act on, not the pane's lifetimes.
+  yield* Stream.runForEach(changes, next => Effect.sync(() => {
+    const held = current
+    current = next
+    if (next.open === held.open && next.cwd === held.cwd && next.page === held.page
+      && next.paneId === held.paneId && next.tabId === held.tabId) return
+    draw(next)
   }))
-  yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next.keys }))
   return Component.noop
 })))
 
@@ -263,8 +374,7 @@ export interface FileNavigatorData {
   readonly t: TranslateNS<'sidebarFiles'>
   readonly actions: FactoryComponentPropsOf<'sidebar.files.navigator'>['actions']
   readonly onOpen: (address: string) => void
-  readonly attach: FactoryComponentPropsOf<'sidebar.files.navigator'>['attach']
-  readonly hold: FactoryComponentPropsOf<'sidebar.files.navigator'>['hold']
+  readonly searchDrawn: FactoryComponentPropsOf<'sidebar.files.navigator'>['searchDrawn']
   readonly toggle: FactoryComponentPropsOf<'sidebar.files.navigator'>['toggle']
   readonly toggleSearch: FactoryComponentPropsOf<'sidebar.files.navigator'>['toggleSearch']
   readonly retrySearch: FactoryComponentPropsOf<'sidebar.files.navigator'>['retrySearch']
@@ -274,20 +384,20 @@ export interface FileNavigatorData {
   readonly bodyDrawn: FactoryComponentPropsOf<'sidebar.files.navigator'>['bodyDrawn']
   readonly currentDrawn: FactoryComponentPropsOf<'sidebar.files.navigator'>['currentDrawn']
   readonly navigatorDrawn: FactoryComponentPropsOf<'sidebar.files.navigator'>['navigatorDrawn']
+  readonly attach: FactoryComponentPropsOf<'sidebar.files.navigator'>['attach']
+  readonly hold: FactoryComponentPropsOf<'sidebar.files.navigator'>['hold']
+  readonly placeBeside: FactoryComponentPropsOf<'sidebar.files.navigator'>['placeBeside']
   readonly renderTree: (h: Html.H<never>, input: import('./FileTree.ts').FileTreeInput) => View.Content<never>
   readonly contextMenuPart: FactoryComponentPropsOf<'sidebar.files.navigator'>['contextMenuPart']
 }
 
 interface BodyModel {
+  readonly dragging: boolean
   readonly settingsOpen: boolean
   readonly draft: readonly ExclusionRule[]
   readonly text: string
   readonly invalid: string | undefined
 }
-
-/** Runs a void owner callback as a silent side-effect Command. */
-const forwardVoid = (name: string, run: () => void) =>
-  Command.make(name, { args: {} }, () => Effect.as(Effect.sync(run), Component.noop)).make({})
 
 const BodyMessage = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('OpenSettings'), rules: Schema.Unknown }),
@@ -297,7 +407,34 @@ const BodyMessage = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('Restore') }),
   Schema.Struct({ _tag: Schema.Literal('ToggleRule'), path: Schema.String, enabled: Schema.Boolean }),
   Schema.Struct({ _tag: Schema.Literal('RemoveRule'), path: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal('Clear') }),
+  Schema.Struct({ _tag: Schema.Literal('Dragging'), dragging: Schema.Boolean }),
 ])
+
+/** Whether two rule lists name the same paths, in the same order and state. */
+function sameRules(left: readonly ExclusionRule[], right: readonly ExclusionRule[]): boolean {
+  return left.length === right.length
+    && left.every((rule, at) => rule.path === right[at]?.path && rule.enabled === right[at]?.enabled)
+}
+
+/** The navigator one pane draws, so a control keeps the keyboard inside its own pane. */
+const navigatorOf = (paneId: PaneId): Element | null =>
+  document.querySelector(`[data-files-navigator="${String(paneId)}"]`)
+
+/** Move the keyboard to the magnifier that opened, or closes, the search settings. */
+function focusRuleTrigger(paneId: PaneId): void {
+  navigatorOf(paneId)?.querySelector<HTMLElement>('[data-files-search-settings-toggle]')?.focus()
+}
+
+/** Move the keyboard to the settings field that adds a path, which the panel keeps open. */
+function focusRuleInput(paneId: PaneId): void {
+  navigatorOf(paneId)?.querySelector<HTMLElement>('[data-files-rule-input]')?.focus()
+}
+
+/** Move the keyboard to the search field, as clearing the query leaves the reader there. */
+function focusSearchField(paneId: PaneId): void {
+  navigatorOf(paneId)?.querySelector<HTMLElement>('[data-files-search]')?.focus()
+}
 
 /** The navigator body with its resolved preferences. */
 const FileNavigatorBody = Html.component({
@@ -310,25 +447,48 @@ const FileNavigatorBody = Html.component({
     rowWidth: { owner: rowWidthRead, select: (_model, props) => props.rowWidthAtom },
   },
 }).make({
-  init: (): BodyModel => ({ settingsOpen: false, draft: [], text: '', invalid: undefined }),
+  init: (): BodyModel => ({ dragging: false, settingsOpen: false, draft: [], text: '', invalid: undefined }),
+  subscriptions: ({ props }) => {
+    // A collapsed search bar takes the panel with it, whether the toolbar or the pane hid it.
+    const barOpen = !props.page || props.state?.searchBarOpen === true
+    return [Subscription.make('search-bar-open', barOpen ? 'open' : 'closed', state => state === 'open'
+      ? Stream.empty
+      : Stream.fromEffect(Effect.sync(() => ({ _tag: 'CloseSettings' as const, refocus: false }))))]
+  },
   update: ($, message) => {
     switch (message._tag) {
       case 'OpenSettings': return { ...$.model, settingsOpen: true, draft: message.rules as readonly ExclusionRule[], text: '', invalid: undefined }
       case 'CloseSettings': {
         const props = $.props
         const draft = $.model.draft
-        if (message.refocus) document.querySelector<HTMLElement>('[data-files-search-settings-toggle]')?.focus()
-        return $.run(forwardVoid('FilesNavigator.saveSettings', () => { props.setSearchPreferences(props.cwd, { rules: draft }) }))
-        void draft
+        // A close that no open panel asked for, such as the search bar collapsing, changes nothing.
+        if (!$.model.settingsOpen) return $.model
+        if (message.refocus) focusRuleTrigger(props.info.panel.id)
+        const stored = $.reads.prefs.rules
+        if (!sameRules(stored, draft)) props.setSearchPreferences(props.cwd, { rules: draft })
+        return { ...$.model, settingsOpen: false, draft: [], text: '', invalid: undefined }
       }
       case 'Text': return { ...$.model, text: message.value, invalid: undefined }
       case 'AddRule': {
         const added = addRule($.model.draft, $.model.text)
         return added.kind === 'invalid' ? { ...$.model, invalid: added.reason } : { ...$.model, draft: added.rules, text: '', invalid: undefined }
       }
-      case 'Restore': return { ...$.model, draft: defaultRules(), text: '', invalid: undefined }
+      case 'Restore': {
+        focusRuleInput($.props.info.panel.id)
+        return { ...$.model, draft: defaultRules(), text: '', invalid: undefined }
+      }
       case 'ToggleRule': return { ...$.model, draft: setRuleEnabled($.model.draft, message.path, message.enabled) }
-      case 'RemoveRule': return { ...$.model, draft: removeRule($.model.draft, message.path) }
+      case 'RemoveRule': {
+        focusRuleInput($.props.info.panel.id)
+        return { ...$.model, draft: removeRule($.model.draft, message.path) }
+      }
+      case 'Clear': {
+        const props = $.props
+        props.setQuery(props.info.panel.id, props.cwd, '')
+        focusSearchField(props.info.panel.id)
+        return $.model
+      }
+      case 'Dragging': return { ...$.model, dragging: message.dragging }
     }
   },
   view: (h, model) => {
@@ -349,6 +509,12 @@ const FileNavigatorBody = Html.component({
     const shown = props.page ? undefined : mode
     const clamp = (next: number): number => Math.min(Math.max(next, geometry.minimum), geometry.maximum)
     const resultTree = found !== undefined && found.count > 0 ? found.tree : undefined
+    // The tab's file marks its row, and the results mark it too when they hold it.
+    const relativePath = tree === undefined ? undefined : relativeFileOf(info.tab.contentId, props.sessionId, tree.root)
+    const location = tree === undefined || relativePath === undefined ? undefined : locateFile(tree, relativePath)
+    const resultCurrent = resultTree === undefined || relativePath === undefined
+      ? undefined
+      : locateFile(resultTree, relativePath).current
     const treeInput = (_expanded: readonly string[], entries: readonly TreeEntry[], directories: Readonly<Record<string, TreeDirectoryState>> | undefined, current: string | undefined, onToggle: (entry: TreeEntry, expanded: boolean) => void, onOpen: (entry: TreeEntry) => void, highlight?: string): import('./FileTree.ts').FileTreeInput => ({
       root: treeRootOf(cwd), expanded: _expanded, entries, directories, current, highlight,
       currentRef: (row) => { props.currentDrawn(paneId, row) },
@@ -366,25 +532,27 @@ const FileNavigatorBody = Html.component({
           ? SearchFailure(h, result.failure, () => { props.retrySearch(paneId) }, t)
           : found !== undefined
             ? h.span.style({ display: 'contents' }).children(
-              props.renderTree(h as never, resultTree === undefined ? treeInput(tree.expanded, [], undefined, undefined, () => {},
-                () => {}) : treeInput(
-                resultTree.expanded, workspaceEntries(resultTree.levels, prefs.showHidden), searchDirectories(resultTree), undefined,
-                (entry) => { props.toggleSearch(paneId, entry.path) },
-                (entry) => { props.onOpen(fileAddressFor(props.sessionId, resultTree.root, entry.path)) },
-                found.query,
-              )),
+              resultTree === undefined
+                ? null
+                : props.renderTree(h as never, treeInput(
+                  resultTree.expanded, workspaceEntries(resultTree.levels, prefs.showHidden), searchDirectories(resultTree), resultCurrent,
+                  (entry) => { props.toggleSearch(paneId, entry.path) },
+                  (entry) => { props.onOpen(fileAddressFor(props.sessionId, resultTree.root, entry.path)) },
+                  found.query,
+                )),
               SearchNotes(h, found, t),
             )
             : null
         : props.renderTree(h as never, treeInput(
           tree.expanded, workspaceEntries(tree.levels, prefs.showHidden),
           workspaceDirectories({ root: tree.root, levels: tree.levels, expanded: tree.expanded }, t, prefs.showHidden),
-          undefined,
+          location?.current,
           (entry, _expanded) => { props.toggle(paneId, parentOf(tree, entry.path), entry.path, tree.expanded) },
           (entry) => { props.onOpen(fileAddressFor(props.sessionId, tree.root, entry.path)) },
         ))
     const settings = model.settingsOpen
       ? h.section.class(css.settings).attr('role', 'dialog').attr('tabindex', '-1').attr('data-files-search-settings', '')
+        .onMount(SettingsFocus({}))
         .children(
           h.div.class(css.settingsHeader).children(
             h.span.class(css.settingsTitle).children(t('settings.title')),
@@ -410,9 +578,11 @@ const FileNavigatorBody = Html.component({
             IconPlusOutlineRegular(h, { props: { className: css.icon } }),
             h.input.class(css.ruleInput).attr('type', 'text').attr('data-files-rule-input', '')
               .attr('placeholder', t('settings.add')).attr('aria-label', t('settings.add'))
+              .attr('aria-invalid', model.invalid === undefined ? undefined : 'true')
               .value(model.text)
+              .onMount(SettingsField({}))
               .on('input', ({ value }) => ({ _tag: 'Text' as const, value }))
-              .on('keydown', ({ key }) => key === 'Enter' ? { _tag: 'AddRule' as const } : undefined),
+              .on('keydown', ({ key }) => key === 'Enter' ? ({ _tag: 'AddRule' as const }) : undefined),
           ),
           model.invalid === undefined ? null : h.p.class(css.settingsError).attr('role', 'alert').children((t as (key: string) => string)(`settings.invalid.${model.invalid}`)),
           h.ul.class(css.rules).children(...model.draft.map(rule => h.li.key(rule.path).class(css.rule, !rule.enabled && css.ruleOff).attr('data-files-rule', rule.path).children(
@@ -424,12 +594,12 @@ const FileNavigatorBody = Html.component({
             ),
             h.button.attr('type', 'button').class(css.tool).attr('aria-label', t('settings.remove', { path: rule.path }))
               .on('click', () => ({ _tag: 'RemoveRule' as const, path: rule.path }))
-              .children(IconTrashOutlineRegular(h, { props: {} })),
+              .children(IconTrashOutlineRegular(h, { key: `trash-${rule.path}`, props: {} })),
           ))),
         )
       : null
     return h.aside
-      .class(css.navigator, shown === undefined ? css.wholePage : css[shown])
+      .class(css.navigator, shown === undefined ? css.wholePage : css[shown], model.dragging && css.dragging)
       .style((props.page ? {} : { '--files-navigator-width': `${geometry.width}px` }) as Html.Style)
       .attr('aria-label', t('guide.title'))
       .attr('data-files-navigator', paneId)
@@ -437,13 +607,10 @@ const FileNavigatorBody = Html.component({
       .attr('data-files-state', 'tree')
       .attr('data-files-root', cwd)
       .onMount(NavigatorShell({
-        bind: (element) => { if (element !== null) props.navigatorDrawn(paneId, element, !props.page) },
-        attach: () => props.attach(paneId, info.tab.id, info.tab.signal),
-        hold: () => props.hold(paneId, cwd),
-        keys: {
-          query, searchBarOpen,
-          clear: () => { props.setQuery(paneId, cwd, ''); document.querySelector<HTMLInputElement>('[data-files-search]')?.focus() },
-        },
+        attach: props.attach, hold: props.hold, placeBeside: props.placeBeside,
+        navigatorDrawn: props.navigatorDrawn, setQuery: props.setQuery,
+        paneId: String(paneId), tabId: info.tab.id, signal: info.tab.signal,
+        cwd, cwdQuery: cwd, open: true, page: props.page, query, searchBarOpen,
       }))
       .children(
         shown !== undefined && shown !== 'fill'
@@ -457,20 +624,25 @@ const FileNavigatorBody = Html.component({
         searchBarOpen
           ? h.div.class(css.searchBar).children(h.div.class(css.searchField).children(
             Tooltip(h, {
+              key: 'search-settings',
               props: { label: t('search.settings'), side: 'bottom', portal: true },
               view: tip => h.span.style({ display: 'contents' }).children(
                 tip.trigger(h.button.attr('type', 'button').class(css.tool, css.searchTool).attr('aria-label', t('search.settings'))
                   .attr('aria-haspopup', 'dialog').attr('aria-expanded', settings ? 'true' : 'false')
                   .attr('data-files-search-settings-toggle', '')
-                  .on('click', () => ({ _tag: 'OpenSettings' as const, rules: prefs.rules }))
+                  .on('click', () => model.settingsOpen
+                    ? ({ _tag: 'CloseSettings' as const, refocus: false })
+                    : ({ _tag: 'OpenSettings' as const, rules: prefs.rules }))
                   .children(IconSearchOutlineRegular(h, { props: {} }))),
                 tip.open ? tip.popup(h.span) : null,
               ),
             }),
             h.input.class(css.searchInput).attr('type', 'search').attr('placeholder', t('search.placeholder'))
               .attr('aria-label', t('search.placeholder')).attr('autocomplete', 'off').attr('data-files-search', '')
-              .value(query).on('input', ({ value }) => { props.setQuery(paneId, cwd, value); return undefined }),
+              .value(query).on('input', ({ value }) => { props.setQuery(paneId, cwd, value); return undefined })
+              .onMount(ElementSeat({ bind: (element) => { props.searchDrawn(paneId, element) } })),
             Tooltip(h, {
+              key: 'search-show-hidden',
               props: { label: t('search.showHidden'), side: 'bottom', portal: true },
               view: tip => h.span.style({ display: 'contents' }).children(
                 tip.trigger(h.button.attr('type', 'button').class(css.tool, css.searchTool)
@@ -483,11 +655,12 @@ const FileNavigatorBody = Html.component({
             }),
             query !== ''
               ? Tooltip(h, {
+                key: 'search-clear',
                 props: { label: t('search.clear'), side: 'bottom', portal: true },
                 view: tip => h.span.style({ display: 'contents' }).children(
                   tip.trigger(h.button.attr('type', 'button').class(css.tool, css.searchTool).attr('aria-label', t('search.clear'))
                     .attr('data-files-search-clear', '')
-                    .on('click', () => { props.setQuery(paneId, cwd, ''); return undefined })
+                    .on('click', () => ({ _tag: 'Clear' as const }))
                     .children(IconCloseOutlineRegular(h, { props: {} }))),
                   tip.open ? tip.popup(h.span) : null,
                 ),
@@ -501,10 +674,11 @@ const FileNavigatorBody = Html.component({
             pending ? StateDot(h, { props: { state: 'ongoing', size: 12, className: css.searchSpinner } }) : null,
           ),
         h.div.class(css.body).attr('tabindex', '-1').attr('data-files-body', '')
-          .attr('data-files-view', search !== undefined ? 'search' : 'tree').attr('aria-busy', pending ? 'true' : undefined)
+          .attr('data-files-view', search !== undefined ? 'search' : 'tree').attr('aria-busy', pending ? 'true' : 'false')
           .onMount(BodyShell({
-            bind: (element) => { if (element !== null) props.bodyDrawn(paneId, info.tab.contentId, element) },
+            bind: (element) => { props.bodyDrawn(paneId, info.tab.contentId, element) },
             scroll: (top: number) => { props.scrolled(paneId, top) },
+            view: search !== undefined ? 'search' : 'tree',
           }))
           .children(treeBody),
         settings,
@@ -533,20 +707,30 @@ export const FileNavigator = Html.component({
     const cwd = selectSessionDirectory(h.reads.sessions, h.props.sessionId)
     const state = h.reads.store.byPane[info.panel.id]
     const open = h.props.page || state?.open === true
-    if (cwd === undefined || !open) return h.text('')
+    const paneId = info.panel.id
+    if (cwd === undefined || !open) {
+      // A preview's pane keeps its lifetimes while the toggle hides the tree.
+      return h.span.style({ display: 'contents' }).onMount(NavigatorShell({
+        attach: h.props.attach, hold: h.props.hold, placeBeside: h.props.placeBeside,
+        navigatorDrawn: h.props.navigatorDrawn, setQuery: h.props.setQuery,
+        paneId: String(paneId), tabId: info.tab.id, signal: info.tab.signal,
+        cwd, cwdQuery: cwd ?? '', open: false, page: h.props.page, query: '', searchBarOpen: true,
+      }))
+    }
     const data: FileNavigatorData = {
       info, sessionId: h.props.sessionId, cwd, page: h.props.page, tabInfo: h.props.tabInfo,
       prefs: h.props.keyedSources.searchPreferences(cwd) as Atom.Atom<WorkspaceSearchPreferences>,
       rowWidthAtom: h.props.keyedSources.rowWidth(String(info.panel.id)),
       state, canOpen: h.reads.canOpen, t: h.props.t,
       actions: h.props.actions, onOpen: h.props.onOpen,
-      attach: h.props.attach, hold: h.props.hold, toggle: h.props.toggle,
+      searchDrawn: h.props.searchDrawn, toggle: h.props.toggle,
+      attach: h.props.attach, hold: h.props.hold, placeBeside: h.props.placeBeside,
       toggleSearch: h.props.toggleSearch, retrySearch: h.props.retrySearch, setQuery: h.props.setQuery,
       setSearchPreferences: h.props.setSearchPreferences, scrolled: h.props.scrolled,
       bodyDrawn: h.props.bodyDrawn, currentDrawn: h.props.currentDrawn, navigatorDrawn: h.props.navigatorDrawn,
       renderTree: (ih, input) => h.props.renderFactorySlot(ih, 'sidebar.files.tree', input),
       contextMenuPart: h.props.contextMenuPart,
     }
-    return FileNavigatorBody(h, { key: String(info.panel.id), props: data })
+    return FileNavigatorBody(h, { key: String(paneId), props: data })
   },
 })

@@ -6,7 +6,6 @@
  * callbacks, the expand gate, the tab context-menu hand-off, and the guide
  * body's chain render plus shipped entry cells.
  */
-import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import css from '../src/client/shell/SidebarRight.module.css'
@@ -19,8 +18,6 @@ import { RightbarSeatEffect } from '../src/client/effect/rightbar-seat.component
 import { TabMenuContentEffect } from '../src/client/effect/tab-menu-content.component.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarSessionViewSnapshot } from '../src/client/session-views.ts'
-
-afterEach(cleanup)
 
 function stubHost(component: unknown, props: Record<string, unknown>): EffectHostFace {
   const entry: { component: unknown; options: Record<string, never> } = { component, options: {} }

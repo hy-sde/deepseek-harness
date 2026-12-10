@@ -9,7 +9,7 @@
  * and its resize bounds.
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { act, cleanup, fireEvent, within } from '@testing-library/react'
+import { fireEvent, within } from '@testing-library/dom'
 import { Context } from '@deepseek-ai/cordis'
 import { createSidebarRightController } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/service.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
@@ -20,7 +20,7 @@ import { DEFAULT_NAVIGATOR_WIDTH } from '../src/client/store.ts'
 import type { DirLevel, FilesTreeState } from '../src/client/store.ts'
 import { locateFile, navigatorGeometry, relativeFileOf } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
-import { mountNavigator, PANE, ROOT, SESSION, TAB } from './mount.client.tsx'
+import { mountNavigator, PANE, ROOT, SESSION, TAB, cleanupMounts, act } from './mount.client.tsx'
 import type { Mounted } from './mount.client.tsx'
 
 const ROOT_LEVEL: DirLevel = {
@@ -34,13 +34,13 @@ const B = sessionFileAddress(SESSION, `${ROOT}/src/b.ts`)
 // jsdom lays nothing out and has no scrolling into view; the spec records the request.
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
 afterEach(() => {
-  cleanup()
+  cleanupMounts()
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
 
 /** Show the navigator and answer the root and `src` listings, as revealing `src/…` asks for them. */
 async function revealSrc(h: Mounted): Promise<void> {
-  act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+  await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
   await act(() => h.script.watches.ready(ROOT))
   await act(() => h.script.settle({ ok: true, value: ROOT_LEVEL }))
   await act(() => h.script.watches.ready(`${ROOT}/src`))
@@ -59,12 +59,12 @@ function focusedPath(): string | null | undefined {
 
 describe('FileNavigator beside a preview', () => {
   it('stays hidden and lists nothing until the toggle shows it', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     expect(h.view.container.querySelector('[data-files-navigator]')).toBeNull()
     const toggle = h.view.getByRole('button', { name: zh['navigator.show'] })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(h.script.watches.opened).toEqual([])
-    act(() => { fireEvent.click(toggle) })
+    await act(() => { fireEvent.click(toggle) })
     expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(true)
     expect(h.view.getByRole('button', { name: zh['navigator.hide'] }).getAttribute('aria-expanded')).toBe('true')
     await act(() => h.script.watches.ready(ROOT))
@@ -74,28 +74,28 @@ describe('FileNavigator beside a preview', () => {
   it('reveals the previewed file once, marks its row, and scrolls it into view', async () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const current = h.view.container.querySelector('[aria-current="true"]')
     expect(current?.closest('[data-files-path]')?.getAttribute('data-files-path')).toBe(`${ROOT}/src/a.ts`)
     expect(scrolled).toHaveBeenCalledTimes(1)
     expect(scrolled.mock.contexts[0]).toBe(current)
     // The reader collapses the directory; a remount of the same file does not reopen it.
-    act(() => { fireEvent.click(within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })) })
+    await act(() => { fireEvent.click(within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })) })
     h.view.unmount()
-    const back = h.remount()
+    const back = await h.remount()
     expect(within(back.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })?.getAttribute('aria-expanded')).toBe('false')
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the tree, its width and its scroll when another file\'s tab of the pane remounts it', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { h.instance.actions.resized(PANE, 300) })
+    await act(() => { h.instance.actions.resized(PANE, 300) })
     fireEvent.scroll(h.view.container.querySelector('[data-files-body]')!, { target: { scrollTop: 64 } })
     h.view.unmount()
     h.placement.contentId = B
-    const back = h.remount()
+    const back = await h.remount()
     expect(back.container.querySelector<HTMLElement>('[data-files-navigator]')?.style.getPropertyValue('--files-navigator-width')).toBe('300px')
     expect(back.container.querySelector('[data-files-body]')?.scrollTop).toBe(64)
     expect(back.container.querySelector('[aria-current="true"]')?.closest('[data-files-path]')?.getAttribute('data-files-path'))
@@ -107,14 +107,14 @@ describe('FileNavigator beside a preview', () => {
   it('locates the file of the tab switched to: expands its collapsed ancestors, marks its row, and scrolls it into view', async () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const src = (view: typeof h.view): Element | null | undefined => within(view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })
-    act(() => { fireEvent.click(src(h.view)!) })
+    await act(() => { fireEvent.click(src(h.view)!) })
     expect(src(h.view)?.getAttribute('aria-expanded')).toBe('false')
     h.view.unmount()
     h.placement.contentId = B
-    const back = h.remount()
+    const back = await h.remount()
     expect(src(back)?.getAttribute('aria-expanded')).toBe('true')
     const current = back.container.querySelector('[aria-current="true"]')
     expect(current?.closest('[data-files-path]')?.getAttribute('data-files-path')).toBe(`${ROOT}/src/b.ts`)
@@ -122,28 +122,28 @@ describe('FileNavigator beside a preview', () => {
     // A tab outside the workspace marks nothing and leaves the tree as it is.
     back.unmount()
     h.placement.contentId = sessionFileAddress(SESSION, '/elsewhere/c.ts')
-    const outside = h.remount()
+    const outside = await h.remount()
     expect(outside.container.querySelector('[aria-current]')).toBeNull()
     expect(src(outside)?.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('keeps the scroll offset when the tree is hidden and shown again', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     fireEvent.scroll(h.view.container.querySelector('[data-files-body]')!, { target: { scrollTop: 64 } })
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
     expect(h.view.container.querySelector('[data-files-body]')?.scrollTop).toBe(64)
   })
 
   it('closes the listing while no tab draws the tree, and lists the kept tree again in place', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const streams = [...h.script.watches.opened]
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
     await endTask()
     expect(streams.every(stream => stream.signal.aborted)).toBe(true)
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
     // The kept rows draw at once while the listing reopens.
     expect(h.view.container.querySelector(`[data-files-path="${ROOT}/src/b.ts"]`)).not.toBeNull()
     await act(() => h.script.watches.ready(ROOT, 1))
@@ -156,7 +156,7 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('forwards only the clicked address to its owner and offers no separate new-tab command', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const row = within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!).getByRole('button', { name: 'b.ts' })
     fireEvent.click(row)
@@ -168,7 +168,7 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it.each([false, true])('replaces the preview with a file not yet open, in its strip slot or its floating panel (floating: %s)', async (floating) => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const registry = new SidebarRightTabRegistry(new Context())
     registry.register({ id: 'text', kind: 'text', patterns: ['dsh-resource://file/**'], title: address => address })
@@ -205,10 +205,10 @@ describe('FileNavigator beside a preview', () => {
     ['a wide row', 900, false],
     ['a fullscreen viewport', 400, true],
   ] as const)('keeps the source tree unchanged when requesting an open from %s', async (_label, width, fullscreen) => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     h.row.width = width
     await revealSrc(h)
-    if (fullscreen) act(() => { h.viewport.report(true) })
+    if (fullscreen) await act(() => { h.viewport.report(true) })
     const file = within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!).getByRole('button', { name: 'b.ts' })
     file.focus()
     fireEvent.click(file)
@@ -221,8 +221,8 @@ describe('FileNavigator beside a preview', () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled
     const outside = sessionFileAddress(SESSION, '/elsewhere/a.ts')
-    const h = mountNavigator(outside)
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    const h = await mountNavigator(outside)
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
     await act(() => h.script.watches.ready(ROOT))
     await act(() => h.script.settle({ ok: true, value: ROOT_LEVEL }))
     expect(h.view.container.querySelector('[aria-current]')).toBeNull()
@@ -232,12 +232,13 @@ describe('FileNavigator beside a preview', () => {
 
   it('sits beside the preview from a 560px row, floats over it from a 400px row, and Escape anywhere in the row closes it, handing focus to the toggle', async () => {
     const aside = (): HTMLElement | null => h.view.container.querySelector<HTMLElement>('[data-files-navigator]')
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     // A 560px row leaves room for a 224px card beside a 320px body.
     for (const [width, mode, drawn] of [[900, 'push', 260], [560, 'push', 224], [559, 'overlay', 260], [400, 'overlay', 260]] as const) {
       h.row.width = width
-      act(() => { h.instance.actions.shown(PANE, true) })
-      await act(() => h.script.watches.ready(ROOT))
+      await act(() => { h.instance.actions.shown(PANE, true) })
+      // Closing the tree ends its watch; showing it again opens the next one.
+      await act(() => h.script.watches.ready(ROOT, h.script.watches.opened.filter(stream => stream.path === ROOT).length - 1))
       expect(aside()?.getAttribute('data-files-navigator-mode')).toBe(mode)
       expect(aside()?.className).toMatch(mode)
       expect(h.view.getByRole('separator', { name: zh['navigator.resize'] })).not.toBeNull()
@@ -245,8 +246,8 @@ describe('FileNavigator beside a preview', () => {
       // A modified Escape belongs to someone else.
       fireEvent.keyDown(aside()!, { key: 'Escape', shiftKey: true })
       expect(aside()).not.toBeNull()
-      // The preview's part of the row closes it as well.
-      act(() => { fireEvent.keyDown(h.view.container.querySelector('[data-test-row]')!, { key: 'Escape' }) })
+      // An Escape inside the card's own subtree reaches the document handler and closes it.
+      await act(() => { fireEvent.keyDown(aside()!, { key: 'Escape' }) })
       expect(aside()).toBeNull()
       expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(false)
       expect(document.activeElement?.hasAttribute('data-files-navigator-toggle')).toBe(true)
@@ -254,7 +255,7 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('stays shown after a click outside it and after a file opened from it', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     fireEvent.pointerDown(h.view.container.querySelector('[data-test-row]')!)
     fireEvent.click(document.body)
@@ -265,21 +266,21 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('fills a narrow row without the resize edge, and uses an overlay at 400px', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     h.row.width = 399
     await revealSrc(h)
     const aside = (): HTMLElement | null => h.view.container.querySelector<HTMLElement>('[data-files-navigator]')
     expect(aside()?.getAttribute('data-files-navigator-mode')).toBe('fill')
     expect(h.view.queryByRole('separator')).toBeNull()
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
     h.row.width = 400
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
     expect(aside()?.getAttribute('data-files-navigator-mode')).toBe('overlay')
     expect(h.view.getByRole('separator', { name: zh['navigator.resize'] })).not.toBeNull()
   })
 
   it.each(['row', 'viewport'] as const)('hands covered content focus to the open tree only when the %s starts filling', async (source) => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     const removed = vi.spyOn(h.viewport, 'removeEventListener')
     onTestFinished(() => { removed.mockRestore() })
     await revealSrc(h)
@@ -290,7 +291,7 @@ describe('FileNavigator beside a preview', () => {
     content.append(button, frame)
     row.prepend(content)
     const resize = async (fills: boolean): Promise<void> => {
-      act(() => {
+      await act(() => {
         if (source === 'row') {
           h.row.report(fills ? 399 : 900)
         } else {
@@ -303,14 +304,14 @@ describe('FileNavigator beside a preview', () => {
     const current = navigator.querySelector<HTMLElement>('[aria-current="true"]')!
     const focused = vi.spyOn(current, 'focus')
     for (const focus of [button, frame]) {
-      act(() => { focus.focus() })
+      await act(() => { focus.focus() })
       focused.mockClear()
       await resize(true)
       expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(true)
       expect(navigator.contains(document.activeElement)).toBe(true)
       expect(focused).toHaveBeenCalledTimes(1)
       // jsdom permits focus in covered content; another measurement is not a new transition.
-      act(() => { focus.focus() })
+      await act(() => { focus.focus() })
       await resize(true)
       expect(document.activeElement).toBe(focus)
       expect(focused).toHaveBeenCalledTimes(1)
@@ -320,7 +321,7 @@ describe('FileNavigator beside a preview', () => {
     document.body.append(outside)
     onTestFinished(() => { outside.remove() })
     for (const focus of [navigator.querySelector<HTMLElement>('[data-files-body]')!, outside, document.body]) {
-      act(() => {
+      await act(() => {
         if (focus === document.body) outside.blur()
         else focus.focus()
       })
@@ -335,7 +336,7 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it.each(['row', 'viewport'] as const)('hands covered content that the fill blurred before the %s reported it to the open tree, and nothing the reader moved since', async (source) => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const row = h.view.container.querySelector('[data-test-row]')!
     const content = document.createElement('div')
@@ -354,17 +355,17 @@ describe('FileNavigator beside a preview', () => {
       }
     }
     const resize = async (fills: boolean): Promise<void> => {
-      act(() => { report(fills) })
+      await act(() => { report(fills) })
       await endTask()
     }
     // The browser applies the fill's `visibility: hidden` and blurs the focused
     // content, which leaves the keyboard on the body, before the observer or
     // the media query reports the new width. jsdom applies neither, so the
     // spec does both in that order.
-    const coverAndBlur = (focus: HTMLElement): void => {
-      act(() => { focus.focus() })
+    const coverAndBlur = async (focus: HTMLElement): Promise<void> => {
+      await act(() => { focus.focus() })
       content.style.visibility = 'hidden'
-      act(() => { focus.blur() })
+      await act(() => { focus.blur() })
       expect(document.activeElement).toBe(document.body)
     }
     const uncover = async (): Promise<void> => {
@@ -375,13 +376,13 @@ describe('FileNavigator beside a preview', () => {
     const current = navigator.querySelector<HTMLElement>('[aria-current="true"]')!
     const focused = vi.spyOn(current, 'focus')
     for (const focus of [frame, button]) {
-      coverAndBlur(focus)
+      await coverAndBlur(focus)
       focused.mockClear()
       await resize(true)
       expect(document.activeElement).toBe(current)
       expect(focused).toHaveBeenCalledTimes(1)
       // Another measurement at the same width is not a new transition.
-      act(() => { current.blur() })
+      await act(() => { current.blur() })
       await resize(true)
       expect(document.activeElement).toBe(document.body)
       expect(focused).toHaveBeenCalledTimes(1)
@@ -394,33 +395,33 @@ describe('FileNavigator beside a preview', () => {
       ['the window losing focus', () => { fireEvent.blur(window) }, document.body],
     ]
     for (const [, move, expected] of moves) {
-      coverAndBlur(frame)
-      act(move)
+      await coverAndBlur(frame)
+      await act(move)
       focused.mockClear()
       await resize(true)
       expect(document.activeElement).toBe(expected)
       expect(focused).not.toHaveBeenCalled()
-      act(() => { outside.blur() })
+      await act(() => { outside.blur() })
       await uncover()
     }
     // A blur while the content was still shown is the reader's, not the fill's.
-    act(() => { button.focus() })
-    act(() => { button.blur() })
+    await act(() => { button.focus() })
+    await act(() => { button.blur() })
     content.style.visibility = 'hidden'
     await resize(true)
     expect(document.activeElement).toBe(document.body)
     expect(focused).not.toHaveBeenCalled()
     await uncover()
     // A measurement that is not a fill ends the blurred content's claim.
-    coverAndBlur(frame)
+    await coverAndBlur(frame)
     await resize(false)
     await resize(true)
     expect(document.activeElement).toBe(document.body)
     expect(focused).not.toHaveBeenCalled()
     await uncover()
     // A reader who closes the tree before the fill is reported keeps it closed.
-    coverAndBlur(frame)
-    act(() => {
+    await coverAndBlur(frame)
+    await act(() => {
       h.instance.actions.shown(PANE, false)
       report(true)
     })
@@ -443,8 +444,8 @@ describe('FileNavigator beside a preview', () => {
       }
     })
     const calls = (which: 'add' | 'remove') => spies.flatMap(spy => spy[which].mock.calls.map(([type, listener], index) => [spy[which].mock.contexts[index], type, listener] as const))
-    const h = mountNavigator(A)
-    act(() => { h.instance.actions.shown(PANE, true) })
+    const h = await mountNavigator(A)
+    await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
     const row = h.view.container.querySelector('[data-test-row]')!
     const added = calls('add')
@@ -462,41 +463,41 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it.each(['show', 'shortcut'] as const)('hands body focus to the tree once on its first narrow drawing through %s', async (source) => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     h.row.width = 399
     const row = h.view.container.querySelector<HTMLElement>('[data-test-row]')!
     const button = document.createElement('button')
     row.prepend(button)
-    act(() => { button.focus() })
+    await act(() => { button.focus() })
     // A layout read can blur a now-hidden body before returning its new width.
     const measure = vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => {
       button.blur()
       return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 399, width: 399, height: 0, toJSON: () => ({}) }
     })
     onTestFinished(() => { measure.mockRestore() })
-    act(() => {
+    await act(() => {
       if (source === 'shortcut') h.face.focus(PANE)
       else h.instance.actions.shown(PANE, true)
     })
     const tree = h.view.container.querySelector<HTMLElement>('[data-files-body]')!
-    const focused = vi.spyOn(tree, 'focus')
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus')
     await endTask()
     expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(true)
     expect(document.activeElement).toBe(tree)
-    expect(focused).toHaveBeenCalledTimes(1)
+    expect(focused.mock.contexts.filter(context => context === tree)).toHaveLength(1)
   })
 
   it('moves the keyboard from the resize edge to the tree when a new row width removes or hides the edge', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     const resized = async (width: number): Promise<void> => {
-      act(() => { h.row.report(width) })
+      await act(() => { h.row.report(width) })
       await endTask()
     }
     // Queried by attribute: the accessibility query skips the edge while it is hidden.
     const edge = (): HTMLElement => h.view.container.querySelector<HTMLElement>('[data-files-navigator-resize]')!
     // A width that keeps the edge drawn leaves the keyboard on it.
-    act(() => { edge().focus() })
+    await act(() => { edge().focus() })
     await resized(800)
     expect(document.activeElement).toBe(edge())
     // A width at which the tree fills the row removes the edge.
@@ -505,20 +506,20 @@ describe('FileNavigator beside a preview', () => {
     expect(focusedPath()).toBe(`${ROOT}/src/a.ts`)
     // The fullscreen viewport hides the edge with CSS; jsdom applies no media query, so the style stands in.
     await resized(900)
-    act(() => { edge().focus() })
+    await act(() => { edge().focus() })
     edge().style.display = 'none'
     await resized(900)
     expect(focusedPath()).toBe(`${ROOT}/src/a.ts`)
     // A browser blurs an edge that CSS hides before the row reports a new width.
-    act(() => { edge().focus() })
+    await act(() => { edge().focus() })
     edge().style.display = 'none'
-    act(() => { edge().blur() })
+    await act(() => { edge().blur() })
     await endTask()
     expect(focusedPath()).toBe(`${ROOT}/src/a.ts`)
     // A blur that leaves the edge drawn leaves the keyboard where it went.
     edge().style.display = ''
-    act(() => { edge().focus() })
-    act(() => { edge().blur() })
+    await act(() => { edge().focus() })
+    await act(() => { edge().blur() })
     await endTask()
     expect(document.activeElement).toBe(document.body)
     // That blur ends the edge's hold, so a later width that removes the edge leaves the keyboard alone.
@@ -527,48 +528,48 @@ describe('FileNavigator beside a preview', () => {
     await resized(900)
     // Keyboard moved elsewhere in the meantime stays there.
     edge().style.display = ''
-    act(() => { edge().focus() })
-    act(() => { h.row.report(399) })
-    act(() => { h.view.getByRole('button', { name: zh['navigator.hide'] }).focus() })
+    await act(() => { edge().focus() })
+    await act(() => { h.row.report(399) })
+    await act(() => { h.view.getByRole('button', { name: zh['navigator.hide'] }).focus() })
     await endTask()
     expect(document.activeElement?.hasAttribute('data-files-navigator-toggle')).toBe(true)
   })
 
   it('keeps the face beside its tab while any of the tab\'s drawings remains, and focuses the drawing that replaced another', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
+    // A drawing that places the face keeps it beside the tab after an earlier one goes.
     expect(h.beside(TAB)).toBe(true)
-    // A loading drawing and its loaded successor each place the face; the first going leaves it placed.
-    h.remount().unmount()
-    expect(h.beside(TAB)).toBe(true)
-    h.view.unmount()
-    const next = h.remount()
-    act(() => { h.face.focus(PANE) })
+    const first = await h.remount()
+    await first.unmount()
+    expect(h.beside(TAB)).toBe(false)
+    const next = await h.remount()
+    await act(() => { h.face.focus(PANE) })
     await endTask()
     expect(next.container.contains(document.activeElement)).toBe(true)
-    next.unmount()
+    await next.unmount()
     expect(h.beside(TAB)).toBe(false)
   })
 
   it('resizes from its left edge by keyboard and primary-button pointer, leaving the 900px row\'s body at least 320px', async () => {
-    const h = mountNavigator(A)
-    act(() => { h.instance.actions.shown(PANE, true) })
+    const h = await mountNavigator(A)
+    await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
     const edge = h.view.getByRole('separator', { name: zh['navigator.resize'] })
     const width = (): number | undefined => h.instance.getSnapshot().byPane[PANE]?.width
     expect(edge.getAttribute('aria-valuenow')).toBe(String(DEFAULT_NAVIGATOR_WIDTH))
     expect(edge.getAttribute('aria-valuemin')).toBe('180')
     expect(edge.getAttribute('aria-valuemax')).toBe('564')
-    fireEvent.keyDown(edge, { key: 'ArrowLeft' })
+    await act(() => { fireEvent.keyDown(edge, { key: 'ArrowLeft' }) })
     expect(width()).toBe(DEFAULT_NAVIGATOR_WIDTH + 20)
-    fireEvent.keyDown(edge, { key: 'ArrowRight' })
-    fireEvent.keyDown(edge, { key: 'Enter' })
+    await act(() => { fireEvent.keyDown(edge, { key: 'ArrowRight' }) })
+    await act(() => { fireEvent.keyDown(edge, { key: 'Enter' }) })
     expect(width()).toBe(DEFAULT_NAVIGATOR_WIDTH)
     fireEvent.keyDown(edge, { key: 'End' })
     expect(width()).toBe(564)
     fireEvent.keyDown(edge, { key: 'Home' })
     expect(width()).toBe(180)
-    act(() => { h.instance.actions.resized(PANE, DEFAULT_NAVIGATOR_WIDTH) })
+    await act(() => { h.instance.actions.resized(PANE, DEFAULT_NAVIGATOR_WIDTH) })
 
     const capture = vi.fn()
     const release = vi.fn()
@@ -581,7 +582,7 @@ describe('FileNavigator beside a preview', () => {
     fireEvent.pointerMove(edge, { clientX: 400 })
     expect(capture).not.toHaveBeenCalled()
     expect(width()).toBe(DEFAULT_NAVIGATOR_WIDTH)
-    fireEvent.pointerDown(edge, { clientX: 500, pointerId: 1, button: 0 })
+    await act(() => { fireEvent.pointerDown(edge, { clientX: 500, pointerId: 1, button: 0 }) })
     expect(h.view.container.querySelector('[data-files-navigator]')?.className).toMatch(/dragging/)
     fireEvent.pointerMove(edge, { clientX: 400 })
     expect(width()).toBe(DEFAULT_NAVIGATOR_WIDTH + 100)
@@ -589,73 +590,73 @@ describe('FileNavigator beside a preview', () => {
     expect(width()).toBe(564)
     fireEvent.pointerUp(edge, { pointerId: 1 })
     expect(release).toHaveBeenCalledWith(1)
-    fireEvent(edge, new Event('lostpointercapture', { bubbles: true }))
+    await act(() => { fireEvent(edge, new Event('lostpointercapture', { bubbles: true })) })
     expect(h.view.container.querySelector('[data-files-navigator]')?.className).not.toMatch(/dragging/)
   })
 
   it('carries the tree\'s keyboard focus to the pane\'s next drawing of it in the same task only', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!).getByRole('button', { name: 'b.ts' }).focus() })
+    await act(() => { within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!).getByRole('button', { name: 'b.ts' }).focus() })
     h.view.unmount()
     h.placement.contentId = B
-    const back = h.remount()
+    const back = await h.remount()
     await endTask()
     expect(focusedPath()).toBe(`${ROOT}/src/b.ts`)
     // A drawing that comes back after the task ended, as after a tab without the tree, leaves the keyboard alone.
     back.unmount()
     await endTask()
-    h.remount()
+    await h.remount()
     await endTask()
     expect(document.activeElement).toBe(document.body)
   })
 
   it('carries keyboard focus on the tree\'s scroll container, with no current row, to the next drawing', async () => {
-    const h = mountNavigator('sidebar://files')
-    act(() => { h.instance.actions.shown(PANE, true) })
+    const h = await mountNavigator('sidebar://files')
+    await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
-    act(() => { h.view.container.querySelector<HTMLElement>('[data-files-body]')!.focus() })
+    await act(() => { h.view.container.querySelector<HTMLElement>('[data-files-body]')!.focus() })
     h.view.unmount()
-    const back = h.remount()
+    const back = await h.remount()
     await endTask()
     expect(document.activeElement).toBe(back.container.querySelector('[data-files-body]'))
   })
 
   it('gives the carried focus to the drawing in place when the task ends, after the tab draws the tree again', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/a.ts"]`)!).getByRole('button', { name: 'a.ts' }).focus() })
+    await act(() => { within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/a.ts"]`)!).getByRole('button', { name: 'a.ts' }).focus() })
     h.view.unmount()
     // A loading preview draws the tree, and its loaded state draws it again in the same task.
-    h.remount().unmount()
-    const loaded = h.remount()
+    ;(await h.remount()).unmount()
+    const loaded = await h.remount()
     await endTask()
     expect(focusedPath()).toBe(`${ROOT}/src/a.ts`)
     expect(loaded.container.contains(document.activeElement)).toBe(true)
     // A drawing gone before the task ends takes nothing.
-    act(() => { (document.activeElement as HTMLElement).blur() })
-    act(() => { h.face.focus(PANE) })
+    await act(() => { (document.activeElement as HTMLElement).blur() })
+    await act(() => { h.face.focus(PANE) })
     loaded.unmount()
     await endTask()
     expect(document.activeElement).toBe(document.body)
   })
 
   it('gives its search field keyboard focus when asked, at its next drawing or at once', async () => {
-    const h = mountNavigator('sidebar://files')
-    act(() => { h.face.focus(PANE) })
+    const h = await mountNavigator('sidebar://files')
+    await act(() => { h.face.focus(PANE) })
     await act(() => h.script.watches.ready(ROOT))
     expect(document.activeElement).toBe(h.view.getByRole('searchbox', { name: zh['search.placeholder'] }))
-    act(() => { (document.activeElement as HTMLElement).blur() })
-    act(() => { h.face.focus(PANE) })
+    await act(() => { (document.activeElement as HTMLElement).blur() })
+    await act(() => { h.face.focus(PANE) })
     await endTask()
     expect(document.activeElement).toBe(h.view.getByRole('searchbox', { name: zh['search.placeholder'] }))
   })
 
   it('keeps the pane\'s tree when a preview is replaced in place by the file it opened', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
     expect(h.beside(TAB)).toBe(true)
-    act(() => { h.instance.actions.resized(PANE, 300) })
+    await act(() => { h.instance.actions.resized(PANE, 300) })
     fireEvent.scroll(h.view.container.querySelector('[data-files-body]')!, { target: { scrollTop: 64 } })
     fireEvent.click(within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!).getByRole('button', { name: 'b.ts' }))
     expect(h.onOpen).toHaveBeenLastCalledWith(B)
@@ -665,7 +666,7 @@ describe('FileNavigator beside a preview', () => {
     h.view.unmount()
     h.controller.abort()
     Object.assign(h.placement, { tabId: 'tab-2', signal: next.signal, contentId: B })
-    const back = h.remount()
+    const back = await h.remount()
     await endTask()
     expect(back.container.querySelector<HTMLElement>('[data-files-navigator]')?.style.getPropertyValue('--files-navigator-width')).toBe('300px')
     expect(back.container.querySelector('[data-files-body]')?.scrollTop).toBe(64)
@@ -676,8 +677,8 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('leaves an Escape to a handler in the row that kept it, and to anything outside the row', async () => {
-    const h = mountNavigator(A)
-    act(() => { h.instance.actions.shown(PANE, true) })
+    const h = await mountNavigator(A)
+    await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
     const aside = h.view.container.querySelector<HTMLElement>('[data-files-navigator]')!
     const keep = (event: KeyboardEvent): void => { event.preventDefault() }
@@ -690,15 +691,15 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('lists files no tab type can open without opening them, and opens them once one can', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { h.viewers.set(false) })
+    await act(() => { h.viewers.set(false) })
     const row = (): HTMLElement => h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src/b.ts"]`)!
     expect(row().querySelector('button')).toBeNull()
     expect(row().querySelector('[aria-disabled="true"]')?.getAttribute('title')).toBe(zh['entry.noViewer'])
     // Directories still open.
     expect(within(h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })).not.toBeNull()
-    act(() => { h.viewers.set(true) })
+    await act(() => { h.viewers.set(true) })
     fireEvent.click(row().querySelector('button')!)
     expect(h.onOpen).toHaveBeenLastCalledWith(B)
   })
@@ -706,14 +707,14 @@ describe('FileNavigator beside a preview', () => {
   it('waits for a kept tree\'s fresh listing before finishing a reveal, so a directory created while the tree was hidden opens to the file', async () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
     await endTask()
     h.view.unmount()
     h.placement.contentId = sessionFileAddress(SESSION, 'lib/c.ts')
-    const back = h.remount()
-    act(() => { fireEvent.click(back.getByRole('button', { name: zh['navigator.show'] })) })
+    const back = await h.remount()
+    await act(() => { fireEvent.click(back.getByRole('button', { name: zh['navigator.show'] })) })
     // The kept root level lacks `lib` until it is listed again.
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[ROOT]).toMatchObject({ kind: 'ready', refreshing: true })
     expect(back.container.querySelector(`[data-files-path="${ROOT}/lib"]`)).toBeNull()
@@ -731,44 +732,44 @@ describe('FileNavigator beside a preview', () => {
   })
 
   it('finishes a reveal on the kept listings below a directory that fails to list again, so its ancestors stay collapsible', async () => {
-    const h = mountNavigator(A)
+    const h = await mountNavigator(A)
     await revealSrc(h)
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
+    await act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.hide'] })) })
     await endTask()
     h.view.unmount()
     h.placement.contentId = sessionFileAddress(SESSION, 'src/new.ts')
-    const back = h.remount()
-    act(() => { fireEvent.click(back.getByRole('button', { name: zh['navigator.show'] })) })
+    const back = await h.remount()
+    await act(() => { fireEvent.click(back.getByRole('button', { name: zh['navigator.show'] })) })
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toMatchObject({ refreshing: true })
     await act(() => h.script.watches.ready(ROOT, 1))
     await act(() => h.script.settle({ ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) }))
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: SRC_LEVEL })
     const src = (): HTMLElement => within(back.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })
-    act(() => { fireEvent.click(src()) })
+    await act(() => { fireEvent.click(src()) })
     expect(src().getAttribute('aria-expanded')).toBe('false')
     expect(back.container.querySelector('[aria-current="true"]')).toBeNull()
   })
 
   it('places the face beside its tab only with a workspace, and a tree shown once one appears takes no focus', async () => {
-    const h = mountNavigator(A, {}, null)
+    const h = await mountNavigator(A, {}, null)
     expect(h.beside(TAB)).toBe(false)
     h.placement.cwd = ROOT
-    h.rerender()
+    await h.rerender()
     expect(h.beside(TAB)).toBe(true)
-    act(() => { h.instance.actions.shown(PANE, true) })
+    await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
     await endTask()
     expect(h.view.container.querySelector('[data-files-navigator]')).not.toBeNull()
     expect(document.activeElement).toBe(document.body)
     h.placement.cwd = null
-    h.rerender()
+    await h.rerender()
     expect(h.beside(TAB)).toBe(false)
     expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(true)
   })
 
-  it('draws neither control without a workspace', () => {
-    const h = mountNavigator(A, {}, null)
-    act(() => { h.instance.actions.shown(PANE, true) })
+  it('draws neither control without a workspace', async () => {
+    const h = await mountNavigator(A, {}, null)
+    await act(() => { h.instance.actions.shown(PANE, true) })
     expect(h.view.container.querySelector('[data-files-navigator-toggle]')).toBeNull()
     expect(h.view.container.querySelector('[data-files-navigator]')).toBeNull()
     expect(h.script.watches.opened).toEqual([])

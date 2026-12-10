@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** The glow a reveal draws on the revealed tab's pane. */
 import { afterEach, expect, it } from 'vitest'
-import { act } from '@testing-library/react'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { flashPane } from '../src/client/shell/flash.ts'
 
@@ -9,7 +8,7 @@ afterEach(() => { document.body.replaceChildren() })
 
 /** jsdom has no AnimationEvent, so the event carries its name as a plain property. */
 function animation(target: Element, type: 'animationstart' | 'animationend' | 'animationcancel', animationName: string): void {
-  act(() => { target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { animationName })) })
+  target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { animationName }))
 }
 
 it('marks the named docked or floating pane until its own animation ends', () => {

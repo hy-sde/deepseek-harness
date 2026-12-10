@@ -1,31 +1,48 @@
 // @vitest-environment jsdom
 /** Interactive accessories stay outside the primary action and its disabled scope. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { fireEvent } from '@testing-library/dom'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { FactoryLocalComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import { cleanupMounts, renderNative } from './native-view.client.ts'
 import { TreeFixture as FileTree } from './tree-fixture.client.tsx'
-import type { Accessory } from './tree-fixture.client.tsx'
-import type { FileTreeInput, TreeEntry, TreeEntryKind } from '../src/client/FileTree.tsx'
+import type { TreeFixtureProps } from './tree-fixture.client.tsx'
+import type { TreeEntry, TreeEntryKind } from '../src/client/FileTree.ts'
 
-afterEach(() => { cleanup() })
+afterEach(() => cleanupMounts())
 
-type TestInput = FileTreeInput & { accessory?: Accessory | undefined }
+type TestInput = TreeFixtureProps
 
-function ActionAccessory({ entry }: { entry: TreeEntry }) {
-  return <button onClick={() => { actions.get(entry.path)?.() }}>Action</button>
-}
 const actions = new Map<string, () => void>()
 afterEach(() => { actions.clear() })
 
+/** A local accessory Component drawing its own button, which the caller records. */
+const ActionAccessory = Html.component({
+  name: '@dsh/test/files-tree-action-accessory',
+  props: componentProps<FactoryLocalComponentPropsOf<'sidebar.files.tree', 'accessory'>>(),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => h.button
+    .attr('type', 'button')
+    .on('click', () => { actions.get(h.props.entry.path)?.(); return undefined })
+    .children('Action'),
+})
+
 const file: TreeEntry = { path: 'pr/src/a', name: 'First.txt', meta: { kind: 'file', size: 1 } }
 
-function draw(overrides: Partial<TestInput> = {}) {
+async function draw(overrides: Partial<TestInput> = {}) {
   const onOpen = vi.fn<TestInput['onOpen']>()
   const props: TestInput = { root: 'pr', entries: [file], expanded: ['pr/src'], onOpen, onToggle: vi.fn(), ...overrides }
-  const view = render(<FileTree {...props} />)
+  const view = await renderNative(FileTree, props)
   return { view, onOpen }
 }
 
-it.each<TreeEntryKind>(['file', 'directory', 'other'])('keeps a %s accessory button outside the primary action and its disabled scope', (kind) => {
+it.each<TreeEntryKind>(['file', 'directory', 'other'])('keeps a %s accessory button outside the primary action and its disabled scope', async (kind) => {
   const accessory = vi.fn()
   const onToggle = vi.fn()
   const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -33,8 +50,8 @@ it.each<TreeEntryKind>(['file', 'directory', 'other'])('keeps a %s accessory but
     const entry = { ...file, meta: { kind } }
     actions.set(entry.path, accessory)
     const onOpen = vi.fn()
-    const view = render(<FileTree root="pr/src" entries={[entry]} expanded={[]} onOpen={onOpen} onToggle={onToggle}
-      accessory={ActionAccessory} />)
+    const view = await renderNative(FileTree, { root: 'pr/src', entries: [entry], expanded: [], onOpen, onToggle,
+      accessory: ActionAccessory })
     const action = view.getByRole('button', { name: 'Action' })
     fireEvent.click(action)
     expect(accessory).toHaveBeenCalledTimes(1)
@@ -53,10 +70,10 @@ it.each<TreeEntryKind>(['file', 'directory', 'other'])('keeps a %s accessory but
   }
 })
 
-it('leaves an accessory enabled when the caller refuses to open its file', () => {
+it('leaves an accessory enabled when the caller refuses to open its file', async () => {
   const accessory = vi.fn()
   actions.set(file.path, accessory)
-  const { view, onOpen } = draw({ root: 'pr/src', canOpen: () => false, accessory: ActionAccessory })
+  const { view, onOpen } = await draw({ root: 'pr/src', canOpen: () => false, accessory: ActionAccessory })
   const action = view.getByRole('button', { name: 'Action' })
   expect(action.closest('[aria-disabled="true"]')).toBeNull()
   fireEvent.click(action)

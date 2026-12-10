@@ -1,19 +1,22 @@
 // @vitest-environment jsdom
 /** The chip title: the folder sheet, then the type's label. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { FilesTitle } from '../src/client/FilesTitle.tsx'
+import { cleanupMounts, renderNative } from './native-view.client.ts'
+import { FilesTitle } from '../src/client/FilesTitle.ts'
 
-afterEach(cleanup)
+afterEach(() => cleanupMounts())
 
-function props(title: string): PropsRuntime<'sidebar.right.pane.tab.title'> {
-  return { useTabInfo: () => ({ tab: { title } }) } as unknown as PropsRuntime<'sidebar.right.pane.tab.title'>
+/** The framework seats the title reads: its tab through the standard source, bound to an atom. */
+function props(title: string) {
+  return {
+    sources: { tabInfo: { getSnapshot: () => ({ tab: { title } }), subscribe: () => () => {} } },
+    useRemoteAccess: () => true,
+  }
 }
 
 describe('FilesTitle', () => {
-  it('draws the folder sheet before the title text, sized to the chip line', () => {
-    const { container } = render(<FilesTitle {...props('文件')} />)
+  it('draws the folder sheet before the title text, sized to the chip line', async () => {
+    const { container } = await renderNative(FilesTitle, props('文件'))
     const svg = container.querySelector('svg')
     expect(svg?.getAttribute('width')).toBe('16')
     expect(svg?.getAttribute('aria-hidden')).toBe('true')

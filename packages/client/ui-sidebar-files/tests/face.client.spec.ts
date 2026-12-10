@@ -507,15 +507,15 @@ describe('filesFace pane records follow the tabs that drew them', () => {
 
   it('forgets a record that only drawings made, once those drawings go with no navigator attached', async () => {
     const h = mount()
-    const width = h.face.keyedHooks.rowWidth(PANE)
-    expect(h.face.keyedHooks.rowWidth(PANE)).toBe(width)
+    const width = h.face.keyedSources.rowWidth(PANE)
+    expect(h.face.keyedSources.rowWidth(PANE)).toBe(width)
     // The tab closed before the drawing's effects attached its navigator.
     h.controller.abort()
     h.face.attach(PANE, TAB, h.controller.signal)()
     await Promise.resolve()
     h.face.focus(PANE)
     expect(h.instance.getSnapshot().byPane).toEqual({})
-    const fresh = h.face.keyedHooks.rowWidth(PANE)
+    const fresh = h.face.keyedSources.rowWidth(PANE)
     expect(fresh).not.toBe(width)
     const row = { contains: () => false, ownerDocument: {} as Document, parentElement: null } as Partial<HTMLElement> as HTMLElement
     const drawings: readonly ((drawn: boolean) => void)[] = [
@@ -527,10 +527,10 @@ describe('filesFace pane records follow the tabs that drew them', () => {
     let previous = fresh
     for (const drawing of drawings) {
       drawing(true)
-      expect(h.face.keyedHooks.rowWidth(PANE)).toBe(previous)
+      expect(h.face.keyedSources.rowWidth(PANE)).toBe(previous)
       drawing(false)
       await Promise.resolve()
-      const next = h.face.keyedHooks.rowWidth(PANE)
+      const next = h.face.keyedSources.rowWidth(PANE)
       expect(next).not.toBe(previous)
       previous = next
     }

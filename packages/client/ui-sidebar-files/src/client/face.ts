@@ -260,8 +260,9 @@ export interface FilesInjected {
    * @param paneId - the pane being drawn.
    * @param navigator - the navigator element, or `null` once it is removed.
    * @param closable - whether Escape closes this drawing; the `files` page's tree stays shown.
+   * @returns the function releasing this drawing's row measurement and listeners.
    */
-  readonly navigatorDrawn: (paneId: PaneId, navigator: HTMLElement | null, closable: boolean) => void
+  readonly navigatorDrawn: (paneId: PaneId, navigator: HTMLElement | null, closable: boolean) => () => void
   /**
    * Register the drawn show/hide control of a pane's navigator, or with `null` as gone.
    * @param paneId - the pane the control is drawn in.
@@ -355,8 +356,8 @@ interface PaneRecord {
   navigator: HTMLElement | undefined
   /** Whether the drawn navigator may close to expose its content. */
   closable: boolean
-  /** Stop measuring the row and listening for Escape in it. */
-  unobserve: (() => void) | undefined
+  /** Stop measuring the row and listening for Escape in it, one entry per drawn navigator. */
+  observers: Map<HTMLElement, () => void>
   /** The drawn show/hide control. */
   toggle: HTMLElement | undefined
 }
@@ -416,7 +417,7 @@ export function filesFace(
           revealed: undefined, revealing: undefined, drawn: undefined, current: undefined, scrollToCurrent: false,
           focus: undefined, show: false,
           width: createSnapshotStore<number | undefined>(undefined),
-          navigator: undefined, closable: false, unobserve: undefined, toggle: undefined,
+          navigator: undefined, closable: false, observers: new Map(), toggle: undefined,
         }
         panes.set(paneId, pane)
       }
@@ -428,7 +429,8 @@ export function filesFace(
       pane.lifetime?.abort()
       void pane.root?.close()
       pane.root = undefined
-      pane.unobserve?.()
+      for (const observer of pane.observers.values()) observer()
+      pane.observers.clear()
       endSearch(pane)
       panes.delete(paneId)
       actions.forget(paneId)
@@ -834,17 +836,15 @@ export function filesFace(
       },
       navigatorDrawn(paneId, navigator, closable) {
         const pane = navigator === null ? panes.get(paneId) : record(paneId)
-        if (pane === undefined) return
-        pane.unobserve?.()
-        pane.unobserve = undefined
+        if (pane === undefined) return () => {}
         pane.navigator = navigator ?? undefined
         pane.closable = closable
         if (navigator === null) {
           drop(paneId)
-          return
+          return () => {}
         }
         const row = layoutParent(navigator)
-        if (row === null) return
+        if (row === null) return () => {}
         const document = row.ownerDocument
         // The resize edge while it holds the keyboard. A width at which the
         // tree fills the row removes it, and the fullscreen viewport hides it,
@@ -913,7 +913,8 @@ export function filesFace(
         const close = (event: KeyboardEvent): void => {
           if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
             || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-          if (!(event.target instanceof Node) || !row.contains(event.target)) return
+          // A key inside the card itself always belongs to it, wherever the drawing placed it in the row.
+          if (!(event.target instanceof Node) || !(row.contains(event.target) || navigator.contains(event.target))) return
           event.preventDefault()
           pane.toggle?.focus()
           actions.shown(paneId, false)
@@ -931,7 +932,10 @@ export function filesFace(
         }
         navigator.addEventListener('focusin', focusin)
         navigator.addEventListener('focusout', focusout)
-        pane.unobserve = () => {
+        // A later drawing of the same navigator replaces this one's measurement.
+        pane.observers.get(navigator)?.()
+        const unobserve = (): void => {
+          if (pane.observers.get(navigator) === unobserve) pane.observers.delete(navigator)
           observer.disconnect()
           viewport?.removeEventListener('change', measure)
           document.removeEventListener('keydown', close)
@@ -942,6 +946,8 @@ export function filesFace(
           navigator.removeEventListener('focusin', focusin)
           navigator.removeEventListener('focusout', focusout)
         }
+        pane.observers.set(navigator, unobserve)
+        return unobserve
       },
       toggleDrawn(paneId, toggle) {
         if (toggle !== null) {

@@ -5,20 +5,19 @@
  * opens its kind.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { createElement } from 'react'
-import { cleanup, render } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { cleanupMounts, renderNative } from './native-view.client.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import {
   FILES_ID, FILES_KIND, filesDefinition,
-} from '../src/client/definition.tsx'
+} from '../src/client/definition.ts'
 import { zh } from '../src/client/locales.ts'
 
 const t = makeTranslate(zh)
 
-afterEach(cleanup)
+afterEach(() => cleanupMounts())
 
 describe('filesDefinition', () => {
   it('registers under its kind and id and claims no address', () => {
@@ -28,7 +27,7 @@ describe('filesDefinition', () => {
     expect(registry.candidates(sessionFileAddress('s-1', '/work/app/a.ts'))).toEqual([])
   })
 
-  it('offers the guide page one entry at order 10 that opens the files kind', () => {
+  it('offers the guide page one entry at order 10 that opens the files kind', async () => {
     const registry = new SidebarRightTabRegistry(new Context())
     registry.register(filesDefinition(t))
     const [entry, ...rest] = registry.guide()
@@ -38,7 +37,7 @@ describe('filesDefinition', () => {
     expect(entry?.title()).toBe(zh['guide.title'])
     expect(entry?.description?.()).toBe(zh['guide.description'])
     if (entry?.icon === undefined) throw new Error('expected the guide icon')
-    const icon = render(createElement(entry.icon, { size: 26 }))
+    const icon = await renderNative(entry.icon, { size: 26 })
     expect(icon.container.querySelector('svg')?.getAttribute('width')).toBe('26')
   })
 
