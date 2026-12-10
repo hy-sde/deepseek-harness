@@ -21,10 +21,16 @@ export interface NativeMount<Props extends object = Record<string, unknown>> {
   dispose(): Promise<void>
 }
 
+/**
+ * Whether a value is an observable snapshot source rather than a native Atom.
+ * The two capabilities decide: a native Atom exposes `read` and no
+ * `getSnapshot`, while a source may carry any other member beside the pair,
+ * such as the Chat node collections' own `read` reader.
+ */
 function isSource(value: unknown): value is ObservableSnapshot<unknown> {
   if (typeof value !== 'object' || value === null) return false
   return 'getSnapshot' in value && 'subscribe' in value && typeof value.getSnapshot === 'function'
-    && typeof value.subscribe === 'function' && !('read' in value)
+    && typeof value.subscribe === 'function'
 }
 
 /**
