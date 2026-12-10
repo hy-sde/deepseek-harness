@@ -115,9 +115,13 @@ async function bench(snapshot: ChatSnapshot) {
     groups: { register: () => () => {} },
     binding: () => ({ target: () => chat, snapshot: conversation }),
   } as never)
+  // The Chat view reads its grouped conversation state from the standard
+  // `conversation` source; with no ui-conversation plugin here, the bench
+  // supplies that source itself.
   ctx.uiSession.provide({
     hooks: ['conversation'],
-    resolve: () => ({ hooks: { conversation } }),
+    sources: ['conversation'],
+    resolve: () => ({ hooks: { conversation }, sources: { conversation } }),
   })
 
   await runtime.sessions.add({
@@ -125,7 +129,10 @@ async function bench(snapshot: ChatSnapshot) {
     summary: { title: 'S', displayTitle: 'S', cwd: '/w' },
     snapshot: { running: snapshot.legacy.runningCalls.length > 0 },
   })
-  await runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } }).ready
+  // The Session-scoped Chat view renders only for a borrowed Session reference:
+  // renderSlot() without one renders the absent projection (an empty outlet).
+  const reference = runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } })
+  await reference.ready
   const layout = { openDetails: vi.fn(), closeDetails: vi.fn() }
   const openWorkspacePath = vi.fn(async () => ({ ok: true, value: { opened: true } }))
   ctx.provide('layout', layout as never)
@@ -143,11 +150,11 @@ async function bench(snapshot: ChatSnapshot) {
   await runtime.declare(ROOT_CHILDREN)
   await runtime.mount({ inject: [...injectChat], apply: applyChat })
   await runtime.mount({ inject: [...injectTool], apply: applyTool })
-  return { runtime, layout, openWorkspacePath, sidebarRight }
+  return { runtime, layout, openWorkspacePath, sidebarRight, reference }
 }
 
-function mountApp(runtime: SlotTestRuntime) {
-  return runtime.renderSlot('conversation.view', VIEW_OWNER, { only: 'chat' })
+function mountApp(b: Awaited<ReturnType<typeof bench>>) {
+  return b.runtime.renderSlot('conversation.view', VIEW_OWNER, { only: 'chat', session: b.reference })
 }
 
 describe('program sub-calls through the real chat machinery', () => {
@@ -160,7 +167,7 @@ describe('program sub-calls through the real chat machinery', () => {
       running ? [] : [codeResult(10, parent, 'cua_run_code', argsRaw)], [child],
       running ? [runningCode(parent, 'cua_run_code', argsRaw)] : [],
     ))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     expect(findText(view.container, 'Code')).toBeTruthy()
     expect(findText(view.container, 'Select Calculator')).toBeTruthy()
     expect(view.container.querySelector('[data-subcalls] [data-tool="cua"]')).not.toBeNull()
@@ -176,7 +183,7 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(12, parent, 2, 'mystery', { n: 1 }, 'ok'),
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
 
     // Parent row: the code variant with the model-authored description.
     const codeRoot = view.container.querySelector('[data-variant="code"]')
@@ -208,7 +215,7 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(13, parent, 3, 'cordis_undefine', { id: 'dyn-2' }, 'Dynamic package dyn-2 was discarded.'),
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     const nest = view.container.querySelector('[data-subcalls]')!
 
     // Each run-control verb names its act and shows the package id; without the
@@ -224,7 +231,7 @@ describe('program sub-calls through the real chat machinery', () => {
   it('expanding the code row reveals the program body verbatim (shiki-tokenized)', async () => {
     const parent = 'call-64'
     const b = await bench(snapshotWith([codeResult(10, parent)], []))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     // The code row is expandable via the whole summary row (body = the program).
     const toggle = view.container.querySelector('[data-variant="code"] [data-expandable]')
     expect(toggle).not.toBeNull()
@@ -244,7 +251,7 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(11, parent, 1, 'mystery', { n: 1 }, 'Error: boom', true),
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     const nested = view.container.querySelector('[data-subcalls] [data-variant][data-state="error"]')
     expect(nested).not.toBeNull()
   })
@@ -256,7 +263,7 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(12, parent, 2, 'bash', { command: 'ls notes', description: 'List notes' }, 'demo.txt'),
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     click(findText(view.container, 'notes/demo.txt'))
     await vi.waitFor(() => {
       expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt')
@@ -272,7 +279,7 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(21, parent, 1, 'bash', { command: 'ls notes', description: 'List notes' }, 'demo.txt'),
     ]
     const b = await bench(snapshotWith([], subCalls, [runningCode(parent)]))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     const running = view.container.querySelector('[data-variant="code"][data-state="running"]')
     expect(running).not.toBeNull()
     const nest = view.container.querySelector('[data-subcalls]')
@@ -288,7 +295,7 @@ describe('program sub-calls through the real chat machinery', () => {
       turn: 0, step: 0, time: 21_000, subCalls: [],
     }
     const b = await bench(snapshotWith([], [runningSub], [runningCode(parent)]))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     // The nested row derives 'running' from the StartedToolCall shape — the
     // same data-state chrome (row sweep) a native in-flight row wears.
     const nested = view.container.querySelector('[data-subcalls] [data-variant][data-state="running"]')
@@ -305,7 +312,7 @@ describe('program sub-calls through the real chat machinery', () => {
       content: [], isError: false, subCalls: [],
     }
     const b = await bench(snapshotWith([plain], []))
-    const view = mountApp(b.runtime)
+    const view = mountApp(b)
     expect(view.container.querySelector('[data-subcalls]')).toBeNull()
   })
 })

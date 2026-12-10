@@ -5,7 +5,6 @@ import { toolSessionEvents } from './tool-fixtures.client.ts'
 // @vitest-environment jsdom
 /** Tool assembly acceptance through the real ui-conversation host. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -19,6 +18,7 @@ import { SlotTestRuntime, usePinnedBrowserLanguages, stubConfigForm } from '@dee
 import { apply as applyConversation, inject as injectConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { apply as applyTool, inject as injectTool } from '../src/client/apply.ts'
+import { builderComponent, click, settle } from './native.ts'
 
 // The service reads its initial locale from the browser; these specs assert
 // the shipped Chinese copy, so they state the browser they assume.
@@ -27,6 +27,15 @@ usePinnedBrowserLanguages('zh-CN')
 const SID = 's1' as SessionId
 // jsdom omits font loading events used by the resident composer.
 const fonts = Object.getOwnPropertyDescriptor(document, 'fonts')
+const runtimes: SlotTestRuntime[] = []
+
+/** Poll a render-driven result: each attempt first flushes the renderer's own work. */
+async function rendered(assert: () => void): Promise<void> {
+  await vi.waitFor(async () => {
+    await settle()
+    assert()
+  })
+}
 
 /** jsdom has no ResizeObserver; the composer seat publishes its height through one. */
 class ResizeObserverStub {
@@ -35,8 +44,8 @@ class ResizeObserverStub {
   disconnect(): void {}
 }
 
-afterEach(() => {
-  cleanup()
+afterEach(async () => {
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
   vi.unstubAllGlobals()
   if (fonts === undefined) Reflect.deleteProperty(document, 'fonts')
   else Object.defineProperty(document, 'fonts', fonts)
@@ -75,9 +84,8 @@ const bashResult = (seq: number, callId: string, over?: Partial<ToolResultNode>)
 
 /** Test-owned AppFrame role: declares and renders the resident conversation area. */
 type AppRootProps = PropsRenderSlots<'main'>
-function AppRoot({ renderSlot }: AppRootProps) {
-  return <>{renderSlot('main', {}, { entryKey: 'conversation' })}</>
-}
+const AppRoot = builderComponent<AppRootProps>('AppRoot', (h, props) =>
+  props.renderSlot(h, 'main', {}, { entryKey: 'conversation' }))
 
 const LAYOUT_CHILDREN = {
   'main': { kind: 'keyed', scope: 'root' },
@@ -85,6 +93,7 @@ const LAYOUT_CHILDREN = {
 
 async function bench(nodes: ToolResultNode[]) {
   const runtime = await SlotTestRuntime.create()
+  runtimes.push(runtime)
   runtime.ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
   runtime.remote.provideNamespaces({
     session: {
@@ -116,7 +125,7 @@ async function bench(nodes: ToolResultNode[]) {
     },
   })
   await runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } }).ready
-  await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
+  await runtime.root.declare(LAYOUT_CHILDREN, AppRoot as never)
   await runtime.mount({ inject: [...injectConversation], apply: applyConversation }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
   await runtime.mount({ inject: [...injectChat], apply: applyChat })
   await runtime.mount({ inject: [...injectTool], apply: applyTool })
@@ -140,7 +149,8 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
     const panel = view.container.querySelector('[data-testid="todo-panel"]')
     expect(panel).not.toBeNull()
     expect(panel!.textContent).toContain('1 已完成\u2002·\u20021 进行中\u2002·\u20021 待处理')
-    fireEvent.click(panel!.querySelector('button')!)
+    click(panel!.querySelector('button'))
+    await settle()
     expect([...panel!.querySelectorAll('li')].map(li => li.getAttribute('data-status')))
       .toEqual(['completed', 'in_progress', 'pending'])
 
@@ -148,7 +158,7 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
     // clears while the historical row stays in the flow.
     await runtime.flush()
     runtime.sessions.behavior(SID).projections.set('todos', null)
-    await waitFor(() => {
+    await rendered(() => {
       expect(view.container.querySelector('[data-testid="todo-panel"]')).toBeNull()
     })
     expect(view.container.querySelector('[data-tool="todo_write"]')).not.toBeNull()
@@ -171,8 +181,8 @@ describe('terminal card assembly', () => {
     const keyedRow = view.container.querySelector('[data-sample="bash"]')
     const keyed = keyedRow?.parentElement
     expect(keyed?.querySelector('[data-terminal]')).toBeNull()
-    fireEvent.click(keyedRow!)
-    await waitFor(() => {
+    click(keyedRow)
+    await rendered(() => {
       expect(keyed!.querySelector('[data-terminal]')).not.toBeNull()
     })
 
@@ -180,8 +190,8 @@ describe('terminal card assembly', () => {
     const fallback = view.container.querySelector('[data-tool="pwsh"]')
     expect(fallback).not.toBeNull()
     expect(fallback!.querySelector('[data-terminal]')).toBeNull()
-    fireEvent.click(fallback!.querySelector('[data-expandable]')!)
-    await waitFor(() => {
+    click(fallback!.querySelector('[data-expandable]'))
+    await rendered(() => {
       expect(fallback!.querySelector('[data-terminal]')).not.toBeNull()
     })
     await runtime.dispose()
