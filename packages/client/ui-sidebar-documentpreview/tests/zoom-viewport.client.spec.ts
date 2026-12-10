@@ -113,6 +113,18 @@ it('resolves missing and small content to 100 percent', () => {
   expect(fitWidthZoom(200, 100, 24)).toBe(1)
 })
 
+it('stops reporting its size once the pane settles', async () => {
+  const view = await mountNative(ViewportFixture, { props: viewProps(), surface: true })
+  await settle()
+  width = 320
+  resize?.([], {} as ResizeObserver)
+  await settle()
+  const frame = view.container.querySelector('[data-document-zoom-frame]')!
+  const writes = vi.spyOn(frame, 'setAttribute')
+  await settle()
+  expect(writes).not.toHaveBeenCalled()
+})
+
 it('fits the initial pane and allows fixed zoom without resize observation', async () => {
   vi.stubGlobal('ResizeObserver', undefined)
   const view = await mountNative(ViewportFixture, { props: viewProps(), surface: true })
