@@ -1,6 +1,6 @@
 /** Current-session permission preset picker with the same explicit risk gates as the slash popup. */
-import { Command, UiSchema } from '@effect/ui'
-import { Effect, Schema } from 'effect'
+import { Command, Mount, UiSchema } from '@effect/ui'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
 import { atomRead } from '@deepseek-ai/dsh-client-store'
 import {
@@ -44,6 +44,7 @@ const SelectMessage = UiSchema.TaggedEnum({
   CancelConfirmation: {},
   Confirm: { id: Schema.String },
   Settled: { preset: Schema.String },
+  Revoked: {},
 })
 
 const SubmitCommand = Command.make('PermissionSelect.submit', {
@@ -56,6 +57,22 @@ const SubmitCommand = Command.make('PermissionSelect.submit', {
 }, ({ preset, select }) => Effect.promise(() => select(preset).catch(() => false)).pipe(
   Effect.map(() => SelectMessage.Settled({ preset })),
 ))
+
+/**
+ * Report the picker's own lock changing, which reaches no message of its own:
+ * a lock that arrives while the menu or a risk confirmation is open withdraws both.
+ */
+const WatchLock = Mount.makeStream('PermissionSelect.lock', {
+  args: Schema.Struct({ locked: Schema.Boolean }),
+}, (_node: HTMLElement, initial: { readonly locked: boolean }, changes: Stream.Stream<{ readonly locked: boolean }>) =>
+  Stream.callback<typeof SelectMessage.Type>(queue => Effect.gen(function*() {
+    let current = initial
+    yield* Stream.runForEach(changes, next => Effect.sync(() => {
+      if (next.locked === current.locked) return
+      current = next
+      Queue.offerUnsafe(queue, SelectMessage.Revoked())
+    }))
+  })))
 
 const PERMISSION_GLYPHS = new Set<string>(['read-only', 'workspace-write', FULL_ACCESS, AUTO_REVIEW])
 
@@ -101,8 +118,16 @@ export const PermissionSelect = Html.component({
   }),
   message: SelectMessage,
   reads: {
-    selection: { owner: SelectionRead, select: (_model, props) => props.keyedSources.projection('permissions') },
-    catalog: { owner: CatalogRead, select: (_model, props) => props.sources.permissionCatalog },
+    selection: {
+      owner: SelectionRead,
+      select: (_model, props) => props.keyedSources.projection('permissions'),
+      onChange: () => SelectMessage.Revoked(),
+    },
+    catalog: {
+      owner: CatalogRead,
+      select: (_model, props) => props.sources.permissionCatalog,
+      onChange: () => SelectMessage.Revoked(),
+    },
   },
 }).make({
   init: () => ({ pick: null, open: false, confirmation: null, acknowledged: false }),
@@ -110,6 +135,11 @@ export const PermissionSelect = Html.component({
     const selection = $.reads.selection
     const catalog = $.reads.catalog.value
     const active = !$.props.locked && selection !== undefined && catalog !== null
+    if (message._tag === 'Revoked') {
+      const offered = catalog !== null
+        && ($.model.confirmation === null || catalog.options.some(option => option.value === $.model.confirmation))
+      return active && offered ? $.model : $.evolve({ open: false, acknowledged: false, confirmation: null })
+    }
     if (message._tag === 'Toggle') return active ? $.evolve({ open: !$.model.open }) : $.evolve({ open: false })
     if (message._tag === 'Close') return $.evolve({ open: false })
     if (message._tag === 'Acknowledged') return $.evolve({ acknowledged: message.checked })
@@ -156,6 +186,7 @@ export const PermissionSelect = Html.component({
     const confirmationEnable = confirmation === AUTO_REVIEW ? t('auto.confirm.enable') : t('confirm.enable')
     const triggerGlyph = permissionGlyph(h, currentValue, 'trigger')
     return h.div.children(
+      h.span.key('lock').style({ display: 'contents' }).onMount(WatchLock({ locked })),
       Menu(h, {
         props: {
           open: model.open && !locked,

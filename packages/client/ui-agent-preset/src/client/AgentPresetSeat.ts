@@ -55,9 +55,11 @@ const Sessions = atomRead('AgentPresetSeat.sessions', (value: SessionListState) 
 const SeatMessage = UiSchema.TaggedEnum({
   Toggle: {},
   Close: {},
+  Dismissed: {},
   Select: { id: Schema.String },
   Refused: { error: componentProps<RefusalError>() },
   RefusalCleared: {},
+  RefusalDismissed: { error: componentProps<RefusalError>() },
   IntroduceStart: { label: Schema.String },
   IntroduceEnd: {},
   Introduced: {},
@@ -82,6 +84,23 @@ const WatchRefusal = Mount.makeStream('AgentPresetSeat.refusal', {
     }
   }))
 })))
+
+/**
+ * Report the roster the menu was opened over changing: a Developer tools
+ * toggle or a roster refresh retires the open menu instead of leaving it.
+ */
+const WatchSources = Mount.makeStream('AgentPresetSeat.sources', {
+  args: Schema.Struct({ developerTools: Schema.Boolean, optionCount: Schema.Number }),
+}, (_node: HTMLElement, initial: { readonly developerTools: boolean; readonly optionCount: number },
+  changes: Stream.Stream<{ readonly developerTools: boolean; readonly optionCount: number }>) =>
+  Stream.callback<typeof SeatMessage.Type>(queue => Effect.gen(function*() {
+    let current = initial
+    yield* Stream.runForEach(changes, next => Effect.sync(() => {
+      if (next.developerTools === current.developerTools && next.optionCount === current.optionCount) return
+      current = next
+      Queue.offerUnsafe(queue, SeatMessage.Dismissed())
+    }))
+  })))
 
 const Introduce = Mount.makeStream('AgentPresetSeat.introduce', {
   args: Schema.Struct({ introduce: Schema.Boolean, ready: Schema.Boolean, label: Schema.String }),
@@ -136,6 +155,7 @@ export const AgentPresetSeat = Html.component({
     const { t } = $.props
     if (message._tag === 'Toggle') return $.evolve({ open: !$.model.open })
     if (message._tag === 'Close') return $.evolve({ open: false })
+    if (message._tag === 'Dismissed') return $.evolve({ open: false })
     if (message._tag === 'Select') {
       void $.props.select(message.id)
       return $.evolve({ open: false })
@@ -144,6 +164,10 @@ export const AgentPresetSeat = Html.component({
       return $.evolve({ toast: { seq: ($.model.toast?.seq ?? 0) + 1, error: message.error } })
     }
     if (message._tag === 'RefusalCleared') return $.evolve({ toast: null })
+    if (message._tag === 'RefusalDismissed') {
+      $.props.dismissRefusal(message.error)
+      return $.evolve({ toast: null })
+    }
     if (message._tag === 'IntroduceStart') return $.evolve({ introducing: true, introText: message.label })
     if (message._tag === 'IntroduceEnd') {
       $.props.introduced()
@@ -181,6 +205,8 @@ export const AgentPresetSeat = Html.component({
     if (!main) return h.span.attr('hidden', '')
     return h.div.children(
       h.span.key('watch-refusal').style({ display: 'contents' }).onMount(WatchRefusal({ error: state.error })),
+      h.span.key('watch-sources').style({ display: 'contents' })
+        .onMount(WatchSources({ developerTools, optionCount: options.length })),
       h.span.key('introduce').style({ display: 'contents' }).onMount(Introduce({ introduce: state.introduce, ready, label })),
       ready && Menu(h, {
         props: {
@@ -226,7 +252,7 @@ export const AgentPresetSeat = Html.component({
           anchor: typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-composer-card]'),
         },
         slots: { icon: IconWarningOutlineRegular(h, {}) },
-        onEmit: { Done: () => SeatMessage.RefusalCleared() },
+        onEmit: { Done: () => SeatMessage.RefusalDismissed({ error: toast.error }) },
       }),
     ).onMount(Load({ load: h.props.load }))
   },

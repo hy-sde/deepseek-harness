@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   PermissionCatalog, PermissionSelection,
 } from '@deepseek-ai/dsh-permission-presets/client'
 import {
   PermissionSelect, type PermissionSelectProps,
-} from '../src/client/PermissionSelect.tsx'
+} from '../src/client/PermissionSelect.ts'
 import type { PermissionCatalogState } from '../src/client/catalog.ts'
 import { accessZh } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+const mounts: ComponentMount[] = []
+afterEach(async () => {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
+})
 
 const CATALOG: PermissionCatalog = {
   defaultPreset: 'read-only', defaultOptions: [{ value: 'read-only', name: 'read-only' }, { value: 'workspace-write', name: 'workspace-write' }, { value: 'danger-full-access', name: 'danger-full-access' }],
@@ -30,48 +34,98 @@ const CATALOG: PermissionCatalog = {
 
 const t: PermissionSelectProps['t'] = makeTranslate(accessZh)
 
-function setup(options: {
+/** Let the renderer flush the messages a store write or a click queued. */
+async function flush(): Promise<void> {
+  for (let turn = 0; turn < 4; turn++) await settle()
+}
+
+function menuItems(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+}
+
+function menuItemTexts(): string[] {
+  return menuItems().map(item => item.textContent ?? '')
+}
+
+/** Press the menu row whose own copy contains the given text, before the submit settles. */
+function pick(text: string): void {
+  const item = menuItems().find(candidate => (candidate.textContent ?? '').includes(text))
+  if (item === undefined) throw new Error(`no menu item reading ${text}`)
+  item.click()
+}
+
+/** Press a menu row and let the renderer flush the press. */
+async function choose(text: string): Promise<void> {
+  pick(text)
+  await flush()
+}
+
+function checkbox(): HTMLInputElement {
+  const found = document.querySelector<HTMLInputElement>('input[type="checkbox"]')
+  if (found === null) throw new Error('no acknowledgement checkbox')
+  return found
+}
+
+function button(label: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find(candidate => candidate.textContent?.trim() === label)
+  if (found === undefined) throw new Error(`no button labelled ${label}`)
+  return found
+}
+
+function dialog(title: string): HTMLElement | null {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')]
+    .find(candidate => candidate.getAttribute('aria-label') === title)
+  return found ?? null
+}
+
+function pointerDown(target: EventTarget): void {
+  target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+}
+
+async function setup(options: {
   selection?: PermissionSelection | undefined
   catalog?: PermissionCatalog | null
   locked?: boolean
   select?: (preset: string) => Promise<boolean>
 } = {}) {
-  const selection = createSnapshotStore<{ value: PermissionSelection | undefined }>({
-    value: 'selection' in options ? options.selection : { currentValue: 'workspace-write' },
-  })
+  const selection = createSnapshotStore<PermissionSelection | undefined>(
+    'selection' in options ? options.selection : { currentValue: 'workspace-write' },
+  )
   const catalog = createSnapshotStore<PermissionCatalogState>({
     value: options.catalog === undefined ? CATALOG : options.catalog,
   })
-  const useProjection = (_key: string, selector?: (value: unknown) => unknown) =>
-    bindSnapshotSelector(selection)(state => (selector ?? (value => value))(state.value))
   const select = vi.fn(options.select ?? (() => Promise.resolve(true)))
   const props = {
     locked: options.locked ?? false,
-    useProjection,
-    usePermissionCatalog: bindSnapshotSelector(catalog),
+    sources: { permissionCatalog: catalog },
+    keyedSources: { projection: () => selection },
     select,
     t,
   } as unknown as PermissionSelectProps
-  const view = render(<PermissionSelect {...props} />)
-  return { catalog, props, select, selection, view }
-}
-
-function trigger(): HTMLButtonElement {
-  return screen.getByRole('button', { name: /^访问模式/ }) as HTMLButtonElement
+  const mount = await mountComponent(PermissionSelect as never, props as never)
+  mounts.push(mount)
+  await flush()
+  const trigger = (): HTMLButtonElement => {
+    const found = mount.container.querySelector<HTMLButtonElement>('button')
+    if (found === null) throw new Error('the picker rendered no trigger')
+    return found
+  }
+  return { catalog, mount, props, select, selection, trigger }
 }
 
 describe('PermissionSelect', () => {
-  it('renders only when both the Session selection and process catalog exist', () => {
-    const missingSelection = setup({ selection: undefined })
-    expect(missingSelection.view.container.innerHTML).toBe('')
-    cleanup()
-    const missingCatalog = setup({ catalog: null })
-    expect(missingCatalog.view.container.innerHTML).toBe('')
+  it('renders only when both the Session selection and process catalog exist', async () => {
+    const missingSelection = await setup({ selection: undefined })
+    expect(missingSelection.mount.container.querySelector('button')).toBeNull()
+
+    const missingCatalog = await setup({ catalog: null })
+    expect(missingCatalog.mount.container.querySelector('button')).toBeNull()
   })
 
   it('renders process options and submits an ordinary choice optimistically', async () => {
     const submitted = Promise.withResolvers<boolean>()
-    const { select } = setup({
+    const { select, trigger } = await setup({
       selection: { currentValue: 'read-only' },
       select: () => submitted.promise,
     })
@@ -79,20 +133,20 @@ describe('PermissionSelect', () => {
     expect([...trigger().querySelectorAll('svg')]
       .every(icon => icon.closest('[aria-hidden="true"]') !== null)).toBe(true)
 
-    fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查EXP'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内修改' }))
+    trigger().click()
+    await flush()
+    expect(menuItemTexts()).toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查EXP'])
+    await choose('工作区内修改')
 
     expect(select).toHaveBeenCalledExactlyOnceWith('workspace-write')
     expect(trigger().textContent).toBe('工作区内修改')
     expect(trigger().disabled).toBe(true)
     submitted.resolve(true)
-    await act(async () => { await submitted.promise })
+    await flush()
     expect(trigger().disabled).toBe(false)
   })
 
-  it('preserves host labels and ignores the already-current row', () => {
+  it('preserves host labels and ignores the already-current row', async () => {
     const catalog: PermissionCatalog = {
       defaultPreset: 'read-only', defaultOptions: [{ value: 'read-only', name: 'read-only' }, { value: 'workspace-write', name: 'workspace-write' }, { value: 'danger-full-access', name: 'danger-full-access' }],
       options: [
@@ -102,62 +156,72 @@ describe('PermissionSelect', () => {
         { value: '__proto__', name: '__proto__' },
       ],
     }
-    const { select } = setup({ catalog })
+    const { select, trigger } = await setup({ catalog })
     expect(trigger().textContent).toBe('Project Files')
-    fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['Project Files', 'Operator Mode', 'Custom Mode', '__proto__'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Files' }))
+    trigger().click()
+    await flush()
+    expect(menuItemTexts()).toEqual(['Project Files', 'Operator Mode', 'Custom Mode', '__proto__'])
+    await choose('Project Files')
     expect(select).not.toHaveBeenCalled()
   })
 
-  it('closes an open menu on an outside pointer', () => {
-    setup()
-    fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
-    fireEvent.pointerDown(document.body)
-    expect(screen.queryByRole('menuitem')).toBeNull()
+  it('closes an open menu on an outside pointer', async () => {
+    const { trigger } = await setup()
+    trigger().click()
+    await flush()
+    expect(menuItems()).toHaveLength(4)
+    pointerDown(document.body)
+    await flush()
+    expect(menuItems()).toHaveLength(0)
   })
 
   it('requires and resets explicit acknowledgement for Full access', async () => {
-    const { select } = setup()
-    const open = () => {
-      fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: '完全权限' }))
+    const { select, trigger } = await setup()
+    const open = async () => {
+      trigger().click()
+      await flush()
+      await choose('完全权限')
     }
-    open()
-    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用完全权限' })
-    expect(enable.disabled).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }))
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    await open()
+    expect(button('启用完全权限').disabled).toBe(true)
+    checkbox().click()
+    await flush()
+    button('取消').click()
+    await flush()
     expect(select).not.toHaveBeenCalled()
 
-    open()
-    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '启用完全权限' }))
+    await open()
+    expect(checkbox().checked).toBe(false)
+    checkbox().click()
+    await flush()
+    button('启用完全权限').click()
+    await flush()
     expect(select).toHaveBeenCalledExactlyOnceWith('danger-full-access')
-    await act(async () => {})
   })
 
   it('marks Auto experimental and uses the current-session risk copy', async () => {
-    const { select, selection } = setup()
-    fireEvent.click(trigger())
-    const autoOption = screen.getByRole('menuitem', { name: '自动审查 EXP' })
+    const { select, selection, trigger } = await setup()
+    trigger().click()
+    await flush()
+    const autoOption = menuItems().find(item => (item.textContent ?? '').includes('自动审查'))
+    if (autoOption === undefined) throw new Error('no Auto row')
     const autoGlyph = autoOption.querySelector('svg[aria-hidden="true"]')
     expect(autoGlyph).not.toBeNull()
-    expect(autoGlyph!.innerHTML)
-      .not.toBe(screen.getByRole('menuitem', { name: '完全权限' }).querySelector('svg')!.innerHTML)
-    fireEvent.click(autoOption)
+    const fullAccessOption = menuItems().find(item => (item.textContent ?? '').includes('完全权限'))!
+    expect(autoGlyph!.innerHTML).not.toBe(fullAccessOption.querySelector('svg')!.innerHTML)
+    await choose('自动审查')
 
-    const dialog = screen.getByRole('dialog', { name: '确认启用自动审查（实验）？' })
-    expect(dialog.textContent).toContain('不使用沙箱')
-    expect(dialog.textContent).toContain('误放行或误拒绝')
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已了解这些风险，并愿意继续' }))
-    fireEvent.click(screen.getByRole('button', { name: '启用自动审查' }))
+    const autoDialog = dialog('确认启用自动审查（实验）？')
+    expect(autoDialog).not.toBeNull()
+    expect(autoDialog!.textContent).toContain('不使用沙箱')
+    expect(autoDialog!.textContent).toContain('误放行或误拒绝')
+    checkbox().click()
+    await flush()
+    button('启用自动审查').click()
+    await flush()
     expect(select).toHaveBeenCalledExactlyOnceWith('auto')
-    act(() => { selection.set({ value: { currentValue: 'auto' } }) })
-    await act(async () => {})
+    selection.set({ currentValue: 'auto' })
+    await flush()
 
     expect(trigger().getAttribute('aria-label')).toBe('访问模式，当前：自动审查')
     expect(trigger().textContent).toBe('自动审查')
@@ -165,77 +229,149 @@ describe('PermissionSelect', () => {
     expect(trigger().getAttribute('title')).toBe('无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。')
   })
 
-  it('revokes open UI when locked or either source disappears', () => {
-    const locked = setup()
-    fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: '完全权限' }))
-    locked.view.rerender(<PermissionSelect {...locked.props} locked />)
-    expect(screen.queryByRole('dialog')).toBeNull()
+  it('revokes the open menu and the acknowledgement when the picker locks', async () => {
+    const { mount, props, trigger } = await setup()
+    trigger().click()
+    await flush()
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+    mount.setProps({ ...props, locked: true } as never)
+    await flush()
     expect(trigger().disabled).toBe(true)
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(menuItems()).toHaveLength(0)
 
-    cleanup()
-    const vanished = setup()
-    fireEvent.click(trigger())
-    act(() => { vanished.catalog.set({ value: null }) })
-    expect(vanished.view.container.innerHTML).toBe('')
+    // Unlocking leaves it closed: the lock cleared the transient state, so a
+    // later unlock cannot resurrect the menu.
+    mount.setProps({ ...props, locked: false } as never)
+    await flush()
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(menuItems()).toHaveLength(0)
 
-    cleanup()
-    const missingSelection = setup()
-    fireEvent.click(trigger())
-    act(() => { missingSelection.selection.set({ value: undefined }) })
-    expect(missingSelection.view.container.innerHTML).toBe('')
+    trigger().click()
+    await flush()
+    await choose('完全权限')
+    expect(dialog('确认启用完全权限？')).not.toBeNull()
+    checkbox().click()
+    await flush()
+    mount.setProps({ ...props, locked: true } as never)
+    await flush()
+    expect(dialog('确认启用完全权限？')).toBeNull()
+
+    mount.setProps({ ...props, locked: false } as never)
+    await flush()
+    expect(dialog('确认启用完全权限？')).toBeNull()
+    trigger().click()
+    await flush()
+    await choose('完全权限')
+    expect(checkbox().checked).toBe(false)
   })
 
-  it('revokes Auto confirmation and its optimistic label when the catalog withdraws it', async () => {
-    const submitted = Promise.withResolvers<boolean>()
-    const { catalog, select, selection } = setup({ select: () => submitted.promise })
+  it('drops the picker when either source disappears and keeps its menu closed when they return', async () => {
+    const vanished = await setup()
+    vanished.trigger().click()
+    await flush()
+    vanished.catalog.set({ value: null })
+    await flush()
+    expect(vanished.mount.container.querySelector('button')).toBeNull()
+    vanished.catalog.set({ value: CATALOG })
+    await flush()
+    expect(vanished.trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(menuItems()).toHaveLength(0)
+
+    const missingSelection = await setup()
+    missingSelection.trigger().click()
+    await flush()
+    await choose('完全权限')
+    expect(dialog('确认启用完全权限？')).not.toBeNull()
+    missingSelection.selection.set(undefined)
+    await flush()
+    expect(missingSelection.mount.container.querySelector('button')).toBeNull()
+    missingSelection.selection.set({ currentValue: 'workspace-write' })
+    await flush()
+    expect(dialog('确认启用完全权限？')).toBeNull()
+    expect(menuItems()).toHaveLength(0)
+  })
+
+  it('withdraws the Auto row when the catalog drops it', async () => {
+    const { catalog, select, trigger } = await setup()
     const withoutAuto = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'auto') }
-    const chooseAuto = () => {
-      fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: '自动审查 EXP' }))
-    }
-    try {
-      chooseAuto()
-      fireEvent.click(screen.getByRole('checkbox'))
-      act(() => { catalog.set({ value: withoutAuto }) })
-      expect(screen.queryByRole('dialog')).toBeNull()
-      expect(select).not.toHaveBeenCalled()
-      expect(trigger().disabled).toBe(false)
+    trigger().click()
+    await flush()
+    expect(menuItemTexts()).toContain('自动审查EXP')
+    catalog.set({ value: withoutAuto })
+    await flush()
+    expect(menuItemTexts()).toEqual(['仅可查看', '工作区内修改', '完全权限'])
+    expect(select).not.toHaveBeenCalled()
+  })
 
-      act(() => { catalog.set({ value: CATALOG }) })
-      expect(screen.queryByRole('dialog')).toBeNull()
-      chooseAuto()
-      expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
-      fireEvent.click(screen.getByRole('checkbox'))
-      fireEvent.click(screen.getByRole('button', { name: '启用自动审查' }))
-      expect(select).toHaveBeenCalledExactlyOnceWith('auto')
-      expect(trigger().textContent).toBe('自动审查')
+  it('revokes a pending Auto confirmation when the catalog withdraws it', async () => {
+    const { catalog, select, trigger } = await setup()
+    const withoutAuto = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'auto') }
+    trigger().click()
+    await flush()
+    await choose('自动审查')
+    checkbox().click()
+    await flush()
+    expect(checkbox().checked).toBe(true)
 
-      act(() => {
-        selection.set({ value: { currentValue: 'danger-full-access' } })
-        catalog.set({ value: withoutAuto })
-      })
-      expect(trigger().textContent).toBe('完全权限')
-      expect(trigger().disabled).toBe(true)
-    } finally {
-      submitted.resolve(false)
-      await act(async () => { await submitted.promise })
-    }
+    catalog.set({ value: withoutAuto })
+    await flush()
+    expect(dialog('确认启用自动审查（实验）？')).toBeNull()
+    expect(select).not.toHaveBeenCalled()
+    expect(trigger().disabled).toBe(false)
+
+    // The catalog cannot bring the withdrawn risk gate back, and the
+    // acknowledgement it cleared stays cleared.
+    catalog.set({ value: CATALOG })
+    await flush()
+    expect(dialog('确认启用自动审查（实验）？')).toBeNull()
+    trigger().click()
+    await flush()
+    await choose('自动审查')
+    expect(checkbox().checked).toBe(false)
+  })
+
+  it('shows the settled value and stays busy while a submitted Auto pick is pending', async () => {
+    const submitted = Promise.withResolvers<boolean>()
+    const { catalog, select, selection, trigger } = await setup({ select: () => submitted.promise })
+    const withoutAuto = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'auto') }
+    trigger().click()
+    await flush()
+    await choose('自动审查')
+    checkbox().click()
+    await flush()
+    button('启用自动审查').click()
+    await flush()
+    expect(select).toHaveBeenCalledExactlyOnceWith('auto')
+    expect(trigger().textContent).toBe('自动审查')
+
+    selection.set({ currentValue: 'danger-full-access' })
+    catalog.set({ value: withoutAuto })
+    await flush()
+    expect(trigger().textContent).toBe('完全权限')
+    expect(trigger().disabled).toBe(true)
+    submitted.resolve(false)
+    await flush()
     expect(trigger().disabled).toBe(false)
   })
 
   it('falls back to an unknown current value and clears a rejected optimistic choice', async () => {
-    const select = vi.fn(() => Promise.reject(new Error('rejected')))
-    const { selection } = setup({ selection: { currentValue: 'custom' }, select })
+    const submitted = Promise.withResolvers<boolean>()
+    const select = vi.fn(() => submitted.promise)
+    const { selection, trigger } = await setup({ selection: { currentValue: 'custom' }, select })
     expect(trigger().textContent).toBe('Custom')
     expect(trigger().querySelectorAll('svg')).toHaveLength(1)
 
-    fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内修改' }))
+    trigger().click()
+    await flush()
+    pick('工作区内修改')
+    await flush()
     expect(trigger().textContent).toBe('工作区内修改')
-    await act(async () => {})
+    submitted.reject(new Error('rejected'))
+    await flush()
     expect(trigger().textContent).toBe('Custom')
-    act(() => { selection.set({ value: { currentValue: 'workspace-write' } }) })
+    selection.set({ currentValue: 'workspace-write' })
+    await flush()
     expect(trigger().textContent).toBe('工作区内修改')
   })
 })
