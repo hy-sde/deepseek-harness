@@ -15,9 +15,10 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { Html } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import { GuideBody } from '../src/client/tabs/guide/GuideBody.ts'
-import type { SidebarRightGuideBox } from '../src/client/tab-registry.ts'
+import type { SidebarRightGuideBox, SidebarRightGuideIcon } from '../src/client/tab-registry.ts'
 import type { SidebarRightGuideActionsOwnerProps, SidebarRightTabInfo } from '../src/client/contract/slots.ts'
 import { en } from '../src/client/locales.ts'
 import css from '../src/client/tabs/guide/GuideBody.module.css'
@@ -39,8 +40,8 @@ const SESSION = 's-guide' as SessionId
 const TAB = { id: 'tab-1' as TabId, kind: 'guide', contentId: 'sidebar://guide', title: 'Start' }
 
 // The body reads its entry glyphs as native drawings, so the marker rides the element it builds.
-const Glyph = (h: Html.H<never>, input: { readonly props?: { readonly size?: number } }): Html.Content<never> =>
-  h.span.attr('data-guide-glyph', String(input.props?.size ?? '')).children() as Html.Content<never>
+const Glyph: SidebarRightGuideIcon = <Msg>(h: Html.H<Msg>, input: { readonly props: { readonly size?: number } }): View.Content<Msg> =>
+  h.span.attr('data-guide-glyph', String(input.props.size ?? '')).children() as View.Content<Msg>
 
 /** One entry capsule as the registry lists it. */
 function box(kind: string, order: number, icon?: SidebarRightGuideBox['icon'], description?: string): SidebarRightGuideBox {
@@ -59,7 +60,7 @@ function box(kind: string, order: number, icon?: SidebarRightGuideBox['icon'], d
  */
 async function mountGuide(
   entries: readonly SidebarRightGuideBox[],
-  custom?: (key: string, h: Html.H<never>) => Html.Content<never> | undefined,
+  custom?: (key: string, h: Html.H<never>) => View.Content<never> | undefined,
   shortcuts: readonly ShortcutCatalogEntry[] = [], unpinned: readonly string[] = [], actions = false,
 ) {
   const guideEntries = createSnapshotStore<readonly SidebarRightGuideBox[]>(entries)
@@ -84,12 +85,12 @@ async function mountGuide(
       actionsOwner = owner as SidebarRightGuideActionsOwnerProps
       return h.button.attr('type', 'button').attr('role', 'menuitem')
         .on('click', () => { actionsOwner?.onDismiss(); return undefined })
-        .children('Guide action') as Html.Content<never>
+        .children('Guide action') as View.Content<never>
     }
-    return ((options?.entryKey === undefined ? undefined : custom?.(options.entryKey, h)) ?? options?.fallback) as Html.Content<never>
+    return ((options?.entryKey === undefined ? undefined : custom?.(options.entryKey, h)) ?? options?.fallback) as View.Content<never>
   })
   const renderSlotChain = vi.fn((_h: Html.H<never>, _seat: string, _owner: unknown, options?: { fallback?: unknown }) =>
-    options?.fallback as Html.Content<never>)
+    options?.fallback as View.Content<never>)
   const props = {
     sessionId: SESSION,
     sources: {
@@ -252,8 +253,8 @@ describe('GuideBody', () => {
 })
 
 it('dispatches custom guide content by active provider identity and retains the fallback for other entries', async () => {
-  const custom = (key: string, h: Html.H<never>): Html.Content<never> | undefined =>
-    key === 'extension/terminal' ? h.button.children('Choose a shell') as Html.Content<never> : undefined
+  const custom = (key: string, h: Html.H<never>): View.Content<never> | undefined =>
+    key === 'extension/terminal' ? h.button.children('Choose a shell') as View.Content<never> : undefined
   const terminal = { ...box('terminal', 20), providerId: 'extension/terminal' }
   const h = await mountGuide([box('files', 10), terminal], custom)
   expect(h.view.getByText('Choose a shell')).toBeDefined()

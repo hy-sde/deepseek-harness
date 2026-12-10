@@ -68,13 +68,13 @@ describe('projectTabInfo', () => {
     const tabId = h.open()
     const context = h.context(tabId)
     const layout = h.instance.getSnapshot().bySession[SESSION]!.layout
-    const pane = getPane(layout, Object.keys(layout.nodes).find(id => layout.nodes[id]?.kind === 'pane') as PaneId)
+    const pane = getPane(layout, Object.keys(layout.nodes).find((id: string) => (layout.nodes as Readonly<Record<string, { readonly kind?: string }>>)[id]?.kind === 'pane') as PaneId)
     expect(projectTabInfo(context)?.panel).toEqual({ id: pane.id, isFloating: false })
     h.instance.actions.setExpanded(SESSION, false)
     h.sync()
     expect(projectTabInfo(context)?.sidebar.expanded).toBe(false)
     expect(projectTabInfo(context)?.tab.visible).toBe(false)
-    const shortcut = { id: 'page.refresh' as never, label: 'Refresh', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['R'] }
+    const shortcut = { id: 'page.refresh' as never, label: 'Refresh', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['R'], aria: 'R' }
     expect(projectTabInfo(h.context(tabId, { shortcuts: [shortcut] }))?.tab.refreshShortcut?.keys).toEqual(['R'])
   })
 
