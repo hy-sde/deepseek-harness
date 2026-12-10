@@ -3,6 +3,8 @@ import { SHIPPED_LOCALE_IDS } from '../../../../scripts/shipped-locales.ts'
  * Language row registration, snapshot projection into the row store, and
  * recovery after an HMR collapse of the declaring entry. */
 import { Context } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -47,11 +49,18 @@ async function bench(preference?: string) {
   }
 }
 
+/** Native stand-in for the settings shell: declares the General item slot and renders nothing. */
+const StubFrame = Html.component({
+  name: 'LocaleApplyStubFrame',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 /** Stand in for the settings shell: declare the General item slot from root. */
 function declareItems(slots: SlotRegistry): () => void {
   return slots.register(
     { name: 'root', children: { [SLOT]: { kind: 'list', scope: 'root' } } } as never,
-    () => null,
+    StubFrame,
   )
 }
 

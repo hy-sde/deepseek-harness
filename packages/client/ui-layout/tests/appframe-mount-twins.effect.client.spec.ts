@@ -19,7 +19,7 @@ function stubHost(component: unknown, props: Record<string, unknown>): EffectHos
   const entry: { component: unknown; options: Record<string, never> } = { component, options: {} }
   return {
     entries: () => [entry],
-    rootBinding: () => ({ key: undefined, hooks: {}, keyedHooks: {}, props }),
+    rootBinding: () => ({ key: undefined, sources: {}, keyedSources: {}, props }),
     localeSeat: () => undefined,
     storeSnapshotOf: () => undefined,
   }
