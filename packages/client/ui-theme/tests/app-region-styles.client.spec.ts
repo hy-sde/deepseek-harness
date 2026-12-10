@@ -34,9 +34,6 @@ const WINDOWS_CAPTION_SELECTOR = ':global([data-windows-titlebar]) .frame::befor
 /** The mark a chrome row puts on the element that owns its drag. */
 const DRAG_MARK = 'data-window-drag'
 
-/** The mark attribute, without swallowing the recall mark that starts the same way. */
-const DRAG_MARK_PATTERN = /data-window-drag(?![\w-])/
-
 /** Workspace root of the package tree, so the manifest can name files outside this package. */
 const PACKAGES_DIR = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -127,53 +124,198 @@ function dragOwners(): { file: string; selectors: string[] }[] {
     .sort((left, right) => left.file.localeCompare(right.file))
 }
 
-/**
- * Opening tags of one TSX file. Braces and quoted strings are kept whole, so a
- * `>` inside a prop expression or an attribute value does not end the tag.
- * @param source - TSX file text.
- * @returns each opening tag's text, in source order.
- */
-function openingTags(source: string): string[] {
-  const tags: string[] = []
-  let index = 0
-  while (index < source.length) {
-    const open = source.indexOf('<', index)
-    if (open === -1) break
-    if (!/[A-Za-z]/.test(source[open + 1] ?? '')) {
-      index = open + 1
-      continue
-    }
-    let depth = 0
-    let quote: string | undefined
-    let end = open + 1
-    for (; end < source.length; end += 1) {
-      const character = source[end]!
-      if (quote !== undefined) {
-        if (character === quote) quote = undefined
-        continue
-      }
-      if (character === '"' || character === "'" || character === '`') {
-        quote = character
-        continue
-      }
-      if (character === '{') depth += 1
-      else if (character === '}') depth -= 1
-      else if (character === '>' && depth === 0) break
-    }
-    tags.push(source.slice(open, end + 1))
-    index = end + 1
-  }
-  return tags
+/** One `.name(args)` call of a markup builder chain, with the offsets that bound it. */
+interface ChainCall {
+  /** Method name, such as `class` or `attr`. */
+  readonly name: string
+  /** Argument text between the call's parentheses. */
+  readonly args: string
+  /** Offset of the dot before the method name. */
+  readonly start: number
+  /** Offset of the call's closing parenthesis. */
+  readonly end: number
+}
+
+/** What one builder chain puts on the element it builds. */
+interface MarkedChain {
+  /** Class tokens the chain's own `class(...)` calls add, in source order. */
+  readonly classes: readonly string[]
 }
 
 /**
- * Whether a JSX tag references a manifest row's class, as `css.<row>`.
- * @param tag - one opening tag's text.
- * @param row - the manifest row.
- * @returns true when the tag names the row's class through any local alias.
+ * The call each bracket of a module pairs with. Strings, template literals
+ * (interpolations included) and comments are skipped, so a bracket inside one
+ * pairs nothing and a chain's calls are bounded by their own parentheses.
+ * @param source - module text.
+ * @returns both directions of every matched pair, keyed by offset.
  */
-function referencesRow(tag: string, row: ChromeRow): boolean {
-  return new RegExp(`[\\w$]+\\.${row.selector.slice(1)}\\b`).test(tag)
+function bracketPairs(source: string): ReadonlyMap<number, number> {
+  const pairs = new Map<number, number>()
+  // One bracket stack per code region; `${` opens a region inside a template,
+  // whose closing `}` has no bracket of its own to pair with.
+  const regions: (number[] | 'template')[] = [[]]
+  let index = 0
+  while (index < source.length) {
+    const region = regions[regions.length - 1]!
+    const character = source[index]!
+    if (region === 'template') {
+      if (character === '\\') index += 2
+      else if (character === '`') {
+        regions.pop()
+        index += 1
+      } else if (character === '$' && source[index + 1] === '{') {
+        regions.push([])
+        index += 2
+      } else index += 1
+      continue
+    }
+    if (character === '/' && source[index + 1] === '/') {
+      const newline = source.indexOf('\n', index)
+      index = newline === -1 ? source.length : newline + 1
+      continue
+    }
+    if (character === '/' && source[index + 1] === '*') {
+      const close = source.indexOf('*/', index + 2)
+      index = close === -1 ? source.length : close + 2
+      continue
+    }
+    if (character === '"' || character === "'") {
+      index += 1
+      while (index < source.length && source[index] !== character) index += source[index] === '\\' ? 2 : 1
+      index += 1
+      continue
+    }
+    if (character === '`') {
+      regions.push('template')
+      index += 1
+      continue
+    }
+    if (character === '(' || character === '[' || character === '{') {
+      region.push(index)
+      index += 1
+      continue
+    }
+    if (character === ')' || character === ']' || character === '}') {
+      const opening = region.pop()
+      index += 1
+      if (opening === undefined) {
+        regions.pop()
+        continue
+      }
+      pairs.set(opening, index - 1)
+      pairs.set(index - 1, opening)
+      continue
+    }
+    index += 1
+  }
+  return pairs
+}
+
+/**
+ * The call whose dot sits at `dot`, read forward through its balanced arguments.
+ * @param source - module text.
+ * @param pairs - the module's bracket pairs.
+ * @param dot - offset of the dot before a method name.
+ * @returns the call, or undefined when the dot does not start one.
+ */
+function callAt(source: string, pairs: ReadonlyMap<number, number>, dot: number): ChainCall | undefined {
+  const head = /^\.([A-Za-z_$][\w$]*)\s*\(/.exec(source.slice(dot))
+  if (head === null) return undefined
+  const opening = dot + head[0].length - 1
+  const closing = pairs.get(opening)
+  if (closing === undefined) return undefined
+  return { name: head[1]!, args: source.slice(opening + 1, closing), start: dot, end: closing }
+}
+
+/**
+ * The call ending just before `dot`, read backward from its closing parenthesis.
+ * @param source - module text.
+ * @param pairs - the module's bracket pairs.
+ * @param dot - offset of the dot before the call that follows it.
+ * @returns the preceding call, or undefined when the text before `dot` ends something else.
+ */
+function callBefore(source: string, pairs: ReadonlyMap<number, number>, dot: number): ChainCall | undefined {
+  let closing = dot - 1
+  while (closing >= 0 && /\s/.test(source[closing]!)) closing -= 1
+  if (source[closing] !== ')') return undefined
+  const opening = pairs.get(closing)
+  if (opening === undefined) return undefined
+  let nameStart = opening
+  while (nameStart > 0 && /\s/.test(source[nameStart - 1]!)) nameStart -= 1
+  let nameEnd = nameStart
+  while (nameEnd > 0 && /[\w$]/.test(source[nameEnd - 1]!)) nameEnd -= 1
+  if (nameEnd === nameStart || source[nameEnd - 1] !== '.') return undefined
+  return { name: source.slice(nameEnd, nameStart), args: source.slice(opening + 1, closing), start: nameEnd - 1, end: closing }
+}
+
+/**
+ * Every call of the element chain that owns one call. A child element passed to
+ * `children(...)` belongs to the nested chain, so its own calls are not read
+ * here: the chain's head is where the calls before it stop.
+ * @param source - module text.
+ * @param pairs - the module's bracket pairs.
+ * @param seed - a call of the chain.
+ * @returns the chain's own calls, in source order.
+ */
+function ownCalls(source: string, pairs: ReadonlyMap<number, number>, seed: ChainCall): ChainCall[] {
+  const calls = [seed]
+  let earlier = callBefore(source, pairs, seed.start)
+  while (earlier !== undefined) {
+    calls.unshift(earlier)
+    earlier = callBefore(source, pairs, earlier.start)
+  }
+  let cursor = seed.end + 1
+  for (;;) {
+    while (cursor < source.length && /\s/.test(source[cursor]!)) cursor += 1
+    if (source[cursor] !== '.') break
+    const later = callAt(source, pairs, cursor)
+    if (later === undefined) break
+    calls.push(later)
+    cursor = later.end + 1
+  }
+  return calls
+}
+
+/**
+ * The attribute names that mark a chrome row's drag surface, as authored: the
+ * literal ui-web base.css selects, or the constant that module exports.
+ */
+const DRAG_MARK_ARGUMENTS: ReadonlySet<string> = new Set([`'${DRAG_MARK}'`, `"${DRAG_MARK}"`, 'DRAG_MARK'])
+
+/**
+ * The first argument of one call, as authored.
+ * @param args - the call's argument text.
+ * @returns the argument text, without surrounding whitespace.
+ */
+function firstArgument(args: string): string {
+  const comma = args.indexOf(',')
+  return (comma === -1 ? args : args.slice(0, comma)).trim()
+}
+
+/**
+ * Every element chain in a module that marks itself as a window drag region.
+ * A chain is read as the calls that build one element: `class(...)` calls give
+ * its classes and an `attr('data-window-drag', ...)` call gives the mark. A mark
+ * the module sets through a call this does not read, such as one bound to a
+ * variable, is invisible here, which fails the manifest check below for the row
+ * that switched to it.
+ * @param source - module text.
+ * @returns one entry per marked chain, in source order; a chain that sets the
+ *   mark in two calls is one entry.
+ */
+function markedChains(source: string): MarkedChain[] {
+  const pairs = bracketPairs(source)
+  const chains = new Map<number, MarkedChain>()
+  for (const match of source.matchAll(/\.attr\s*\(/g)) {
+    const call = callAt(source, pairs, match.index)
+    if (call?.name !== 'attr' || !DRAG_MARK_ARGUMENTS.has(firstArgument(call.args))) continue
+    const calls = ownCalls(source, pairs, call)
+    const classes = calls
+      .filter(candidate => candidate.name === 'class')
+      .flatMap(candidate => [...candidate.args.matchAll(/\b[\w$]+\.([A-Za-z_$][\w$]*)/g)].map(([, token = '']) => token))
+    chains.set(calls[0]!.start, { classes })
+  }
+  return [...chains.values()]
 }
 
 /**
@@ -234,8 +376,8 @@ describe('window drag-region ownership', () => {
 
   it('marks its own window drag in every chrome row’s markup', () => {
     for (const row of CHROME_ROWS) {
-      const marked = openingTags(readFileSync(join(PACKAGES_DIR, row.markup), 'utf8'))
-        .filter(tag => DRAG_MARK_PATTERN.test(tag) && referencesRow(tag, row))
+      const marked = markedChains(readFileSync(join(PACKAGES_DIR, row.markup), 'utf8'))
+        .filter(chain => chain.classes.includes(row.selector.slice(1)))
       expect(marked, `${row.markup} ${row.selector}`).toHaveLength(1)
     }
   })
@@ -245,12 +387,18 @@ describe('window drag-region ownership', () => {
     // has no manifest entry — would drag the window over something that is not
     // window chrome, so the two lists must match exactly.
     const found: string[] = []
-    for (const file of packageFiles(name => name.endsWith('.tsx'))) {
+    for (const file of packageFiles(name => name.endsWith('.ts') || name.endsWith('.tsx'))) {
       if (!file.includes('/src/')) continue
-      for (const tag of openingTags(readFileSync(file, 'utf8'))) {
-        if (!DRAG_MARK_PATTERN.test(tag)) continue
-        const row = CHROME_ROWS.find(candidate => file.endsWith(`/${candidate.markup}`) && referencesRow(tag, candidate))
-        found.push(row === undefined ? `${underPackages(file)} <unmatched ${DRAG_MARK} tag>` : `${row.markup} ${row.selector}`)
+      const source = readFileSync(file, 'utf8')
+      // A module that never names the mark cannot set it, so the scan skips the
+      // parse for every file but the marked ones.
+      if (!source.includes(DRAG_MARK) && !source.includes('DRAG_MARK')) continue
+      for (const chain of markedChains(source)) {
+        const row = CHROME_ROWS.find(candidate => file.endsWith(`/${candidate.markup}`)
+          && chain.classes.includes(candidate.selector.slice(1)))
+        found.push(row === undefined
+          ? `${underPackages(file)} <unmatched ${DRAG_MARK} chain>`
+          : `${row.markup} ${row.selector}`)
       }
     }
     expect(found.sort()).toEqual(CHROME_ROWS.map(row => `${row.markup} ${row.selector}`).sort())
