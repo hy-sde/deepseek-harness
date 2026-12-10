@@ -298,11 +298,16 @@ function mountTree(request: Record<string, unknown>, key: string): MountedTree {
   }
 }
 
-/** Whether a value is an observable snapshot source rather than a native Atom. */
+/**
+ * Whether a value is an observable snapshot source rather than a native Atom.
+ * The two capabilities decide: a native Atom exposes `read` and no
+ * `getSnapshot`, while a source may carry any other member beside the pair,
+ * such as the Chat node collections' own `read` reader.
+ */
 function isObservableSource(value: unknown): value is { getSnapshot(): unknown; subscribe(listener: () => void): () => void } {
   if (typeof value !== 'object' || value === null) return false
   if (!('getSnapshot' in value) || !('subscribe' in value)) return false
-  return typeof value.getSnapshot === 'function' && typeof value.subscribe === 'function' && !('read' in value)
+  return typeof value.getSnapshot === 'function' && typeof value.subscribe === 'function'
 }
 
 /**

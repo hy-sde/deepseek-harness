@@ -23,6 +23,48 @@ const Counter = Html.component({
   view: (h, count) => h.button.on('click', Message.Bump()).children(`${h.props.label}:${count}`),
 })
 
+/**
+ * A snapshot source shaped like the Chat node collections: a `read` member
+ * beside `getSnapshot`/`subscribe`.
+ */
+class ReadMemberSource<Value> {
+  private readonly listeners = new Set<() => void>()
+
+  constructor(private readonly read: () => Value) {}
+
+  readonly getSnapshot = (): Value => this.read()
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  publish(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+const FixedNameRead = atomRead('TestRuntimeFixedName', (value: { name: string }) => value.name)
+const KeyedNameRead = atomRead('TestRuntimeKeyedName', (value: { name: string }) => value.name)
+
+const SourceProbe = Html.component({
+  name: 'TestRuntimeSourceProbe',
+  props: componentProps<{
+    sources: { theme: Atom.Atom<{ name: string }> }
+    keyedSources: { turn: (key: string) => Atom.Atom<{ name: string }> }
+  }>(),
+  model: Schema.Null,
+  message: Never,
+  reads: {
+    theme: { owner: FixedNameRead, select: (_model, props) => props.sources.theme },
+    turn: { owner: KeyedNameRead, select: (_model, props) => props.keyedSources.turn('1') },
+  },
+}).make({
+  init: () => null,
+  update: () => null,
+  view: h => h.span.children(`${h.reads.theme}/${h.reads.turn}`),
+})
+
 describe('mountComponent', () => {
   it('mounts, updates props, delivers messages, and unmounts', async () => {
     const mount = await mountComponent(Counter, { label: 'a' })
@@ -67,6 +109,28 @@ describe('mountComponent', () => {
       theme.set({ name: 'light' })
       await settle()
       expect(mount.container.textContent).toBe('light')
+    } finally {
+      await mount.dispose()
+    }
+  })
+
+  it('binds fixed and keyed sources that carry a read member', async () => {
+    let themeName = 'dark'
+    let turnName = 'first'
+    const theme = new ReadMemberSource(() => ({ name: themeName }))
+    const turn = new ReadMemberSource(() => ({ name: turnName }))
+    const mount = await mountComponent(SourceProbe, {
+      sources: { theme },
+      keyedSources: { turn: () => turn },
+    })
+    try {
+      expect(mount.container.textContent).toBe('dark/first')
+      themeName = 'light'
+      theme.publish()
+      turnName = 'second'
+      turn.publish()
+      await settle()
+      expect(mount.container.textContent).toBe('light/second')
     } finally {
       await mount.dispose()
     }
