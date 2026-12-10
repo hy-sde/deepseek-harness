@@ -33,6 +33,7 @@ const EditorHarness = Html.component({
     onEmit: {
       Closed: ({ changed }) => { h.props.onClose(changed); return undefined },
       Busy: () => undefined,
+      Engaged: () => undefined,
     },
   }),
 })

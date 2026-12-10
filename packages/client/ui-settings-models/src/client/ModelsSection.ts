@@ -6,7 +6,9 @@
  * solid configured or missing dots. A whole-section provider without a
  * configured key renders as its open setup card instead of a row, but only in
  * the first-run posture — no provider on the page can serve requests yet — and
- * only until the user closes that card. The add flow is one card behind one
+ * only until the user closes that card. A card someone has reached into
+ * outlives the posture: the credential that ends it does not replace the card
+ * under their cursor. The add flow is one card behind one
  * button: a mode switch chooses between adopting a dormant directory provider
  * (the catalog select over the provider editor) and declaring a custom model
  * API (the create form). A panel mounts the first time its mode is shown and
@@ -214,6 +216,7 @@ interface SectionState {
   readonly deleteFailure: string | undefined
   readonly savedTarget: ProviderIdentity | undefined
   readonly dismissedSetup: readonly string[]
+  readonly engagedSetup: readonly string[]
 }
 
 const Message = UiSchema.TaggedEnum({
@@ -237,6 +240,7 @@ const Message = UiSchema.TaggedEnum({
   Saved: { target: componentProps<ProviderIdentity>() },
   ClearSaved: {},
   DismissSetup: { provider: Schema.String },
+  SetupEngaged: { provider: Schema.String },
 })
 
 const ModelsRead = atomRead('ModelsSection.state', (state: ModelsSettingsState) => state)
@@ -342,6 +346,7 @@ export const ModelsSection = Html.component({
     deleteFailure: undefined,
     savedTarget: undefined,
     dismissedSetup: [],
+    engagedSetup: [],
   }),
   update: ($, message) => {
     const state = $.model
@@ -430,6 +435,10 @@ export const ModelsSection = Html.component({
             ? state.dismissedSetup
             : [...state.dismissedSetup, message.provider],
         }
+      case 'SetupEngaged':
+        return state.engagedSetup.includes(message.provider)
+          ? state
+          : { ...state, engagedSetup: [...state.engagedSetup, message.provider] }
     }
   },
   view: (h, model) => {
@@ -524,17 +533,21 @@ export const ModelsSection = Html.component({
       row: ProviderRow,
       namespace: SettingsNamespaceView,
       closed: (changed: boolean) => typeof Message.Type,
-      busy?: (busy: boolean) => typeof Message.Type,
-      hideTitle = false,
+      options: {
+        busy?: ((busy: boolean) => typeof Message.Type) | undefined
+        engaged?: (() => typeof Message.Type) | undefined
+        hideTitle?: boolean | undefined
+      } = {},
     ) => ProviderEditor(h, {
       onEmit: {
         Closed: ({ changed }) => closed(changed),
-        Busy: ({ busy: value }) => busy?.(value),
+        Busy: ({ busy: value }) => options.busy?.(value),
+        Engaged: () => options.engaged?.(),
       },
       props: {
         provider: target.provider,
         displayName: target.displayName,
-        ...hideTitle ? { hideTitle: true } : {},
+        ...options.hideTitle === true ? { hideTitle: true } : {},
         settingsPath: target.settingsPath,
         ...target.declared === true ? { declared: true } : {},
         ...target.defaultBaseURL === undefined ? {} : { defaultBaseURL: target.defaultBaseURL },
@@ -570,12 +583,18 @@ export const ModelsSection = Html.component({
         const error = row.entry.error === undefined
           ? null
           : h.p.attr('role', 'alert').class(styles['error']).children(row.entry.error)
-        if (needsSetup(row, anyUsable) && !model.dismissedSetup.includes(row.entry.provider)) {
+        const setupPosture = needsSetup(row, anyUsable)
+        if ((setupPosture || model.engagedSetup.includes(row.entry.provider))
+          && !model.dismissedSetup.includes(row.entry.provider)) {
           // First-run posture: the provider exists but has no key — the setup
-          // card IS its presence on the page, until the user closes it.
+          // card IS its presence on the page, until the user closes it. A card
+          // someone has reached into also stays after a credential lands and
+          // ends that posture, because nothing has saved its edits yet.
           return h.li.key(row.entry.provider).class(styles['setupCard']).children(
             error,
-            providerEditor(target, row, namespace, changed => Message.SetupClosed({ changed, target })),
+            providerEditor(target, row, namespace, changed => Message.SetupClosed({ changed, target }), {
+              engaged: () => Message.SetupEngaged({ provider: row.entry.provider }),
+            }),
             seat(row),
           )
         }
@@ -708,8 +727,7 @@ export const ModelsSection = Html.component({
                     },
                     draft.namespace,
                     changed => Message.EditorClosed({ changed, target: draft.target }),
-                    busy => Message.CatalogBusy({ busy }),
-                    true,
+                    { busy: busy => Message.CatalogBusy({ busy }), hideTitle: true },
                   ),
                   addRow === undefined ? null : seat(addRow),
                 )

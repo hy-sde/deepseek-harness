@@ -200,6 +200,8 @@ interface ApplyOutcome {
 const Events = UiSchema.TaggedEnum({
   Closed: { changed: Schema.Boolean },
   Busy: { busy: Schema.Boolean },
+  /** The person reached into this card, so its host must not take it away. */
+  Engaged: {},
 })
 
 const Message = UiSchema.TaggedEnum({
@@ -374,17 +376,19 @@ export const ProviderEditor = Html.component({
         // renders it as absent, so the draft must not carry the spaces into
         // `cordis.patch.yml`, where both adapters would accept them.
         const value = message.value === undefined || message.value.trim().length === 0 ? undefined : message.value
-        return {
+        return $.set({
           ...state,
           draft: value === undefined
             ? props.schema.deletePath(state.draft, [message.key])
             : props.schema.setPath(state.draft, [message.key], value),
-        }
+        }).emit(Events.Engaged())
       }
       case 'ApplyModels':
-        return { ...state, draft: props.schema.setPath(state.draft, ['models'], message.models) }
+        return $.set({ ...state, draft: props.schema.setPath(state.draft, ['models'], message.models) })
+          .emit(Events.Engaged())
       case 'RetryPolicySet':
-        return { ...state, draft: props.schema.setPath(state.draft, ['retryPolicy'], message.value) }
+        return $.set({ ...state, draft: props.schema.setPath(state.draft, ['retryPolicy'], message.value) })
+          .emit(Events.Engaged())
       case 'KeyText':
         return { ...state, keyDraft: message.value, failure: undefined }
       case 'KeyStage':
@@ -394,7 +398,7 @@ export const ProviderEditor = Html.component({
       case 'KeyRemovedStage':
         return { ...state, keyDraft: { ref: message.ref, removed: true } }
       case 'Customized':
-        return { ...state, customizedOpen: message.open }
+        return $.set({ ...state, customizedOpen: message.open }).emit(Events.Engaged())
       case 'ListBusy':
         return $.set({ ...state, listBusy: message.busy }).emit(Events.Busy({ busy: state.busy || message.busy }))
       case 'Cancel':
