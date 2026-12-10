@@ -142,7 +142,7 @@ export const SubagentHeaderLineage = Html.component({
         Menu(h, {
           props: {
             open,
-            autoFocus: true,
+            autoFocus: false,
             portal: true,
             align: 'start',
             items: [],
