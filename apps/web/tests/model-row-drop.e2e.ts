@@ -1,4 +1,9 @@
-/** Native model reordering accepts the midpoint between adjacent rows. */
+/**
+ * Native model reordering accepts the midpoint between adjacent rows. The route
+ * is one this fork's vendored pi-ai catalog installs, so the add card offers it,
+ * and its profile declares no model list: the three added rows are the whole
+ * list the drag reorders.
+ */
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold } from './scaffold.ts'
@@ -15,9 +20,9 @@ it('drops a model directly into the middle of an inactive row gap', async () => 
   const dialog = page.getByRole('dialog', { name: '设置' })
   await dialog.getByRole('button', { name: '模型', exact: true }).click()
   await dialog.getByRole('button', { name: '添加模型提供商' }).click()
-  await dialog.getByLabel('提供商', { exact: true }).selectOption('minimax-cn')
+  await dialog.getByLabel('提供商', { exact: true }).selectOption('moonshotai')
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await dialog.getByRole('button', { name: '编辑 minimax-cn' }).click()
+  await dialog.getByRole('button', { name: '编辑 moonshotai' }).click()
   await dialog.getByText('自定义设置', { exact: true }).click()
   for (let position = 1; position <= 3; position++) {
     await dialog.getByRole('button', { name: '添加模型', exact: true }).click()

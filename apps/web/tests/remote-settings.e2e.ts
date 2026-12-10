@@ -68,7 +68,10 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
   it('persists welcome acknowledgement, model configuration, and appearance across reloads and browser contexts', async () => {
     const welcome = page.getByRole('dialog', { name: WELCOME_NOTICE_COPY.zh.title })
     await welcome.waitFor({ timeout: 15_000 })
-    expect(await page.locator('#root').evaluate(root => (root as HTMLElement).inert)).toBe(true)
+    // The notice renders inside #root, so the product beside it goes inert rather
+    // than the root itself; the notice's own action stays reachable.
+    expect(await welcome.locator('xpath=ancestor::*[@inert]').count()).toBe(0)
+    expect(await page.locator('[inert]').count()).toBeGreaterThan(0)
 
     await welcome.getByRole('button', { name: WELCOME_NOTICE_COPY.zh.continueLabel }).click()
     await welcome.waitFor({ state: 'detached', timeout: 15_000 })
@@ -86,11 +89,11 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
 
     await page.emulateMedia({ colorScheme: 'light' })
     await dialog.getByRole('button', { name: '添加模型提供商', exact: true }).click()
-    await dialog.getByLabel('提供商', { exact: true }).selectOption('minimax-cn')
+    await dialog.getByLabel('提供商', { exact: true }).selectOption('moonshotai')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    await dialog.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 15_000 })
+    await dialog.getByText('已保存 moonshotai。', { exact: true }).waitFor({ timeout: 15_000 })
     await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 })
-      .toContain('minimax-cn: {}')
+      .toContain('moonshotai: {}')
 
     await dialog.getByRole('button', { name: '通用设置', exact: true }).click()
     await dialog.getByRole('button', { name: '深色', exact: true }).click()
@@ -100,7 +103,7 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
 
     await reloadPage()
     await expectOnboardingSettled(page)
-    await dialog.getByRole('button', { name: '编辑 minimax-cn', exact: true }).waitFor({ timeout: 15_000 })
+    await dialog.getByRole('button', { name: '编辑 moonshotai', exact: true }).waitFor({ timeout: 15_000 })
     await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme'), { timeout: 15_000 }).toBe('')
     expect(tripwire.warnings).toEqual([])
     expect(tripwire.pageErrors).toEqual([])
@@ -115,7 +118,7 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
       const freshTripwire = watchConsole(freshPage)
       await freshPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       const freshDialog = await expectOnboardingSettled(freshPage)
-      await freshDialog.getByRole('button', { name: '编辑 minimax-cn', exact: true }).waitFor({ timeout: 15_000 })
+      await freshDialog.getByRole('button', { name: '编辑 moonshotai', exact: true }).waitFor({ timeout: 15_000 })
       await expect.poll(
         () => freshPage.locator('body').getAttribute('data-ds-dark-theme'),
         { timeout: 15_000 },

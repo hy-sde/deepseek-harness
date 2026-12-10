@@ -2,8 +2,9 @@
 // for the official DeepSeek key again, and the first-run setup card is a card
 // they can close. The shipped DeepSeek adapter stays mounted without a
 // credential throughout, so the only thing that ends onboarding here is the
-// pi-ai route the user configures through the real wire. Zero model calls:
-// configuration is pure settings/credentials/llm-domain traffic.
+// pi-ai route the user configures through the real wire — moonshotai, a route
+// this fork's vendored catalog installs. Zero model calls: configuration is
+// pure settings/credentials/llm-domain traffic.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -66,7 +67,7 @@ describe.skipIf(MODE === 'record')('web e2e: another usable provider ends first-
     await pick.waitFor({ timeout: 10_000 })
     // The catalog select stays disabled until the provider directory settles.
     await expect.poll(async () => pick.isEnabled(), { timeout: 15_000 }).toBe(true)
-    await pick.selectOption('minimax-cn')
+    await pick.selectOption('moonshotai')
     await expect.poll(
       async () => settings.getByRole('textbox', { name: 'API 密钥', exact: true }).count(),
       { timeout: 10_000 },
@@ -91,15 +92,15 @@ describe.skipIf(MODE === 'record')('web e2e: another usable provider ends first-
   it('stops prompting for DeepSeek once the other provider can serve requests', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-onboarding-other-provider'))
     const settings = page.getByRole('dialog', { name: '设置' })
-    await settings.getByRole('textbox', { name: 'API 密钥', exact: true }).fill('sk-e2e-minimax')
+    await settings.getByRole('textbox', { name: 'API 密钥', exact: true }).fill('sk-e2e-moonshot')
     await settings.getByRole('button', { name: '保存', exact: true }).click()
-    await settings.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 15_000 })
+    await settings.getByText('已保存 moonshotai。', { exact: true }).waitFor({ timeout: 15_000 })
 
-    // Only minimax-cn is reachable; DeepSeek still holds no credential.
+    // Only moonshotai is reachable; DeepSeek still holds no credential.
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
-    expect(document).toContain('apiKeyEnv: MINIMAX_CN_API_KEY')
+    expect(document).toContain('apiKeyEnv: MOONSHOTAI_API_KEY')
     const credentials = await readFile(join(scaffold.harnessHome, '.credentials.yaml'), 'utf8')
-    expect(credentials).toContain('MINIMAX_CN_API_KEY: sk-e2e-minimax')
+    expect(credentials).toContain('MOONSHOTAI_API_KEY: sk-e2e-moonshot')
     expect(credentials).not.toContain('DEEPSEEK_API_KEY')
 
     const warningsBefore = tripwire.warnings.length
@@ -122,7 +123,7 @@ describe.skipIf(MODE === 'record')('web e2e: another usable provider ends first-
     await settings.getByRole('button', { name: '编辑 DeepSeek API (deepseek-official)' }).waitFor({ timeout: 10_000 })
     expect(await settings.getByRole('textbox', { name: 'API 密钥', exact: true }).count()).toBe(0)
 
-    expect((await page.content()).includes('sk-e2e-minimax')).toBe(false)
+    expect((await page.content()).includes('sk-e2e-moonshot')).toBe(false)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
