@@ -1,21 +1,17 @@
-import { Effect, Exit, Scope } from 'effect'
-import { AtomRegistry } from 'effect/reactivity'
-import type { Component, Renderer, View } from '@effect/ui'
+import type { Component, View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { BrowserHost } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { afterEach } from 'vitest'
+import { mountComponent } from '@deepseek-ai/dsh-client-test-runtime'
 
 /** A mounted native component with prop replacement and scope ownership. */
 export interface NativeView<Props> {
   readonly container: HTMLDivElement
-  readonly root: { adopted: Effect.Effect<unknown>; setProps: (props: Props) => void }
   setProps: (props: Props) => void
   unmount: () => Promise<void>
 }
 
 const mounted = new Set<() => Promise<void>>()
-let key = 0
 
 /** Let native rendering, commands, and subscriptions settle. */
 export async function settle(ms = 30): Promise<void> {
@@ -33,32 +29,20 @@ afterEach(async () => {
  * @param container - optional pre-existing container.
  * @returns the mounted view.
  */
-export async function mountNative<Props>(
+export async function mountNative<Props extends object>(
   component: Component.Any,
   props: Props,
   container: HTMLDivElement = document.body.appendChild(document.createElement('div')),
 ): Promise<NativeView<Props>> {
-  const scope = Effect.runSync(Scope.make())
-  const registry = AtomRegistry.make()
+  const mount = await mountComponent<Props>(component as never, props, { container })
   const unmount = async (): Promise<void> => {
     if (!mounted.delete(unmount)) return
-    registry.dispose()
-    await Effect.runPromise(Scope.close(scope, Exit.void))
-    container.remove()
+    await mount.dispose()
   }
   mounted.add(unmount)
-  const program = BrowserHost.mountEffect(component as never, props, container, {
-    key: String(key++),
-  }) as Effect.Effect<Renderer.Root<unknown, unknown, Props>, never, Scope.Scope>
-  const root = await Effect.runPromise(program.pipe(
-    Scope.provide(scope),
-    Effect.provideService(AtomRegistry.AtomRegistry, registry),
-  ))
-  await Effect.runPromise(root.adopted)
   return {
-    container,
-    root,
-    setProps: (props) => { root.setProps(props) },
+    container: mount.container as HTMLDivElement,
+    setProps: (props) => { mount.setProps(props) },
     unmount,
   }
 }

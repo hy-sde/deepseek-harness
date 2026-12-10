@@ -311,7 +311,10 @@ export const ZoomViewport = Html.component({
   },
   update: ($, message) => {
     switch (message._tag) {
-      case 'Width': return { ...$.model, width: message.width }
+      // A width the model already holds changes nothing. A fresh model would
+      // re-render, and the engine answers every render whose args it published
+      // with another width message, so a duplicate write would spin forever.
+      case 'Width': return message.width === $.model.width ? $.model : { ...$.model, width: message.width }
       case 'Visible': return { ...$.model, controlsVisible: message.visible }
       case 'Active': $.model.surface.setActive(message.active); return $.model
       case 'Zoom': $.model.surface.commitZoom(message.zoom); return $.model
