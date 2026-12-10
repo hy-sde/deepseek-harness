@@ -220,7 +220,7 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     // The open editor paints its key field before the draft settles; clicking
     // the disclosure in that window re-renders the card closed again.
     await settings.getByRole('textbox', { name: 'API 密钥', exact: true }).waitFor({ timeout: 10_000 })
-    await settings.getByText('自定义设置').click()
+    await settings.getByText('自定义设置', { exact: true }).click()
     await settings.getByLabel('模型 ID 1').waitFor({ timeout: 10_000 })
     expect(await settings.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
     expect(await settings.getByLabel('显示名称 1').inputValue()).toBe('DeepSeek-V4.1-Flash')
