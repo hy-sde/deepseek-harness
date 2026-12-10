@@ -590,7 +590,9 @@ export const ProviderEditor = Html.component({
               props: {
                 t,
                 value: keyText,
-                ...keyRemoval === undefined && savedCredential && detected !== undefined ? {
+                // The mask stands for the saved value alone: a typed draft is
+                // the user's own text, so it is revealable and copyable.
+                ...state.keyDraft === undefined && savedCredential && detected !== undefined ? {
                   saved: { masked: detectedInfo?.masked ?? '' },
                 } : {},
                 placeholder: keyPlaceholder,

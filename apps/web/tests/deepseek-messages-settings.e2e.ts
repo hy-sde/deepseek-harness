@@ -88,7 +88,8 @@ it.skipIf(webSnapshotMode() === 'record').each(['deepseek-official', 'google', '
       // key field would answer a dialog-wide count.
       const key = edit.locator('xpath=ancestor::li').getByLabel('API 密钥', { exact: true })
       await key.press('Delete')
-      expect(await key.getAttribute('placeholder')).toBe(`留空使用环境认证（${envRef}）`)
+      // The native renderer paints the staged removal on its next frame.
+      await expect.poll(() => key.getAttribute('placeholder')).toBe(`留空使用环境认证（${envRef}）`)
       await dialog.getByText(`保存以清除已保存的 API key。之后使用环境认证（${envRef}）。`, { exact: true }).waitFor()
       expect((await runtime.credentials.resolve(ref))?.source).toBe('file')
       if (messages) await compareOrRefreshGolden(join(EXPECTED, 'clear-key.expected.md'),
