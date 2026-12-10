@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Equal, Hash } from 'effect'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -85,6 +86,18 @@ it('retires only unselected Views without retained bodies and rejects released r
   views.select(A)
   views.mount(a.reference)()
   expect(views.source.getSnapshot()).toEqual([])
+})
+
+it('publishes snapshots that compare by identity, never through their Session reference', async () => {
+  const r = await runtime()
+  const views = new SidebarSessionViews(r.sessions)
+  owners.push(views)
+  views.select(A)
+  const [snapshot] = views.source.getSnapshot()
+  expect(Equal.isEqual(snapshot)).toBe(true)
+  expect(Hash.isHash(snapshot)).toBe(true)
+  expect(Equal.equals(snapshot, snapshot)).toBe(true)
+  expect(Equal.equals(snapshot, { ...snapshot })).toBe(false)
 })
 
 it('reports opening failure and releases Views even when committed roots are still present', async () => {

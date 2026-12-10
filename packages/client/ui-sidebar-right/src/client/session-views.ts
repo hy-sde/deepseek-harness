@@ -1,7 +1,7 @@
 /** Selection and retention policy for independently owned Sidebar Session views. */
 import type { ISessions, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { defineEffectStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { defineEffectStore, identityEqual, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { SidebarSessionView } from './session-view.ts'
 
 /** The reference is exclusively a framework SessionProvider target, not a business-component service. */
@@ -94,7 +94,11 @@ export class SidebarSessionViews {
   }
 
   private publish(): void {
-    this.viewsInstance.actions.setViews([...this.views.values()].sort((a, b) => a.sessionId.localeCompare(b.sessionId)).map(view => ({
+    // A snapshot holds the View's Session reference, and the renderer compares
+    // published values structurally; marking each snapshot keeps that compare
+    // out of the reference's Context graph.
+    const ordered = [...this.views.values()].sort((a, b) => a.sessionId.localeCompare(b.sessionId))
+    this.viewsInstance.actions.setViews(ordered.map(view => identityEqual({
       sessionId: view.sessionId, reference: view.reference, selected: view.sessionId === this.selected, retainTab: view.retainTab,
     })))
   }

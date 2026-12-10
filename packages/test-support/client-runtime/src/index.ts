@@ -17,10 +17,11 @@
  * machinery — everything mounts the production implementations.
  * @module @deepseek-ai/dsh-client-test-runtime
  */
-/* oxlint-disable typescript/no-redundant-type-constituents --
+/**
  * `keyof SlotMap & string` is the declare-merge key pattern (see ui-slots):
  * this compilation unit sees only the runtime's 'root' row, but consumer
- * programs merge their own keys in; the rule fires on the narrow-map view. */
+ * programs merge their own keys in.
+ */
 import { Context, Inject } from '@deepseek-ai/cordis'
 import type { Fiber, Plugin } from '@deepseek-ai/cordis'
 import { BrowserHost, Html } from '@effect/ui/html'
@@ -41,7 +42,7 @@ import {
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  atomRead, createSnapshotStore, SnapshotAtoms,
+  atomRead, createSnapshotStore, identityValue, SnapshotAtoms,
 } from '@deepseek-ai/dsh-client-store'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -889,7 +890,9 @@ export class SlotTestRuntime {
 
   /** Root slot props: the production outlet request for the registered frame. */
   private rootProps(): Record<string, unknown> {
-    return { runtime: this.slots.nativeSlots(), key: 'root', owner: {} }
+    // The outlet request carries the live runtime and a Session binding, which
+    // must never enter a props compare: a structural one walks both graphs.
+    return identityValue({ runtime: this.slots.nativeSlots(), key: 'root', owner: {} })
   }
 
   /** One slot's outlet props: owner share plus the explicit Session binding. */
@@ -898,13 +901,13 @@ export class SlotTestRuntime {
     const inherited = spec === undefined || spec.scope === 'root'
       ? undefined
       : this.inheritedSource(options?.session)
-    return {
+    return identityValue({
       runtime: this.slots.nativeSlots(),
       key,
       owner,
       ...(options === undefined ? {} : { options: outletOptions(options) }),
       ...(inherited === undefined ? {} : { inherited }),
-    }
+    })
   }
 
   /** Stable closure-only view over one session binding source. */
