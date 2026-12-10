@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { Effect, Exit, Scope } from 'effect'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { afterEach, describe, expect, it } from 'vitest'
 import { BrowserHost } from '@effect/ui/html'
-import { TrajectoryToolbar } from '../src/client/TrajectoryToolbar.ts'
+import { TrajectoryToolbar, TrajectoryToolbarEvents } from '../src/client/TrajectoryToolbar.ts'
 import type { NS } from '../src/client/locales.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 
@@ -27,16 +27,12 @@ const labels = {
 
 const t = (key: keyof typeof labels) => labels[key]
 
+type ToolbarEvent = Schema.Schema.Type<typeof TrajectoryToolbarEvents>
+
 interface Harness {
   root: HTMLElement
-  clicks: {
-    onActualDurationChange: ReturnType<typeof vi.fn>
-    onActualTimeChange: ReturnType<typeof vi.fn>
-    onToggleAllTurns: ReturnType<typeof vi.fn>
-    onToggleAllAssistants: ReturnType<typeof vi.fn>
-    onToggleAllSubCalls: ReturnType<typeof vi.fn>
-  }
-  search: ReturnType<typeof vi.fn>
+  /** The interactions the toolbar reported to its owner, in emission order. */
+  emitted: ToolbarEvent[]
 }
 
 async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): Promise<Harness> {
@@ -44,14 +40,7 @@ async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): P
   document.body.append(container)
   const scope = Scope.makeUnsafe()
   scopes.push(scope)
-  const clicks = {
-    onActualDurationChange: vi.fn(),
-    onActualTimeChange: vi.fn(),
-    onToggleAllTurns: vi.fn(),
-    onToggleAllAssistants: vi.fn(),
-    onToggleAllSubCalls: vi.fn(),
-  }
-  const search = vi.fn()
+  const emitted: ToolbarEvent[] = []
   const props = {
     actualDuration: false,
     actualTime: false,
@@ -59,15 +48,17 @@ async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): P
     allAssistantsCollapsed: false,
     allSubCallsCollapsed: false,
     searchQuery: '',
-    ...clicks,
-    onSearchQueryChange: search,
     t: t as TranslateNS<typeof NS>,
     ...overrides,
   }
   Effect.runFork(
     Effect.provideService(
       Effect.gen(function* () {
-        yield* BrowserHost.mountEffect(TrajectoryToolbar, props, container, { head: false, key: `test-toolbar-${scopes.length}` })
+        yield* BrowserHost.mountEffect(TrajectoryToolbar, props, container, {
+          head: false,
+          key: `test-toolbar-${scopes.length}`,
+          onEmit: (event) => { emitted.push(event) },
+        })
         yield* Effect.never
       }),
       Scope.Scope,
@@ -77,7 +68,7 @@ async function mountToolbar(overrides: Partial<Record<string, unknown>> = {}): P
   await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 80))
   const root = container.firstElementChild as HTMLElement
   expect(root).not.toBeNull()
-  return { root, clicks, search }
+  return { root, emitted }
 }
 
 const scopes: Array<Scope.Closeable> = []
@@ -117,17 +108,19 @@ describe('TrajectoryToolbar', () => {
     }
   })
 
-  it('clicks route to the declared callbacks', async () => {
-    const { root, clicks } = await mountToolbar()
+  it('clicks emit the declared interactions', async () => {
+    const { root, emitted } = await mountToolbar()
     const buttons = [...root.querySelectorAll('button')] as HTMLButtonElement[]
     buttons[0]!.click()
-    expect(clicks.onActualDurationChange).toHaveBeenCalledWith(true)
     buttons[2]!.click()
-    expect(clicks.onToggleAllTurns).toHaveBeenCalledTimes(1)
     buttons[3]!.click()
-    expect(clicks.onToggleAllAssistants).toHaveBeenCalledTimes(1)
     buttons[4]!.click()
-    expect(clicks.onToggleAllSubCalls).toHaveBeenCalledTimes(1)
+    expect(emitted).toEqual([
+      { _tag: 'ActualDuration', value: true },
+      { _tag: 'ToggleTurns' },
+      { _tag: 'ToggleAssistants' },
+      { _tag: 'ToggleSubCalls' },
+    ])
   })
 
   it('reflects collapsed and actual-duration state', async () => {
@@ -142,7 +135,7 @@ describe('TrajectoryToolbar', () => {
   })
 
   it('search input renders the query and reports input values', async () => {
-    const { root, search } = await mountToolbar({ searchQuery: 'deploy' })
+    const { root, emitted } = await mountToolbar({ searchQuery: 'deploy' })
     const input = root.querySelector('input') as HTMLInputElement
     expect(input.getAttribute('type')).toBe('search')
     expect(input.getAttribute('aria-label')).toBe(labels['toolbar.search'])
@@ -150,7 +143,6 @@ describe('TrajectoryToolbar', () => {
     expect(input.value).toBe('deploy')
     input.value = 'plan'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
-    expect(search).toHaveBeenCalledWith('plan')
+    expect(emitted).toEqual([{ _tag: 'Search', query: 'plan' }])
   })
 })
