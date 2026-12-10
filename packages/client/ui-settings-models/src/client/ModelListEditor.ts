@@ -396,6 +396,11 @@ export const ModelListEditor = Html.component({
           candidates: [...new Map(found.map(model => [model.id, model])).values()],
           flipped: new Set(),
           candidateQuery: '',
+          // A manual read answers the same question as the mounted one, so what
+          // it found replaces a failed catalog read for input inheritance.
+          ...props.catalogProvider === undefined
+            ? {}
+            : { catalog: { provider: props.catalogProvider, models: found } },
         }).emit(Events.Busy({ busy: false }))
       }
       case 'CatalogLoaded':

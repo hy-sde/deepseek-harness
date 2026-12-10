@@ -99,8 +99,8 @@ function piAiNamespace(): SettingsNamespaceView {
 async function setup(namespace: SettingsNamespaceView, settingsPath: string[] = []) {
   const writeSettings = vi.fn<ModelsOperations['writeSettings']>(() => Promise.resolve({ kind: 'written', view: namespace }))
   const operations: ModelsOperations = {
-    storeCredential: vi.fn(() => Promise.resolve()),
-    removeCredential: vi.fn(() => Promise.resolve()),
+    storeCredential: vi.fn<ModelsOperations['storeCredential']>(() => Promise.resolve(undefined)),
+    removeCredential: vi.fn<ModelsOperations['removeCredential']>(() => Promise.resolve(undefined)),
     writeSettings,
     discoverModels: vi.fn<ModelsOperations['discoverModels']>(() => Promise.resolve({ kind: 'found', models: [] })),
   }
@@ -134,7 +134,7 @@ describe('retry policy fields', () => {
     expect(mode().selectedOptions[0]?.textContent).toBe(`Default (${en.retryModeNormal})`)
     expect(screen.queryByLabelText(en.retryMaxRetries)).toBeNull()
 
-    change(mode(), { target: { value: 'normal' } })
+    change(mode(), 'normal')
     await settle()
     expect(input(en.retryMaxRetries).placeholder).toBe('5')
     expect(['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'].every(code => code_(code).checked)).toBe(true)
@@ -143,14 +143,14 @@ describe('retry policy fields', () => {
     expect(input(en.retryMaxDelay).placeholder).toBe('10000')
     expect(input(en.retryJitter).placeholder).toBe('0.1')
 
-    change(input(en.retryMaxRetries), { target: { value: '3' } })
+    change(input(en.retryMaxRetries), '3')
     await settle()
     for (const code of ['EMPTY_RESPONSE', 'TIMEOUT', 'TRANSPORT']) fireEvent.click(code_(code))
     await settle()
-    change(input(en.retryJitter), { target: { value: '0.' } })
+    change(input(en.retryJitter), '0.')
     await settle()
     expect(input(en.retryJitter).value).toBe('0.')
-    change(input(en.retryJitter), { target: { value: '0.25' } })
+    change(input(en.retryJitter), '0.25')
     await settle()
     fireEvent.click(apply())
     await settle()
@@ -175,17 +175,17 @@ describe('retry policy fields', () => {
     [en.retryJitter, '2', en.retryValueMax.replace('{max}', '1')],
   ])('refuses %s = %s', async (label, value, message) => {
     await setup(deepSeekNamespace())
-    change(mode(), { target: { value: 'normal' } })
+    change(mode(), 'normal')
     await settle()
-    change(input(label), { target: { value } })
+    change(input(label), value)
     await settle()
     expect(screen.getByText(message)).toBeTruthy()
     expect(input(label).getAttribute('aria-invalid')).toBe('true')
     expect(input(label).getAttribute('aria-describedby')).toBe('route-retry-failure')
     const other = label === en.retryJitter ? en.retryMaxRetries : en.retryJitter
-    expect(input(other).getAttribute('aria-invalid')).toBe('false')
+    expect(input(other).getAttribute('aria-invalid')).toBeNull()
     expect(apply().disabled).toBe(true)
-    change(input(label), { target: { value: '' } })
+    change(input(label), '')
     await settle()
     expect(screen.queryByText(message)).toBeNull()
     expect(apply().disabled).toBe(false)
@@ -205,7 +205,7 @@ describe('retry policy fields', () => {
     ['the inherited mode', { mode: 'always' }, 'always'],
     ['normal mode when nothing is inherited', undefined, 'normal'],
   ])('names %s for a stored policy without a mode', async (_name, inherited, expected) => {
-    const { writeSettings } = setup(deepSeekNamespace({
+    const { writeSettings } = await setup(deepSeekNamespace({
       ...inherited === undefined ? {} : { base: { retryPolicy: inherited } },
       user: { retryPolicy: { backoff: { maxDelayMs: 2_000 } } },
     }))
@@ -218,8 +218,8 @@ describe('retry policy fields', () => {
   })
 
   it('removes a stored policy without a mode when Default is chosen', async () => {
-    const { writeSettings } = setup(deepSeekNamespace({ user: { retryPolicy: { backoff: { maxDelayMs: 2_000 } } } }))
-    change(mode(), { target: { value: '' } })
+    const { writeSettings } = await setup(deepSeekNamespace({ user: { retryPolicy: { backoff: { maxDelayMs: 2_000 } } } }))
+    change(mode(), '')
     await settle()
     fireEvent.click(apply())
     await settle()
@@ -228,11 +228,11 @@ describe('retry policy fields', () => {
   })
 
   it('unsets a cleared field so the inherited value applies again', async () => {
-    const { writeSettings } = setup(deepSeekNamespace({
+    const { writeSettings } = await setup(deepSeekNamespace({
       base: { retryPolicy: { mode: 'normal', maxRetries: 7 } },
       user: { retryPolicy: { mode: 'normal', maxRetries: 1 } },
     }))
-    change(input(en.retryMaxRetries), { target: { value: '' } })
+    change(input(en.retryMaxRetries), '')
     await settle()
     expect(input(en.retryMaxRetries).placeholder).toBe('7')
     fireEvent.click(apply())
@@ -254,7 +254,7 @@ describe('retry policy fields', () => {
   })
 
   it('picks codes from a list, keeps stored custom codes, and inherits an unchanged selection', async () => {
-    const { writeSettings } = setup(deepSeekNamespace({
+    const { writeSettings } = await setup(deepSeekNamespace({
       base: { retryPolicy: { mode: 'normal', retryableCodes: ['SERVER', 'CUSTOM'] } },
       user: { retryPolicy: { mode: 'normal' } },
     }))
@@ -300,15 +300,15 @@ describe('retry policy fields', () => {
   })
 
   it('drops an uncorrectable retry count when switching to always', async () => {
-    const { writeSettings } = setup(deepSeekNamespace())
-    change(mode(), { target: { value: 'normal' } })
+    const { writeSettings } = await setup(deepSeekNamespace())
+    change(mode(), 'normal')
     await settle()
-    change(input(en.retryMaxRetries), { target: { value: 'many' } })
+    change(input(en.retryMaxRetries), 'many')
     await settle()
-    change(input(en.retryJitter), { target: { value: '  ' } })
+    change(input(en.retryJitter), '  ')
     await settle()
     expect(input(en.retryJitter).value).toBe('')
-    change(mode(), { target: { value: 'always' } })
+    change(mode(), 'always')
     await settle()
     expect(apply().disabled).toBe(false)
     fireEvent.click(apply())
@@ -318,7 +318,7 @@ describe('retry policy fields', () => {
   })
 
   it('shows inherited values and removes the user policy when Default is chosen', async () => {
-    const { writeSettings } = setup(deepSeekNamespace({
+    const { writeSettings } = await setup(deepSeekNamespace({
       base: { retryPolicy: { mode: 'always', backoff: { maxDelayMs: 2_000 } } },
       user: { retryPolicy: { mode: 'normal', maxRetries: 1 } },
     }))
@@ -327,12 +327,12 @@ describe('retry policy fields', () => {
     expect(input(en.retryMaxDelay).placeholder).toBe('2000')
     expect(screen.getByRole('option', { name: `Default (${en.retryModeAlways})` })).toBeTruthy()
 
-    change(mode(), { target: { value: 'always' } })
+    change(mode(), 'always')
     await settle()
     expect(screen.getByText(en.retryAlwaysHint)).toBeTruthy()
     expect(screen.queryByLabelText(en.retryMaxRetries)).toBeNull()
 
-    change(mode(), { target: { value: '' } })
+    change(mode(), '')
     await settle()
     expect(screen.queryByLabelText(en.retryMaxDelay)).toBeNull()
     fireEvent.click(apply())
@@ -342,12 +342,12 @@ describe('retry policy fields', () => {
   })
 
   it('writes a pi-ai route policy under its profile path', async () => {
-    const { writeSettings } = setup(piAiNamespace(), ['providers', 'openai'])
-    change(mode(), { target: { value: 'always' } })
+    const { writeSettings } = await setup(piAiNamespace(), ['providers', 'openai'])
+    change(mode(), 'always')
     await settle()
-    change(input(en.retryInitialDelay), { target: { value: '250' } })
+    change(input(en.retryInitialDelay), '250')
     await settle()
-    change(input(en.retryInitialDelay), { target: { value: '' } })
+    change(input(en.retryInitialDelay), '')
     await settle()
     fireEvent.click(apply())
     await settle()
@@ -369,10 +369,10 @@ describe('retry policy fields', () => {
       }),
       Schema.object({ mode: Schema.const('always').required() }),
     ])
-    const { writeSettings } = setup({ ...namespace, schema: json(Schema.object({ retryPolicy: policy })) })
+    const { writeSettings } = await setup({ ...namespace, schema: json(Schema.object({ retryPolicy: policy })) })
     expect(mode().selectedOptions[0]?.textContent).toBe('Default (patient)')
     expect(screen.getByRole('option', { name: en.retryModeAlways })).toBeTruthy()
-    change(mode(), { target: { value: 'patient' } })
+    change(mode(), 'patient')
     await settle()
     expect(input('attempts').inputMode).toBe('numeric')
     expect(input(en.retryMaxDelay).inputMode).toBe('decimal')
@@ -381,10 +381,10 @@ describe('retry policy fields', () => {
     expect(customCode()).toBeTruthy()
     expect(screen.queryByText('note')).toBeNull()
     expect(screen.queryByLabelText(en.retryInitialDelay)).toBeNull()
-    change(input('attempts'), { target: { value: '0' } })
+    change(input('attempts'), '0')
     await settle()
     expect(screen.getByText(en.retryValueMin.replace('{min}', '1'))).toBeTruthy()
-    change(input('attempts'), { target: { value: '2' } })
+    change(input('attempts'), '2')
     await settle()
     expect(document.getElementById('route-retry-failure')).toBeNull()
     fireEvent.click(apply())
@@ -398,23 +398,23 @@ describe('retry policy fields', () => {
 
   it('adds a custom code, ignores blanks and duplicates, keeps it after unchecking, and saves it', async () => {
     const { writeSettings, onClose } = await setup(deepSeekNamespace())
-    change(mode(), { target: { value: 'normal' } })
+    change(mode(), 'normal')
     await settle()
     expect(code_('STREAM_CLOSED').checked).toBe(false)
     expect(addCode().disabled).toBe(true)
-    change(customCode(), { target: { value: '   ' } })
+    change(customCode(), '   ')
     await settle()
     expect(addCode().disabled).toBe(true)
     fireEvent.keyDown(customCode(), { key: 'Enter' })
     expect(screen.getAllByRole('checkbox')).toHaveLength(8)
-    change(customCode(), { target: { value: '  Overloaded_529 ' } })
+    change(customCode(), '  Overloaded_529 ')
     await settle()
     fireEvent.click(addCode())
     await settle()
     expect(customCode().value).toBe('')
     expect(code_('Overloaded_529').checked).toBe(true)
     expect(code_('SERVER').checked).toBe(true)
-    change(customCode(), { target: { value: 'Overloaded_529' } })
+    change(customCode(), 'Overloaded_529')
     await settle()
     const enter = fireEvent.keyDown(customCode(), { key: 'Enter' })
     expect(enter).toBe(false)
@@ -426,11 +426,11 @@ describe('retry policy fields', () => {
     expect(code_('Overloaded_529').checked).toBe(false)
     fireEvent.click(code_('Overloaded_529'))
     await settle()
-    change(customCode(), { target: { value: 'COMPOSING' } })
+    change(customCode(), 'COMPOSING')
     await settle()
     fireEvent.keyDown(customCode(), { key: 'Enter', isComposing: true })
     expect(screen.queryByRole('checkbox', { name: 'COMPOSING' })).toBeNull()
-    change(customCode(), { target: { value: 'SERVER' } })
+    change(customCode(), 'SERVER')
     await settle()
     fireEvent.keyDown(customCode(), { key: 'Enter' })
     expect(screen.getAllByRole('checkbox', { name: en.retryCodeServer })).toHaveLength(1)
@@ -454,14 +454,14 @@ describe('retry policy fields', () => {
     const policy = Schema.union([Schema.object({ backoff: Schema.object({}) }), Schema.const(false)])
     await setup({ ...namespace, schema: json(Schema.object({ retryPolicy: policy })) })
     expect(mode().options).toHaveLength(1)
-    cleanup()
+    cleanupDom()
     await setup({ ...namespace, schema: json(Schema.object({ retryPolicy: Schema.object({ mode: Schema.string() }) })) })
     expect(mode().options).toHaveLength(1)
   })
 
   it('lists no inherited codes when the inherited value is not a list', async () => {
     await setup(deepSeekNamespace({ base: { retryPolicy: { mode: 'normal', retryableCodes: 'SERVER' } } }))
-    change(mode(), { target: { value: 'normal' } })
+    change(mode(), 'normal')
     await settle()
     expect(code_('SERVER').checked).toBe(false)
   })
@@ -473,11 +473,11 @@ describe('retry policy fields', () => {
   })
 
   it('keeps only the fields the new mode declares when switching modes', async () => {
-    const { writeSettings } = setup(deepSeekNamespace({
+    const { writeSettings } = await setup(deepSeekNamespace({
       user: { retryPolicy: { mode: 'normal', maxRetries: 2, backoff: { maxDelayMs: 2_000 } } },
     }))
     expect(input(en.retryMaxDelay).value).toBe('2000')
-    change(mode(), { target: { value: 'always' } })
+    change(mode(), 'always')
     await settle()
     fireEvent.click(apply())
     await settle()

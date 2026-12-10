@@ -11,7 +11,6 @@ import { ConfigFormController } from '@deepseek-ai/dsh-client-ui-settings/src/cl
 /** Stateless schema service for scope construction in this jsdom fixture. */
 const schemaService = new SettingsSchemaService(new Context())
 import { WelcomeNotice } from '../src/client/WelcomeNotice.ts'
-import type { WelcomeNoticeProps } from '../src/client/WelcomeNotice.ts'
 import { decodeWelcomeSection, WelcomeNoticeStore } from '../src/client/welcome-store.ts'
 import type { WelcomeSection } from '../src/client/welcome-store.ts'
 import { en, zh } from '../src/client/locales.ts'
@@ -87,8 +86,8 @@ async function mount(
     controller,
     sources: { welcome: controller.store },
     t: (key: keyof typeof en) => zh[key],
-  } as never as WelcomeNoticeProps
-  const mounted = await mountComponent(WelcomeNotice, props, { container: appRoot })
+  }
+  const mounted = await mountComponent(WelcomeNotice as never, props, { container: appRoot })
   await settle()
   return {
     container: mounted.container, dispose: () => mounted.dispose(), complete, controller, mirror, mutate, appRoot, composer,
