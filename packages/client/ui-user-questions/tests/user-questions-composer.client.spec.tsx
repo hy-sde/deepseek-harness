@@ -948,7 +948,7 @@ describe('timed card', () => {
   })
 
   it('re-arms the controls with a resubmit hint when a sent answer is dropped', async () => {
-    const { carrier } = timedCard(Date.now() + 60_000)
+    const { carrier, request } = timedCard(Date.now() + 60_000)
     const pending = Promise.withResolvers<undefined>()
     const view = await mount(carrier)
     required(role(view.container, 'radio', '仅工具'), 'first option').click()
@@ -964,6 +964,11 @@ describe('timed card', () => {
     expect(answer).toHaveBeenCalledOnce()
     expect(draftInstance.getSnapshot().progressByRequest[carrier.key]).toBeDefined()
 
+    // The gateway drops an outcome another Client settled first: the waterfall
+    // and the stub that held the answer in flight both leave, and the card keeps
+    // only the RPC path it resubmits on.
+    request.channel.delegate()
+    answer.mockRestore()
     carrier.setState('continued')
     await settle()
 
@@ -971,6 +976,8 @@ describe('timed card', () => {
     expect(required(role(view.container, 'radio', '仅工具'), 'first option').getAttribute('aria-checked')).toBe('true')
     const rpc = vi.fn(async () => true)
     carrier.attachRpc({ answer: rpc })
+    // The resubmit control only reaches the RPC once the card's RPC channel has rendered.
+    await settle()
     required(button(view.container, '提交'), 'submit control').click()
     await vi.waitFor(async () => {
       await settle()
