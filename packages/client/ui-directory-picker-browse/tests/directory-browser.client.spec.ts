@@ -1264,6 +1264,20 @@ describe('DirectoryBrowser', () => {
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
   })
 
+  it('keeps the editor open when the pressed edit zone becomes the input', async () => {
+    await mount()
+    const zone = screen.getByRole('button', { name: 'browser.editPath' })
+    // A pointer press focuses the edit zone before its click opens the editor,
+    // and the replacement removes that focused zone: the browser reports the
+    // hand-off as a focusout from the zone, which leaves the draft alone.
+    zone.focus()
+    fireEvent.click(zone)
+    fireEvent.focusOut(zone)
+    await flush()
+    expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(`${HOME}/`)
+    expect(document.activeElement).toBe(screen.getByLabelText('browser.editPath'))
+  })
+
   it('restarts the home listing when Escape cancels an edit opened before any level listed', async () => {
     // The initial home listing hangs; Edit Path supersedes it while parent
     // is still null, and Escape must not strand a blank picker.

@@ -292,7 +292,7 @@ const CreateFolder = Command.make('DirectoryBrowser.create', {
 const FocusOnce = Mount.make('DirectoryBrowser.focusOnce', {}, (node: HTMLInputElement) =>
   Effect.sync(() => { node.focus({ preventScroll: true }) }).pipe(Effect.as(Component.noop)))
 
-/** Card-scope editor keys and the focus parking each editor exit or walk asks for. */
+/** Card-scope editor keys, the focus-out cancel, and the focus parking each editor exit or walk asks for. */
 const CardKeys = Mount.makeStream('DirectoryBrowser.cardKeys', {
   args: {
     editing: Schema.Boolean,
@@ -309,8 +309,24 @@ const CardKeys = Mount.makeStream('DirectoryBrowser.cardKeys', {
       fromInput: active instanceof HTMLInputElement && active.hasAttribute('data-browser-path'),
     }))
   }
+  // Focus leaving THIS dialog card while editing cancels like Escape. Guarded
+  // non-cancel paths: window/tab focus loss; a focus move that stays inside
+  // the card (Tab onto the filtered rows or the footer toggle); and the
+  // editor's own opening, where the pressed edit zone is replaced by the input
+  // and the browser reports that hand-off as focus falling to nowhere.
+  const focusout = (event: FocusEvent): void => {
+    if (event.target instanceof Element && event.target.hasAttribute('data-browser-edit-zone')) return
+    if (!current.editing) return
+    if (event.relatedTarget instanceof Node && node.contains(event.relatedTarget)) return
+    if (!node.ownerDocument.hasFocus()) return
+    Queue.offerUnsafe(queue, Message.CancelPath({ fromInput: false }))
+  }
   node.addEventListener('keydown', keydown, true)
-  yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('keydown', keydown, true) }))
+  node.addEventListener('focusout', focusout)
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    node.removeEventListener('keydown', keydown, true)
+    node.removeEventListener('focusout', focusout)
+  }))
   yield* Stream.runForEach(changes, next => Effect.sync(() => {
     const requested = next.token !== current.token
     current = next
@@ -851,14 +867,6 @@ export const DirectoryBrowser = Html.component({
             .onMount(CardKeys({
               editing: model.pathDraft !== null, token: model.focus.token, target: model.focus.target,
             }))
-          // Focus leaving THIS dialog card while editing cancels like Escape.
-          // Guarded non-cancel paths: window/tab focus loss; a focus move
-          // that stays inside the card (Tab onto the filtered rows or the
-          // footer toggle).
-            .on('focusout', ({ within }) => {
-              if (model.pathDraft === null || within || !document.hasFocus()) return undefined
-              return Message.CancelPath({ fromInput: false })
-            })
             .children(header, content, footer),
           createDialog,
         ],
