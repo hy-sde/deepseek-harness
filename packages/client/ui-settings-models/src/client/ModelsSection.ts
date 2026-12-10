@@ -537,8 +537,11 @@ export const ModelsSection = Html.component({
         busy?: ((busy: boolean) => typeof Message.Type) | undefined
         engaged?: (() => typeof Message.Type) | undefined
         hideTitle?: boolean | undefined
+        /** Identity of this card among the section's children, where its seat is not the row's own. */
+        seatKey?: string | undefined
       } = {},
     ) => ProviderEditor(h, {
+      key: options.seatKey ?? target.settingsNs,
       onEmit: {
         Closed: ({ changed }) => closed(changed),
         Busy: ({ busy: value }) => options.busy?.(value),
@@ -594,6 +597,7 @@ export const ModelsSection = Html.component({
             error,
             providerEditor(target, row, namespace, changed => Message.SetupClosed({ changed, target }), {
               engaged: () => Message.SetupEngaged({ provider: row.entry.provider }),
+              seatKey: `setup:${target.settingsNs}:${target.settingsPath.join('/')}`,
             }),
             seat(row),
           )
@@ -727,7 +731,7 @@ export const ModelsSection = Html.component({
                     },
                     draft.namespace,
                     changed => Message.EditorClosed({ changed, target: draft.target }),
-                    { busy: busy => Message.CatalogBusy({ busy }), hideTitle: true },
+                    { busy: busy => Message.CatalogBusy({ busy }), hideTitle: true, seatKey: 'add-draft' },
                   ),
                   addRow === undefined ? null : seat(addRow),
                 )

@@ -272,7 +272,7 @@ export const ModelReasoningEfforts = Html.component({
               .attr('title', t('modelReasoningRemove'))
               .prop('disabled', disabled)
               .on('click', Message.Remove({ index }))
-              .children(IconTrashOutlineRegular(h, { props: { size: 14 } })),
+              .children(IconTrashOutlineRegular(h, { key: level, props: { size: 14 } })),
           )),
           outside
             ? h.p.class(styles['error']).children(t('modelReasoningLevelsOnly'))

@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
-/** Model-list editing, endpoint interrogation, and hand-declared provider creation. */
-import { act, within, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+/**
+ * Model-list editing, endpoint interrogation, and hand-declared provider creation.
+ *
+ * Every surface mounts through the native renderer, so each interaction is
+ * followed by the render it causes, and the cases read the DOM the product
+ * produces: the section's rows and cards, the request they send to the Host,
+ * and the settings write each one lands as.
+ */
+import { screen, within, waitFor } from '@testing-library/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Schema from '@deepseek-ai/schemastery'
 import { Context } from '@deepseek-ai/cordis'
-import { bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
+import { Schema as EffectSchema } from 'effect'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import { mountComponent, RemoteError, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { ModelsSection, providerCopy } from '../src/client/ModelsSection.tsx'
-import type { ModelsSectionInjected, ModelsSectionProps } from '../src/client/ModelsSection.tsx'
-import { CustomProviderCard } from '../src/client/CustomProviderCard.tsx'
-import { formatCapacity, parseCapacity } from '../src/client/DeepSeekModelsEditor.tsx'
+import { ModelsSection, providerCopy } from '../src/client/ModelsSection.ts'
+import { CustomProviderCard } from '../src/client/CustomProviderCard.ts'
+import type { CustomProviderCardProps } from '../src/client/CustomProviderCard.ts'
+import { formatCapacity, parseCapacity } from '../src/client/DeepSeekModelsEditor.ts'
 import { SettingsDescribeMirror } from '@deepseek-ai/dsh-client-ui-settings/src/client/settings-mirror.ts'
 import { ModelsSettingsStore, deriveKeyRef, protocolChoices, reasoningLevelChoices } from '../src/client/store.ts'
 import { createModelsOperations } from '../src/client/operations.ts'
@@ -18,9 +29,146 @@ import type { ModelsOperations } from '../src/client/operations.ts'
 import { en } from '../src/client/locales.ts'
 import { settingsSchema } from './settings-schema.client.ts'
 
-afterEach(cleanup)
+const t = (key: keyof typeof en): string => en[key]
 
-const t: ModelsSectionInjected['t'] = key => en[key]
+const mounts: ComponentMount[] = []
+
+/** Unmount every card and row the case mounted, and clear the document. */
+async function cleanup(): Promise<void> {
+  for (const mount of mounts.splice(0).reverse()) await mount.dispose()
+  document.body.replaceChildren()
+}
+
+afterEach(async () => {
+  await cleanup()
+  vi.restoreAllMocks()
+})
+
+/** Press an element and let the renderer commit what the press changed. */
+async function click(element: Element): Promise<void> {
+  ;(element as HTMLElement).click()
+  await settle()
+}
+
+/** Type into a control the way the browser reports it, then commit the render. */
+async function change(
+  element: Element,
+  init: { target: { value?: string; checked?: boolean } },
+): Promise<void> {
+  const { value, checked } = init.target
+  if (value !== undefined && 'value' in element) (element as HTMLInputElement).value = value
+  if (checked !== undefined && element instanceof HTMLInputElement) element.checked = checked
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+  element.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+}
+
+/** The Models section over one scripted Host face. */
+async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
+  const scripted = scriptedFace(options)
+  const ctx = ctxWith(scripted.face)
+  const controller = new ModelsSettingsStore(ctx, settingsSchema, new SettingsDescribeMirror(ctx))
+  await controller.load()
+  const mount = await mountComponent(ModelsSection as never, {
+    controller,
+    sources: { snapshot: controller.store },
+    operations: operationsWith(scripted.face),
+    schema: settingsSchema,
+    t,
+    renderSlot: () => null,
+  } as never)
+  await settle()
+  mounts.push(mount)
+  return { ...scripted, controller, container: mount.container }
+}
+
+/** The card's parent: it collects the close the card asks for. */
+interface CardHarnessProps extends CustomProviderCardProps {
+  onClose: (changed: boolean) => void
+}
+
+const CardHarness = Html.component({
+  name: 'CustomProviderCardHarness',
+  props: componentProps<CardHarnessProps>(),
+  model: EffectSchema.Null,
+  message: EffectSchema.Never,
+}).make({
+  init: () => null,
+  update: $ => $.model,
+  view: h => CustomProviderCard(h, {
+    props: {
+      taken: h.props.taken,
+      protocols: h.props.protocols,
+      reasoningLevels: h.props.reasoningLevels,
+      revision: h.props.revision,
+      operations: h.props.operations,
+      t: h.props.t,
+      readOnly: h.props.readOnly,
+    },
+    onEmit: {
+      Closed: ({ changed }) => { h.props.onClose(changed); return undefined },
+      Busy: () => undefined,
+    },
+  }),
+})
+
+/** The hand-declared provider card over one scripted Host face. */
+async function mountCard(
+  overrides: Partial<CustomProviderCardProps> = {},
+  wire: Parameters<typeof scriptedFace>[0] = {},
+) {
+  const scripted = scriptedFace(wire)
+  const onClose = vi.fn()
+  const props: CustomProviderCardProps = {
+    taken: ['openai'],
+    protocols: PROTOCOLS,
+    reasoningLevels: LEVELS,
+    revision: 7,
+    operations: operationsWith(scripted.face),
+    t,
+    readOnly: false,
+    ...overrides,
+  }
+  const mount = await mountComponent(CardHarness as never, { ...props, onClose } as never)
+  await settle()
+  mounts.push(mount)
+  return { ...scripted, onClose }
+}
+
+/** Open the editor of one configured row and expand its customized fold. */
+async function openEditor(provider: string): Promise<void> {
+  const row = screen.getByText(provider).closest('li')
+  if (row === null) throw new Error(`no row for ${provider}`)
+  await click(within_(row, en.edit))
+  const summary = document.querySelector('summary')
+  if (summary === null) throw new Error('no customized fold')
+  await click(summary)
+}
+
+/** Open the add card from the section and switch it to the custom-API mode. */
+async function openCustomMode(): Promise<void> {
+  await click(screen.getByRole('button', { name: en.add }))
+  await click(screen.getByRole('tab', { name: en.addCustom }))
+}
+
+/** Open one model row's advanced fold, where the capacities live. */
+async function expandModel(index: number): Promise<void> {
+  await click(screen.getByLabelText(`${en.modelAdvanced} ${index}`))
+}
+
+/** The button carrying `label`, typed so its disabled/title state is readable. */
+function buttonNamed(label: string): HTMLButtonElement {
+  const found = screen.getByText(label)
+  if (!(found instanceof HTMLButtonElement)) throw new Error(`"${label}" is not a button`)
+  return found
+}
+
+/** Click the button with `label` inside `scope`. */
+function within_(scope: HTMLElement, label: string): HTMLElement {
+  const found = [...scope.querySelectorAll('button')].find(button => button.textContent === label)
+  if (found === undefined) throw new Error(`no "${label}" button`)
+  return found
+}
 
 const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai']
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -206,58 +354,6 @@ function firstMutate(mutate: ReturnType<typeof vi.fn>): MutateCall {
   return { ns, ops, ...expectedRevision === undefined ? {} : { expectedRevision } }
 }
 
-async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
-  const scripted = scriptedFace(options)
-  const controller = new ModelsSettingsStore(
-    ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
-  await controller.load()
-  const injected: ModelsSectionProps = {
-    controller,
-    useSnapshot: bindSnapshotSelector(controller.store),
-    operations: operationsWith(scripted.face),
-    schema: settingsSchema,
-    t,
-    renderSlot: () => null,
-  }
-  render(<ModelsSection {...injected} />)
-  return { ...scripted, controller }
-}
-
-/** Open the editor of one configured row and expand its customized fold. */
-function openEditor(provider: string): void {
-  const row = screen.getByText(provider).closest('li')
-  if (row === null) throw new Error(`no row for ${provider}`)
-  fireEvent.click(within_(row, en.edit))
-  const summary = document.querySelector('summary')
-  if (summary === null) throw new Error('no customized fold')
-  fireEvent.click(summary)
-}
-
-/** Open the add card from the section and switch it to the custom-API mode. */
-function openCustomMode(): void {
-  fireEvent.click(screen.getByRole('button', { name: en.add }))
-  fireEvent.click(screen.getByRole('tab', { name: en.addCustom }))
-}
-
-/** Open one model row's advanced fold, where the capacities live. */
-function expandModel(index: number): void {
-  fireEvent.click(screen.getByLabelText(`${en.modelAdvanced} ${index}`))
-}
-
-/** The button carrying `label`, typed so its disabled/title state is readable. */
-function buttonNamed(label: string): HTMLButtonElement {
-  const found = screen.getByText(label)
-  if (!(found instanceof HTMLButtonElement)) throw new Error(`"${label}" is not a button`)
-  return found
-}
-
-/** Click the button with `label` inside `scope`. */
-function within_(scope: HTMLElement, label: string): HTMLElement {
-  const found = [...scope.querySelectorAll('button')].find(button => button.textContent === label)
-  if (found === undefined) throw new Error(`no "${label}" button`)
-  return found
-}
-
 describe('protocolChoices', () => {
   it('reads the protocols out of the namespace schema and nothing else', async () => {
     const { namespace } = scriptedFace()
@@ -270,7 +366,7 @@ describe('protocolChoices', () => {
 })
 
 describe('reasoningLevelChoices', () => {
-  it('reads the levels out of the reasoningEfforts key schema and nothing else', () => {
+  it('reads the levels out of the reasoningEfforts key schema and nothing else', async () => {
     const { namespace } = scriptedFace()
     expect(reasoningLevelChoices(namespace, settingsSchema)).toEqual(LEVELS)
     expect(reasoningLevelChoices(undefined, settingsSchema)).toEqual([])
@@ -292,10 +388,10 @@ describe('model list editing', () => {
     const { mutate } = await mountSection({
       providers: { openai: { models: [{ id: 'preview' }, neighbor] } },
     })
-    openEditor('openai')
-    expandModel(1)
-    fireEvent.click(within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` })).getByRole('checkbox', { name: en.modelInputImage }))
-    fireEvent.click(screen.getByText(en.apply))
+    await openEditor('openai')
+    await expandModel(1)
+    await click(within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` })).getByRole('checkbox', { name: en.modelInputImage }))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops).toEqual([{
       op: 'set', path: ['providers', 'openai', 'models'],
@@ -305,19 +401,19 @@ describe('model list editing', () => {
 
   it('adds, edits, and removes rows without storing emptied optional fields', async () => {
     const { mutate } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    expandModel(1)
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await expandModel(1)
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`).placeholder).toBe('1M')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.maxTokens} 1`).placeholder).toBe('128K')
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '65536' } })
-    fireEvent.click(within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` })).getByRole('checkbox', { name: en.modelInputImage }))
-    fireEvent.change(screen.getByLabelText(`${en.modelName} 1`), { target: { value: 'Acme' } })
+    await change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '65536' } })
+    await click(within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` })).getByRole('checkbox', { name: en.modelInputImage }))
+    await change(screen.getByLabelText(`${en.modelName} 1`), { target: { value: 'Acme' } })
     // Clearing an optional field must drop it rather than store an empty value.
-    fireEvent.change(screen.getByLabelText(`${en.modelName} 1`), { target: { value: '' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(screen.getByLabelText(`${en.modelName} 1`), { target: { value: '' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate)).toMatchObject({
@@ -331,10 +427,10 @@ describe('model list editing', () => {
     const { mutate } = await mountSection({
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'dup' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'dup' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'dup' } })
 
     // The create card refuses this in place; an edited route must not have to
     // learn it from the host's refusal instead.
@@ -345,21 +441,21 @@ describe('model list editing', () => {
 
   it('reads K and M suffixes and keeps the text the user typed', async () => {
     const { mutate } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    expandModel(1)
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '1M' } })
-    fireEvent.change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '32K' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await expandModel(1)
+    await change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '1M' } })
+    await change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '32K' } })
 
     // The field keeps the spelling rather than snapping to the expansion, and
     // a plain count is not rewritten into a suffix mid-word either.
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`).value).toBe('1M')
-    fireEvent.change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '1000' } })
+    await change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '1000' } })
     expect(screen.getByLabelText<HTMLInputElement>(`${en.maxTokens} 1`).value).toBe('1000')
 
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     // What lands in settings is always a plain token count.
     expect(firstMutate(mutate).ops[0]?.value)
@@ -368,12 +464,12 @@ describe('model list editing', () => {
 
   it('refuses to apply while a capacity is unreadable', async () => {
     const { mutate } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    expandModel(1)
-    fireEvent.change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: 'abc' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await expandModel(1)
+    await change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: 'abc' } })
 
     // Silently dropping it would store a route sized differently from what the
     // field shows, so the text stays put and the write is refused instead.
@@ -392,8 +488,8 @@ describe('model list editing', () => {
         },
       },
     })
-    openEditor('openai')
-    expandModel(1)
+    await openEditor('openai')
+    await expandModel(1)
 
     // Opening a row reads the stored counts, which are plain integers; showing
     // them as such would make an already-configured route look unlike one the
@@ -406,15 +502,15 @@ describe('model list editing', () => {
     const { mutate } = await mountSection({
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'first' }, { id: 'second' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    expandModel(2)
-    fireEvent.change(screen.getByLabelText(`${en.maxTokens} 2`), { target: { value: '2048' } })
-    fireEvent.change(screen.getByLabelText(`${en.modelName} 2`), { target: { value: 'Second' } })
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 2`), { target: { value: '4096' } })
+    await expandModel(2)
+    await change(screen.getByLabelText(`${en.maxTokens} 2`), { target: { value: '2048' } })
+    await change(screen.getByLabelText(`${en.modelName} 2`), { target: { value: 'Second' } })
+    await change(screen.getByLabelText(`${en.contextWindow} 2`), { target: { value: '4096' } })
     // Clearing it back to empty must drop the field, not store a zero.
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 2`), { target: { value: '' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(screen.getByLabelText(`${en.contextWindow} 2`), { target: { value: '' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops[0]?.value).toEqual([
@@ -425,7 +521,7 @@ describe('model list editing', () => {
 
   it('shows the adapter defaults as inherited until an edit takes them over', async () => {
     await mountSection({ providers: { openai: { baseURL: 'https://proxy.example/v1' } } })
-    openEditor('openai')
+    await openEditor('openai')
 
     // The user layer names no models, so the list belongs to the adapter and
     // says so; taking it over is an explicit act, not a side effect of opening.
@@ -443,12 +539,12 @@ describe('model list editing', () => {
         },
       },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
     // Expansion is keyed by position, so removing an earlier row shifts the
     // rest down; without reindexing, row 3 would inherit row 2's open state.
-    expandModel(2)
-    fireEvent.click(screen.getByLabelText(`${en.removeModel} 1`))
+    await expandModel(2)
+    await click(screen.getByLabelText(`${en.removeModel} 1`))
 
     // 'second' now sits at position 1 and keeps its capacities open; 'third'
     // moved to position 2 and stays folded.
@@ -466,17 +562,17 @@ describe('model list editing', () => {
         },
       },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
     // A row before the removal keeps its own position and stays open.
-    expandModel(1)
-    fireEvent.click(screen.getByLabelText(`${en.removeModel} 2`))
+    await expandModel(1)
+    await click(screen.getByLabelText(`${en.removeModel} 2`))
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 1`).value).toBe('first')
     expect(screen.queryByLabelText(`${en.contextWindow} 1`)).not.toBeNull()
 
     // Removing the expanded row itself drops that state rather than handing it
     // to whichever row slides into the position.
-    fireEvent.click(screen.getByLabelText(`${en.removeModel} 1`))
+    await click(screen.getByLabelText(`${en.removeModel} 1`))
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 1`).value).toBe('third')
     expect(screen.queryByLabelText(`${en.contextWindow} 1`)).toBeNull()
   })
@@ -485,13 +581,13 @@ describe('model list editing', () => {
     const { mutate } = await mountSection({
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'kept' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
     // An empty override is a route that serves no models — a different intent
     // from handing the catalog back, which is what the reset affordance does.
     expect(screen.getByText(en.modelsCustomized)).toBeTruthy()
-    fireEvent.click(screen.getByText(en.resetModels))
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.resetModels))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops)
       .toContainEqual({ op: 'unset', path: ['providers', 'openai', 'models'] })
@@ -501,14 +597,14 @@ describe('model list editing', () => {
     const { mutate } = await mountSection({
       providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', models: [{ id: 'gpt-5', name: 'GPT-5' }] } },
     })
-    openEditor('openai')
-    expandModel(1)
+    await openEditor('openai')
+    await expandModel(1)
     // Switched off, the field is absent and the model keeps the installed catalog's levels.
     const toggle = screen.getByRole('switch', { name: `${en.modelReasoning} 1` })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
 
-    fireEvent.click(toggle)
-    fireEvent.click(screen.getByText(en.apply))
+    await click(toggle)
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops).toEqual([{
       op: 'set', path: ['providers', 'openai', 'models'],
@@ -548,7 +644,7 @@ describe('capacity spellings', () => {
     expect(formatCapacity(value)).toBe(expected)
   })
 
-  it('round-trips every spelling it produces', () => {
+  it('round-trips every spelling it produces', async () => {
     for (const value of [1_000_000, 256_000, 65_536, 4096, 1000]) {
       expect(parseCapacity(formatCapacity(value))).toBe(value)
     }
@@ -562,13 +658,13 @@ describe('endpoint interrogation', () => {
     ])))
     const model = { id: 'vision', ...input === undefined ? {} : { input } }
     const { mutate } = await mountSection({ discover, providers: { openai: { models: [model] } } })
-    openEditor('openai')
-    expandModel(1)
+    await openEditor('openai')
+    await expandModel(1)
     const types = within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` }))
     await waitFor(() => { expect(types.getByRole<HTMLInputElement>('checkbox', { name: en.modelInputImage }).disabled).toBe(false) })
     expect(types.getByRole<HTMLInputElement>('checkbox', { name: en.modelInputImage }).checked).toBe(input?.length !== 1)
     expect(discover).toHaveBeenCalledExactlyOnceWith('llm-pi-ai', { provider: 'openai' })
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(screen.queryByRole('button', { name: en.apply })).toBeNull() })
     expect(mutate).not.toHaveBeenCalled()
   })
@@ -583,8 +679,8 @@ describe('endpoint interrogation', () => {
       },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
-    expandModel(1)
+    await openEditor('acme-gateway')
+    await expandModel(1)
     const types = within(screen.getByRole('group', { name: `${en.modelInputTypes} 1` }))
     expect(types.getByRole<HTMLInputElement>('checkbox', { name: en.modelInputText }).checked).toBe(true)
     const image = types.getByRole<HTMLInputElement>('checkbox', { name: en.modelInputImage })
@@ -593,8 +689,8 @@ describe('endpoint interrogation', () => {
     expect(discover).not.toHaveBeenCalled()
     expect(mutate).not.toHaveBeenCalled()
 
-    fireEvent.click(image)
-    fireEvent.click(screen.getByText(en.apply))
+    await click(image)
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops).toEqual([{
       op: 'set', path: ['providers', 'acme-gateway', 'models'],
@@ -605,11 +701,11 @@ describe('endpoint interrogation', () => {
   it('asks the endpoint the form shows, with a key that is not yet stored', async () => {
     const discover = vi.fn(() => Promise.resolve(ok([{ id: 'acme-large', contextWindow: 65_536 }])))
     await mountSection({ discover })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'typed-not-saved' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://edited.example/v1' } })
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'typed-not-saved' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://edited.example/v1' } })
+    await click(screen.getByText(en.fetchModels))
 
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(lastProbe(discover)).toEqual({
@@ -628,9 +724,9 @@ describe('endpoint interrogation', () => {
       discover,
       providers: { openai: { baseURL: 'https://proxy.example/v1', api: 'openai-responses' } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
 
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(lastProbe(discover)).toEqual({
@@ -650,24 +746,24 @@ describe('endpoint interrogation', () => {
       discover,
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'kept', contextWindow: 111 }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
     expect(screen.queryByRole('checkbox', { name: 'Fresh' })).toBeNull()
     const boxes = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     expect(boxes.map(box => box.checked)).toEqual([true, false])
-    fireEvent.click(screen.getByRole<HTMLInputElement>('checkbox', { name: 'fresh' }))
-    fireEvent.click(screen.getByText(en.fetchAdopt))
+    await click(screen.getByRole<HTMLInputElement>('checkbox', { name: 'fresh' }))
+    await click(screen.getByText(en.fetchAdopt))
 
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 2`).value).toBe('fresh')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelName} 2`).value).toBe('Fresh')
-    expandModel(2)
+    await expandModel(2)
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 2`).value).toBe('4096')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.maxTokens} 2`).value).toBe('2048')
 
     expect(within(screen.getByRole('group', { name: `${en.modelInputTypes} 2` })).getByRole<HTMLInputElement>('checkbox', { name: en.modelInputImage }).checked).toBe(true)
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops[0]?.value).toEqual([
       { id: 'kept', contextWindow: 111 },
@@ -683,17 +779,17 @@ describe('endpoint interrogation', () => {
         { id: 'gone' }, { id: 'unlisted', maxTokens: 512 }, { id: 'stays', contextWindow: 111 },
       ] } },
     })
-    openEditor('openai')
-    expandModel(3)
+    await openEditor('openai')
+    await expandModel(3)
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'gone' }))
-    fireEvent.click(screen.getByText(en.fetchAdopt))
+    await click(screen.getByRole('checkbox', { name: 'gone' }))
+    await click(screen.getByText(en.fetchAdopt))
 
     // The disclosure follows its row up the list.
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 2`).value).toBe('111')
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops[0]?.value).toEqual([
       { id: 'unlisted', maxTokens: 512 }, { id: 'stays', contextWindow: 111 },
@@ -707,16 +803,17 @@ describe('endpoint interrogation', () => {
       discover,
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'a' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'b' } })
-    await act(async () => { reply.resolve(ok([{ id: 'a' }, { id: 'b' }, { id: 'c' }])) })
+    await click(screen.getByText(en.fetchModels))
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'b' } })
+    reply.resolve(ok([{ id: 'a' }, { id: 'b' }, { id: 'c' }]))
+    await settle()
     const boxes = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     expect(boxes.map(box => box.checked)).toEqual([true, true, false])
-    fireEvent.click(screen.getByText(en.fetchAdopt))
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.fetchAdopt))
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(firstMutate(mutate).ops[0]?.value).toEqual([{ id: 'a' }, { id: 'b' }])
@@ -728,20 +825,20 @@ describe('endpoint interrogation', () => {
       discover,
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'a' }, { id: 'b' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within_(dialog, en.fetchSelectAll))
-    fireEvent.click(within_(dialog, en.fetchDeselectAll))
+    await click(within_(dialog, en.fetchSelectAll))
+    await click(within_(dialog, en.fetchDeselectAll))
     const adopt = within_(dialog, en.fetchAdopt) as HTMLButtonElement
     expect(adopt.disabled).toBe(true)
     expect(adopt.title).toBe(en.fetchKeepOne)
 
     // Removing several configured models at once still leaves one.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'c' }))
+    await click(screen.getByRole('checkbox', { name: 'c' }))
     expect(adopt.disabled).toBe(false)
-    fireEvent.click(adopt)
+    await click(adopt)
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 1`).value).toBe('c')
     expect(screen.queryByLabelText(`${en.modelId} 2`)).toBeNull()
   })
@@ -749,13 +846,13 @@ describe('endpoint interrogation', () => {
   it('lists a repeated candidate id once and starts it checked beside a blank row', async () => {
     const discover = vi.fn(() => Promise.resolve(ok([{ id: 'x' }, { id: 'x', maxTokens: 64 }])))
     await mountSection({ discover, providers: { openai: { baseURL: 'https://proxy.example/v1' } } })
-    openEditor('openai')
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
+    await openEditor('openai')
+    await click(screen.getByRole('button', { name: en.addModel }))
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
     expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'x' }).map(box => box.checked)).toEqual([true])
-    fireEvent.click(screen.getByText(en.fetchAdopt))
+    await click(screen.getByText(en.fetchAdopt))
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 1`).value).toBe('')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 2`).value).toBe('x')
     expect(screen.queryByLabelText(`${en.modelId} 3`)).toBeNull()
@@ -766,9 +863,9 @@ describe('endpoint interrogation', () => {
       fail('https://proxy.example/v1/models answered 401; check the API key', 'llm/model-discovery-rejected'),
     ))
     await mountSection({ discover })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
 
     await screen.findByText(/answered 401; check the API key/)
     // The failure is a detour, not a dead end: hand-entry is still offered.
@@ -778,40 +875,35 @@ describe('endpoint interrogation', () => {
   it('reports an empty listing', async () => {
     const empty = vi.fn(() => Promise.resolve(ok([])))
     await mountSection({ discover: empty })
-    openEditor('openai')
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await openEditor('openai')
+    await click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchEmpty)
   })
 
   it('can be asked for a configured route even with no endpoint', async () => {
     const discover = vi.fn(() => Promise.resolve(ok([{ id: 'from-registry' }])))
     await mountSection({ discover, providers: { openai: {} } })
-    openEditor('openai')
+    await openEditor('openai')
 
     // A route the adapter already describes needs no endpoint at all.
     expect(buttonNamed(en.fetchModels).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
 
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(lastProbe(discover)).toEqual({ settingsNs: 'llm-pi-ai', provider: 'openai' })
   })
 
-  it('keeps the create card asking only once it has an endpoint', () => {
+  it('keeps the create card asking only once it has an endpoint', async () => {
     // A provider being declared has no route yet, so the endpoint is the only
     // thing an interrogation could go on.
     const scripted = scriptedFace()
-    render(
-      <CustomProviderCard
-        taken={[]} protocols={PROTOCOLS} reasoningLevels={LEVELS} revision={7} operations={operationsWith(scripted.face)}
-        t={t} readOnly={false} onClose={vi.fn()}
-      />,
-    )
+    await mountCard({ taken: [], operations: operationsWith(scripted.face) })
     expect(buttonNamed(en.fetchModels).disabled).toBe(true)
     expect(buttonNamed(en.fetchModels).title).toBe(en.fetchNeedsBaseUrl)
 
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
     expect(buttonNamed(en.fetchModels).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
 
     // A provider being declared names no route, so only the endpoint travels.
     expect(lastProbe(scripted.discover)).toEqual({
@@ -825,25 +917,25 @@ describe('endpoint interrogation', () => {
     await mountSection({
       providers: { openai: { baseURL: 'https://proxy.example/v1', models: [{ id: 'only' }] } },
     })
-    openEditor('openai')
+    await openEditor('openai')
 
     // The row shows what identifies a model; capacities are the exception.
     expect(screen.queryByLabelText(`${en.contextWindow} 1`)).toBeNull()
-    expandModel(1)
+    await expandModel(1)
     expect(screen.getByLabelText(`${en.contextWindow} 1`)).toBeTruthy()
-    expandModel(1)
+    await expandModel(1)
     expect(screen.queryByLabelText(`${en.contextWindow} 1`)).toBeNull()
   })
 
   it('closes the picker without adopting anything on cancel', async () => {
     const discover = vi.fn(() => Promise.resolve(ok([{ id: 'fresh' }])))
     const { mutate } = await mountSection({ discover })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     const dialog = await screen.findByRole('dialog')
     // The editor card carries a Cancel of its own; this one is the dialog's.
-    fireEvent.click(within_(dialog, en.cancel))
+    await click(within_(dialog, en.cancel))
 
     await waitFor(() => { expect(screen.queryByText(en.fetchTitle)).toBeNull() })
     expect(mutate).not.toHaveBeenCalled()
@@ -854,16 +946,16 @@ describe('endpoint interrogation', () => {
       { id: 'a' }, { id: 'b', maxTokens: 2048 },
     ])))
     const { mutate } = await mountSection({ discover })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
     const boxes = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     const first = boxes[0] as HTMLInputElement
-    fireEvent.click(first)
-    fireEvent.click(first)
-    fireEvent.click(screen.getByText(en.fetchAdopt))
-    fireEvent.click(screen.getByText(en.apply))
+    await click(first)
+    await click(first)
+    await click(screen.getByText(en.fetchAdopt))
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     // A disclosed output cap rides along with the candidate that has one.
@@ -875,9 +967,9 @@ describe('endpoint interrogation', () => {
       { id: 'alpha' }, { id: 'opaque-id', name: 'Beta Display' }, { id: 'gamma' },
     ])))
     await mountSection({ discover })
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     const dialog = await screen.findByRole('dialog')
     const search = screen.getByLabelText<HTMLInputElement>(en.fetchSearch)
     expect(dialog.textContent).toContain('opaque-id')
@@ -885,39 +977,39 @@ describe('endpoint interrogation', () => {
     expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
       .map(box => box.checked)).toEqual([true, true, true])
 
-    fireEvent.change(search, { target: { value: 'ALP' } })
+    await change(search, { target: { value: 'ALP' } })
     expect(dialog.textContent).toContain('alpha')
     expect(dialog.textContent).not.toContain('opaque-id')
 
-    fireEvent.change(search, { target: { value: 'beta' } })
+    await change(search, { target: { value: 'beta' } })
     expect(dialog.textContent).toContain('opaque-id')
     expect(dialog.textContent).not.toContain('alpha')
 
-    fireEvent.change(search, { target: { value: 'opaque' } })
+    await change(search, { target: { value: 'opaque' } })
     expect(dialog.textContent).toContain('opaque-id')
     expect(dialog.textContent).not.toContain('alpha')
 
-    fireEvent.click(within_(dialog, en.fetchDeselectAll))
+    await click(within_(dialog, en.fetchDeselectAll))
     expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
       .map(box => box.checked)).toEqual([false])
 
     // Hidden candidates keep their state, so a configured model is never
     // removed unseen.
-    fireEvent.change(search, { target: { value: '' } })
+    await change(search, { target: { value: '' } })
     const boxes = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     expect(boxes.map(box => box.checked)).toEqual([true, false, true])
-    fireEvent.click(within_(dialog, en.fetchSelectAll))
+    await click(within_(dialog, en.fetchSelectAll))
     expect(boxes.map(box => box.checked)).toEqual([true, true, true])
-    fireEvent.click(within_(dialog, en.fetchDeselectAll))
+    await click(within_(dialog, en.fetchDeselectAll))
     expect(boxes.map(box => box.checked)).toEqual([false, false, false])
 
     // Selecting while filtered adds only visible candidates.
-    fireEvent.change(search, { target: { value: 'alpha' } })
-    fireEvent.click(within_(dialog, en.fetchSelectAll))
-    fireEvent.change(search, { target: { value: '' } })
+    await change(search, { target: { value: 'alpha' } })
+    await click(within_(dialog, en.fetchSelectAll))
+    await change(search, { target: { value: '' } })
     expect(boxes.map(box => box.checked)).toEqual([true, false, false])
 
-    fireEvent.change(search, { target: { value: 'missing' } })
+    await change(search, { target: { value: 'missing' } })
     expect(screen.getByText(en.fetchNoMatches)).toBeTruthy()
     expect((within_(dialog, en.fetchSelectAll) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -955,14 +1047,16 @@ describe('provider rows', () => {
     const controller = new ModelsSettingsStore(
       ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
     await controller.load()
-    render(<ModelsSection
-      controller={controller}
-      useSnapshot={bindSnapshotSelector(controller.store)}
-      operations={operationsWith(scripted.face)}
-      schema={settingsSchema}
-      t={t}
-      renderSlot={() => null}
-    />)
+    const mount = await mountComponent(ModelsSection as never, {
+      controller,
+      sources: { snapshot: controller.store },
+      operations: operationsWith(scripted.face),
+      schema: settingsSchema,
+      t,
+      renderSlot: () => null,
+    } as never)
+    await settle()
+    mounts.push(mount)
 
     // Absent is "unknown", never "shipped": an adapter that answers nothing
     // must not have its routes labelled either way.
@@ -971,53 +1065,32 @@ describe('provider rows', () => {
 })
 
 describe('hand-declared providers', () => {
-  function mountCard(
-    overrides: Partial<Parameters<typeof CustomProviderCard>[0]> = {},
-    wire: Parameters<typeof scriptedFace>[0] = {},
-  ) {
-    const scripted = scriptedFace(wire)
-    const onClose = vi.fn()
-    render(
-      <CustomProviderCard
-        taken={['openai']}
-        protocols={PROTOCOLS}
-        reasoningLevels={LEVELS}
-        revision={7}
-        operations={operationsWith(scripted.face)}
-        t={t}
-        readOnly={false}
-        onClose={onClose}
-        {...overrides}
-      />,
-    )
-    return { ...scripted, onClose }
-  }
 
   it('creates a custom provider without changing the default model', async () => {
-    const { mutate, set, onClose } = mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.example/v1' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'test-key' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'model' } })
-    fireEvent.click(screen.getByText(en.create))
+    const { mutate, set, onClose } = await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.example/v1' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'test-key' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'model' } })
+    await click(screen.getByText(en.create))
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(mutate).toHaveBeenCalledOnce()
     expect(set).toHaveBeenCalledOnce()
   })
 
   it('writes the whole profile and the key under the derived reference', async () => {
-    const { mutate, set, onClose } = mountCard()
+    const { mutate, set, onClose } = await mountCard()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.customDisplayName), { target: { value: 'Acme Gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    expandModel(1)
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '65536' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
+    await change(screen.getByLabelText(en.customDisplayName), { target: { value: 'Acme Gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await expandModel(1)
+    await change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '65536' } })
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(firstMutate(mutate)).toEqual({
@@ -1049,18 +1122,18 @@ describe('hand-declared providers', () => {
     const fields = () => [...document.querySelectorAll('input,select')]
       .map(el => el.getAttribute('aria-label')).filter(Boolean)
 
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     expect(fields()).toEqual([en.customRoute, en.customDisplayName, en.baseUrl, en.customApi, en.keyInput])
-    cleanup()
+    await cleanup()
 
     // A shipped route's models each carry their own protocol, so its editor
     // offers no route-level protocol to override them with.
     await mountSection({ providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY' } } })
-    openEditor('openai')
-    fireEvent.click(screen.getByText(en.customized))
+    await openEditor('openai')
+    await click(screen.getByText(en.customized))
     expect(fields()).toEqual([en.keyInput, en.baseUrl])
-    cleanup()
+    await cleanup()
 
     // A hand-declared route named its own protocol at creation, so editing it
     // reaches the same field the create card asked for.
@@ -1068,7 +1141,7 @@ describe('hand-declared providers', () => {
       providers: { 'acme-gateway': { api: 'openai-completions', baseURL: 'https://gateway.acme.example/v1' } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
     expect(fields()).toEqual([en.keyInput, en.customDisplayName, en.baseUrl, en.customApi])
   })
 
@@ -1077,15 +1150,15 @@ describe('hand-declared providers', () => {
       providers: { 'acme-gateway': { api: 'openai-completions', baseURL: 'https://acme.test/v1beta' } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    await openEditor('acme-gateway')
+    await change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
 
     expect(screen.getByText(en.keyRequired)).toBeTruthy()
     expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).required).toBe(true)
     expect(buttonNamed(en.apply).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'gemini-key' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'gemini-key' } })
     expect(screen.queryByText(en.keyRequired)).toBeNull()
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
     await waitFor(() => { expect(set).toHaveBeenCalledOnce() })
     expect(firstMutate(mutate).ops).toContainEqual(
       { op: 'set', path: ['providers', 'acme-gateway', 'apiKeyEnv'], value: 'ACME_GATEWAY_API_KEY' })
@@ -1096,7 +1169,7 @@ describe('hand-declared providers', () => {
       providers: { 'acme-gateway': { apiKeyEnv: 'ACME_KEY', api: 'google-generative-ai', baseURL: 'https://acme.test/v1beta' } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
     expect(screen.queryByText(en.keyRequired)).toBeNull()
     expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).required).toBe(false)
   })
@@ -1111,8 +1184,8 @@ describe('hand-declared providers', () => {
       baseProviders: { 'acme-gateway': { models: [{ id: 'm', reasoningEfforts: { off: null, high: 'high' } }] } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    await openEditor('acme-gateway')
+    await change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
     expect(buttonNamed(en.apply).disabled).toBe(true)
   })
 
@@ -1123,15 +1196,15 @@ describe('hand-declared providers', () => {
       },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
     const name = screen.getByLabelText<HTMLInputElement>(en.customDisplayName)
     expect(name.value).toBe('Acme Gateway')
     // The route id, not the stored name: it is what the route will be called
     // the moment the field is cleared.
     expect(name.placeholder).toBe('acme-gateway')
-    fireEvent.change(name, { target: { value: 'Acme 网关' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(name, { target: { value: 'Acme 网关' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops)
@@ -1149,7 +1222,7 @@ describe('hand-declared providers', () => {
       userProviders: {},
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
     const name = screen.getByLabelText<HTMLInputElement>(en.customDisplayName)
     expect(name.value).toBe('')
@@ -1172,10 +1245,10 @@ describe('hand-declared providers', () => {
       settingsPath: ['providers', 'acme-gateway'],
       declared: true,
     }])))
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
-    fireEvent.change(screen.getByLabelText(en.customDisplayName), { target: { value: 'Acme 网关' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(screen.getByLabelText(en.customDisplayName), { target: { value: 'Acme 网关' } })
+    await click(screen.getByText(en.apply))
 
     const notice = await screen.findByRole('status')
     expect(notice.textContent).toBe(providerCopy(en.savedProvider, {
@@ -1191,10 +1264,10 @@ describe('hand-declared providers', () => {
       providers: { 'acme-gateway': { displayName: 'Acme Gateway', api: 'openai-completions' } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
-    fireEvent.change(screen.getByLabelText(en.customDisplayName), { target: { value: '   ' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(screen.getByLabelText(en.customDisplayName), { target: { value: '   ' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops)
@@ -1213,12 +1286,12 @@ describe('hand-declared providers', () => {
       },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
     const protocol = screen.getByLabelText<HTMLSelectElement>(en.customApi)
     expect(protocol.value).toBe('openai-completions')
-    fireEvent.change(protocol, { target: { value: 'anthropic-messages' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(protocol, { target: { value: 'anthropic-messages' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     // Only the protocol travels: every other stored field is unchanged, so no
@@ -1238,7 +1311,7 @@ describe('hand-declared providers', () => {
       providers: { 'acme-gateway': { baseURL: 'https://gateway.acme.example/v1' } },
       declaredRoutes: ['acme-gateway'],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
     expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
   })
@@ -1258,7 +1331,7 @@ describe('hand-declared providers', () => {
       },
       declaredRoutes: declared ? ['acme-gateway'] : [],
     })
-    openEditor('acme-gateway')
+    await openEditor('acme-gateway')
 
     expect(screen.getByText(`${en.model} 1: ${en.modelReasoningNeedsLevel}`)).toBeTruthy()
     expect(buttonNamed(en.apply).disabled).toBe(true)
@@ -1268,14 +1341,14 @@ describe('hand-declared providers', () => {
     const set = vi.fn()
       .mockResolvedValueOnce(remoteFail('credential store is read-only'))
       .mockResolvedValueOnce(remoteOk(undefined))
-    const { mutate, onClose } = mountCard({}, { set })
+    const { mutate, onClose } = await mountCard({}, { set })
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '  gw-key  ' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '  gw-key  ' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     // The profile landed; only the key failed. The card says so and stays open.
     await waitFor(() => { expect(screen.getByText('credential store is read-only')).toBeTruthy() })
@@ -1290,8 +1363,8 @@ describe('hand-declared providers', () => {
     expect(screen.getByLabelText<HTMLInputElement>(en.baseUrl).disabled).toBe(true)
     expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).disabled).toBe(false)
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key-2' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key-2' } })
+    await click(screen.getByText(en.create))
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     // Re-running the profile write would carry the revision this card's own
     // first write superseded, so the Host would answer settings-conflict and
@@ -1302,29 +1375,29 @@ describe('hand-declared providers', () => {
 
   it('reports the created provider when cancelled after its profile landed', async () => {
     const set = vi.fn().mockResolvedValue(remoteFail('nope'))
-    const { onClose } = mountCard({}, { set })
+    const { onClose } = await mountCard({}, { set })
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'gw-key' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
     await waitFor(() => { expect(screen.getByText('nope')).toBeTruthy() })
 
     // Walking away leaves a real provider behind; reporting no change would
     // leave the page without the row it now has.
-    fireEvent.click(screen.getByText(en.cancel))
+    await click(screen.getByText(en.cancel))
     expect(onClose).toHaveBeenCalledWith(true)
   })
 
-  it('never contradicts a filled-in field with the next gate\u2019s copy', () => {
-    mountCard()
+  it('never contradicts a filled-in field with the next gate\u2019s copy', async () => {
+    await mountCard()
     const routeField = screen.getByLabelText(en.customRoute)
-    fireEvent.change(routeField, { target: { value: '2' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await change(routeField, { target: { value: '2' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
 
     // The route field explains itself right under the input; the shared line
     // must stay silent rather than falling through to "no models yet" while
@@ -1333,49 +1406,49 @@ describe('hand-declared providers', () => {
     expect(screen.queryByText(en.customNeedsModels)).toBeNull()
 
     // Fixing the route hands the line back to the gate that is actually unmet.
-    fireEvent.change(routeField, { target: { value: 'acme' } })
+    await change(routeField, { target: { value: 'acme' } })
     expect(screen.queryByText(en.customNeedsModels)).toBeNull()
     expect(buttonNamed(en.create).disabled).toBe(false)
   })
 
-  it('refuses a route id whose derived credential reference would be illegal', () => {
-    mountCard()
+  it('refuses a route id whose derived credential reference would be illegal', async () => {
+    await mountCard()
     const routeField = screen.getByLabelText(en.customRoute)
-    fireEvent.change(routeField, { target: { value: 'https://acme.test/v1' } })
+    await change(routeField, { target: { value: 'https://acme.test/v1' } })
 
     // Without this check a digit-leading id passes the card and fails at the
     // credential seam with a raw regular expression: the
     // reference derives as `123_API_KEY`, and a credential reference is a
     // POSIX shell identifier, which cannot start with a digit.
-    fireEvent.change(routeField, { target: { value: '123' } })
+    await change(routeField, { target: { value: '123' } })
     expect(screen.getByText(en.customRouteInvalid)).toBeTruthy()
     expect(buttonNamed(en.create).disabled).toBe(true)
 
-    fireEvent.change(routeField, { target: { value: 'a1' } })
+    await change(routeField, { target: { value: 'a1' } })
     expect(screen.queryByText(en.customRouteInvalid)).toBeNull()
   })
 
-  it('styles a rejected route id as a fault and its guidance as a hint', () => {
-    mountCard()
+  it('styles a rejected route id as a fault and its guidance as a hint', async () => {
+    await mountCard()
     const routeField = screen.getByLabelText(en.customRoute)
     // Same split the key field makes: what the user got wrong reads as a
     // fault, what they have yet to do reads as guidance.
     expect(screen.getByText(en.customRouteHint).className).toMatch(/advancedHint/)
 
-    fireEvent.change(routeField, { target: { value: '2' } })
+    await change(routeField, { target: { value: '2' } })
     expect(screen.getByText(en.customRouteInvalid).className).toMatch(/error/)
 
-    fireEvent.change(routeField, { target: { value: 'openai' } })
+    await change(routeField, { target: { value: 'openai' } })
     expect(screen.getByText(en.customRouteTaken).className).toMatch(/error/)
   })
 
   it.each(['not-a-url', 'localhost:11434', 'ftp://gateway.acme.example/v1'])(
-    'rejects the non-HTTP base URL %j before discovery or creation', (baseURL) => {
-      const { discover, mutate } = mountCard()
-      fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-      fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-      fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-      fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: baseURL } })
+    'rejects the non-HTTP base URL %j before discovery or creation', async (baseURL) => {
+      const { discover, mutate } = await mountCard()
+      await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+      await click(screen.getByRole('button', { name: en.addModel }))
+      await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+      await change(screen.getByLabelText(en.baseUrl), { target: { value: baseURL } })
 
       expect(screen.getByText(en.customBaseUrlInvalid)).toBeTruthy()
       expect(screen.getByLabelText(en.baseUrl).getAttribute('aria-invalid')).toBe('true')
@@ -1392,51 +1465,51 @@ describe('hand-declared providers', () => {
     'http://127.0.0.1:8080/v1',
     'http://[::1]:8080/v1',
     'https://gateway.acme.example:8443/v1',
-  ])('allows the HTTP base URL %j to be interrogated', (baseURL) => {
-    const { discover } = mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: baseURL } })
+  ])('allows the HTTP base URL %j to be interrogated', async (baseURL) => {
+    const { discover } = await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: baseURL } })
 
     expect(screen.queryByText(en.customBaseUrlInvalid)).toBeNull()
     expect(buttonNamed(en.fetchModels).disabled).toBe(false)
     expect(buttonNamed(en.create).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     expect(lastProbe(discover)).toMatchObject({ baseURL })
   })
 
   it('normalizes surrounding whitespace before interrogating and storing a base URL', async () => {
     const discover = vi.fn(() => Promise.resolve(ok([{ id: 'm' }])))
-    const { mutate, onClose } = mountCard({}, { discover })
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), {
+    const { mutate, onClose } = await mountCard({}, { discover })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), {
       target: { value: '  https://gateway.acme.example/v1  ' },
     })
 
     expect(screen.queryByText(en.customBaseUrlInvalid)).toBeNull()
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await click(screen.getByText(en.fetchModels))
     await waitFor(() => { expect(discover).toHaveBeenCalledTimes(1) })
     expect(lastProbe(discover)).toMatchObject({ baseURL: 'https://gateway.acme.example/v1' })
 
-    fireEvent.click(await screen.findByText(en.fetchAdopt))
+    await click(await screen.findByText(en.fetchAdopt))
     await waitFor(() => { expect(buttonNamed(en.create).disabled).toBe(false) })
-    fireEvent.click(screen.getByText(en.create))
+    await click(screen.getByText(en.create))
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(firstMutate(mutate).ops[0]?.value).toMatchObject({ baseURL: 'https://gateway.acme.example/v1' })
   })
 
   it('keeps a network failure distinct from base URL syntax', async () => {
     const discover = vi.fn(() => Promise.resolve(fail('connection refused', 'gateway/internal')))
-    mountCard({}, { discover })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'http://localhost:11434/v1' } })
-    fireEvent.click(screen.getByText(en.fetchModels))
+    await mountCard({}, { discover })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'http://localhost:11434/v1' } })
+    await click(screen.getByText(en.fetchModels))
 
     await screen.findByText('connection refused')
     expect(screen.queryByText(en.customBaseUrlInvalid)).toBeNull()
   })
 
-  it('derives a reference the credential seam accepts for every id it admits', () => {
+  it('derives a reference the credential seam accepts for every id it admits', async () => {
     // The two rules have to stay in step; this is the relation, checked
     // directly rather than through the DOM.
     const CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -1445,123 +1518,123 @@ describe('hand-declared providers', () => {
     }
   })
 
-  it('names the blocked gate under the form, and nothing once it is satisfied', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+  it('names the blocked gate under the form, and nothing once it is satisfied', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
 
     // Endpoint first: the gate names the one thing standing in the way.
     expect(screen.getByText(en.customNeedsBaseUrl)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
     expect(screen.getByText(en.customNeedsModels)).toBeTruthy()
 
     // Satisfied: the shared line disappears rather than rendering empty.
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
     expect(screen.queryByText(en.customNeedsBaseUrl)).toBeNull()
     expect(screen.queryByText(en.customNeedsModels)).toBeNull()
     expect(buttonNamed(en.create).disabled).toBe(false)
   })
 
-  it('refuses to create while a capacity is unreadable', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    expandModel(1)
-    fireEvent.change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '64 KiB' } })
+  it('refuses to create while a capacity is unreadable', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await expandModel(1)
+    await change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '64 KiB' } })
 
     expect(screen.getByText(`${en.model} 1: ${en.modelContextInvalid}`)).toBeTruthy()
     expect(buttonNamed(en.create).disabled).toBe(true)
   })
 
-  it('keeps each half-typed capacity with its own row across a removal', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+  it('keeps each half-typed capacity with its own row across a removal', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
     for (const [at, id] of [[1, 'first'], [2, 'second'], [3, 'third']] as const) {
-      fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-      fireEvent.change(screen.getByLabelText(`${en.modelId} ${String(at)}`), { target: { value: id } })
-      expandModel(at)
+      await click(screen.getByRole('button', { name: en.addModel }))
+      await change(screen.getByLabelText(`${en.modelId} ${String(at)}`), { target: { value: id } })
+      await expandModel(at)
       // Deliberately mid-word: the buffer exists so text like this survives.
-      fireEvent.change(screen.getByLabelText(`${en.contextWindow} ${String(at)}`),
+      await change(screen.getByLabelText(`${en.contextWindow} ${String(at)}`),
         { target: { value: `${String(at)}.` } })
     }
 
     // Removing the middle row: the one before keeps its position and text, the
     // one after moves down carrying its own, and the removed row's text goes.
-    fireEvent.click(screen.getByLabelText(`${en.removeModel} 2`))
+    await click(screen.getByLabelText(`${en.removeModel} 2`))
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 1`).value).toBe('first')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`).value).toBe('1.')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.modelId} 2`).value).toBe('third')
     expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 2`).value).toBe('3.')
   })
 
-  it('refuses two models sharing one id', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'same' } })
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'same' } })
+  it('refuses two models sharing one id', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'same' } })
+    await change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'same' } })
 
     // The adapter refuses a duplicate outright, so the form must not offer to
     // write one.
     expect(screen.getByText(`${en.model} 2: ${en.modelIdDuplicate}`)).toBeTruthy()
     expect(buttonNamed(en.create).disabled).toBe(true)
 
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'other' } })
+    await change(screen.getByLabelText(`${en.modelId} 2`), { target: { value: 'other' } })
     expect(buttonNamed(en.create).disabled).toBe(false)
   })
 
   it('creates a model with no capacities, which the route\u2019s fallbacks size', async () => {
-    const { mutate, onClose } = mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'bare' } })
+    const { mutate, onClose } = await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'bare' } })
 
     // A listing that discloses nothing but ids is enough to create a working
     // provider; the adapter sizes what configuration leaves out.
     expect(buttonNamed(en.create).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.create))
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(firstMutate(mutate).ops[0]?.value).toMatchObject({ models: [{ id: 'bare' }] })
   })
 
-  it('refuses to create until the route, endpoint, and a model are usable', () => {
-    mountCard()
+  it('refuses to create until the route, endpoint, and a model are usable', async () => {
+    await mountCard()
     expect(buttonNamed(en.create).disabled).toBe(true)
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'Acme Gateway' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'Acme Gateway' } })
     expect(screen.getByText(en.customRouteInvalid)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'openai' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'openai' } })
     expect(screen.getByText(en.customRouteTaken)).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     expect(screen.getByText(en.customNeedsBaseUrl)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
     expect(screen.getByText(en.customNeedsModels)).toBeTruthy()
     expect(buttonNamed(en.create).disabled).toBe(true)
 
     // A model row with no id is not a model.
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
+    await click(screen.getByRole('button', { name: en.addModel }))
     expect(buttonNamed(en.create).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
     expect(buttonNamed(en.create).disabled).toBe(false)
   })
 
   it('surfaces a refused write without closing', async () => {
     const refused = vi.fn(() => Promise.resolve(remoteFail('read-only settings', 'settings/rejected')))
-    const { onClose } = mountCard({ operations: operationsWith(scriptedFace({ mutate: refused }).face) })
+    const { onClose } = await mountCard({ operations: operationsWith(scriptedFace({ mutate: refused }).face) })
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     await screen.findByText('read-only settings')
     expect(onClose).not.toHaveBeenCalled()
@@ -1569,13 +1642,13 @@ describe('hand-declared providers', () => {
 
   it('translates a create refused by a newer namespace revision', async () => {
     const conflicting = vi.fn(() => Promise.resolve(remoteFail('changed since it was read', 'settings/conflict')))
-    const { onClose } = mountCard({ operations: operationsWith(scriptedFace({ mutate: conflicting }).face) })
+    const { onClose } = await mountCard({ operations: operationsWith(scriptedFace({ mutate: conflicting }).face) })
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     await screen.findByText(en.conflict)
     expect(onClose).not.toHaveBeenCalled()
@@ -1583,38 +1656,38 @@ describe('hand-declared providers', () => {
 
   it('reports a stored profile whose key write was refused', async () => {
     const set = vi.fn(() => Promise.resolve(remoteFail('credential is read-only')))
-    const { onClose } = mountCard({ operations: operationsWith(scriptedFace({ set }).face) })
+    const { onClose } = await mountCard({ operations: operationsWith(scriptedFace({ set }).face) })
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'k' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'k' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     await screen.findByText('credential is read-only')
     expect(onClose).not.toHaveBeenCalled()
   })
 
   it('creates with the chosen protocol and no display name', async () => {
-    const { mutate, onClose } = mountCard()
+    const { mutate, onClose } = await mountCard()
     const baseUrl = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
     const protocol = screen.getByLabelText(en.customApi)
 
     expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
-    fireEvent.change(protocol, { target: { value: 'openai-responses' } })
+    await change(protocol, { target: { value: 'openai-responses' } })
     expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
-    fireEvent.change(protocol, { target: { value: 'google-generative-ai' } })
+    await change(protocol, { target: { value: 'google-generative-ai' } })
     expect(baseUrl.placeholder).toBe('https://gateway.example/v1beta')
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    fireEvent.change(baseUrl, { target: { value: 'https://acme.test/anthropic' } })
-    fireEvent.change(protocol, { target: { value: 'anthropic-messages' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    await change(baseUrl, { target: { value: 'https://acme.test/anthropic' } })
+    await change(protocol, { target: { value: 'anthropic-messages' } })
     expect(baseUrl.placeholder).toBe('https://gateway.example')
     expect(baseUrl.value).toBe('https://acme.test/anthropic')
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     // No display name configured means none stored; the route id is the name.
@@ -1628,19 +1701,19 @@ describe('hand-declared providers', () => {
     })
   })
 
-  it('offers no protocol when the namespace declares none', () => {
-    mountCard({ protocols: [] })
+  it('offers no protocol when the namespace declares none', async () => {
+    await mountCard({ protocols: [] })
     expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
   })
 
-  it('closes without writing on cancel, and honors a read-only deployment', () => {
-    const { onClose, mutate } = mountCard()
-    fireEvent.click(screen.getByText(en.cancel))
+  it('closes without writing on cancel, and honors a read-only deployment', async () => {
+    const { onClose, mutate } = await mountCard()
+    await click(screen.getByText(en.cancel))
     expect(onClose).toHaveBeenCalledWith(false)
     expect(mutate).not.toHaveBeenCalled()
-    cleanup()
+    await cleanup()
 
-    mountCard({ readOnly: true })
+    await mountCard({ readOnly: true })
     expect(screen.getByLabelText<HTMLInputElement>(en.customRoute).disabled).toBe(true)
     expect(buttonNamed(en.create).disabled).toBe(true)
   })
@@ -1648,12 +1721,12 @@ describe('hand-declared providers', () => {
   it('closes the add card when an existing row is opened for editing', async () => {
     await mountSection({ providers: { openai: { baseURL: 'https://proxy.example/v1' } } })
 
-    openCustomMode()
+    await openCustomMode()
     expect(screen.getByRole('textbox', { name: en.customRoute })).toBeTruthy()
 
     // Two cards at once would each be closable by the other: whichever one is
     // dismissed clears the shared state and discards the other's draft.
-    openEditor('openai')
+    await openEditor('openai')
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
   })
@@ -1661,16 +1734,16 @@ describe('hand-declared providers', () => {
   it('reaches the custom form from the section and returns to the button on cancel', async () => {
     await mountSection()
 
-    openCustomMode()
+    await openCustomMode()
     expect(screen.getByRole('textbox', { name: en.customRoute })).toBeTruthy()
 
-    fireEvent.click(screen.getByText(en.cancel))
+    await click(screen.getByText(en.cancel))
     await waitFor(() => { expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull() })
     expect(screen.getByRole('button', { name: en.add })).toBeTruthy()
   })
 
-  it('names each protocol by its product name and falls back to the identifier of an unknown one', () => {
-    mountCard({ protocols: [...PROTOCOLS, 'future-protocol'] })
+  it('names each protocol by its product name and falls back to the identifier of an unknown one', async () => {
+    await mountCard({ protocols: [...PROTOCOLS, 'future-protocol'] })
     const protocol = screen.getByLabelText<HTMLSelectElement>(en.customApi)
     const labels = [...protocol.options].map(option => [option.value, option.textContent])
     expect(labels).toEqual([
@@ -1683,37 +1756,37 @@ describe('hand-declared providers', () => {
   })
 
   it('requires a key for the Gemini protocol, which cannot authenticate without one', async () => {
-    const { mutate, set, onClose } = mountCard()
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'gemini-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.example/v1beta' } })
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'gemini-pro' } })
+    const { mutate, set, onClose } = await mountCard()
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'gemini-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.example/v1beta' } })
+    await change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'gemini-pro' } })
 
     expect(screen.getByText(en.keyRequired)).toBeTruthy()
     expect(buttonNamed(en.create).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'gemini-key' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'gemini-key' } })
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(firstMutate(mutate).ops[0]?.value).toMatchObject({ api: 'google-generative-ai', apiKeyEnv: 'GEMINI_GATEWAY_API_KEY' })
     expect(set).toHaveBeenCalledOnce()
   })
 
-  it('treats a whitespace key as missing on the Gemini protocol', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
+  it('treats a whitespace key as missing on the Gemini protocol', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
     expect(screen.getByText(en.keyRequired)).toBeTruthy()
     expect(screen.queryByText(en.keyBlankNew)).toBeNull()
   })
 
-  it('offers a Gemini model only the levels the protocol accepts', () => {
-    mountCard()
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
-    fireEvent.click(screen.getByRole('switch', { name: `${en.modelReasoning} 1` }))
+  it('offers a Gemini model only the levels the protocol accepts', async () => {
+    await mountCard()
+    await change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
+    await click(screen.getByRole('switch', { name: `${en.modelReasoning} 1` }))
 
     const level = screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoningLevel} 1` })
     expect(level.value).toBe('low')
@@ -1721,14 +1794,14 @@ describe('hand-declared providers', () => {
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: `low ${en.modelReasoningValue}` }).disabled).toBe(true)
   })
 
-  it('refuses an unusable key on the field and blocks creation', () => {
-    const { mutate, set } = mountCard()
+  it('refuses an unusable key on the field and blocks creation', async () => {
+    const { mutate, set } = await mountCard()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
 
     // A hand-declared route reaches the same judgement as an edited one, so a
     // key that no header can carry never becomes a profile plus a bad secret.
@@ -1738,14 +1811,14 @@ describe('hand-declared providers', () => {
     expect(set).not.toHaveBeenCalled()
   })
 
-  it('stays silent about the other gates when only the key is refused', () => {
-    mountCard()
+  it('stays silent about the other gates when only the key is refused', async () => {
+    await mountCard()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
 
     // Route, endpoint, and models are all satisfied, so answering with the
     // next unmet gate would print a second, false fault beside the real one.
@@ -1754,14 +1827,14 @@ describe('hand-declared providers', () => {
     expect(screen.queryByText(en.customNeedsBaseUrl)).toBeNull()
   })
 
-  it('tells a whitespace-only key what a blank field means on a create card', () => {
-    const { mutate } = mountCard()
+  it('tells a whitespace-only key what a blank field means on a create card', async () => {
+    const { mutate } = await mountCard()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'acme-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
 
     // There is no stored key to keep here, so the blank case says the thing
     // that is true of a route being declared: it may authenticate elsewhere.
@@ -1773,13 +1846,13 @@ describe('hand-declared providers', () => {
   })
 
   it('creates without a key when the route authenticates some other way', async () => {
-    const { set, onClose } = mountCard()
+    const { set, onClose } = await mountCard()
 
-    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'ambient-gateway' } })
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
-    fireEvent.click(screen.getByText(en.create))
+    await change(screen.getByLabelText(en.customRoute), { target: { value: 'ambient-gateway' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.acme.example/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'acme-large' } })
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
     expect(set).not.toHaveBeenCalled()
@@ -1789,13 +1862,13 @@ describe('hand-declared providers', () => {
 describe('API key field', () => {
   it('submits with a blank key field without writing a credential', async () => {
     const { mutate, set } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
     // The field opens empty even for a provider whose key is stored, where it
     // means "keep that one" — so editing anything else must not require it.
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://moved.example/v1' } })
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://moved.example/v1' } })
     expect(buttonNamed(en.apply).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     expect(set).not.toHaveBeenCalled()
@@ -1803,12 +1876,12 @@ describe('API key field', () => {
 
   it('clears a whitespace-only base URL instead of writing the spaces', async () => {
     const { mutate } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
     // The field renders this as empty, so the draft must agree: storing the
     // spaces would hand both adapters a non-empty string they accept as a URL.
-    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: '   ' } })
-    fireEvent.click(screen.getByText(en.apply))
+    await change(screen.getByLabelText(en.baseUrl), { target: { value: '   ' } })
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalled() })
     const ops = firstMutate(mutate).ops
@@ -1818,9 +1891,9 @@ describe('API key field', () => {
 
   it('blocks submit and names the field when the key holds only whitespace', async () => {
     const { mutate, set } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '   ' } })
 
     expect(screen.getByText(en.keyBlank)).toBeTruthy()
     expect(buttonNamed(en.apply).disabled).toBe(true)
@@ -1830,9 +1903,9 @@ describe('API key field', () => {
 
   it('blocks submit when the key contains characters no header can carry', async () => {
     const { set } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
 
     expect(screen.getByText(en.keyIllegalCharacters)).toBeTruthy()
     expect(buttonNamed(en.apply).disabled).toBe(true)
@@ -1841,9 +1914,9 @@ describe('API key field', () => {
 
   it('blocks submit when a whole NAME=value line was pasted', async () => {
     await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'OPENAI_API_KEY=sk-abc' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'OPENAI_API_KEY=sk-abc' } })
 
     expect(screen.getByText(en.keyIllegalCharacters)).toBeTruthy()
     expect(buttonNamed(en.apply).disabled).toBe(true)
@@ -1851,11 +1924,11 @@ describe('API key field', () => {
 
   it('trims a padded key before storing it', async () => {
     const { set } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '  sk-abc  ' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '  sk-abc  ' } })
     expect(buttonNamed(en.apply).disabled).toBe(false)
-    fireEvent.click(screen.getByText(en.apply))
+    await click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(set).toHaveBeenCalled() })
     expect(set.mock.calls[0]?.[1]).toBe('sk-abc')
@@ -1863,9 +1936,9 @@ describe('API key field', () => {
 
   it('blocks the interrogation too, rather than spending a round trip on a refused key', async () => {
     const { discover } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
+    await change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-\u{1F600}' } })
 
     // The host would refuse this before building the header anyway; asking is
     // a round trip to be told what the field already says.
@@ -1876,10 +1949,10 @@ describe('API key field', () => {
 
   it('carries the trimmed key into an interrogation, not the padded draft', async () => {
     const { discover } = await mountSection()
-    openEditor('openai')
+    await openEditor('openai')
 
-    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: '  sk-abc  ' } })
-    fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+    await change(screen.getByLabelText(en.keyInput), { target: { value: '  sk-abc  ' } })
+    await click(screen.getByRole('button', { name: en.fetchModels }))
 
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(lastProbe(discover)).toMatchObject({ apiKey: 'sk-abc' })
@@ -1889,12 +1962,12 @@ describe('API key field', () => {
     const { controller, mutate } = await mountSection()
     const load = vi.spyOn(controller, 'load')
 
-    openCustomMode()
-    fireEvent.change(screen.getByRole('textbox', { name: en.customRoute }), { target: { value: 'acme' } })
-    fireEvent.change(screen.getByRole('textbox', { name: en.baseUrl }), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
-    fireEvent.click(screen.getByText(en.create))
+    await openCustomMode()
+    await change(screen.getByRole('textbox', { name: en.customRoute }), { target: { value: 'acme' } })
+    await change(screen.getByRole('textbox', { name: en.baseUrl }), { target: { value: 'https://acme.test/v1' } })
+    await click(screen.getByRole('button', { name: en.addModel }))
+    await change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    await click(screen.getByText(en.create))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
