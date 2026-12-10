@@ -19,6 +19,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { FactoryComponentPropsOf, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TreeEntry, TreeDirectoryState } from './FileTree.ts'
 import { addRule, defaultRules, defaultSearchPreferences, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
@@ -27,6 +28,7 @@ import {
   type FilesPaneState, type FilesSearchResult, type FilesState,
 } from './store.ts'
 import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceEntries } from './workspace-tree.ts'
+import type { FilesInjected } from './face.ts'
 import { FILL_BELOW } from './navigator-layout.ts'
 import { PUSH_FROM } from './store.ts'
 import css from './FilesBody.module.css'
@@ -151,6 +153,7 @@ const BodyShell = Mount.make('FilesNavigator.body', {
     next.bind(node)
   })).pipe(Effect.forkScoped)
   yield* Effect.never
+  return Component.noop
 })))
 
 /** Bind one drawn element to its owner, reporting `null` when the element goes. */
@@ -176,7 +179,7 @@ const ElementSeat = Mount.make('FilesNavigator.seat', {
  * Escape and the action that closes over it listen on ancestors.
  */
 const SettingsFocus = Mount.makeStream('FilesNavigator.settingsFocus', { args: {} }, (node: HTMLElement) =>
-  Stream.callback<BodyMessage>(queue => Effect.scoped(Effect.gen(function*() {
+  Stream.callback<Schema.Schema.Type<typeof BodyMessage>>(queue => Effect.scoped(Effect.gen(function*() {
     const out = (event: FocusEvent): void => {
       const next = event.relatedTarget
       const magnifier = node.closest('[data-files-navigator]')?.querySelector('[data-files-search-settings-toggle]')
@@ -200,6 +203,7 @@ const SettingsFocus = Mount.makeStream('FilesNavigator.settingsFocus', { args: {
       }),
     )
     yield* Effect.never
+    return Component.noop
   }))))
 
 /** Take the keyboard as the settings panel opens, on the field that adds a path. */
@@ -222,7 +226,7 @@ interface ResizeArgs {
 /** Pointer and keyboard resizing of the navigator edge, reporting whether a drag holds it. */
 const ResizeEdge = Mount.makeStream('FilesNavigatorResize', { args: { config: Schema.Unknown } },
   (node: HTMLElement, raw: { readonly config: unknown }, changes: Stream.Stream<{ readonly config: unknown }>) =>
-    Stream.callback<BodyMessage>(queue => Effect.scoped(Effect.gen(function*() {
+    Stream.callback<Schema.Schema.Type<typeof BodyMessage>>(queue => Effect.scoped(Effect.gen(function*() {
       let current = raw.config as ResizeArgs
       let drag: { readonly x: number; readonly width: number } | undefined
       const clamp = (width: number): number => Math.min(Math.max(width, current.minimum), current.maximum)

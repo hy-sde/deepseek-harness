@@ -48,9 +48,9 @@ export interface TreeDirectoryState {
 }
 
 /** A decorator over a row's real button: adds the caller's menu gesture without a wrapper. */
-export type RowTrigger = <Msg, E, Node, Tag extends string>(
-  builder: Html.Element<Msg, unknown, E, Node, Tag>,
-) => Html.Element<Msg, unknown, E, Node, Tag>
+export type RowTrigger = <Msg, Scope, E, Node, Tag extends string>(
+  builder: Html.Element<Msg, Scope, E, Node, Tag>,
+) => Html.Element<Msg, Scope, E, Node, Tag>
 
 /** The `sidebar.files.tree` Factory's input: data and callbacks only. */
 export interface FileTreeInput {
@@ -170,7 +170,7 @@ function Name<Msg>(h: Html.H<Msg>, name: string, highlight: string | undefined):
  * local slot hands every occurrence the same child key: two accessories in one
  * view would share a path, and the renderer refuses that.
  */
-const RowAccessory: SlotComponent<{ readonly entry: TreeEntry; readonly factorySlot: FactoryComponentPropsOf<'sidebar.files.tree'>['factorySlot'] }> = Html.component({
+const RowAccessory = Html.component({
   name: 'FilesTreeRowAccessory',
   props: componentProps<{ readonly entry: TreeEntry; readonly factorySlot: FactoryComponentPropsOf<'sidebar.files.tree'>['factorySlot'] }>(),
   model: Schema.Null,
@@ -205,13 +205,13 @@ function Entry<Msg>(node: TreeNode, tree: TreeContext<Msg>): View.Content<Msg> {
     const row = h.div.class(css.row)
     const triggered = input.rowTrigger?.(entry, 'directory')?.(row) ?? row
     return h.li.class(css.item).attr('data-files-entry', 'directory').attr('data-files-path', entry.path).children(
-      triggered.children(button, accessory),
+      triggered.children(button as never, accessory as never),
       expanded ? h.ul.class(css.level).children(Level(h, entry.path, tree)) : null,
     )
   }
   if (kind === 'file' && input.canOpen?.(entry) !== false) {
     const current = entry.path === input.current
-    let button = h.button
+    const plain = h.button
       .attr('type', 'button')
       .class(css.action, hidden && css.hidden)
       .attr('aria-current', current ? 'true' : undefined)
@@ -220,11 +220,12 @@ function Entry<Msg>(node: TreeNode, tree: TreeContext<Msg>): View.Content<Msg> {
         FileTypeIcon(h, { key: `${entry.path}:icon`, props: { kind: classifyFileType(entry.name), size: 16, className: css.fileIcon } }),
         label,
       )
-    if (current && input.currentRef !== undefined) button = button.onMount(CurrentRow({ ref: input.currentRef }))
+    // The current row's mount adds a tracked row, which widens the element's scope.
+    const button = current && input.currentRef !== undefined ? plain.onMount(CurrentRow({ ref: input.currentRef })) : plain
     const row = h.div.class(css.row, current && css.current)
     const triggered = input.rowTrigger?.(entry, 'file')?.(row) ?? row
     return h.li.class(css.item).attr('data-files-entry', 'file').attr('data-files-path', entry.path).children(
-      triggered.children(button, accessory),
+      triggered.children(button as never, accessory as never),
     )
   }
   const file = kind === 'file'
