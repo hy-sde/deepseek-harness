@@ -7,6 +7,9 @@
  * handles forwarding dx to the owner callback.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Schema } from 'effect'
+import { UiSchema } from '@effect/ui'
+import { Html } from '@effect/ui/html'
 import { EffectRenderer, type EffectHostFace } from '@deepseek-ai/dsh-client-ui-renderer/src/client/effect-renderer.ts'
 import cssFrame from '../src/client/AppFrame.module.css'
 import { AppFrameEffect, AppFrameDragHandle } from '../src/client/AppFrame.component.ts'
@@ -37,6 +40,34 @@ afterEach(async () => {
 const pointer = (handle: Element, type: string, clientX: number, pointerId = 1): void => {
   handle.dispatchEvent(new PointerEvent(type, { pointerId, clientX, button: 0, bubbles: true }))
 }
+
+/** Stand-in for seat content that keeps its own editing state, such as a section
+ * editor: only a remount resets the count. */
+const SeatCounter = Html.component({
+  name: 'FrameSeatCounter',
+  props: Schema.Struct({}),
+  model: Schema.Struct({ count: Schema.Number }),
+  message: UiSchema.TaggedEnum({ Bump: {} }),
+}).make({
+  init: () => ({ count: 0 }),
+  update: ($, message) => message._tag === 'Bump' ? $.set({ count: $.model.count + 1 }) : $.model,
+  view: (h, model) => h.button.attr('type', 'button').attr('data-seat-counter', '')
+    .on('click', () => ({ _tag: 'Bump' as const })).children(String(model.count)),
+})
+
+const seatProps = (overrides: Record<string, unknown> = {}): Record<string, unknown> => frameProps({
+  renderSidebar: (h: Html.H<never>) => SeatCounter(h, { props: {} }),
+  renderMain: (h: Html.H<never>) => h.div.attr('data-seat-main', ''),
+  renderRightbar: (h: Html.H<never>) => h.div.attr('data-seat-rightbar', ''),
+  ...overrides,
+})
+
+const seatsOf = (container: HTMLElement) => ({
+  sidebar: container.querySelector(`.${cssFrame.sidebarCol}`),
+  counter: container.querySelector('[data-seat-counter]'),
+  main: container.querySelector('[data-seat-main]'),
+  rightbar: container.querySelector('[data-seat-rightbar]'),
+})
 
 const frameProps = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   viewport: 1440,
@@ -223,6 +254,40 @@ describe('AppFrameEffect', () => {
     expect(onRightbarStart).toHaveBeenCalledTimes(1)
     expect(onRightbarDrag).toHaveBeenCalledWith(-40)
     expect(onDragEnd).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps every seat and its editing state when the drawer breakpoint flips', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const mount = await mountEffect(container, AppFrameEffect, seatProps())
+    const click = async () => {
+      container.querySelector('[data-seat-counter]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    }
+    await click()
+    await click()
+    const wide = seatsOf(container)
+    expect(wide.counter?.textContent).toBe('2')
+    expect(wide.main).not.toBeNull()
+    expect(wide.rightbar).not.toBeNull()
+    mount.setProps({ drawer: true, drawerOpen: true, sidebarCollapsed: true, leadingMounted: true })
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    const narrow = seatsOf(container)
+    expect(container.querySelector(`.${cssFrame.drawerMask}`)).not.toBeNull()
+    expect(narrow.sidebar).toBe(wide.sidebar)
+    expect(narrow.counter).toBe(wide.counter)
+    expect(narrow.main).toBe(wide.main)
+    expect(narrow.rightbar).toBe(wide.rightbar)
+    expect(narrow.counter?.textContent).toBe('2')
+    mount.setProps({ drawer: false, drawerOpen: false, sidebarCollapsed: false, leadingMounted: false })
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    const restored = seatsOf(container)
+    expect(container.querySelector(`.${cssFrame.drawerMask}`)).toBeNull()
+    expect(restored.sidebar).toBe(wide.sidebar)
+    expect(restored.counter).toBe(wide.counter)
+    expect(restored.main).toBe(wide.main)
+    expect(restored.rightbar).toBe(wide.rightbar)
+    expect(restored.counter?.textContent).toBe('2')
   })
 })
 

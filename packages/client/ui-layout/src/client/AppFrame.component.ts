@@ -332,9 +332,12 @@ export const AppFrameEffect = Html.component({
       .attr('data-rightbar-instant', props.rightbarInstant ? '' : undefined)
       .attr('data-dragging', props.dragging ? '' : undefined)
       .attr('data-animating', props.animating ? '' : undefined)
+      // The renderer pairs each child with the previous child at the same index, so position decides
+      // whether a child remounts. The seats that hold mounted state come first and the children a
+      // resize can add or drop (leading seat, handles, drawer mask) follow, so crossing the drawer
+      // breakpoint never shifts a seat and remounts the sidebar or the global panel with its state.
       .children(
         DocumentTitleEffect(h, { key: 'document-title', props: { productTitle: props.productTitle } }),
-        drawerMask,
         sidebarCol,
         h.div.class(css.centerCol).attr('inert', props.drawerOpen ? '' : undefined).children(mainPanel),
         rightbarCol,
@@ -370,6 +373,7 @@ export const AppFrameEffect = Html.component({
             },
           })
           : undefined,
+        drawerMask,
       )
     return frame
   },
