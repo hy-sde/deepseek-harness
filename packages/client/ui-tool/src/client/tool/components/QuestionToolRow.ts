@@ -55,21 +55,22 @@ export const QuestionToolRow = Html.component({
           expandable,
           keepContentWhenOpen: true,
           onToggle: () => ({ _tag: 'Toggle' }) as const,
-          collapsedContent: h.span.style({ display: 'contents' }).children([
-            summary !== ''
-              ? h.span.key('summary').style({ display: 'contents' }).children(
-                h.span.class(css.sep).attr('aria-hidden', 'true'),
-                h.span.class(css.summary).children(TextShimmer(h, { active: state === 'running', text: summary })),
-              )
-              : undefined,
-            h.button
-              .key('panel')
-              .class(questionCss.panelButton)
-              .attr('type', 'button')
-              .on('click', () => (openPanel() ? undefined : { _tag: 'Toggle' } as const))
-              .on('keydown', () => undefined)
-              .children(IconQuestionOutlineRegular(h, { key: 'panel' }), panelLabel),
-          ]),
+          collapsedContent: summary !== ''
+            ? h.span.key('summary').style({ display: 'contents' }).children(
+              h.span.class(css.sep).attr('aria-hidden', 'true'),
+              h.span.class(css.summary).children(TextShimmer(h, { active: state === 'running', text: summary })),
+            )
+            : undefined,
+          // DisclosureRow shimmers its collapsed content by copying it into an
+          // inert decoration while the row runs, and a keyed icon cannot appear
+          // twice under one parent. The pill is an independent action, so it
+          // rides the accessory slot outside the shimmer and the toggle.
+          headerAccessory: h.button
+            .class(questionCss.panelButton)
+            .attr('type', 'button')
+            .on('click', () => (openPanel() ? undefined : { _tag: 'Toggle' } as const))
+            .on('keydown', () => undefined)
+            .children(IconQuestionOutlineRegular(h, {}), panelLabel),
         },
         open
           ? h.div.class(css.bodyWrap).children(
