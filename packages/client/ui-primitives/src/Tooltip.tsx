@@ -21,6 +21,7 @@ export interface TooltipProps {
   focusDelayMs?: number
   gap?: number
   disabled?: boolean
+  /** Render the bubble as a body child in the browser's top layer, above clipping ancestors and open dialogs. */
   portal?: boolean
   maxWidth?: number
   openOnClick?: boolean
@@ -131,7 +132,17 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
     if (window === null) throw new Error('Tooltip requires a window')
     const parent = bubble.parentNode
     const nextSibling = bubble.nextSibling
-    if (initial.props.portal) document.body.appendChild(bubble)
+    // An open modal dialog is a top-layer popover, so a bubble appended to the
+    // body would paint beneath it. As a manual popover the portal bubble joins
+    // that layer itself; a browser without the popover API keeps the old order.
+    const popover = initial.props.portal === true && typeof bubble.showPopover === 'function'
+    if (initial.props.portal) {
+      document.body.appendChild(bubble)
+      if (popover) {
+        bubble.setAttribute('popover', 'manual')
+        if (!bubble.matches(':popover-open')) bubble.showPopover()
+      }
+    }
     let size: { width: number; height: number } | undefined
     const fit = () => {
       const anchor = document.querySelector<HTMLElement>(`[data-tooltip-anchor="${CSS.escape(current.anchorId)}"]`)
@@ -157,6 +168,10 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
     window.addEventListener('scroll', fit, true)
     yield* Effect.addFinalizer(() => Effect.sync(() => {
       observer.disconnect(); window.removeEventListener('resize', fit); window.removeEventListener('scroll', fit, true)
+      if (popover) {
+        if (bubble.matches(':popover-open')) bubble.hidePopover()
+        bubble.removeAttribute('popover')
+      }
       if (initial.props.portal && parent?.isConnected) parent.insertBefore(bubble, nextSibling?.parentNode === parent ? nextSibling : null)
     }))
     yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next; fit() })).pipe(Effect.forkScoped)

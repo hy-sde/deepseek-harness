@@ -1,10 +1,12 @@
 /** Shared model fields and actions for both adapter catalog editors. */
 
+import { Component, Mount } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDragHandleOutlineRegular,
   IconPlusOutlineRegular, IconTrashOutlineRegular, RowDragPreview, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Effect } from 'effect'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.ts'
 import type { ModelsKey } from './locales.ts'
 import { ModelInputTypes } from './ModelInputTypes.ts'
@@ -60,6 +62,30 @@ export interface ModelRowProps<Msg = never> {
 const DRAG_TYPE = 'application/x-dsh-model-order'
 
 /**
+ * Keep focus on the disclosure a press uses to hide the fields below it.
+ * The field that had focus is hidden by that collapse, and a button takes no
+ * focus from a click in WebKit, which would leave focus on the document. The
+ * press, not the click, records whether this press collapses the row: the
+ * click message renders before the button's own listener runs.
+ */
+const FocusDisclosureOnCollapse = Mount.make('ModelRow.focusDisclosureOnCollapse', {}, (node: HTMLButtonElement) =>
+  Effect.gen(function*() {
+    let collapses = false
+    const remember = (): void => { collapses = node.getAttribute('aria-expanded') === 'true' }
+    const keepFocus = (): void => {
+      if (collapses) node.focus({ preventScroll: true })
+      collapses = false
+    }
+    node.addEventListener('pointerdown', remember)
+    node.addEventListener('click', keepFocus)
+    yield* Effect.addFinalizer(() => Effect.sync(() => {
+      node.removeEventListener('pointerdown', remember)
+      node.removeEventListener('click', keepFocus)
+    }))
+    return Component.noop
+  }))
+
+/**
  * Render model fields with the display name in the expanded area of narrow rows.
  * @param h - the owning view helper.
  * @param props - drafted fields and their owning editor's actions.
@@ -92,16 +118,18 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
     .on('dragend', () => props.order.onEnd())
     .on('keydown', ({ key }) => key === 'ArrowUp' || key === 'ArrowDown'
       ? props.order.onMove(key === 'ArrowUp' ? -1 : 1)
-      : undefined)
+      : undefined, { preventDefault: true })
     .children(IconDragHandleOutlineRegular(h, { props: { size: 14 } }))
   const draggableHandle = disabled ? handle : handle.draggable({ [DRAG_TYPE]: String(position) }, { effectAllowed: 'move' })
   const row = h.div.class(styles['modelEntry'])
     .attr('data-row-key', String(props.rowKey))
     .attr('data-dragging', props.order.dragging ? '' : undefined)
     .attr('data-drop-target', props.order.dragging ? undefined : props.order.target)
+    // The host sends dragover and drop only to a registered drop target.
+    .dropTarget({ accepts: [DRAG_TYPE], dropEffect: 'move' })
     .on('dragover', ({ y, height }) => props.order.canDrop
       ? props.order.onOver(y < height / 2 ? 'before' : 'after')
-      : undefined, { preventDefault: true })
+      : undefined)
     .on('dragleave', () => props.order.onLeave())
     .on('drop', ({ y, height }) => props.order.canDrop
       ? props.order.onDrop(y < height / 2 ? 'before' : 'after')
@@ -120,6 +148,7 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
           .attr('aria-label', `${t('modelAdvanced')} ${String(position)}`)
           .attr('aria-expanded', props.expanded ? 'true' : 'false')
           .attr('title', t('modelAdvanced'))
+          .onMount(FocusDisclosureOnCollapse())
           .on('click', () => props.onToggle())
           .children(props.expanded ? IconChevronDownOutlineRegular(h, {}) : IconChevronRightOutlineRegular(h, {})),
         h.button.attr('type', 'button').class(styles['iconButton'], styles['iconButtonDanger'])
@@ -161,7 +190,10 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
       ),
     )
   // The drag preview clones the row from a child handle, keeping the list's layout intact.
+  // The row key is the child identity, so a reorder moves the row element and the
+  // focused control inside it instead of rewriting the row that held that position.
   return RowDragPreview(h, {
+    key: String(props.rowKey),
     props: { className: styles['modelDragPreview'] as string },
     view: parts => parts.row(row),
   })
