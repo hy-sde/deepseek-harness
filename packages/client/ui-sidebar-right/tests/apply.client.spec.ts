@@ -16,7 +16,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Shortcuts, ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { TabMenuContent } from '../src/client/shell/TabMenuContent.tsx'
+import { TabMenuContent } from '../src/client/shell/TabMenuContent.ts'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -24,11 +24,11 @@ import { SidebarRightController } from '../src/client/service.ts'
 import { SidebarRightTabRegistry } from '../src/client/tab-registry.ts'
 import type { createSidebarRightStore } from '../src/client/stores.ts'
 import * as sidebarStores from '../src/client/stores.ts'
-import { RightbarSeat } from '../src/client/shell/SidebarRight.tsx'
-import { RightbarRoot } from '../src/client/shell/RightbarRoot.tsx'
-import { ExpandButton } from '../src/client/shell/ExpandButton.tsx'
-import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
-import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
+import { RightbarSeat } from '../src/client/shell/SidebarRight.ts'
+import { RightbarRoot } from '../src/client/shell/RightbarRoot.ts'
+import { ExpandButton } from '../src/client/shell/ExpandButton.ts'
+import { GuideBody } from '../src/client/tabs/guide/GuideBody.ts'
+import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.ts'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 
@@ -181,9 +181,9 @@ describe('ui-sidebar-right apply', () => {
     injected.syncPresentation({ shown: false, track: false, fullscreen: false })
     expect(layout.closeRightbar).toHaveBeenCalledOnce()
     // The registry, observable: what the seat dispatches a kind to.
-    expect(injected.hooks.tabTypes.getSnapshot().find(type => type.kind === 'guide')?.id).toBe(GUIDE_ID)
+    expect(injected.sources.tabTypes.getSnapshot().find((type: { readonly kind: string }) => type.kind === 'guide')?.id).toBe(GUIDE_ID)
     const seen = vi.fn()
-    const unsubscribe = injected.hooks.tabTypes.subscribe(seen)
+    const unsubscribe = injected.sources.tabTypes.subscribe(seen)
     ctx.sidebarRightTabs.register({ id: 'spec/text', kind: 'text', patterns: ['dsh-resource://file/**'], title: () => 'text' })
     expect(seen).toHaveBeenCalledOnce()
     unsubscribe()
@@ -196,7 +196,7 @@ describe('ui-sidebar-right apply', () => {
     vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
     onTestFinished(() => { vi.unstubAllGlobals() })
     injected.toggleFullscreen()
-    expect(injectedOf(seat('conversation.session.header.corner'))).toHaveProperty('hooks.shortcuts')
+    expect(injectedOf(seat('conversation.session.header.corner'))).toHaveProperty('sources.shortcuts')
     current.set({ key: SESSION })
     injected.openTab('guide', { revealIfOpened: false })
     const surface = instance.getSnapshot().bySession[SESSION]
@@ -295,7 +295,7 @@ describe('ui-sidebar-right apply', () => {
 
   it('hands the guide body the registry\'s entry boxes, observable', async () => {
     const { ctx, seat, injectedOf } = await boot()
-    const { hooks: { guideEntries } } = injectedOf(seat('sidebar.right.pane.tab')) as GuideInjected
+    const { sources: { guideEntries } } = injectedOf(seat('sidebar.right.pane.tab')) as GuideInjected
     expect(guideEntries.getSnapshot()).toEqual([])
     const seen = vi.fn()
     guideEntries.subscribe(seen)
@@ -306,12 +306,12 @@ describe('ui-sidebar-right apply', () => {
       guide: [{ id: 'default', order: 10, title: () => 'Files' }],
     })
     expect(seen).toHaveBeenCalledOnce()
-    expect(guideEntries.getSnapshot().map(entry => entry.kind)).toEqual(['files'])
+    expect(guideEntries.getSnapshot().map((entry: { readonly kind: string }) => entry.kind)).toEqual(['files'])
   })
 
   it('hands the guide body its pin list, pin mutation, and the actions registration state', async () => {
     const { slots, seat, injectedOf } = await boot()
-    const { hooks: { entryPins, entryActions }, setPinned } = injectedOf(seat('sidebar.right.pane.tab')) as GuideInjected
+    const { sources: { entryPins, entryActions }, setPinned } = injectedOf(seat('sidebar.right.pane.tab')) as GuideInjected
     expect(entryPins.getSnapshot()).toEqual([])
     setPinned('terminal:shell', false)
     expect(entryPins.getSnapshot()).toEqual(['terminal:shell'])

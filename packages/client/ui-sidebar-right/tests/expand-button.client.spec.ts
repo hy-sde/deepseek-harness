@@ -13,6 +13,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ExpandButton } from '../src/client/shell/ExpandButton.ts'
 import { createSidebarRightStore } from '../src/client/stores.ts'
 
+// jsdom has no CSS.escape, which an anchored tooltip calls while it mounts.
+globalThis.CSS ??= { escape: (value: string) => value.replace(/[^\w-]/g, character => `\\${character}`) } as never
+
 const SESSION = 's-test' as SessionId
 const mounts: ComponentMount[] = []
 

@@ -865,7 +865,9 @@ export function filesFace(
             return
           }
           edge = undefined
-          focusTree(pane)
+          // The keyboard lands on the file the tree marks when it marks one.
+          if (pane.current !== undefined) pane.current.focus()
+          else focusTree(pane)
         }
         const focusin = (event: FocusEvent): void => {
           edge = event.target instanceof Element && event.target.hasAttribute('data-files-navigator-resize') ? event.target : undefined

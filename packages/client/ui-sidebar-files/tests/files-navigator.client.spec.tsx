@@ -475,12 +475,13 @@ describe('FileNavigator beside a preview', () => {
       return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 399, width: 399, height: 0, toJSON: () => ({}) }
     })
     onTestFinished(() => { measure.mockRestore() })
+    // The product focuses as the store notification runs, inside the action's own act.
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus')
     await act(() => {
       if (source === 'shortcut') h.face.focus(PANE)
       else h.instance.actions.shown(PANE, true)
     })
     const tree = h.view.container.querySelector<HTMLElement>('[data-files-body]')!
-    const focused = vi.spyOn(HTMLElement.prototype, 'focus')
     await endTask()
     expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(true)
     expect(document.activeElement).toBe(tree)
