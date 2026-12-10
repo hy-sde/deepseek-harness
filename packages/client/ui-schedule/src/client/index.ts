@@ -287,7 +287,7 @@ export function apply(ctx: ClientContext): void {
         // leading utilities (order -10), matching the shipped mock.
         order: -5,
         locale: NS,
-        inject: sessionId => ({
+        inject: (sessionId: SessionId) => ({
           sources: { catalog: manager.hooks.catalog },
           onRetry: manager.onRetry,
           onDelete: detail.onDelete,

@@ -24,7 +24,7 @@ import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import { WikiClient } from './api.ts'
 import { wikiStore } from './store.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import { WikiPanelEffect } from './WikiPanel.component.ts'
+import { WikiPanelEffect, type WikiPanelInjected } from './WikiPanel.component.ts'
 import { WikiPanelIconEffect } from './WikiPanelIcon.component.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type WikiKey } from './locales.ts'
 
@@ -65,7 +65,7 @@ export function apply(ctx: ClientContext): void {
     name: 'main',
     key: PANEL_ID,
     locale: 'wiki',
-    inject: () => ({
+    inject: (): WikiPanelInjected => ({
       sources: { wiki: { getSnapshot: () => wikiStore.getState(), subscribe: listener => wikiStore.subscribe(listener) } },
       actions: wikiStore,
     }),

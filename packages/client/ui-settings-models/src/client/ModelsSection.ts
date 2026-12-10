@@ -72,7 +72,7 @@ type ModelsChildSlots = 'settings.models.provider-card' | 'settings.models.foote
 
 /** Full component props for the Models section. */
 export type ModelsSectionProps = ComposedProps<
-  'settings.section', string, ModelsChildSlots, undefined, ModelsSectionInjected, never, 'settings.models'
+  'settings.section', string, ModelsChildSlots, undefined, ModelsSectionInjected, never
 >
 
 /** Provider identity shared by row actions and confirmation copy. */

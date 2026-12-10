@@ -12,6 +12,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
  * client plugin is a type.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { BoundActions } from '@deepseek-ai/dsh-client-store'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
@@ -28,7 +30,7 @@ import { TextTitle } from './TextTitle.ts'
 import { TEXTPREVIEW_ID, textDefinition } from './definition.ts'
 import { textFace } from './document/face.ts'
 import { createReadPage } from './rpc.ts'
-import { createTextStore } from './store.ts'
+import { createTextStore, type TextStore } from './store.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { DocumentPreviewRegistry } from './document/registry.ts'
 import { apply as registerText } from './text/index.ts'
@@ -119,7 +121,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
         'sidebar.right.tab.document.unpreviewable': { kind: 'list', scope: 'session' },
         'sidebar.right.tab.document.action': { kind: 'keyed', scope: 'session' },
       },
-      inject: (sessionId, actions): TextPreviewInjected => ({
+      inject: (sessionId: SessionId, actions: BoundActions<TextStore>): TextPreviewInjected => ({
         ...face(sessionId, actions),
         sources: { documentPreviews: source },
       }),

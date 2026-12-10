@@ -7,6 +7,7 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the 'conversation.input.overlay' SlotMap declaration (the
 // key's owner) into this program so the overlay registration below typechecks
 // against the real declaration — no runtime edge to ui-conversation.
@@ -66,7 +67,7 @@ export function apply(ctx: ClientContext): void {
       id: 'command-popup',
       order: 1,
       locale: NS,
-      inject: (sessionId): PopupSelectInjected => {
+      inject: (sessionId: SessionId): PopupSelectInjected => {
         const actx = sessions.scope(sessionId)
         if (actx === undefined) throw new Error(`ui-commands: session "${String(sessionId)}" resolved no scope`)
         const popup = command.popupFor(actx)

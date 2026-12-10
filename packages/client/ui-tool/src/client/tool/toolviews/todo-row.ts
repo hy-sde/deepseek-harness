@@ -7,6 +7,7 @@ import { Atom } from 'effect/reactivity'
 import type { Context } from '@deepseek-ai/cordis'
 import { componentProps, IconChecklistOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { registerTodoHistory, type TodoHistory } from '../models/todo-history.ts'
 import { todoDiffModel } from '../models/todo-diff-model.ts'
@@ -101,7 +102,7 @@ export const todoToolview = {
     ctx.slots.inject('tool.call.toolview', () =>
       ctx.slots.register({
         name: 'tool.call.toolview', key: 'todo_write', locale: NS,
-        inject: (sessionId): TodoHistoryInjected => ({
+        inject: (sessionId: SessionId): TodoHistoryInjected => ({
           sources: { todoHistory: ctx.uiConversation.binding(sessionId).target('tool-todo-history') },
         }),
       }, TodoRow))

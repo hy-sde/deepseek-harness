@@ -98,7 +98,7 @@ register 调用可以用 `store: defineStore(...)` 声明 store 席位：`init` 
 这些限制定义注册表的规模扩展特性与已接受的类型噪声；它们是当前包约束。
 
 - **`isLive` 会线性扫描所有记录**：在 UI 插件的注册规模（数十项）下没有问题；如果账本变得频繁访问，再使用条目→记录反向引用改进。
-- **`__renders` 幻象锚点在 `PropsRenderSlots` 上可见**：这是与类型链设计的 `__accepts` 相同且已接受的噪声；泛型方法签名在 key 联合之间比较宽松，因此必须依靠逆变标记强制执行「组件 key 集合 ⊆ children 声明」。
+- **`__renders` 幻象锚点在 `PropsRenderSlots` 上可见**：这是与类型链设计的 `__accepts` 相同且已接受的噪声；泛型方法签名在 key 联合之间比较宽松，因此由逆变标记收窄组件 key 集合，再由注册处的 `ComposedPropsCheck` 拒绝登记项未声明的那些 key。
 
 <a id="dev-note"></a>
 ### 开发备注
