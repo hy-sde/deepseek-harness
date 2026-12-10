@@ -38,7 +38,19 @@ const OnboardingSteps = atomRead('SettingsRoot.onboardingSteps', (value: readonl
 const Sessions = atomRead('SettingsRoot.sessions', (value: { phase: string; byId: Record<string, { blank?: boolean; retainedBy?: { mainView?: number } }> }) => value)
 const DesktopUpdate = atomRead('SettingsRoot.desktopUpdate', (value: DesktopUpdateView) => value)
 const Connection = atomRead('SettingsRoot.connection', (value: string | undefined) => value)
-const Requests = atomRead('SettingsRoot.requests', (value: { requested: string | null }) => value)
+/**
+ * Shell-owned requests a step makes from a callback rather than from a message.
+ * A step's action runs outside this component's message loop, so it writes
+ * here and `StepCompletion` turns the write back into a message.
+ */
+type RootRequests = {
+  /** Step the launcher asked to reopen outside first-run onboarding. */
+  readonly requested: string | null
+  /** Step whose `complete()` callback ran, waiting for this shell to record it. */
+  readonly completed: string | null
+}
+
+const Requests = atomRead('SettingsRoot.requests', (value: RootRequests) => value)
 
 const Shortcuts = atomRead('SettingsRoot.shortcuts', (value: readonly { id: string; keys: readonly string[]; aria: string | undefined }[]) => value)
 
@@ -60,8 +72,8 @@ const RootModel = Schema.Struct({
   completed: Schema.Array(Schema.String),
   showRecovery: Schema.Boolean,
   holdConnecting: Schema.Boolean,
-  requests: componentProps<SnapshotStore<{ requested: string | null }>>(),
-  requestsAtom: componentProps<Atom.Atom<{ requested: string | null }>>(),
+  requests: componentProps<SnapshotStore<RootRequests>>(),
+  requestsAtom: componentProps<Atom.Atom<RootRequests>>(),
 })
 
 /** Connection recovery and minimum-visible connecting timing. */
@@ -107,16 +119,49 @@ const RecoveryTimer = Mount.makeStream('SettingsRoot.recoveryTimer', {
   }))
 })))
 
-/** Close settings when an onboarding step appears, and reset completed steps when onboarding ends. */
+/**
+ * Close settings when an onboarding step appears, and reset completed steps
+ * when the product leaves first-run.
+ *
+ * The two inputs stay apart: a step's visibility covers the whole run, so it
+ * ends when the last step completes, while first-run keeps going until a
+ * session takes the main view. Resetting on the step's own end would clear the
+ * completion that just removed it and restore the step forever.
+ */
 const OnboardingGate = Mount.makeStream('SettingsRoot.onboardingGate', {
-  args: { active: Schema.Boolean, open: Schema.Boolean },
+  args: { step: Schema.Boolean, firstRun: Schema.Boolean, open: Schema.Boolean },
 }, (_node, initial, changes) => Stream.callback<typeof RootMessage.Type>(queue => Effect.gen(function*() {
   let current = initial
   yield* Stream.runForEach(changes, next => Effect.sync(() => {
-    if (next.active && !current.active && next.open) Queue.offerUnsafe(queue, RootMessage.ClosePanel())
-    if (!next.active && current.active) Queue.offerUnsafe(queue, RootMessage.ResetCompleted())
+    if (next.step && !current.step && next.open) Queue.offerUnsafe(queue, RootMessage.ClosePanel())
+    if (!next.firstRun && current.firstRun) Queue.offerUnsafe(queue, RootMessage.ResetCompleted())
     current = next
   }))
+})))
+
+/**
+ * Record a step's `complete()` request, once per request.
+ *
+ * A step calls `complete` from its own action, outside this component's message
+ * loop, so the callback writes {@link RootRequests.completed} and this mount
+ * turns that write into `CompleteOnboarding`. Without it the coordinator keeps
+ * rendering the step that already finished, and no later step ever appears.
+ */
+const StepCompletion = Mount.makeStream('SettingsRoot.stepCompletion', {
+  args: { id: Schema.NullOr(Schema.String) },
+}, (_node, initial, changes) => Stream.callback<typeof RootMessage.Type>(queue => Effect.gen(function*() {
+  // A step can finish while this mount is still being committed, so the value it
+  // starts with counts as a request too; handling one clears the store, and that
+  // null is what lets the same step complete again on a later reopen.
+  let seen: string | null = null
+  const report = (next: { id: string | null }): void => {
+    if (next.id === null) { seen = null; return }
+    if (next.id === seen) return
+    seen = next.id
+    Queue.offerUnsafe(queue, RootMessage.CompleteOnboarding({ id: next.id }))
+  }
+  report(initial)
+  yield* Stream.runForEach(changes, next => Effect.sync(() => report(next)))
 })))
 
 /** Body-portaled settings panel, sharing the Modal layer's escape/outside behavior. */
@@ -192,7 +237,7 @@ export const SettingsRoot = Html.component({
   },
 }).make({
   init: () => {
-    const requests = createSnapshotStore<{ requested: string | null }>({ requested: null })
+    const requests = createSnapshotStore<RootRequests>({ requested: null, completed: null })
     const atoms = new SnapshotAtoms()
     return {
       requestedOnboarding: null, completed: [], showRecovery: false, holdConnecting: false,
@@ -205,12 +250,12 @@ export const SettingsRoot = Html.component({
     if (message._tag === 'Select') { props.actions.select(message.id); return $.model }
     if (message._tag === 'Open') { props.actions.open(); return $.model }
     if (message._tag === 'RequestOnboarding') {
-      $.model.requests.set({ requested: message.id })
+      $.model.requests.set({ requested: message.id, completed: null })
       props.actions.close()
       return $.model
     }
     if (message._tag === 'CompleteOnboarding') {
-      $.model.requests.set({ requested: null })
+      $.model.requests.set({ requested: null, completed: null })
       return $.evolve({
         completed: $.model.completed.includes(message.id) ? $.model.completed : [...$.model.completed, message.id],
       })
@@ -270,7 +315,9 @@ export const SettingsRoot = Html.component({
         h.span.key('recovery-timer').style({ display: 'contents' })
           .onMount(RecoveryTimer({ show: model.showRecovery, hold: model.holdConnecting })),
         h.span.key('onboarding-gate').style({ display: 'contents' })
-          .onMount(OnboardingGate({ active: step !== undefined, open: shell.open })),
+          .onMount(OnboardingGate({ step: step !== undefined, firstRun: onboardingActive, open: shell.open })),
+        h.span.key('onboarding-completion').style({ display: 'contents' })
+          .onMount(StepCompletion({ id: h.reads.requests.completed })),
         h.div.class(css.noticeRow).attr('hidden', props.wide ? undefined : '').children(
           h.div.class(css.notice).children(props.renderSlot(h, 'settings.notice', { openSettings })),
         ),
@@ -282,7 +329,7 @@ export const SettingsRoot = Html.component({
             ...(shortcut === undefined || shortcut.keys.length === 0
               ? {}
               : { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } }),
-            openOnboarding: (id: string) => { model.requests.set({ requested: id }); props.actions.close() },
+            openOnboarding: (id: string) => { model.requests.set({ requested: id, completed: null }); props.actions.close() },
           }, { fallback: triggerFallback as never }),
           ConnectionIndicator(h, {
             props: {
@@ -313,7 +360,9 @@ export const SettingsRoot = Html.component({
         step !== undefined && props.renderSlot(h, 'settings.onboarding', {
           stepId: step.id,
           explicit: requested !== null,
-          complete: () => RootMessage.CompleteOnboarding({ id: step.id }),
+          complete: () => {
+            model.requests.set({ requested: null, completed: step.id })
+          },
           openSection: (id: string) => { props.actions.openSection(id) },
         }, { only: step.id }),
       )

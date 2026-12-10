@@ -53,7 +53,15 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     onTestFailed(() => saveFailureShot(page, 'web-e2e-onboarding-deepseek-config'))
     const welcome = page.getByRole('dialog', { name: WELCOME_NOTICE_COPY.zh.title })
     await welcome.waitFor({ timeout: 15_000 })
-    expect(await page.locator('#root').evaluate(root => (root as HTMLElement).inert)).toBe(true)
+    // A step renders inside #root, so its own ancestors stay live and the
+    // product beside it goes inert; the step's action stays pointer-reachable.
+    expect(await welcome.locator('xpath=ancestor::*[@inert]').count()).toBe(0)
+    expect(await page.locator('[inert]').count()).toBeGreaterThan(0)
+    expect(await welcome.getByRole('button').first().evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const hit = element.ownerDocument.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      return hit !== null && (element === hit || element.contains(hit))
+    })).toBe(true)
     for (const paragraph of WELCOME_NOTICE_COPY.zh.body.split('\n\n')) {
       expect(await welcome.getByText(paragraph, { exact: true }).count()).toBe(1)
     }
@@ -72,10 +80,8 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
 
     await welcome.getByRole('button', { name: WELCOME_NOTICE_COPY.zh.continueLabel }).click()
     await welcome.waitFor({ state: 'detached', timeout: 15_000 })
-    // The shipped account sign-in step is gone; the first-run flow continues
-    // straight to the API-key takeover. Dismiss it — the credential below is
-    // stored through Settings → Models instead.
-    expect(await page.getByRole('dialog', { name: '开始使用', exact: true }).count()).toBe(0)
+    // First run continues straight to the API-key step. Dismiss it — the
+    // credential below is stored through Settings → Models instead.
     const takeover = page.getByRole('dialog', { name: '添加一个 API Key 开始使用' })
     await takeover.waitFor({ timeout: 15_000 })
     await takeover.getByRole('button', { name: '稍后配置', exact: true }).click()
@@ -85,7 +91,7 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     const settings = page.getByRole('dialog', { name: '设置' })
     await settings.waitFor({ timeout: 10_000 })
     await settings.getByRole('button', { name: '模型', exact: true }).click()
-    const deepSeekRow = settings.getByText('DeepSeek', { exact: true }).first()
+    const deepSeekRow = settings.getByText('DeepSeek API', { exact: true }).first()
     await deepSeekRow.waitFor({ timeout: 10_000 })
     // First-run posture: the unconfigured official provider renders as its
     // open setup card — the key field is already on the page, no Edit click.
@@ -209,8 +215,13 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     await settings.getByRole('button', { name: '模型', exact: true }).click()
     const deepSeek = settings.getByText('DeepSeek API', { exact: true }).first()
     await deepSeek.waitFor({ timeout: 10_000 })
+    await deepSeek.waitFor({ timeout: 10_000 })
     await deepSeek.locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    await settings.getByText('自定义设置').click()
+    // The open editor paints its key field before the draft settles; clicking
+    // the disclosure in that window re-renders the card closed again.
+    await settings.getByRole('textbox', { name: 'API 密钥', exact: true }).waitFor({ timeout: 10_000 })
+    await settings.getByText('自定义设置', { exact: true }).click()
+    await settings.getByLabel('模型 ID 1').waitFor({ timeout: 10_000 })
     expect(await settings.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
     expect(await settings.getByLabel('显示名称 1').inputValue()).toBe('DeepSeek-V4.1-Flash')
     expect(await settings.getByLabel('模型 ID 2').inputValue()).toBe('deepseek-v4-pro')
