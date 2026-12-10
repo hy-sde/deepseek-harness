@@ -1,6 +1,6 @@
 /** Chrome-Network-style overview timeline for focusing the trajectory ledger. */
 
-import { Component, Mount, UiSchema } from '@effect/ui'
+import { Mount, UiSchema } from '@effect/ui'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { Html } from '@effect/ui/html'
 import { componentProps, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -240,14 +240,13 @@ interface TrackArgs {
   readonly mode: TrajectoryTimelineMode
 }
 
-const TrackElement = Mount.make('TrajectoryTimeline.track', { args: { track: componentProps<TrackArgs>() } }, (node, { track }) =>
-  Effect.sync(() => {
-    track.element.element = node as HTMLElement
-    return Component.noop
-  }))
-
-const TrackWheel = Mount.makeStream('TrajectoryTimeline.wheel', { args: { track: componentProps<TrackArgs>() } }, (_node, initial, changes) =>
+/**
+ * Binds the track node for hit testing and zooms the viewport from its wheel.
+ * An element takes one mount, so both jobs share this one.
+ */
+const Track = Mount.makeStream('TrajectoryTimeline.track', { args: { track: componentProps<TrackArgs>() } }, (node: HTMLElement, initial, changes) =>
   Stream.callback<TimelineMessage>(queue => Effect.gen(function*() {
+    initial.track.element.element = node
     let current = initial.track
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault()
@@ -274,9 +273,8 @@ const TrackWheel = Mount.makeStream('TrajectoryTimeline.wheel', { args: { track:
       Queue.offerUnsafe(queue, { _tag: 'Animate', value: false })
       Queue.offerUnsafe(queue, { _tag: 'Viewport', range: { start: nextStart, end: nextStart + nextDuration } })
     }
-    const track = current.element.element
-    track?.addEventListener('wheel', onWheel, { passive: false })
-    yield* Effect.addFinalizer(() => Effect.sync(() => { track?.removeEventListener('wheel', onWheel) }))
+    node.addEventListener('wheel', onWheel, { passive: false })
+    yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('wheel', onWheel) }))
     yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next.track }))
   })))
 
@@ -400,9 +398,7 @@ export const TrajectoryTimeline = Html.component({
           .attr('data-panning', model.panning ? '' : undefined)
           .attr('aria-label', t('timeline.overviewAria'))
           .attr('tabindex', '0')
-          .onMount(TrackElement({ track: { element: track, modelStart: derived.start, fullDuration, domainStart, domainDuration,
-            mode: props.mode } }))
-          .onMount(TrackWheel({ track: { element: track, modelStart: derived.start, fullDuration, domainStart, domainDuration,
+          .onMount(Track({ track: { element: track, modelStart: derived.start, fullDuration, domainStart, domainDuration,
             mode: props.mode } }))
           .on('keydown', (event) => {
             if (event.key !== 'Escape' || props.range === null) return undefined
