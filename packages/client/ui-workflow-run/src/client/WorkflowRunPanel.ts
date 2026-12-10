@@ -103,16 +103,24 @@ function navigableMembers(
 const SESSIONS_READ = atomRead('WorkflowRun.sessions', (sessions: SessionListState) => sessions)
 const STATUS_READ = atomRead('WorkflowRun.status', (statuses: SessionStatusSnapshot) => statuses)
 
+/**
+ * Keep a press on the disclosure header from taking focus while its clean collapse waits for focus to leave.
+ * @param element - the element whose own header the guard belongs to.
+ * @param pending - whether a close is waiting on focus.
+ * @param event - the press to refuse.
+ */
+function guardPendingHeader(element: HTMLElement, pending: () => boolean, event: MouseEvent): void {
+  if (!pending()) return
+  const header = element.querySelector('[data-disclosure-row]')
+  if (header !== null && header.contains(event.target as Node)) event.preventDefault()
+}
+
 const PendingFocusGuard = Mount.makeStream('WorkflowRunPanel.pendingFocusGuard', {
   args: Schema.Struct({ pending: Schema.Boolean }),
 }, (node, initial, changes) => Stream.fromEffect(Effect.gen(function*() {
   let pending = initial.pending
   const element = node as HTMLElement
-  const guard = (event: MouseEvent): void => {
-    if (!pending) return
-    const header = element.querySelector('[data-disclosure-row]')
-    if (header !== null && header.contains(event.target as Node)) event.preventDefault()
-  }
+  const guard = (event: MouseEvent): void => { guardPendingHeader(element, () => pending, event) }
   element.addEventListener('mousedown', guard, true)
   yield* Effect.addFinalizer(() => Effect.sync(() => { element.removeEventListener('mousedown', guard, true) }))
   yield* Effect.forkScoped(Stream.runForEach(changes, next => Effect.sync(() => { pending = next.pending })))
@@ -151,49 +159,80 @@ function collapsePending(state: DisclosureState): DisclosureState {
   return state.pending ? { ...state, open: false, pending: false } : state
 }
 
-const DisclosureFactsSchema = Schema.Struct({ mode: Schema.String, count: Schema.Number })
+const ObservedPhase = Schema.Struct({
+  key: Schema.String, mode: Schema.String, count: Schema.Number, focusWithin: Schema.Boolean,
+})
 
 const Message = Schema.Union([
-  Schema.Struct({ _tag: Schema.Literal('SetRun'), open: Schema.Boolean }),
-  Schema.Struct({ _tag: Schema.Literal('SetPhase'), key: Schema.String, open: Schema.Boolean }),
-  Schema.Struct({ _tag: Schema.Literal('AdvanceRun'), mode: Schema.String, count: Schema.Number, focusWithin: Schema.Boolean }),
+  Schema.Struct({ _tag: Schema.Literal('ToggleRun'), mode: Schema.String, count: Schema.Number }),
+  Schema.Struct({ _tag: Schema.Literal('TogglePhase'), key: Schema.String, mode: Schema.String, count: Schema.Number }),
   Schema.Struct({
-    _tag: Schema.Literal('AdvancePhase'), key: Schema.String,
+    _tag: Schema.Literal('Observe'),
     mode: Schema.String, count: Schema.Number, focusWithin: Schema.Boolean,
+    phases: Schema.Array(ObservedPhase),
   }),
-  Schema.Struct({ _tag: Schema.Literal('SettleRun') }),
-  Schema.Struct({ _tag: Schema.Literal('SettlePhase'), key: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal('Settle'), run: Schema.Boolean, phases: Schema.Array(Schema.String) }),
   Schema.Struct({ _tag: Schema.Literal('MemberFocus'), seq: Schema.Number }),
   Schema.Struct({ _tag: Schema.Literal('MemberBlur'), seq: Schema.Number }),
 ])
 
-const WatchRunFacts = Mount.makeStream('WorkflowRunPanel.runFacts', { args: DisclosureFactsSchema }, (node, initial, changes) =>
-  Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
-    let previous = initial as Facts
-    yield* Stream.runForEach(changes, next => Effect.sync(() => {
-      const facts = next as Facts
-      if (facts.mode === previous.mode && facts.count === previous.count) { previous = facts; return }
-      previous = facts
-      const element = node as HTMLElement
-      Queue.offerUnsafe(queue, ({ _tag: 'AdvanceRun',
-        mode: facts.mode, count: facts.count,
-        focusWithin: element.contains(element.ownerDocument.activeElement),
-      }))
-    }))
-  })))
-
-const WatchPhaseFacts = Mount.makeStream('WorkflowRunPanel.phaseFacts', {
-  args: Schema.Struct({ key: Schema.String, mode: Schema.String, count: Schema.Number }),
+/**
+ * Guard the disclosure header against the pending close, report every
+ * disclosure fact at once, and settle each deferred close when focus leaves the
+ * content it was waiting on. One mount does all three because an element takes
+ * one mount, and the reporter belongs on the section: a collapsed run or phase
+ * renders no content, and its watcher must still see the status that reopens it.
+ * The focus listener is this mount's own because the renderer delivers an event
+ * to the innermost handler only, so a phase's node would shadow the run's.
+ */
+const ObservePanel = Mount.makeStream('WorkflowRunPanel.observe', {
+  args: Schema.Struct({
+    mode: Schema.String, count: Schema.Number, pending: Schema.Boolean,
+    phases: Schema.Array(Schema.Struct({ key: Schema.String, mode: Schema.String, count: Schema.Number })),
+  }),
 }, (node, initial, changes) => Stream.callback<typeof Message.Type>(queue => Effect.gen(function*() {
-  let previous = { mode: initial.mode, count: initial.count }
+  const element = node as HTMLElement
+  let pending = initial.pending
+  const guard = (event: MouseEvent): void => { guardPendingHeader(element, () => pending, event) }
+  const settle = (event: FocusEvent): void => {
+    const next = event.relatedTarget
+    const inside = (content: Element | null): boolean => content !== null && next !== null
+      && typeof next === 'object' && 'nodeType' in next && content.contains(next as Node)
+    Queue.offerUnsafe(queue, {
+      _tag: 'Settle',
+      run: !inside(element.querySelector('[data-run-content]')),
+      phases: [...element.querySelectorAll('[data-phase-content]')]
+        .filter(content => !inside(content))
+        .map(content => content.getAttribute('data-phase-content') ?? ''),
+    })
+  }
+  element.addEventListener('mousedown', guard, true)
+  element.addEventListener('focusout', settle, true)
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    element.removeEventListener('mousedown', guard, true)
+    element.removeEventListener('focusout', settle, true)
+  }))
+  const focused = (selector: string): boolean => {
+    const content = element.querySelector(selector)
+    return content !== null && content.contains(element.ownerDocument.activeElement)
+  }
+  let previous: string | undefined
   yield* Stream.runForEach(changes, next => Effect.sync(() => {
-    if (next.mode === previous.mode && next.count === previous.count) { previous = next; return }
-    previous = { mode: next.mode, count: next.count }
-    const element = node as HTMLElement
-    Queue.offerUnsafe(queue, ({ _tag: 'AdvancePhase',
-      key: next.key, mode: next.mode, count: next.count,
-      focusWithin: element.contains(element.ownerDocument.activeElement),
-    }))
+    pending = next.pending
+    const observed = {
+      _tag: 'Observe' as const,
+      mode: next.mode, count: next.count,
+      focusWithin: focused('[data-run-content]'),
+      phases: next.phases.map(phase => ({
+        key: phase.key, mode: phase.mode, count: phase.count,
+        focusWithin: focused(`[data-phase-content="${phase.key}"]`),
+      })),
+    }
+    // `pending` rides in the args for the guard above; it changes nothing the panel draws, and a repeated observation sends nothing.
+    const identity = JSON.stringify(observed)
+    if (identity === previous) return
+    previous = identity
+    Queue.offerUnsafe(queue, observed)
   }))
 })))
 
@@ -232,11 +271,11 @@ export const WorkflowRunPanel = Html.component({
   init: () => ({ run: null, phases: new Map<string, DisclosureState>(), focused: new Set<number>() }),
   update: ($, message: typeof Message.Type) => {
     const model = $.model
-    if (message._tag === 'SetRun') {
-      const facts: Facts = model.run === null ? { mode: 'clean', count: 0 } : model.run
+    if (message._tag === 'ToggleRun') {
+      const facts: Facts = { mode: message.mode as DisclosureMode, count: message.count }
       const current = runState(model, facts)
-      const run = { ...current, open: message.open, pending: false }
-      if (message.open) return $.set({ ...model, run })
+      const run = { ...current, open: !current.open, pending: false }
+      if (run.open) return $.set({ ...model, run })
       const phases = new Map(model.phases)
       for (const [key, state] of phases) {
         const settled = collapsePending(state)
@@ -244,41 +283,45 @@ export const WorkflowRunPanel = Html.component({
       }
       return $.set({ ...model, run, phases })
     }
-    if (message._tag === 'SetPhase') {
-      const phases = new Map(model.phases)
-      const current = phases.get(message.key)
-      if (current === undefined) return $.model
-      phases.set(message.key, { ...current, open: message.open, pending: false })
-      return $.set({ ...model, phases })
-    }
-    if (message._tag === 'AdvanceRun') {
-      const facts: Facts = { mode: message.mode as DisclosureMode, count: message.count }
-      const current = runState(model, facts)
-      const run = advanceDisclosure(current, facts, message.focusWithin)
-      return run === current ? $.model : $.set({ ...model, run })
-    }
-    if (message._tag === 'AdvancePhase') {
+    if (message._tag === 'TogglePhase') {
       const facts: Facts = { mode: message.mode as DisclosureMode, count: message.count }
       const phases = new Map(model.phases)
       const current = phaseState(model, message.key, facts)
-      const next = advanceDisclosure(current, facts, message.focusWithin)
-      if (next === current) return $.model
-      phases.set(message.key, next)
+      phases.set(message.key, { ...current, open: !current.open, pending: false })
       return $.set({ ...model, phases })
     }
-    if (message._tag === 'SettleRun') {
-      if (model.run === null) return $.model
-      const run = collapsePending(model.run)
-      return run === model.run ? $.model : $.set({ ...model, run })
+    if (message._tag === 'Observe') {
+      const facts: Facts = { mode: message.mode as DisclosureMode, count: message.count }
+      const phases = new Map<string, DisclosureState>()
+      let phaseStartedCycle = false
+      for (const observed of message.phases) {
+        const nextFacts: Facts = { mode: observed.mode as DisclosureMode, count: observed.count }
+        const previous = model.phases.get(observed.key)
+        phases.set(observed.key, previous === undefined
+          ? initialDisclosure(nextFacts)
+          : advanceDisclosure(previous, nextFacts, observed.focusWithin))
+        if (previous?.mode === 'clean' && (nextFacts.mode !== 'clean' || nextFacts.count !== previous.count)) {
+          phaseStartedCycle = true
+        }
+      }
+      const advancedRun = advanceDisclosure(runState(model, facts), facts, message.focusWithin)
+      const run = phaseStartedCycle && facts.mode !== 'clean' && !advancedRun.open
+        ? { ...advancedRun, open: true, pending: false }
+        : advancedRun
+      let changed = run !== model.run || phases.size !== model.phases.size
+      for (const [key, state] of phases) if (model.phases.get(key) !== state) changed = true
+      return changed ? $.set({ ...model, run, phases }) : $.model
     }
-    if (message._tag === 'SettlePhase') {
-      const current = model.phases.get(message.key)
-      if (current === undefined) return $.model
-      const settled = collapsePending(current)
-      if (settled === current) return $.model
+    if (message._tag === 'Settle') {
+      const run = message.run && model.run !== null ? collapsePending(model.run) : model.run
       const phases = new Map(model.phases)
-      phases.set(message.key, settled)
-      return $.set({ ...model, phases })
+      for (const key of message.phases) {
+        const state = phases.get(key)
+        if (state !== undefined) phases.set(key, collapsePending(state))
+      }
+      let changed = run !== model.run
+      for (const [key, state] of phases) if (model.phases.get(key) !== state) changed = true
+      return changed ? $.set({ ...model, run, phases }) : $.model
     }
     const focused = new Set(model.focused)
     if (message._tag === 'MemberFocus') focused.add(message.seq)
@@ -336,7 +379,10 @@ export const WorkflowRunPanel = Html.component({
           DisclosureRow(h, {
             title: phaseData.phase === null ? t('phase.unassigned') : phaseData.phase === '' ? t('phase.empty') : phaseData.phase,
             open: state.open, expandable: true,
-            onToggle: () => ({ _tag: 'SetPhase' as const, key: phaseData.key, open: !state.open }),
+            onToggle: () => ({
+              _tag: 'TogglePhase' as const, key: phaseData.key,
+              mode: facts.mode, count: facts.count,
+            }),
             icon: builderH => IconChevronRightOutlineRegular(builderH, { key: `phase:${phaseData.key}`, props: {} }),
             chevronKey: `phase:${phaseData.key}`,
             expandOnRowClick: true, previewChevron: false, keepContentWhenOpen: true,
@@ -348,19 +394,23 @@ export const WorkflowRunPanel = Html.component({
               h.span.class(css.phaseCount).attr('data-phase-count', '').children(memberCount(phaseData.members.length, t)),
               h.span.class(css.phaseStatus).attr('data-phase-status-text', '').children(phaseStatusSummary(phaseData.members, t)),
             ],
-          }, h.div.class(css.members)
-            .onMount(WatchPhaseFacts({ key: phaseData.key, mode: facts.mode, count: facts.count }))
-            .on('focusout', payload => payload.within ? undefined : ({ _tag: 'SettlePhase' as const, key: phaseData.key }))
+          }, h.div.class(css.members).attr('data-phase-content', phaseData.key)
             .children(phaseData.members.map(member))),
         )
     }
     return h.section.class(css.root).attr('data-workflow-run', '').attr('data-run-status', data.status)
-      .onMount(PendingFocusGuard({ pending: run.pending }))
+      .onMount(ObservePanel({
+        mode: runFacts.mode, count: runFacts.count, pending: run.pending,
+        phases: phaseFacts.map(phase => ({ key: phase.key, mode: phase.facts.mode, count: phase.facts.count })),
+      }))
       .children(
         DisclosureRow(h, {
           title: t('run.title', { name: data.name }),
           open: runOpen, expandable: true,
-          onToggle: () => ({ _tag: 'SetRun' as const, open: !runOpen }),
+          onToggle: () => ({
+            _tag: 'ToggleRun' as const,
+            mode: runFacts.mode, count: runFacts.count,
+          }),
           icon: builderH => IconChevronRightOutlineRegular(builderH, { key: 'run', props: {} }),
           chevronKey: 'run',
           expandOnRowClick: true, previewChevron: false, keepContentWhenOpen: true,
@@ -375,9 +425,7 @@ export const WorkflowRunPanel = Html.component({
               h.span.children(t(STATUS_KEYS[data.status])),
             ),
           ],
-        }, h.div.class(css.phaseList)
-          .onMount(WatchRunFacts({ mode: runFacts.mode, count: runFacts.count }))
-          .on('focusout', payload => payload.within ? undefined : ({ _tag: 'SettleRun' as const }))
+        }, h.div.class(css.phaseList).attr('data-run-content', '')
           .children(
             data.phases.length === 0
               ? h.span.class(css.empty).children(t('run.empty'))
