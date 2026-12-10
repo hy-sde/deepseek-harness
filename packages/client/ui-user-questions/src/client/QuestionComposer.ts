@@ -207,7 +207,7 @@ type ComposerMessage =
   | { readonly _tag: 'Choose'; readonly label: string; readonly nextIndex: number; readonly drafts: readonly QuestionDraftAnswer[] }
   | { readonly _tag: 'Custom'; readonly value: string; readonly drafts: readonly QuestionDraftAnswer[] }
   | { readonly _tag: 'Submit'; readonly answer: QuestionAnswer; readonly channel: 'waterfall' | 'rpc' }
-  | { readonly _tag: 'Settle'; readonly failure: string | null; readonly remote: boolean }
+  | { readonly _tag: 'Settle'; readonly failure: string | null; readonly channel: 'waterfall' | 'rpc' | 'cancel' }
   | { readonly _tag: 'Sent'; readonly failure: string | null }
   | { readonly _tag: 'SubmitMissing'; readonly index: number; readonly drafts: readonly QuestionDraftAnswer[] }
   | { readonly _tag: 'DismissFlow' }
@@ -300,8 +300,8 @@ export const QuestionComposer = Html.component({
         const channel = message.channel
         const Answer = Command.make('question/answer', { args: {} }, () =>
           Effect.match(Effect.tryPromise(() => pending.answer(answer)), {
-            onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), remote: channel === 'rpc' }),
-            onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, remote: channel === 'rpc' }),
+            onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), channel }),
+            onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, channel }),
           }))
         return $.set({
           minimized: $.model.minimized,
@@ -327,8 +327,8 @@ export const QuestionComposer = Html.component({
         }
         const Dismiss = Command.make('question/cancel', { args: {} }, () =>
           Effect.match(Effect.tryPromise(() => pending.dismiss()), {
-            onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), remote: false }),
-            onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, remote: false }),
+            onFailure: (cause): ComposerMessage => ({ _tag: 'Settle', failure: failureText(cause), channel: 'cancel' }),
+            onSuccess: (): ComposerMessage => ({ _tag: 'Settle', failure: null, channel: 'cancel' }),
           }))
         return $.set({ minimized: $.model.minimized, busy: 'cancel', error: null }).run(Dismiss.make({}))
       }
@@ -338,7 +338,13 @@ export const QuestionComposer = Html.component({
         if (message.failure !== null) {
           return { ...$.model, busy: null, error: { text: message.failure }, sentViaWaterfall: false }
         }
-        if (!message.remote) return { ...$.model, busy: null, sentViaWaterfall: false }
+        if (message.channel === 'cancel') return { ...$.model, busy: null, sentViaWaterfall: false }
+        if (message.channel === 'waterfall') {
+          // A waterfall submission is only "sent": the gateway drops an outcome
+          // another Client settled first. The draft outlives it and the card stays
+          // locked until the projection closes it or flips it to continued.
+          return { ...$.model, sentViaWaterfall: true }
+        }
         {
           const Dismiss = Command.make('question/sent-dismiss', { args: {} }, () =>
             Effect.match(Effect.tryPromise(() => pending.dismiss()), {
@@ -468,6 +474,14 @@ export const QuestionComposer = Html.component({
       if (!answered(draft)) return { _tag: 'Error', error: { key: 'error.unanswered' } }
       if (index < questions.length - 1) return replaceProgress(index + 1, drafts)
       return submit(drafts)
+    }
+    // The submit control stays disabled for a draft that is only skipped, so
+    // declining the final question has to be the batch's way out.
+    const skip = (): ComposerMessage => {
+      const skipped = drafts.map((item, itemIndex) => itemIndex === index
+        ? { selected: [], custom: '', skipped: true }
+        : item)
+      return index < questions.length - 1 ? replaceProgress(index + 1, skipped) : submit(skipped)
     }
     const countdown = card.countdown
     const surfaceActive = false
@@ -706,14 +720,8 @@ export const QuestionComposer = Html.component({
                   pending.review === undefined
                     ? h.div.class(css.footerActions).children(
                       Button(h, { variant: 'outline' })
-                        .attr('disabled', busy !== null ? 'true' : undefined)
-                        .on('click', () => ({
-                          _tag: 'SetProgress',
-                          index: index < questions.length - 1 ? index + 1 : index,
-                          drafts: drafts.map((item, itemIndex) => itemIndex === index
-                            ? { selected: [], custom: '', skipped: true }
-                            : item),
-                        }))
+                        .attr('disabled', busy !== null || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined)
+                        .on('click', () => skip())
                         .children(props.t('action.skip')),
                       Button(h, { variant: 'primary' })
                         .attr('disabled', busy !== null || !answered(draft) || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined)
