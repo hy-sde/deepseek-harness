@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import type { Atom } from 'effect/reactivity'
 import { atomRead, createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-renderer/src/client/props.ts'
@@ -11,6 +11,7 @@ import { mountComponent, settle } from '../src/index.ts'
 
 const Message = UiSchema.TaggedEnum({ Bump: {} })
 const Never = UiSchema.TaggedEnum({})
+const Following = UiSchema.TaggedEnum({ Seen: { label: Schema.String } })
 
 /**
  * A mount that never settles: its body yields without end, so the synchronous
@@ -82,6 +83,59 @@ const SourceProbe = Html.component({
   view: h => h.span.children(`${h.reads.theme}/${h.reads.turn}`),
 })
 
+/**
+ * A stream-backed mount that reports every args it reads: the initial args
+ * when the element commits, then each render's args that differ.
+ */
+const Follow = Mount.makeStream('TestRuntimeFollow', {
+  args: Schema.Struct({ label: Schema.String }),
+}, (_node, _args, changes) => changes.pipe(Stream.map(next => Following.Seen({ label: next.label }))))
+
+/** Releases the first run of {@link DeferredFollow}; the test that mounts it sets it. */
+let releaseFirstRun: () => void = () => {}
+
+/**
+ * A stream-backed mount whose first run is pending, so it reads `changes` only
+ * after that run ends: the shape a fetch-then-follow mount has.
+ */
+const DeferredFollow = Mount.makeStream('TestRuntimeDeferredFollow', {
+  args: Schema.Struct({ label: Schema.String }),
+}, (_node, _args, changes) => Stream.concat(
+  Stream.fromEffect(Effect.promise(() => new Promise<void>((resolve) => { releaseFirstRun = resolve }))
+    .pipe(Effect.as(Following.Seen({ label: 'first-run' })))),
+  changes.pipe(Stream.map(next => Following.Seen({ label: next.label }))),
+))
+
+/** Keeps the last args the mount reported, so a props change shows in the model. */
+const Follower = Html.component({
+  name: 'TestRuntimeFollower',
+  props: componentProps<{ label: string }>(),
+  model: Schema.String,
+  message: Following,
+}).make({
+  init: () => '',
+  update: { Seen: (_$, message) => message.label },
+  view: (h, seen) => h.div.children(
+    h.span.attr('hidden', '').onMount(Follow({ label: h.props.label })),
+    h.p.children(`seen:${seen}`),
+  ),
+})
+
+/** The same model over {@link DeferredFollow}. */
+const DeferredFollower = Html.component({
+  name: 'TestRuntimeDeferredFollower',
+  props: componentProps<{ label: string }>(),
+  model: Schema.String,
+  message: Following,
+}).make({
+  init: () => '',
+  update: { Seen: (_$, message) => message.label },
+  view: (h, seen) => h.div.children(
+    h.span.attr('hidden', '').onMount(DeferredFollow({ label: h.props.label })),
+    h.p.children(`seen:${seen}`),
+  ),
+})
+
 describe('mountComponent', () => {
   it('mounts, updates props, delivers messages, and unmounts', async () => {
     const mount = await mountComponent(Counter, { label: 'a' })
@@ -104,6 +158,40 @@ describe('mountComponent', () => {
       await mount.dispose()
     }
     expect(document.body.contains(mount.container)).toBe(false)
+  })
+
+  it('delivers a props change to a stream-backed mount\'s args', async () => {
+    const mount = await mountComponent(Follower, { label: 'a' })
+    try {
+      await settle()
+      expect(mount.model()).toBe('a')
+      expect(mount.container.textContent).toBe('seen:a')
+
+      mount.setProps({ label: 'b' })
+      await settle()
+      expect(mount.model()).toBe('b')
+      expect(mount.container.textContent).toBe('seen:b')
+    } finally {
+      await mount.dispose()
+    }
+  })
+
+  it('keeps a props change published while the mount\'s first run is still pending', async () => {
+    const mount = await mountComponent(DeferredFollower, { label: 'a' })
+    try {
+      await settle()
+      expect(mount.model()).toBe('')
+
+      mount.setProps({ label: 'b' })
+      await settle()
+      expect(mount.model()).toBe('')
+
+      releaseFirstRun()
+      await settle()
+      expect(mount.model()).toBe('b')
+    } finally {
+      await mount.dispose()
+    }
   })
 
   it('binds observable source props to atoms and follows their updates', async () => {

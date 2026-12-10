@@ -165,7 +165,15 @@ export interface ComponentMount<Props extends object = Record<string, unknown>> 
   model(): unknown
   /** Send one message to the mounted root. */
   send(message: unknown): void
-  /** Replace the mounted root's data props without remounting. */
+  /**
+   * Replace the mounted root's data props without remounting.
+   *
+   * The object replaces the props as a whole, so pass every prop the component
+   * needs, not only the changed ones. A change the args Schema of a
+   * `Mount.makeStream` reports as different publishes those args to the mount's
+   * `changes` stream, so the mount re-runs exactly as it does when a parent
+   * re-renders in the running app.
+   */
   setProps(props: Props): void
   /**
    * Unmount the component and release its AtomRegistry.
