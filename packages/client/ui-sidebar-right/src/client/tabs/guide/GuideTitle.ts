@@ -61,6 +61,8 @@ export const GuideTitle = Html.component({
   view: (h) => {
     const info = h.reads.info
     if (info === undefined) return h.span
-    return h.span.children(CompassGlyph(h, 16, css.titleIcon), info.tab.title)
+    // The chip spaces `gap` between the compass and the label, so this wrapper
+    // must add no box of its own.
+    return h.span.style({ display: 'contents' }).children(CompassGlyph(h, 16, css.titleIcon), info.tab.title)
   },
 })

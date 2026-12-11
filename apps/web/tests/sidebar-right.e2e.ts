@@ -1311,8 +1311,14 @@ describe('web e2e: shipped right Sidebar', () => {
       await proseChip(page).click()
       await expect.poll(() => tabTitles(column)).toEqual(['Files', SAMPLE_NAME])
       const sample = column.getByRole('tab').filter({ hasText: SAMPLE_NAME })
+      const files = column.getByRole('tab').filter({ hasText: 'Files' })
+      // The panel slides after the column's track settles, so a chip measured
+      // before its box holds still is measured where it no longer is — and the
+      // press lands past the chips, where no gesture starts.
+      await sample.hover({ trial: true })
+      await files.hover({ trial: true })
       const from = await pointIn(sample, 0.25, 0.5)
-      const to = await pointIn(column.getByRole('tab').filter({ hasText: 'Files' }), 0.25, 0.5)
+      const to = await pointIn(files, 0.25, 0.5)
       await page.mouse.move(from.x, from.y)
       await page.mouse.down()
       try {

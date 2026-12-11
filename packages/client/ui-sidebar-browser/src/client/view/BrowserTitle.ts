@@ -30,7 +30,9 @@ const BrowserTitleInner = Html.component({
 }).make({
   init: () => null,
   update: $ => $.model,
-  view: h => h.span.children(
+  // The chip spaces `gap` between the glyph and the label, so this wrapper must
+  // add no box of its own.
+  view: h => h.span.style({ display: 'contents' }).children(
     IconGlobeOutlineRegular(h, { props: { className: css.titleIcon } }),
     h.reads.saved === undefined ? h.text(h.props.title) : h.text(currentBrowserTarget(h.reads.saved)?.title ?? h.props.title),
   ),
