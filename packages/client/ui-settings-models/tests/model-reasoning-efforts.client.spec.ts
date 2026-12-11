@@ -83,7 +83,7 @@ const GroupHarness = Html.component({
   message: GroupMessage,
 }).make({
   init: () => ({ draft: undefined }),
-  update: ($, message) => ({ draft: message.draft }),
+  update: (_, message) => ({ draft: message.draft }),
   view: (h, model) => ModelReasoningEfforts(h, {
     props: {
       model: model.draft ?? h.props.model,
@@ -143,7 +143,7 @@ const ListHarness = Html.component({
   message: ListMessage,
 }).make({
   init: () => ({ models: undefined }),
-  update: ($, message) => ({ models: message.models }),
+  update: (_, message) => ({ models: message.models }),
   view: (h, model) => ModelListEditor(h, {
     props: (model.models === undefined
       ? { models: h.props.models, ...h.props.extra }
@@ -154,6 +154,7 @@ const ListHarness = Html.component({
         return ListMessage.Models({ models })
       },
       Busy: () => undefined,
+      Reset: () => undefined,
     },
   }),
 })

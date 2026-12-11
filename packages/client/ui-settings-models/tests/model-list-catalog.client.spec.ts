@@ -43,6 +43,7 @@ const ListHarness = Html.component({
         return HarnessMessage.Models({ models })
       },
       Busy: () => undefined,
+      Reset: () => undefined,
     },
   }),
 })

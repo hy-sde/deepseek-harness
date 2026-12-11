@@ -205,7 +205,7 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
     searchPreferences: (cwd: string) => atoms.of(faceKeyed.searchPreferences(cwd)),
   }
   const onOpen = vi.fn<(address: string) => void>()
-  const openMenu = vi.fn()
+  const openMenu = vi.fn<() => void>()
   const t = makeTranslate(zh)
   const shared = {
     onOpen,
@@ -220,7 +220,7 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
     actions: instance.actions,
     tabInfo: sources.tabInfo,
     sessionId: SESSION,
-    contextMenuPart: createContextMenuPart(openMenu as never, () => true),
+    contextMenuPart: createContextMenuPart(openMenu, () => true),
     // The seats every Slot entry composes; a component that reads none leaves them alone.
     useRemoteAccess: () => true,
     inputActions: unusedFactoryProps.inputActions,

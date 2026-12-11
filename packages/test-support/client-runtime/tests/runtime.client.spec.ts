@@ -62,18 +62,35 @@ const Panel = Html.component({
   view: h => h.b.attr('data-testid', 'panel').children(h.props.label ?? 'none'),
 })
 
+/** The chat fixtures' readout: the bound session id (or `none`) and its running flag. */
+const chatText = (sessionId: SessionId | undefined, running: boolean): string =>
+  `chat:${sessionId ?? 'none'}:${String(running)}`
+
 /** Session-scope chat: renders the bound session id and its running flag. */
 const SessionRead = atomRead('TrtSessionRunning', (snapshot: SessionSnapshot | undefined) => snapshot?.running ?? false)
 const Chat = Html.component({
   name: 'TrtChat',
-  props: componentProps<FixtureProps<'trt.chat'> & FixtureProps<'trt.maybe'>>(),
+  props: componentProps<FixtureProps<'trt.chat'>>(),
   model: Nothing,
   message: Never,
   reads: { running: { owner: SessionRead, select: (_model, props) => props.sources.session } },
 }).make({
   init: () => null,
   update: () => null,
-  view: h => h.span.children(`chat:${h.props.sessionId ?? 'none'}:${String(h.reads.running)}`),
+  view: h => h.span.children(chatText(h.props.sessionId, h.reads.running)),
+})
+
+/** session-maybe chat: the same readout under a scope whose Session may be absent. */
+const MaybeChat = Html.component({
+  name: 'TrtMaybeChat',
+  props: componentProps<FixtureProps<'trt.maybe'>>(),
+  model: Nothing,
+  message: Never,
+  reads: { running: { owner: SessionRead, select: (_model, props) => props.sources.session } },
+}).make({
+  init: () => null,
+  update: () => null,
+  view: h => h.span.children(chatText(h.props.sessionId, h.reads.running)),
 })
 
 /** Root frame the custom declaration mounts: one declared render site with a fallback. */
@@ -175,7 +192,7 @@ describe('sessions', () => {
   it('renders an absent session-maybe slot with an undefined session id', async () => {
     const runtime = await SlotTestRuntime.create()
     await runtime.declare({ 'trt.maybe': { kind: 'single', scope: 'session-maybe' } })
-    runtime.slots.register({ name: 'trt.maybe' }, Chat)
+    runtime.slots.register({ name: 'trt.maybe' }, MaybeChat)
     const view = runtime.renderSlot('trt.maybe', {})
     expect(view.container.textContent).toBe('chat:none:false')
     await runtime.dispose()

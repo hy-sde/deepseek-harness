@@ -82,8 +82,8 @@ async function blur(element: Element): Promise<void> {
   await settle()
 }
 
-/** Press a key in a control, then commit the render it causes. */
-async function keyDown(element: Element, init: { key: string }): Promise<void> {
+/** Press a key on a control or on the document, then commit the render it causes. */
+async function keyDown(element: Element | Document, init: { key: string }): Promise<void> {
   fireEvent.keyDown(element, init)
   await settle()
 }
@@ -367,11 +367,11 @@ interface EditorMount {
 
 /** What a mounted editor asked its host to do. */
 interface EditorEvents {
-  closed: ReturnType<typeof vi.fn>
-  busy: ReturnType<typeof vi.fn>
-  engaged: ReturnType<typeof vi.fn>
-  changed: ReturnType<typeof vi.fn>
-  reset: ReturnType<typeof vi.fn>
+  closed: (changed: boolean) => void
+  busy: (busy: boolean) => void
+  engaged: () => void
+  changed: (payload: unknown) => void
+  reset: () => void
 }
 
 /**
@@ -446,8 +446,9 @@ function tooltipBubble(): HTMLElement | null {
 /** The provider-card seats of the section's latest render, in row order. */
 function lastSeatProviders(renderSlot: ReturnType<typeof stubRenderSlot>): string[] {
   const providers = cardSeatCalls(renderSlot).map(([provider]) => provider)
-  if (providers.length === 0) return []
-  return providers.slice(providers.lastIndexOf(providers[0]))
+  const first = providers[0]
+  if (first === undefined) return []
+  return providers.slice(providers.lastIndexOf(first))
 }
 
 /** Hover the key label's help button and read its tooltip; null when the label has no button. */
@@ -2102,8 +2103,7 @@ describe('ModelsSection', () => {
   })
 
   it('locks the mode switch while the catalog form has a write in flight', async () => {
-    let settle: (() => void) | undefined
-    const pending = new Promise<void>((resolve) => { settle = resolve })
+    const { promise: pending, resolve: release } = Promise.withResolvers<undefined>()
     const providerNamespace = wireNamespaces().find(view => view.ns === 'llm-pi-ai')!
     const mutate = vi.fn(() => pending.then(() => remoteOk(providerNamespace)))
     await mountSection({ mutate })
@@ -2112,7 +2112,7 @@ describe('ModelsSection', () => {
     await click(screen.getByText(en.apply))
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('tab', { name: en.addCustom }).disabled).toBe(true) })
     expect(screen.getByRole<HTMLButtonElement>('tab', { name: en.addCatalog }).disabled).toBe(true)
-    settle!(); await pending
+    release(undefined); await pending
     await settle()
     // The apply closes the card once it lands; nothing was switched underneath it.
     await waitFor(() => { expect(screen.queryByRole('tablist')).toBeNull() })
@@ -2121,8 +2121,7 @@ describe('ModelsSection', () => {
 
   it('locks the mode switch while the custom form is asking the endpoint for models', async () => {
     const scripted = scriptedFace()
-    let settle: (() => void) | undefined
-    const pending = new Promise<void>((resolve) => { settle = resolve })
+    const { promise: pending, resolve: release } = Promise.withResolvers<undefined>()
     scripted.face.llm.discoverModels.mockImplementation(() => pending.then(() => remoteOk([])))
     await mountFace(scripted)
     await click(screen.getByRole('button', { name: en.add }))
@@ -2131,7 +2130,7 @@ describe('ModelsSection', () => {
     await change(custom.getByRole('textbox', { name: en.baseUrl }), { target: { value: 'https://acme.test/v1' } })
     await click(custom.getByRole('button', { name: en.fetchModels }))
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('tab', { name: en.addCatalog }).disabled).toBe(true) })
-    settle!(); await pending
+    release(undefined); await pending
     await settle()
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('tab', { name: en.addCatalog }).disabled).toBe(false) })
   })
@@ -2631,7 +2630,7 @@ it('clears the selected reference when refreshed metadata names a different cred
   const props: ProviderEditorProps = {
     provider: 'openai', displayName: 'OpenAI', namespace: piAiNamespaceWith('openai', { apiKeyEnv: 'OLD_KEY' }),
     settingsPath: ['providers', 'openai'], schema: settingsSchema, operations: operationsWith(face),
-    t, readOnly: false, onClose: vi.fn(), credential: { configured: true, source: 'file', writable: true, masked: '••••••••' },
+    t, readOnly: false, credential: { configured: true, source: 'file', writable: true, masked: '••••••••' },
   }
   const view = await mountEditor(ProviderEditor, {
     ...props,

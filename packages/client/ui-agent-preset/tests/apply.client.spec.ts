@@ -7,6 +7,8 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -194,6 +196,13 @@ async function bench(options: {
   }
 }
 
+/** Stand-in for the frames whose child slots these entries fill: declares the seats and renders nothing. */
+const StubFrame = Html.component({
+  name: 'AgentPresetApplyStubFrame',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
+
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
@@ -202,7 +211,7 @@ function declareRoot(slots: SlotRegistry): () => void {
       'settings.section': { kind: 'list', scope: 'root' },
       conversation: { kind: 'single', scope: 'root' },
     },
-  } as never, () => null)
+  } as never, StubFrame as never)
 }
 
 /** The conversation's own declarations, which the chip and label wait for. */
@@ -213,7 +222,7 @@ function declareConversation(slots: SlotRegistry): () => void {
       'conversation.hero.agentPreset': { kind: 'single', scope: 'session-maybe' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
     },
-  } as never, () => null)
+  } as never, StubFrame as never)
 }
 
 /** A Workspace UI double recording new-session starts. */
