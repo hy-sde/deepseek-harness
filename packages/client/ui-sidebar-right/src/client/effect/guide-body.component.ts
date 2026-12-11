@@ -168,7 +168,9 @@ export const GuideBodyEffect = Html.component({
   update: ($, _message) => $.model,
   view: (h, _model) => {
     const props = h.props as unknown as GuideBodyEffectProps
-    return h.span.children(
+    // Same box-free wrapper as the shipped body: the guide is the tab body's
+    // flex child, so it measures the pane and scrolls inside it.
+    return h.span.style({ display: 'contents' }).children(
       props.renderChain({
         entries: props.entries,
         onOpen: undefined,

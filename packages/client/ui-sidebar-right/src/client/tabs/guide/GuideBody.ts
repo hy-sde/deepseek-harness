@@ -188,7 +188,9 @@ export const GuideBody = Html.component({
       }),
       more,
     )
-    return h.span.children(
+    // The shipped guide is the tab body's flex child, so it measures the pane
+    // and scrolls inside it; this wrapper must add no box of its own.
+    return h.span.style({ display: 'contents' }).children(
       h.props.renderSlotChain(h, 'sidebar.right.tab.guide', {}, { hookContext: info, fallback: shipped as never } as never),
     )
   },
