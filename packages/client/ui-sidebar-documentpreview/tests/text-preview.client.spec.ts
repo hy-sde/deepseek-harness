@@ -9,6 +9,7 @@ import type { Html } from '@effect/ui/html'
 import { textBodyDefinition, PLAIN_BODY_ID } from '../src/client/text/index.ts'
 import type { DocumentPreviewDefinition } from '../src/client/contract/document.ts'
 import { mountNative, settle, until } from './native.ts'
+import { createContextMenuPart } from '../../ui-context-menu/src/client/trigger.ts'
 import { ABSOLUTE_PATH, failure, harness, page, slotStub } from './fixtures.client.ts'
 
 const textDefinition = textBodyDefinition(() => 'Plain text')
@@ -105,6 +106,20 @@ it('opens a path menu with the preview pane and requested line', async () => {
     contextMenuPart: (target: unknown) => (builder: unknown) => { opened.push(target); return builder } })
   await until(() => { expect(root.container.querySelector('[data-textpreview-path]')).not.toBeNull() })
   expect(opened.at(-1)).toEqual({ kind: 'file', value: { sessionId: 's-1', path: ABSOLUTE_PATH, paneId: 'pane-1', line: 1 } })
+})
+
+it('renders the preview with the shipped context-menu gesture on its path', async () => {
+  const h = harness({ 1: page(1, ['gesture'], true) })
+  const opened: { target: unknown; point: { x: number; y: number } }[] = []
+  const root = await mountNative(TextPreview, { ...h.props(),
+    contextMenuPart: createContextMenuPart((target, point) => { opened.push({ target, point }) }, () => true) })
+  await until(() => { expect(root.container.querySelector('[data-textpreview-state="text"]')).not.toBeNull() })
+  root.container.querySelector('[data-textpreview-path]')!
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 20 }))
+  expect(opened).toEqual([{
+    target: { kind: 'file', value: { sessionId: 's-1', path: ABSOLUTE_PATH, paneId: 'pane-1' } },
+    point: { x: 10, y: 20 },
+  }])
 })
 
 it('keeps the navigator Factory positions and handoff stable from loading to text', async () => {

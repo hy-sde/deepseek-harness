@@ -47,9 +47,11 @@ export interface PreviewFrameProps<Msg> {
  * @returns the preview root.
  */
 export function PreviewFrame<Msg>(h: Html.H<Msg>, props: PreviewFrameProps<Msg>): View.Content<Msg> {
-  const pathLabel = props.pathTrigger(
+  // The label takes the single mount that measures its clipping, so the menu
+  // trigger's gesture mounts on a wrapper rather than on the label itself.
+  const pathLabel = props.pathTrigger(h.span.style({ display: 'contents' }).children(
     PathLabel(h, { path: props.path, className: css.path }).attr('data-textpreview-path', ''),
-  )
+  ))
   const root = h.div.class(css.preview)
     .attr('data-textpreview-state', props.state)
     .attr('data-textpreview-url', props.url)
