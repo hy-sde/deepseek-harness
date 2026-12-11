@@ -249,12 +249,13 @@ export interface FilesInjected {
   readonly currentDrawn: (paneId: PaneId, row: HTMLElement | null) => void
   /**
    * Register a navigator's element, or with `null` as gone. While it is
-   * drawn, the face measures the row it is laid out in and, when `closable`,
-   * closes the navigator on Escape in that row. When a new width leaves the
-   * focused resize edge removed or hidden, the tree takes keyboard focus.
-   * When a closable navigator starts filling the row, including its first
-   * drawing, focus in the covered content moves to the tree without closing it;
-   * so does focus that hiding the covered content left on the document body,
+   * drawn, the face measures the row it is laid out in and, when `closable`
+   * and shown, closes the navigator on Escape in that row or in its card. When
+   * a new width leaves the focused resize edge removed or hidden, the tree
+   * takes keyboard focus. When a closable navigator starts filling the row,
+   * including its first drawing, focus in the covered content moves to the tree
+   * without closing it, ahead of any keyboard the pane was asked to place; so
+   * does focus that hiding the covered content left on the document body,
    * unless the reader moved the keyboard or pointer or the window lost focus
    * before the width was reported.
    * @param paneId - the pane being drawn.
@@ -787,6 +788,9 @@ export function filesFace(
           if (pane === undefined) return
           const gone = pane.input
           pane.input = undefined
+          // A field redrawn in the same task as a fill's handoff asks for
+          // nothing: the keyboard the fill took belongs to the tree.
+          if (pane.focus?.target === 'tree') return
           if (gone === undefined || gone.ownerDocument.activeElement !== gone) return
           const handoff = { target: 'search' } as const
           pane.focus = handoff
@@ -851,7 +855,10 @@ export function filesFace(
         // which blurs it before the row reports its new width; either way the
         // keyboard moves to the tree.
         let edge: Element | undefined
-        const handOff = (): void => {
+        const edgeDrawn = (element: Element): boolean => element.isConnected && getComputedStyle(element).display !== 'none'
+        // `gone` states that the edge no longer draws, for a width whose commit
+        // has yet to remove it: the browser then blurs nothing and reports nothing.
+        const handOff = (gone = false): void => {
           const held = edge
           if (held === undefined) return
           const active = document.activeElement
@@ -860,7 +867,7 @@ export function filesFace(
             return
           }
           // An edge still drawn keeps the mark only while it still holds the keyboard.
-          if (held.isConnected && getComputedStyle(held).display !== 'none') {
+          if (!gone && edgeDrawn(held)) {
             if (active !== held) edge = undefined
             return
           }
@@ -873,7 +880,7 @@ export function filesFace(
           edge = event.target instanceof Element && event.target.hasAttribute('data-files-navigator-resize') ? event.target : undefined
         }
         const focusout = (event: FocusEvent): void => {
-          if (event.relatedTarget === null) queueMicrotask(handOff)
+          if (event.relatedTarget === null) queueMicrotask(() => { handOff() })
           else edge = undefined
         }
         const viewport = closable && typeof matchMedia === 'function' ? matchMedia(FULLSCREEN_QUERY) : undefined
@@ -905,11 +912,14 @@ export function filesFace(
           const inContent = active !== null && row.contains(active) && !navigator.contains(active)
           const blurredByFill = blurred !== undefined && (active === null || active === document.body)
             && row.contains(blurred) && hidden(blurred)
-          if (entering && store.getSnapshot().byPane[paneId]?.open === true
-            && (inContent || blurredByFill) && pane.focus === undefined) focusTree(pane)
-          // React removes the edge in the commit it flushes in a microtask
-          // queued before this one, so the check sees the new drawing.
-          if (edge !== undefined) queueMicrotask(handOff)
+          // The fill takes the keyboard from covered content even when the
+          // pane was asked for its search field, which this drawing has yet to
+          // place; the tree is what the reader left behind.
+          if (entering && store.getSnapshot().byPane[paneId]?.open === true && (inContent || blurredByFill)) focusTree(pane)
+          // The fill removes the edge in the commit React flushes before the
+          // next task, and a stylesheet may have hidden it already; an edge that
+          // still draws when a later measurement arrives keeps the keyboard.
+          if (edge !== undefined) handOff(fills || !edgeDrawn(edge))
         }
         // On the document, so the row's own handlers see the key first and can keep it.
         const close = (event: KeyboardEvent): void => {
@@ -925,7 +935,9 @@ export function filesFace(
         const observer = new ResizeObserver(measure)
         observer.observe(row)
         viewport?.addEventListener('change', measure)
-        if (closable) {
+        // Covered content and the Escape belong to a drawn card: a hidden
+        // pane's drawing measures the row and leaves the rest of the page alone.
+        if (closable && store.getSnapshot().byPane[paneId]?.open === true) {
           document.addEventListener('keydown', close)
           row.addEventListener('focusout', release)
           document.addEventListener('focusin', forget, true)

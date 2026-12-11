@@ -251,6 +251,11 @@ describe('FileNavigator beside a preview', () => {
       expect(aside()).toBeNull()
       expect(h.instance.getSnapshot().byPane[PANE]?.open).toBe(false)
       expect(document.activeElement?.hasAttribute('data-files-navigator-toggle')).toBe(true)
+      // That focus shows the toggle's tooltip, and an open layer keeps the next
+      // Escape for itself, so the following width starts with the tooltip gone.
+      await act(() => { (document.activeElement as HTMLElement | null)?.blur() })
+      await endTask()
+      expect(h.view.queryByRole('tooltip')).toBeNull()
     }
   })
 
@@ -443,17 +448,23 @@ describe('FileNavigator beside a preview', () => {
         spy.remove.mockRestore()
       }
     })
-    const calls = (which: 'add' | 'remove') => spies.flatMap(spy => spy[which].mock.calls.map(([type, listener], index) => [spy[which].mock.contexts[index], type, listener] as const))
+    const calls = (which: 'add' | 'remove') => spies.flatMap(spy => spy[which].mock.calls.map(([type, listener, options], index) => [spy[which].mock.contexts[index], type, listener, options] as const))
     const h = await mountNavigator(A)
     await act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
     const row = h.view.container.querySelector('[data-test-row]')!
     const added = calls('add')
-    const watched = (target: EventTarget, type: string) => {
-      const listeners = added.filter(([at, name]) => at === target && name === type).map(([, , listener]) => listener)
+    // The drawing listens on the document in the capture phase, so a handler
+    // that stops the move still leaves it the fact; the search bar's tooltips
+    // add their own bubble-phase pointer listeners there, which are not the
+    // drawing's and do not belong to this count.
+    const watchers = (target: EventTarget, type: string, capture = false) => {
+      const listeners = added
+        .filter(([at, name, , options]) => at === target && name === type && (typeof options === 'boolean' ? options : options?.capture === true) === capture)
+        .map(([, , listener]) => listener)
       return [...new Set(listeners)].map(listener => [target, type, listener] as const)
     }
-    const covering = [...watched(row, 'focusout'), ...watched(document, 'focusin'), ...watched(document, 'pointerdown'), ...watched(window, 'blur')]
+    const covering = [...watchers(row, 'focusout'), ...watchers(document, 'focusin', true), ...watchers(document, 'pointerdown', true), ...watchers(window, 'blur')]
     expect(covering).toHaveLength(4)
     h.view.unmount()
     const removed = calls('remove')
