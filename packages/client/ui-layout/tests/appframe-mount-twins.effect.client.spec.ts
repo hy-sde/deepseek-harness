@@ -172,6 +172,61 @@ describe('AppFrameEffect', () => {
     expect(container.querySelector('[data-shell-effect]')).toBeNull()
   })
 
+  it('writes "true" on every frame flag its CSS and scenarios read by value', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, AppFrameEffect, frameProps({
+      sidebarCollapsed: true,
+      drawer: true,
+      sidebarInstant: true,
+      rightbarFullscreen: true,
+      rightbarInstant: true,
+      dragging: true,
+      animating: true,
+      panelId: 'settings',
+      cols: { sidebar: 0, center: 1440, rightbar: 0 },
+      normal: { sidebar: 0, center: 1440, rightbar: 0 },
+    }))
+    const frame = container.querySelector(`.${cssFrame.frame}`)
+    expect(frame?.getAttribute('data-sidebar-collapsed')).toBe('true')
+    expect(frame?.getAttribute('data-sidebar-drawer')).toBe('true')
+    expect(frame?.getAttribute('data-sidebar-instant')).toBe('true')
+    expect(frame?.getAttribute('data-rightbar-collapsed')).toBe('true')
+    expect(frame?.getAttribute('data-rightbar-fullscreen')).toBe('true')
+    expect(frame?.getAttribute('data-rightbar-instant')).toBe('true')
+    expect(frame?.getAttribute('data-dragging')).toBe('true')
+    expect(frame?.getAttribute('data-animating')).toBe('true')
+    expect(frame?.querySelector(`.${cssFrame.mainPanel}`)?.getAttribute('data-global-panel')).toBe('true')
+  })
+
+  it('hands the right seat its capacity rather than the track it currently holds', async () => {
+    // A collapsed panel learns it may open only from this prop; reporting the
+    // track it has not been given yet makes every opening collapse itself.
+    const owners: unknown[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, AppFrameEffect, frameProps({
+      cols: { sidebar: 260, center: 1180, rightbar: 0 },
+      normal: { sidebar: 260, center: 880, rightbar: 300 },
+      rightbarShown: false,
+      renderRightbar: (_h: unknown, _options: unknown, owner: unknown) => { owners.push(owner); return undefined },
+    }))
+    expect(owners.at(-1)).toEqual({ width: 300, viewportWidth: 1440, canShow: true })
+  })
+
+  it('tells the right seat it cannot be shown where the frame has no room for it', async () => {
+    const owners: unknown[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, AppFrameEffect, frameProps({
+      cols: { sidebar: 260, center: 1180, rightbar: 0 },
+      normal: { sidebar: 260, center: 1180, rightbar: 0 },
+      rightbarShown: false,
+      renderRightbar: (_h: unknown, _options: unknown, owner: unknown) => { owners.push(owner); return undefined },
+    }))
+    expect(owners.at(-1)).toEqual({ width: 0, viewportWidth: 1440, canShow: false })
+  })
+
   it('marks the global panel and shows the drawer mask in drawer mode', async () => {
     const container = document.createElement('div')
     document.body.append(container)
