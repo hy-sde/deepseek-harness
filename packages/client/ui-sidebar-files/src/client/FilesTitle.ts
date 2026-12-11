@@ -34,7 +34,9 @@ export const FilesTitle = Html.component({
   view: (h) => {
     const info = h.reads.info
     if (info === undefined) return h.span
-    return h.span.children(
+    // The chip spaces `gap` between the glyph and the label, so this wrapper must
+    // add no box of its own.
+    return h.span.style({ display: 'contents' }).children(
       FileTypeIcon(h, { props: { kind: 'folder', size: 16, className: css.titleIcon } }),
       info.tab.title,
     )

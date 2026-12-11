@@ -8,11 +8,12 @@ import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DockIntents } from '../contract/adapter.ts'
+import { legalFloatRect, movedRect, resistedRect } from '../engine/geometry.ts'
 import type { FloatRect, LayoutState, PaneId, PaneNode, TabRecord } from '../contract/types.ts'
 import { findTabPane, floatRect, getNode, getPane } from '../engine/tree.ts'
 import type { SizePreview } from './PaneTree.ts'
 import type { PaneCallbacks } from './render.ts'
-import { FloatHeader, floatStyle } from './FloatLayer.ts'
+import { FloatHeader, floatBounds, floatStyle, pressedControl } from './FloatLayer.ts'
 import { TabPanel, TabStrip } from './TabPanel.ts'
 import css from './dockkit.module.css'
 
@@ -71,7 +72,11 @@ interface MoveArgs {
   readonly intents: DockIntents
 }
 
-/** Panel grip: preview the drag, then record the legal move. */
+/**
+ * Panel grip: preview the drag resisted inside the viewport, then record the
+ * legal move. It reads the viewport the way the panel layer does, so a float
+ * dragged past an edge behaves the same in the grid and in the layer.
+ */
 const MovePanel = Mount.makeStream('DockTabFloatMove', { args: { paneId: Schema.Unknown, rect: Schema.Unknown, intents: Schema.Unknown } },
   (node: HTMLElement, initial: unknown,
     changes: Stream.Stream<unknown>) => Stream.callback<typeof TabMessage.Type>(queue => Effect.scoped(Effect.gen(function*() {
@@ -79,7 +84,7 @@ const MovePanel = Mount.makeStream('DockTabFloatMove', { args: { paneId: Schema.
     let start: FloatRect | undefined
     let origin = { x: 0, y: 0 }
     const down = (event: PointerEvent): void => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || pressedControl(event)) return
       event.preventDefault()
       start = current.rect
       origin = { x: event.clientX, y: event.clientY }
@@ -88,14 +93,14 @@ const MovePanel = Mount.makeStream('DockTabFloatMove', { args: { paneId: Schema.
       const view = node.ownerDocument.defaultView ?? window
       view.addEventListener('pointermove', (moved) => {
         if (start === undefined || moved.pointerId !== event.pointerId) return
-        const legal = { ...start, x: start.x + moved.clientX - origin.x, y: start.y + moved.clientY - origin.y }
-        Queue.offerUnsafe(queue, { _tag: 'Preview' as const, rect: legal })
+        const desired = movedRect(start, moved.clientX - origin.x, moved.clientY - origin.y)
+        Queue.offerUnsafe(queue, { _tag: 'Preview' as const, rect: resistedRect(desired, floatBounds()) })
       }, { signal: controller.signal })
       view.addEventListener('pointerup', (released) => {
         if (start === undefined || released.pointerId !== event.pointerId) return
         controller.abort()
-        const rect = start
-        current.intents.moveFloat(current.paneId, rect.x + released.clientX - origin.x, rect.y + released.clientY - origin.y)
+        const legal = legalFloatRect(movedRect(start, released.clientX - origin.x, released.clientY - origin.y), floatBounds())
+        current.intents.moveFloat(current.paneId, legal.x, legal.y)
         start = undefined
         Queue.offerUnsafe(queue, { _tag: 'Clear' as const })
       }, { signal: controller.signal })

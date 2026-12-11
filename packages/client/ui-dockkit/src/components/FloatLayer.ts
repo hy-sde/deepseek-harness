@@ -38,8 +38,12 @@ export type FloatPlacement =
   | { readonly layout: 'grid'; readonly column: number; readonly depth: number }
   | { readonly layout: 'layer' }
 
-/** The viewport region panels stay inside. */
-function floatBounds(): FloatBounds {
+/**
+ * The viewport region panels stay inside, read from the page that draws them.
+ * @returns the region, with the caption's height as the floor where the window
+ * draws a Windows titlebar.
+ */
+export function floatBounds(): FloatBounds {
   const root = document.documentElement
   const windows = root.hasAttribute('data-windows-titlebar')
   const caption = windows && !root.hasAttribute('data-fullscreen')
@@ -75,6 +79,19 @@ interface MoveArgs {
   readonly intents: DockIntents
 }
 
+/**
+ * Whether a press landed on a control the panel draws rather than on the panel
+ * itself. The grip carries the dock and close buttons, and a press on one of
+ * them is a click: claiming it as a drag would call `preventDefault` on the
+ * press and cancel the compatibility mouse events that deliver that click.
+ * @param event - the press.
+ * @returns whether the press belongs to a control inside the panel.
+ */
+export function pressedControl(event: PointerEvent): boolean {
+  const target = event.target
+  return target instanceof Element && target.closest('button, a[href], input, textarea, select, [role="button"]') !== null
+}
+
 /** Follow the pointer from a panel grip, previewing inside the viewport, settling the legal rectangle. */
 const FloatMove = Mount.makeStream('DockFloatMove', { args: { paneId: Schema.Unknown, rect: Schema.Unknown, intents: Schema.Unknown } },
   (node: HTMLElement, initial: unknown,
@@ -84,7 +101,7 @@ const FloatMove = Mount.makeStream('DockFloatMove', { args: { paneId: Schema.Unk
     let start: FloatRect | undefined
     let origin = { x: 0, y: 0 }
     const down = (event: PointerEvent): void => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || pressedControl(event)) return
       event.preventDefault()
       start = current.rect
       origin = { x: event.clientX, y: event.clientY }
