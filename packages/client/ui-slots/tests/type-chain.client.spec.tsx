@@ -8,7 +8,7 @@ import type { Html } from '@effect/ui/html'
 import type { Atom } from 'effect/reactivity'
 import type {
   BoundActions, DefineStore, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
-  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotMap, SlotSourceFactory,
+  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SessionIdOf, SlotMap, SlotSourceFactory,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import { StandIn, stubComponent } from './native.ts'
@@ -171,7 +171,7 @@ describe('terminal-design type chain', () => {
           'chain.conv': { kind: 'single', scope: 'session' },
         },
         store: createPanelStore,
-        inject: (actions) => {
+        inject: (actions: BoundActions<ReturnType<typeof createPanelStore>>) => {
           actions.setSidebar(0)
           return { openSettings: () => {} }
         },
@@ -181,7 +181,7 @@ describe('terminal-design type chain', () => {
       core.register({
         name: 'chain.conv',
         store: chat,
-        inject: (sessionId, actions) => ({
+        inject: (sessionId: SessionIdOf, actions: BoundActions<ChatHandle>) => ({
           send: (text: string) => {
             const sid: string = sessionId
             actions.setDraft(text)

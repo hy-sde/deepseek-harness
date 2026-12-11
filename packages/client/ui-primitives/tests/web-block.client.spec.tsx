@@ -5,11 +5,11 @@ import { WebBlock } from '../src/index.ts'
 import type { WebFetchBlockProps, WebSearchBlockProps, WebSourceView } from '../src/index.ts'
 import { webBlockLabels } from './labels.client.ts'
 import { settle } from './native-controls.ts'
-import { renderNativeIcons } from './native-icons.ts'
+import { renderNativeIcon } from './native-icons.ts'
 
 /** Mount one card through the native renderer's fixture view and let its DOM commit. */
 async function renderBlock(props: WebSearchBlockProps | WebFetchBlockProps) {
-  const view = await renderNativeIcons(h => WebBlock(h, { props }))
+  const view = await renderNativeIcon(WebBlock, props)
   await Effect.runPromise(settle)
   return view
 }

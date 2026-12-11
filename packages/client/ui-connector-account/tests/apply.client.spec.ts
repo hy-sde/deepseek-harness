@@ -4,6 +4,8 @@
  */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@deepseek-ai/cordis'
+import { Html } from '@effect/ui/html'
+import { Schema } from 'effect'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -38,6 +40,13 @@ function pageFaceOf(item: { readonly inject?: (() => Record<string, unknown>) | 
 const FIXTURE = '@acme/fixture'
 const OTHER = '@acme/other'
 const OP = 'op-1' as ConnectorOperationId
+
+/** Stand-in for the shell that declares the seats these entries fill: declares them and renders nothing. */
+const StubFrame = Html.component({
+  name: 'ConnectorAccountStubFrame',
+  model: Schema.Struct({}),
+  message: Schema.Struct({}),
+}).make({ init: () => ({}), update: {}, view: h => h.el('div') })
 
 function entry(key: string, packageName: string | null = key): ConnectorAccountEntry {
   return {
@@ -79,7 +88,7 @@ async function bench() {
   ctx.slots.register({ name: 'root', children: {
     'shell.overlay': { kind: 'list', scope: 'root' },
     'settings.section': { kind: 'list', scope: 'root' },
-  } } as never, () => null)
+  } } as never, StubFrame as never)
   /** Each Settings page's id and the account its face shows. */
   const sections = () => ctx.slots.entries('settings.section').map(item => [item.options.id, pageFaceOf(item).account])
   return {

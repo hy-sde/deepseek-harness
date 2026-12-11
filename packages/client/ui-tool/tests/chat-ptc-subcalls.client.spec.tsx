@@ -119,9 +119,8 @@ async function bench(snapshot: ChatSnapshot) {
   // `conversation` source; with no ui-conversation plugin here, the bench
   // supplies that source itself.
   ctx.uiSession.provide({
-    hooks: ['conversation'],
     sources: ['conversation'],
-    resolve: () => ({ hooks: { conversation }, sources: { conversation } }),
+    resolve: () => ({ sources: { conversation } }),
   })
 
   await runtime.sessions.add({
