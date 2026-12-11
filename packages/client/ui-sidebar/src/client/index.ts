@@ -48,10 +48,15 @@ export const inject = ['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts', 
  */
 export function apply(ctx: ClientContext): void {
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar: dictionaries')
+  // The renderer's atoms release a snapshot source's subscription when its component unmounts, which can land
+  // after this fiber deactivates; the source functions must therefore read through the captured service, not
+  // `ctx.slots`/`ctx.locale`, whose accessors throw on an inactive context.
+  const slots = ctx.slots
+  const locale = ctx.locale
+  ctx.effect(() => locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar: dictionaries')
   const panels = createPanels()
   const syncPanels = (): void => {
-    const next = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
+    const next = slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
       // The list registration requires an id; StoredEntry erases the slot kind.
       const id = options.id as MainPanelId
       return { id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id }
@@ -63,12 +68,12 @@ export function apply(ctx: ClientContext): void {
     })) return
     panels.setPanels(next)
   }
-  ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
-  ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
+  ctx.effect(() => slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
+  ctx.effect(() => locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
   const panelPins = createPanelPins()
   const entryActions = {
-    getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
-    subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
+    getSnapshot: () => slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
+    subscribe: (listener: () => void) => slots.subscribe('sidebar.panellist.actions', listener),
   }
 
   // The global-resource access answer for starting a Session, kept current by the guarded effect.
@@ -90,8 +95,8 @@ export function apply(ctx: ClientContext): void {
       panelInfo: ctx.layout.panelInfo, canStartSession,
     },
   })
-  ctx.slots.inject('sidebar', function* () {
-    yield ctx.slots.register({
+  slots.inject('sidebar', function* () {
+    yield slots.register({
       name: 'sidebar',
       locale: NS,
       children: {
@@ -113,7 +118,7 @@ export function apply(ctx: ClientContext): void {
   // Session controls move into the frame's window-chrome seat beside the
   // traffic lights; the occupant reuses the shell's injected actions, and
   // the AppFrame mounts the seat only while the column is fully hidden.
-  ctx.slots.inject('shell.leading', () => ctx.slots.register({
+  slots.inject('shell.leading', () => slots.register({
     name: 'shell.leading',
     locale: NS,
     inject: injectProps,

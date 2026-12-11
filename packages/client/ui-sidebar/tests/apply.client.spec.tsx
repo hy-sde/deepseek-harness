@@ -205,4 +205,31 @@ describe('ui-sidebar apply', () => {
     expect(b.slots.spec('sidebar.panellist')).toBeUndefined()
     expect(b.slots.entries('main')).toHaveLength(0)
   })
+
+  it('keeps its injected snapshot sources readable after teardown', async () => {
+    const b = await bench()
+    const sidebar = b.ctx.plugin({ inject: [...inject], apply })
+    await sidebar.await()
+    const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
+    const action = b.ctx.plugin({
+      inject: ['slots'],
+      apply(ctx: Context) {
+        ctx.slots.register({ name: 'sidebar.panellist.actions', id: 'teardown-actions' }, Html.component({
+          name: 'ApplyPanelActions', props: componentProps<Record<string, never>>(), model: Schema.Null, message: Schema.Never,
+        }).make({ init: () => null, update: $ => $.model, view: h => h.span.children('Actions') }) as never)
+      },
+    })
+    try {
+      await action.await()
+      await vi.waitFor(() => { expect(injected.sources.entryActions.getSnapshot()).toBe(true) })
+      await sidebar.dispose()
+      // A renderer atom can release its subscription only after this fiber deactivates, so the read that
+      // follows a late slot flush still resolves the ledger; it must not touch the inactive context.
+      expect(injected.sources.entryActions.getSnapshot()).toBe(false)
+      injected.sources.entryActions.subscribe(() => {})()
+    } finally {
+      await action.dispose()
+      await sidebar.dispose()
+    }
+  })
 })
