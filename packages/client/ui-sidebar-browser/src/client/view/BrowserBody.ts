@@ -53,9 +53,9 @@ const BrowserContent = Html.component({ name: 'BrowserContent', props: component
     state: { owner: BrowserRead, select: (_model, props) => props.keyedSources.browserState(props.tab.id) },
     saved: { owner: SavedRead, select: (_model, props) => SavedAtoms(props.store)(props.tab.id) },
   },
-}).make({ init: () => ({ mounted: false }), update: (_$, message) => message._tag === 'Mounted'
-  ? { mounted: true }
-  : { mounted: false, edit: { value: message.value, revision: message.revision } },
+}).make({ init: () => ({ mounted: false }), update: ($, message) => message._tag === 'Mounted'
+  ? $.evolve({ mounted: true })
+  : $.evolve({ edit: { value: message.value, revision: message.revision } }),
 view: (h, model) => {
   const props = h.props
   const { tab, t } = props
@@ -97,7 +97,9 @@ view: (h, model) => {
     sandboxed === false ? h.div.class(css.sandboxWarning).attr('role', 'status').children(t('sandbox.warning')) : undefined,
     frame.error === undefined ? undefined : h.div.class(css.failure).attr('role', 'status').children(frame.error.code !== undefined && frame.error.description !== undefined ? t('load.failed.detail', { code: String(frame.error.code), description: frame.error.description }) : t('load.failed')),
     state?.addressFailure === undefined ? undefined : h.div.class(css.failure).attr('role', 'alert').children(t(`error.${state.addressFailure}`)),
-    h.div.class(css.content).attr('aria-busy', frame.loading ? 'true' : 'false').children(
+    // The mounted page keeps its node: an unkeyed element matches by position, so the
+    // notices above it would re-create it and reload the page.
+    h.div.class(css.content).key('content').attr('aria-busy', frame.loading ? 'true' : 'false').children(
       h.div.attr('id', viewportId).class(css.viewport).attr('aria-label', t('type.label')).onMount(AttachBrowser({ props, viewportId, initial: h.reads.saved ?? null })),
       restoreTarget === undefined ? undefined : h.section.class(css.restore).attr('aria-label', t('restore.previous')).children(
         h.p.class(css.restoreLabel).children(t('restore.previous')), h.p.class(css.restoreTitle).children(restoreTarget.title), h.p.class(css.restoreUrl).children(restoreTarget.url),

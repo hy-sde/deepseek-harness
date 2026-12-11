@@ -41,7 +41,7 @@ function info(navigation?: { readonly url?: string }, refreshShortcut?: SidebarR
       id: TAB, kind: 'browser', title: 'Browser', contentId: 'sidebar://browser/1', visible: true,
       navigation: { address: 'sidebar://browser/1', params: navigation, revision: 0 },
       signal: new AbortController().signal,
-      actions: { bindCommands: (() => vi.fn()) as never, openTab: vi.fn(), openResource: vi.fn(), close: vi.fn() },
+      actions: { bindCommands: vi.fn(() => vi.fn()) as never, openTab: vi.fn(), openResource: vi.fn(), close: vi.fn() },
       refreshShortcut,
     },
   }
@@ -66,9 +66,12 @@ function text(container: HTMLElement, value: string): HTMLElement | undefined {
   return [...container.querySelectorAll<HTMLElement>('*')].find(element => element.children.length === 0 && element.textContent === value)
 }
 
-function setValue(input: HTMLInputElement, value: string): void {
+async function setValue(input: HTMLInputElement, value: string): Promise<void> {
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))
+  // The renderer applies the input message on its own schedule, and the form's submit
+  // handler reads the draft from the render that follows it.
+  await settle()
 }
 
 function submit(input: HTMLInputElement): void {
@@ -162,13 +165,13 @@ describe('BrowserBody', () => {
   it('routes address input to the controller and renders parser failures', async () => {
     const mounted = await mountBrowser()
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
-    setValue(input, 'javascript:alert(1)')
+    await setValue(input, 'javascript:alert(1)')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('[role="alert"]') !== null)
     expect(mounted.view.container.querySelector('[role="alert"]')?.textContent).toBe(zh['error.protocol'])
     expect(input.value).toBe('javascript:alert(1)')
     expect(mounted.view.container.querySelector('iframe')).toBeNull()
-    setValue(input, 'file:///work/index.html')
+    await setValue(input, 'file:///work/index.html')
     submit(input)
     await settle()
     expect(mounted.view.container.querySelector('[role="alert"]')?.textContent).toBe(zh['error.protocol'])
@@ -177,7 +180,7 @@ describe('BrowserBody', () => {
   it('renders HTTPS in the fixed sandbox and follows controller history', async () => {
     const mounted = await mountBrowser()
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
-    setValue(input, 'example.com/one')
+    await setValue(input, 'example.com/one')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe') !== null)
     expect(input.value).toBe('https://example.com/one')
@@ -197,7 +200,7 @@ describe('BrowserBody', () => {
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('sandbox') === WEB_BROWSER_SANDBOX)
     expect(role(mounted.view.container, zh['sandbox.disable']).querySelector('svg path:last-child')?.getAttribute('d')).toBe(protectedMark)
 
-    setValue(input, 'https://example.com/two')
+    await setValue(input, 'https://example.com/two')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('src') === 'https://example.com/two')
     role(mounted.view.container, zh.back).click()
@@ -223,10 +226,10 @@ describe('BrowserBody', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     const mounted = await mountBrowser()
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
-    setValue(input, 'https://example.com/one')
+    await setValue(input, 'https://example.com/one')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe') !== null)
-    setValue(input, 'https://example.com/two')
+    await setValue(input, 'https://example.com/two')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('src') === 'https://example.com/two')
     const frame = mounted.view.container.querySelector('iframe')!
@@ -234,9 +237,11 @@ describe('BrowserBody', () => {
 
     frame.dispatchEvent(new Event('load'))
     expect(mounted.store.getSnapshot().byTab[TAB]?.navigation).toEqual({ status: 'known', revision })
+    await settle()
     expect((role(mounted.view.container, zh.back) as HTMLButtonElement).disabled).toBe(false)
     frame.dispatchEvent(new Event('load'))
     expect(mounted.store.getSnapshot().byTab[TAB]?.navigation).toEqual({ status: 'unknown', revision })
+    await settle()
     expect(text(mounted.view.container, zh['address.changed'])).toBeDefined()
     expect((role(mounted.view.container, zh.back) as HTMLButtonElement).disabled).toBe(true)
     expect((role(mounted.view.container, zh.forward) as HTMLButtonElement).disabled).toBe(true)
@@ -252,7 +257,7 @@ describe('BrowserBody', () => {
   it('shows a best-effort iframe error notice until the next controlled load', async () => {
     const mounted = await mountBrowser()
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
-    setValue(input, 'https://example.com/one')
+    await setValue(input, 'https://example.com/one')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe') !== null)
     const failedFrame = mounted.view.container.querySelector('iframe')!
@@ -269,7 +274,7 @@ describe('BrowserBody', () => {
   it('loads loopback under the default sandbox and keeps it across sandbox changes', async () => {
     const mounted = await mountBrowser()
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
-    setValue(input, 'http://localhost:5173/')
+    await setValue(input, 'http://localhost:5173/')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('src') === 'http://localhost:5173/')
     expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBe(WEB_BROWSER_SANDBOX)
@@ -303,7 +308,7 @@ describe('BrowserBody', () => {
     const mounted = await mountBrowser({ url: 'https://initial.example/path' })
     const input = mounted.view.container.querySelector<HTMLInputElement>('input')!
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('src') === 'https://initial.example/path')
-    setValue(input, 'https://latest.example/path')
+    await setValue(input, 'https://latest.example/path')
     submit(input)
     await waitFor(() => mounted.view.container.querySelector('iframe')?.getAttribute('src') === 'https://latest.example/path')
 
