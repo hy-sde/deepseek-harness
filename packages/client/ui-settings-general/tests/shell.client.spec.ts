@@ -185,4 +185,25 @@ describe('ui-settings-general shell', () => {
     expect(c.ctx.slots.entries('sidebar.settings')).toHaveLength(0)
     for (const name of CHILD_NAMES) expect(c.ctx.slots.spec(name)).toBeUndefined()
   })
+
+  it('keeps its injected snapshot sources readable after teardown', async ({ start }) => {
+    const c = await start()
+    const { sections, onboardingSteps } = injectedOf(c).sources
+    expect(sections.getSnapshot().map(row => row.id)).toEqual(PRODUCT_SECTIONS)
+    expect(onboardingSteps.getSnapshot()).toEqual(PRODUCT_ONBOARDING)
+    await c.unload(SELF)
+    await c.flush()
+    // A renderer atom can refresh or release these sources after this fiber deactivates, so each read and
+    // subscription that follows must resolve the collapsed ledger, not the inactive context.
+    expect(sections.getSnapshot()).toEqual([])
+    expect(onboardingSteps.getSnapshot()).toEqual([])
+    const refresh = vi.fn(() => { sections.getSnapshot() })
+    const offSections = sections.subscribe(refresh)
+    const offSteps = onboardingSteps.subscribe(() => {})
+    const release = c.ctx.locale.register('teardown-probe', 'en', {})
+    expect(refresh).toHaveBeenCalled()
+    release()
+    offSteps()
+    offSections()
+  }, COLD_BOOT_TIMEOUT_MS)
 })

@@ -83,6 +83,10 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settin
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
+  // A renderer atom can refresh or release an injected source's subscription after this fiber deactivates, so the
+  // sources read the services captured here; the `ctx.slots`/`ctx.locale` accessors throw on an inactive context.
+  const slots = ctx.slots
+  const locale = ctx.locale
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({
@@ -161,12 +165,12 @@ export function apply(ctx: ClientContext): void {
       connectionState: connection.state,
       sections: {
         getSnapshot: () => {
-          const version = ctx.slots.getVersion('settings.section')
-          const revision = ctx.locale.getSnapshot().revision
+          const version = slots.getVersion('settings.section')
+          const revision = locale.getSnapshot().revision
           if (version !== rowsVersion || revision !== rowsRevision) {
             rowsVersion = version
             rowsRevision = revision
-            rows = ctx.slots.entries('settings.section')
+            rows = slots.entries('settings.section')
               .map(e => ({
                 /* v8 ignore next -- list-slot registration requires id (SlotCore rejects an entry without one) */
                 id: e.options.id ?? '',
@@ -178,8 +182,8 @@ export function apply(ctx: ClientContext): void {
           return rows
         },
         subscribe: (listener) => {
-          const offLedger = ctx.slots.subscribe('settings.section', listener)
-          const offLocale = ctx.locale.subscribe(listener)
+          const offLedger = slots.subscribe('settings.section', listener)
+          const offLocale = locale.subscribe(listener)
           return () => {
             offLedger()
             offLocale()
@@ -188,10 +192,10 @@ export function apply(ctx: ClientContext): void {
       },
       onboardingSteps: {
         getSnapshot: () => {
-          const version = ctx.slots.getVersion('settings.onboarding')
+          const version = slots.getVersion('settings.onboarding')
           if (version !== onboardingVersion) {
             onboardingVersion = version
-            onboardingSteps = ctx.slots.entries('settings.onboarding')
+            onboardingSteps = slots.entries('settings.onboarding')
               .map(e => ({
                 /* v8 ignore next -- list-slot registration requires id */
                 id: e.options.id ?? '',
@@ -201,7 +205,7 @@ export function apply(ctx: ClientContext): void {
           }
           return onboardingSteps
         },
-        subscribe: listener => ctx.slots.subscribe('settings.onboarding', listener),
+        subscribe: listener => slots.subscribe('settings.onboarding', listener),
       },
     },
   })
