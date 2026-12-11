@@ -305,7 +305,7 @@ export const AppFrameEffect = Html.component({
     const mainPanel = h
       .div
       .class(css.mainPanel)
-      .attr('data-global-panel', props.panelId !== null ? '' : undefined)
+      .attr('data-global-panel', props.panelId !== null ? 'true' : undefined)
       .children(props.renderMain(h, { entryKey: props.panelId ?? 'conversation' }) as never)
     const rightbarCol = h
       .div
@@ -315,7 +315,10 @@ export const AppFrameEffect = Html.component({
       .children(props.renderRightbar(h, undefined, {
         width: normal.rightbar,
         viewportWidth: props.viewport,
-        canShow: cols.rightbar > 0,
+        // Capacity, not the current track: a collapsed panel must still learn
+        // whether this frame could give it one, or its own first report can
+        // never arrive. `normal` solves the column the panel would occupy.
+        canShow: normal.rightbar > 0,
       }) as never)
     const frame = h
       .div
@@ -324,14 +327,14 @@ export const AppFrameEffect = Html.component({
         ...(props.windowsTitlebar ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
         gridTemplateColumns: `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       })
-      .attr('data-sidebar-collapsed', props.sidebarCollapsed ? '' : undefined)
-      .attr('data-sidebar-drawer', props.drawer ? '' : undefined)
-      .attr('data-sidebar-instant', props.drawer && props.sidebarCollapsed && props.sidebarInstant ? '' : undefined)
-      .attr('data-rightbar-collapsed', cols.rightbar === 0 ? '' : undefined)
-      .attr('data-rightbar-fullscreen', props.rightbarFullscreen ? '' : undefined)
-      .attr('data-rightbar-instant', props.rightbarInstant ? '' : undefined)
-      .attr('data-dragging', props.dragging ? '' : undefined)
-      .attr('data-animating', props.animating ? '' : undefined)
+      .attr('data-sidebar-collapsed', props.sidebarCollapsed ? 'true' : undefined)
+      .attr('data-sidebar-drawer', props.drawer ? 'true' : undefined)
+      .attr('data-sidebar-instant', props.drawer && props.sidebarCollapsed && props.sidebarInstant ? 'true' : undefined)
+      .attr('data-rightbar-collapsed', cols.rightbar === 0 ? 'true' : undefined)
+      .attr('data-rightbar-fullscreen', props.rightbarFullscreen ? 'true' : undefined)
+      .attr('data-rightbar-instant', props.rightbarInstant ? 'true' : undefined)
+      .attr('data-dragging', props.dragging ? 'true' : undefined)
+      .attr('data-animating', props.animating ? 'true' : undefined)
       // The renderer pairs each child with the previous child at the same index, so position decides
       // whether a child remounts. The seats that hold mounted state come first and the children a
       // resize can add or drop (leading seat, handles, drawer mask) follow, so crossing the drawer
