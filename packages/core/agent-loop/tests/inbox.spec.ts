@@ -2,8 +2,7 @@ import { createLiveSession, createUnpublishedSession, MemorySessionDataService, 
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
-import { buildForkSeed, type SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
+import { buildForkSeed, type Session as SessionInterface, type SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -88,6 +87,16 @@ async function reconstructPersistedInbox(
   throw new Error('persisted inbox reconstruction unexpectedly succeeded')
 }
 
+/**
+ * The inbox unit's state cell `sessionData` holds for one Session, or
+ * `undefined` when no unit is registered for it. An omitted key selection
+ * serves a released generation's cell too, which is what keeps a Session's
+ * last inbox row readable after the owning plugin unloads.
+ */
+function inboxState(ctx: Context, session: SessionInterface): unknown {
+  return (ctx.sessionData.getStates(session.readonlyView()).states as Record<string, unknown>).inbox
+}
+
 describe('ReactLoopInbox', () => {
   it('retains inbox reads after the shared registration is released', async () => {
     const ctx = new Context()
@@ -115,11 +124,11 @@ describe('ReactLoopInbox', () => {
       'next-turn': [pending],
       'next-step': [],
     })
-    const row = ctx.sessionProjections.checkpoint(session).inbox
+    const cell = inboxState(ctx, session)
 
     await projection.dispose()
-    expect(ctx.sessionProjections.checkpoint(session)).toHaveProperty('inbox', row)
-    expect(ctx.sessionProjections.checkpoint(await createLiveSession(ctx, { id: brandString<SessionId>('inbox-after-registration-release') }))).not.toHaveProperty('inbox')
+    expect(inboxState(ctx, session)).toBe(cell)
+    expect(inboxState(ctx, await createLiveSession(ctx, { id: brandString<SessionId>('inbox-after-registration-release') }))).toBeUndefined()
     expect(first.nextTurn).toEqual([pending])
     first.clear()
     expect(second.nextTurn).toEqual([])
