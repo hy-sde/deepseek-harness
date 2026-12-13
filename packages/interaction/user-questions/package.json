@@ -75,7 +75,6 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
-    "zod": "4.6.6",
     "@deepseek-ai/schemastery": "workspace:~",
     "@deepseek-ai/zod": "workspace:~"
   }

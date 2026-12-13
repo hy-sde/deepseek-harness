@@ -47,7 +47,6 @@
     "@deepseek-ai/dsh-session-projection": "workspace:*"
   },
   "dependencies": {
-    "zod": "4.6.6",
     "@deepseek-ai/zod": "workspace:~"
   },
   "devDependencies": {

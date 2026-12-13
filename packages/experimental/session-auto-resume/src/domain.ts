@@ -8,7 +8,7 @@ import { defineDomain, type DomainTableSpec } from '@deepseek-ai/dsh-storage-dom
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { SessionAutoResumeReportItem, SessionAutoResumeRunId } from './types.ts'
 
 /** Model-visible continuation request delivered to every resumed Session. */

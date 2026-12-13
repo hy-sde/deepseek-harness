@@ -11,7 +11,7 @@
  * task is replaced by a new one with a new page, until the caller aborts.
  */
 import { createDecipheriv, randomBytes } from 'node:crypto'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 /** Host of the bind endpoints and the bind page. */
 const BIND_HOST = 'https://q.qq.com'

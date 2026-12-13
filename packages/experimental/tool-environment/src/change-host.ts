@@ -2,7 +2,7 @@
 import type { EnvironmentContext, EnvironmentRegistry, EnvironmentRunner } from '@deepseek-ai/dsh-environment'
 import { defineTool, RUN_CODE_NAME, ToolArgsError, ToolContextUnavailableError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { EnvironmentAliases } from './aliases.ts'
 import type { EnvironmentSelection } from './selection.ts'
 

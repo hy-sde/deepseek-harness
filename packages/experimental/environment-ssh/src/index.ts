@@ -13,7 +13,7 @@ import type { EnvironmentChannel, EnvironmentConfirmation, EnvironmentOpenContex
 import { dshPath, expandHomePath } from '@deepseek-ai/dsh-home-paths'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import schema from '@deepseek-ai/schemastery'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import {
   commandRunner, describeEnd, fetchHostKeys, isKnownHost, remoteCommand, resolveDestination, sshOptionQuote,
   type CommandRunner, type RemoteDaemon, type ScannedKey, type SshDestination,

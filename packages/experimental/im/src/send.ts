@@ -36,7 +36,7 @@
  *   quote is applied to every state the caller publishes.
  */
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { Context } from '@deepseek-ai/cordis'
 import {
   h, isElement, PartialSendError, PlatformError, StreamAbortError, StreamLimitError, StrictRenderError, type Bot,

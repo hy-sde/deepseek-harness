@@ -4,7 +4,7 @@
  * session list before calling `event.reply`, so a redelivery after a transient `store.settle` failure or restart
  * replays the original reply instead of recomputing against mutated session state.
  */
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Fragment } from '@deepseek-ai/cordis-plugin-im-core'
 import type { Agent } from '@deepseek-ai/dsh-agent'

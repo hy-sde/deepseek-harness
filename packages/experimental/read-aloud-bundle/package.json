@@ -38,9 +38,7 @@
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/dsh-text-to-speech": "workspace:*",
-    "@deepseek-ai/dsh-text-to-speech-deepseek": "workspace:*",
-    "@deepseek-ai/dsh-read-aloud": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-read-aloud": "workspace:*"
+    "@deepseek-ai/dsh-read-aloud": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

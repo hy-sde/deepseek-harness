@@ -13,7 +13,7 @@ import type { EnvironmentHandle, EnvironmentRegistry, EnvironmentRemoteFailure, 
 import { FS_ERROR_CODES, FsError, type FileSystem, type FsTarget } from '@deepseek-ai/dsh-fs'
 import { fileOperation, fileOperations, type FileOperationRequest, type FileOperationResults } from '@deepseek-ai/dsh-util-file-operations'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 /**
  * The `FileSystem` operations one registered environment provides. A mutation's `sandboxPolicy` names paths on that

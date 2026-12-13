@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { GoalId } from '@deepseek-ai/dsh-goal/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
-import { z as zod } from 'zod'
+import { z as zod } from '@deepseek-ai/zod'
 
 /** Goal identity carried by one goal-sourced `user/message`. */
 export interface GoalRoundIdentity {

@@ -48,9 +48,6 @@
       "path": "../../../vendor/loader"
     },
     {
-      "path": "../../../vendor/pi-ai"
-    },
-    {
       "path": "../../settings/settings"
     },
     {

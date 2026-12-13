@@ -37,7 +37,7 @@ import type {
   ProviderResponse,
   SimpleStreamOptions,
   ThinkingLevel,
-} from '@deepseek-ai/pi-ai'
+} from '@earendil-works/pi-ai'
 import {
   attributionHeaders,
   contentHasImage,
@@ -494,8 +494,7 @@ export class PiAiAdapter extends LlmAdapter {
         ...profileOptions(profile, reasoning, apiKey),
         onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
-        // Raw history may be compressed downstream; it cannot size the response budget.
-        maxTokens: options.maxTokens ?? model.maxTokens,
+        ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),

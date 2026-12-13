@@ -1,5 +1,5 @@
 /** Validation of renderer viewports that enter the Host over Remote. */
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { FrameForwardingViewport } from '../types.ts'
 
 const natural = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)

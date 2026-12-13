@@ -1,5 +1,5 @@
 /** Validated remote configuration and conservative local feature defaults. */
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 /** Known feature values; unknown server fields are deliberately ignored. */
 export const featuresSchema = z.object({

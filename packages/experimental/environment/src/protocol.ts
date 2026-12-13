@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import type { Readable, Writable } from 'node:stream'
 import { types } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { EnvironmentRemoteFailure } from './types.ts'
 
 /**

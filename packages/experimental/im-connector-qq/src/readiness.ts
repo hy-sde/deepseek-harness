@@ -7,7 +7,7 @@
  */
 import { DEFAULT_TOKEN_URL } from '@deepseek-ai/cordis-plugin-im-adapter-qq'
 import type { ImBotReadiness } from '@deepseek-ai/dsh-im-connector'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { BindingPoster } from './binding.ts'
 
 /** What {@link checkApp} inspects. */

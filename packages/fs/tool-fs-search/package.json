@@ -32,9 +32,9 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~",
     "@deepseek-ai/dsh-util-ripgrep": "workspace:*",
-    "zod": "4.6.6"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@deepseek-ai/zod": "workspace:~"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-llm": "workspace:*",

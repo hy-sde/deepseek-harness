@@ -2,7 +2,7 @@
 
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { SessionListMetadata } from './types.ts'
 
 const sessionListMetadataSchema: z.ZodType<SessionListMetadata> = z.object({

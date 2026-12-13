@@ -1,6 +1,6 @@
 /** Daemon fixture whose runs send host requests the service must refuse; the run result lists the refusals. */
 import { authReply } from './auth.ts'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { RpcPeer } from '../../src/protocol.ts'
 
 const limits = { maxFrameBytes: 65536, maxMessageBytes: 65536, maxPending: 4, cancelGraceMs: 10_000 }

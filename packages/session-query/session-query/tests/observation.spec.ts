@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'

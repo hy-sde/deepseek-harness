@@ -54,13 +54,13 @@
     "@deepseek-ai/dsh-output-retention": "workspace:*"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/mcp-client": "workspace:~",
     "@deepseek-ai/mcp-core-internal": "workspace:~",
-    "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@modelcontextprotocol/core": "2.2.0",
-    "zod": "4.6.6"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "@deepseek-ai/zod": "workspace:~",
+    "@modelcontextprotocol/core": "2.2.0"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",

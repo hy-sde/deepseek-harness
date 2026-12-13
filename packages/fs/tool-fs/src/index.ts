@@ -15,6 +15,7 @@ import { applyApplyPatchTool } from './apply-patch.ts'
 import { applyEditTool } from './edit.ts'
 import { applyReadImageTool } from './read-image.ts'
 import { READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from './read-render.ts'
+import { CallFileSelection } from './environment.ts'
 import { FsSandboxController } from './sandbox.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -83,6 +84,7 @@ function assertPositiveInteger(name: string, value: number): void {
 export function apply(ctx: Context, config: Config): void {
   // schemastery (Config) has already filled every defaulted field.
   const resolved = config as ResolvedConfig
+  const selection = new CallFileSelection(ctx)
   assertPositiveInteger('readLimit', resolved.readLimit)
   assertPositiveInteger('readMaxLineLength', resolved.readMaxLineLength)
   assertPositiveInteger('readMaxBytes', resolved.readMaxBytes)
@@ -96,23 +98,23 @@ export function apply(ctx: Context, config: Config): void {
       maxArchiveBytes: resolved.readMaxArchiveBytes,
       maxZstdBytes: resolved.readMaxZstdBytes,
       snapshotTags: resolved.readSnapshotTags,
-    })
+    }, selection)
   }
   // read_image is composition-conditional: without a mounted attachment store
   // the deployment cannot durably commit image bytes, so the tool never
   // registers; the execute body keeps a defensive re-check for direct callers.
   if (resolved.readImage) {
     ctx.inject(['attachments'], (imageCtx) => {
-      applyReadImageTool(imageCtx)
+      applyReadImageTool(imageCtx, selection)
     })
   }
   // One escalation API shared by the mutating tools: advertisement gating,
   // per-call policy resolution, and denial-marker mapping, all keyed off whether
   // the mounted ctx.fs confines (ctx.fs.sandboxMode).
   if (resolved.write || resolved.edit || resolved.applyPatch) {
-    const sandbox = new FsSandboxController(ctx)
-    if (resolved.write) applyWriteTool(ctx, sandbox)
-    if (resolved.edit && resolved.enableEdit) applyEditTool(ctx, sandbox)
-    if (resolved.applyPatch) applyApplyPatchTool(ctx, sandbox)
+    const sandbox = new FsSandboxController(ctx, selection)
+    if (resolved.write) applyWriteTool(ctx, sandbox, resolved.edit && resolved.enableEdit, selection)
+    if (resolved.edit && resolved.enableEdit) applyEditTool(ctx, sandbox, selection)
+    if (resolved.applyPatch) applyApplyPatchTool(ctx, sandbox, selection)
   }
 }

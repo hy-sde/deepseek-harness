@@ -11,7 +11,7 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { ToolEnvironmentId, ToolEnvironmentTarget } from '@deepseek-ai/dsh-tools'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
 
 /** A Session whose log records worktree use may not select a host. */

@@ -30,7 +30,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as toolGoal from '@deepseek-ai/dsh-tool-goal'
 import { createLiveSession, createUnpublishedSession, MemorySessionDataService, unsupportedModel, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

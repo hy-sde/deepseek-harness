@@ -68,7 +68,7 @@
     "@deepseek-ai/dsh-fs-env": "workspace:*",
     "@deepseek-ai/dsh-tool-environment": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "zod": "4.6.6"
+    "@deepseek-ai/zod": "workspace:~"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

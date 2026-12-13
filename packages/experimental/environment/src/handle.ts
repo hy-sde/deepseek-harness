@@ -1,6 +1,6 @@
 /** Provider-owned identifiers for registered execution environments. */
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 /** Stable provider-owned registry key; display names do not identify an environment. */
 export type EnvironmentHandle = Branded<'EnvironmentHandle'>

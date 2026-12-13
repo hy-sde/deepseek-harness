@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { EnvironmentHandle } from '../src/handle.ts'
 import type {
   EnvironmentRegistry, EnvironmentContext, EnvironmentDefineOptions, EnvironmentFunction, EnvironmentRunner, EnvironmentValue,

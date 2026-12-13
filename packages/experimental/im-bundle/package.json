@@ -67,7 +67,6 @@
     "@deepseek-ai/cordis-plugin-im-markdown": "workspace:~",
     "@deepseek-ai/cordis-plugin-im-adapter-lark": "workspace:~",
     "@deepseek-ai/cordis-plugin-im-adapter-qq": "workspace:~",
-    "@deepseek-ai/dsh-client-ui-im-connector": "workspace:*",
     "@deepseek-ai/dsh-im-connector": "workspace:*",
     "@deepseek-ai/dsh-im-connector-lark": "workspace:*",
     "@deepseek-ai/dsh-im-connector-qq": "workspace:*",

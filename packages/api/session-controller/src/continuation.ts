@@ -3,7 +3,7 @@ import type {} from './types.ts'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { brandNumber } from '@deepseek-ai/dsh-brand'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 // Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
 const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([

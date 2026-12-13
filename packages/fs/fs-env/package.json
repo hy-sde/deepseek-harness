@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-fs-env",
-  "description": "Filesystem operations of a registered execution environment for DeepSeek Harness — the ctx.fs rules applied where the file lives",
+  "description": "Filesystem operations of a registered execution environment for DeepSeek Harness \u2014 the ctx.fs rules applied where the file lives",
   "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-util-file-operations": "workspace:*",
-    "zod": "4.6.6"
+    "@deepseek-ai/zod": "workspace:~"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { type CredentialKey, credentialKey } from '@deepseek-ai/dsh-credentials'
 import { defineDomain, type Domain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import * as zod from 'zod'
+import * as zod from '@deepseek-ai/zod'
 
 /** This package's registered name: the plugin name and the scope of the credential records it writes. */
 export const PLUGIN_NAME = 'im-telegram-store'

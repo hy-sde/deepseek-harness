@@ -22,7 +22,7 @@ import type { ToolEnvironmentTarget } from '@deepseek-ai/dsh-tools'
 import { remoteSandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { EscalationEnvironment, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { ShellSandboxInfo } from '@deepseek-ai/dsh-shell'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { processOutcome } from './background.ts'
 
 /** The environment's rejection of a run whose cancellation it confirmed: every process the run started has ended. */

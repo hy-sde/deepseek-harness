@@ -2,7 +2,7 @@
  * Durable state of the message store. Sessions (`sessions.ts`) and send receipts (`send.ts`) own their own storage
  * domains.
  */
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { ImChatKey, ImMessage, ImMessageKey, ImOutcome } from './api.ts'

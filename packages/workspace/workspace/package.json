@@ -48,8 +48,7 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@deepseek-ai/zod": "workspace:~",
-    "p-limit": "7.3.3",
-    "zod": "4.6.6"
+    "p-limit": "7.3.3"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

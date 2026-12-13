@@ -9,7 +9,7 @@
  * check keeps the inbox free of duplicates.
  */
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { MessageId, type ContextFormed, type UserMessage } from '@deepseek-ai/dsh-llm'

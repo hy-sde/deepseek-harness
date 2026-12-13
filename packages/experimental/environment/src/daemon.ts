@@ -11,7 +11,7 @@ import { closeSync, openSync, readSync } from 'node:fs'
 import path from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { Worker } from 'node:worker_threads'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import {
   asError, definitionHash, HANDSHAKE_LIMITS, ENVIRONMENT_CAPABILITIES, ENVIRONMENT_PROTOCOL_UNSUPPORTED,
   ENVIRONMENT_PROTOCOL_VERSION, MIN_LIMIT_BYTES, RpcPeer, missingCapabilities, protocolUnsupportedMessage,

@@ -14,7 +14,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { EnvironmentContext, EnvironmentExecResult, EnvironmentRegistry, EnvironmentRemoteFailure, EnvironmentRunner } from '@deepseek-ai/dsh-environment'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { EnvironmentUnavailableError, type ToolEnvironmentTarget, type ToolExecution } from '@deepseek-ai/dsh-tools'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { SearchError, interpretRipgrep, type RipgrepRun } from './search-core.ts'
 
 /** One search of {@link environmentSearch}: ripgrep arguments, and the directory to run in, the environment's own when undefined. */

@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-compaction-basic/answered-route
  */
 
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 
 /** Provider/model pair recorded on the latest assistant message; `null` before the first one. */

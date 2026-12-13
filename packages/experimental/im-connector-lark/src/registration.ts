@@ -11,7 +11,7 @@
  * moves polling to that product's accounts host once, immediately; the credentials belong to the product they were issued on.
  */
 import type { LarkPlatform } from '@deepseek-ai/cordis-plugin-im-adapter-lark'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { encodeAddons, LARK_HOSTS, type LarkRequirements } from './manifest.ts'
 
 /** The `source` the creation page records for this integration. */
