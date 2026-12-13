@@ -650,6 +650,15 @@
       "@deepseek-ai/dsh-client-ui-slots": [
         "./packages/client/ui-slots/lib/types"
       ],
+      "@deepseek-ai/dsh-client-ui-device-info": [
+        "./packages/client/ui-device-info/src"
+      ],
+      "@deepseek-ai/dsh-client-ui-device-info/types": [
+        "./packages/client/ui-device-info/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-device-info/client": [
+        "./packages/client/ui-device-info/lib/types/client/index.d.ts"
+      ],
       "@deepseek-ai/dsh-client-ui-file-drag": [
         "./packages/client/ui-file-drag/lib/types"
       ],
@@ -1071,6 +1080,21 @@
       "@effect/ui-kit/*": [
         "/Users/hui/Documents/github/ui/packages/ui-kit/dist/*.d.ts"
       ],
+      "@deepseek-ai/dsh-device-hub": [
+        "./packages/host/device-hub/src"
+      ],
+      "@deepseek-ai/dsh-device-hub/types": [
+        "./packages/host/device-hub/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-device-hub/identity": [
+        "./packages/host/device-hub/src/identity.ts"
+      ],
+      "@deepseek-ai/dsh-exec-host/bootstrap-releases": [
+        "./packages/experimental/exec-host/src/bootstrap-releases.ts"
+      ],
+      "@deepseek-ai/dsh-session-reference/grammar": [
+        "./packages/context/session-reference/src/grammar.ts"
+      ],
       "@deepseek-ai/dsh-agent": [
         "./packages/core/agent/src"
       ],
@@ -1182,11 +1206,11 @@
       "@deepseek-ai/dsh-deque": [
         "./packages/util/deque/src"
       ],
-      "@deepseek-ai/dsh-exec-host": [
-        "./packages/experimental/exec-host/src"
-      ],
       "@deepseek-ai/dsh-error": [
         "./packages/util/error/src"
+      ],
+      "@deepseek-ai/dsh-exec-host": [
+        "./packages/experimental/exec-host/src"
       ],
       "@deepseek-ai/dsh-file-reference": [
         "./packages/context/file-reference/src"
@@ -1289,6 +1313,9 @@
       ],
       "@deepseek-ai/dsh-jobs-local": [
         "./packages/jobs/jobs-local/src"
+      ],
+      "@deepseek-ai/dsh-latest-reminder": [
+        "./packages/context/latest-reminder/src"
       ],
       "@deepseek-ai/dsh-launch-environment": [
         "./packages/util/launch-environment/src"
@@ -1731,6 +1758,9 @@
       "@deepseek-ai/dsh-working-directory": [
         "./packages/session/working-directory/src"
       ],
+      "@deepseek-ai/dsh-working-directory-context": [
+        "./packages/context/working-directory-context/src"
+      ],
       "@deepseek-ai/dsh-workspace": [
         "./packages/workspace/workspace/src"
       ],
@@ -2019,6 +2049,9 @@
     }
   },
   "references": [
+    {
+      "path": "./packages/client/ui-device-info/tsconfig.host.json"
+    },
     {
       "path": "./packages/boot/remote-config"
     },
@@ -2536,6 +2569,9 @@
       "path": "./packages/context/agent-instructions"
     },
     {
+      "path": "./packages/context/latest-reminder"
+    },
+    {
       "path": "./packages/core/agent-loop"
     },
     {
@@ -2831,6 +2867,9 @@
     },
     {
       "path": "./packages/host/webserver"
+    },
+    {
+      "path": "./packages/host/device-hub/tsconfig.host.json"
     },
     {
       "path": "./packages/lsp/lsp"

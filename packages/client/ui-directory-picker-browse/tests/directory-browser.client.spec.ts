@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, within } from '@testing-library/dom'
+import { fireEvent, waitFor, within } from '@testing-library/dom'
 import type { DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
