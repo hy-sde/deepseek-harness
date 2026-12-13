@@ -1439,7 +1439,11 @@ describe('fetchMaxOutputChars is plugin config', () => {
 
 /** Create a real per-agent scope over the mounted tool plugins. */
 async function guidanceScope(ctx: Context) {
-  const key = {}
+  const current = (): Readonly<ModelSelection> => ({ provider: 'test', model: 'test' })
+  const key = { session: { header: { id: brandString<SessionId>('guidance') } }, model: { current } } as Agent
+  // A tool is visible to an Agent only after its readiness check answers, and that
+  // check runs on creation; restrictions live on that Agent's own scope.
+  await agentEvents(ctx, key).serial('agent/created', { source: 'startup' })
   let scope!: Scope
   await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, key) },
     { inject: ['tools', 'systemPrompt'] }))
