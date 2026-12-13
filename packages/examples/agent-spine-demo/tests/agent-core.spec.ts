@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { renderPrompt, TOOL_ORDER_REST } from '@deepseek-ai/dsh-system-prompt'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as agentCore from '../src/index.ts'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
@@ -169,7 +170,7 @@ describe('dsh-agent-spine-demo bundle', () => {
         maxTitleBytes: 80,
       },
     })
-    const session = ctx.sessions.create(SessionId('configured-title-limits'))
+    const session = await createLiveSession(ctx, { id: SessionId('configured-title-limits') })
     session.append('turn/start', {
       turn: 1,
     })

@@ -7,7 +7,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { SessionId, SessionSeq, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import * as persistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-agent-fork-source-'))
@@ -21,7 +21,7 @@ async function fixture() {
 
 it('stores a prepared open-prefix seed without changing its marker or repair order', async () => {
   const { ctx } = await fixture()
-  const parent = ctx.sessions.create(SessionId('parent'))
+  const parent = await createLiveSession(ctx, { id: SessionId('parent') })
   const writer = await ctx.sessionPersistence.create(parent.header)
   onTestFinished(() => writer.close())
   parent.append('turn/start', { turn: 1 })
@@ -47,7 +47,7 @@ it('stores a prepared open-prefix seed without changing its marker or repair ord
 
 it('continues a JSONL child from its creation history while the parent keeps writing', async () => {
   const { ctx } = await fixture()
-  const parent = ctx.sessions.create(SessionId('parent'))
+  const parent = await createLiveSession(ctx, { id: SessionId('parent') })
   const writer = await ctx.sessionPersistence.create(parent.header)
   onTestFinished(() => writer.close())
   parent.append('turn/start', { turn: 1 })

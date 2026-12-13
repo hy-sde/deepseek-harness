@@ -126,7 +126,6 @@
     "tests/worktree-opt-in.e2e.ts",
     "tests/session-inspector.e2e.ts",
     "tests/client-plugin-live.e2e.ts",
-    "tests/client-style-scope.e2e.ts",
     "tests/client-config-sync.e2e.ts",
     "tests/icon-skin.e2e.ts",
     "tests/draft-initialization.e2e.ts",
@@ -271,7 +270,6 @@
     "tests/tencent-docs-connection.e2e.ts",
     "tests/tencent-docs-oauth-fixture.ts",
     "tests/feishu-connection.e2e.ts",
-    "tests/client-isolation.e2e.ts",
     "tests/environment-directory-browser.e2e.ts"
   ],
   "references": [

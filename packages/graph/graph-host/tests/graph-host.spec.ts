@@ -17,6 +17,7 @@ import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { GitService, WorktreeOwnerKey } from '@deepseek-ai/dsh-git'
 import {
   createInboxStub,
+  createLiveSession,
   mountAgentLoopTestDependencies,
   unsupportedModel,
 } from '@deepseek-ai/dsh-agent-loop-testkit'
@@ -427,7 +428,7 @@ describe('Graph child worktree composition', () => {
       noFetch: true,
     })
 
-    const session = ctx.sessions.create(SessionId(ROOT), { meta: { cwd: dir } })
+    const session = await createLiveSession(ctx, { id: SessionId(ROOT), meta: { cwd: dir } })
     const inbox = createInboxStub()
     const parent: Agent = {
       id: session.id,
