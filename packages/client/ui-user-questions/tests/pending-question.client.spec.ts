@@ -31,47 +31,20 @@ describe('createWaterfallRequest', () => {
   it('rejects immediately when the request arrives already aborted', async () => {
     const controller = new AbortController()
     controller.abort()
-    const onSettle = vi.fn()
-    const request = createWaterfallRequest(undefined, controller.signal, onSettle)
+    const request = createWaterfallRequest(undefined, controller.signal)
     await expect(request.result).rejects.toMatchObject({ name: 'UserQuestionError', code: 'ASK_ABORTED' })
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith(request.channel, true)
   })
 
-  it('reports only an abort of the request signal as a withdrawal', async () => {
+  it('reports a late abort without overriding a settled rejection', async () => {
     const controller = new AbortController()
-    const onSettle = vi.fn()
-    const request = createWaterfallRequest(undefined, controller.signal, onSettle)
+    const request = createWaterfallRequest(undefined, controller.signal)
     request.channel.reject('ASK_CANCELLED')
     controller.abort()
     await expect(request.result).rejects.toMatchObject({ code: 'ASK_CANCELLED' })
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith(request.channel, false)
   })
 })
 
 describe('PendingQuestion', () => {
-  it('remembers whether the Host withdrew its last request until another one attaches', () => {
-    const card = new PendingQuestion(SID, QUESTIONS, CALL)
-    const controller = new AbortController()
-    const first = createWaterfallRequest(undefined, controller.signal,
-      (channel, withdrawn) => { card.detachWaterfall(channel, withdrawn) })
-    card.attachWaterfall(first.channel)
-    void first.result.catch(() => {})
-    expect(card.withdrawn()).toBe(false)
-
-    controller.abort()
-    expect(card.snapshot().channel).toBe('none')
-    expect(card.withdrawn()).toBe(true)
-    // A stale channel cannot overwrite the outcome of the request it lost to.
-    card.detachWaterfall(first.channel)
-    expect(card.withdrawn()).toBe(true)
-
-    const second = attached(card)
-    expect(card.snapshot().channel).toBe('waterfall')
-    expect(card.withdrawn()).toBe(false)
-    second.request.channel.resolve(ANSWER)
-    expect(card.snapshot().channel).toBe('none')
-    expect(card.withdrawn()).toBe(false)
-  })
   it.each([true, false])('retains focus before a deadline arrives only while still focused: %s', (stillFocused) => {
     vi.useFakeTimers()
     const card = new PendingQuestion(SID, QUESTIONS, CALL)
@@ -170,12 +143,6 @@ describe('PendingQuestion', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('grants the move of its answers to the first presentation that asks', () => {
-    const card = new PendingQuestion(SID, QUESTIONS)
-    expect(card.markAnswersMoved()).toBe(true)
-    expect(card.markAnswersMoved()).toBe(false)
   })
 
   it('refuses to end an unnamed request that has no live channel', async () => {

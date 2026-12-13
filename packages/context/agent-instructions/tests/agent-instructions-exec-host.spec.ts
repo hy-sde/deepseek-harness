@@ -1217,6 +1217,7 @@ describe('inspectProjectInstructions', () => {
           readPaths.push(t.displayPath)
           return files.streamText(t, s)
         },
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       const snapshot = await inspectProjectInstructions({
         cwd: join(root, 'sub'),
@@ -1319,6 +1320,7 @@ describe('inspectProjectInstructions', () => {
         resolve: (p, opts) => p.endsWith('.missing-marker') ? Promise.reject(notFound) : files.resolve(p, opts),
         stat: (t, s) => files.stat(t, s),
         streamText: (t, s) => files.streamText(t, s),
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       const fallback = await inspectProjectInstructions({
         cwd: dir,
@@ -1338,6 +1340,7 @@ describe('inspectProjectInstructions', () => {
         resolve: (p, opts) => files.resolve(p, opts),
         stat: vi.fn().mockRejectedValueOnce(eacces),
         streamText: (t, s) => files.streamText(t, s),
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       await expect(inspectProjectInstructions({
         cwd: dir,
@@ -1354,6 +1357,7 @@ describe('inspectProjectInstructions', () => {
         resolve: (p, opts) => files.resolve(p, opts),
         stat: vi.fn().mockRejectedValueOnce('raw failure'),
         streamText: (t, s) => files.streamText(t, s),
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       await expect(inspectProjectInstructions({
         cwd: dir,
@@ -1401,6 +1405,7 @@ describe('inspectProjectInstructions', () => {
           }
           return files.streamText(target, signal)
         },
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       const snapshot = await inspectProjectInstructions({
         cwd: dir,
@@ -1503,6 +1508,7 @@ describe('snapshotFileSystem', () => {
           return t.targetKey === agentsPath ? { type: info.type, version: info.version } : info
         },
         streamText: (t, s) => files.streamText(t, s),
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       const loaded = await AgentInstructions.loadBaselineInstructions({
         cwd: dir,
@@ -1529,6 +1535,7 @@ describe('snapshotFileSystem', () => {
         resolve: (p, opts) => files.resolve(p, opts),
         stat: (t, s) => t.targetKey.endsWith('.git') ? Promise.reject(denied) : files.stat(t, s),
         streamText: (t, s) => files.streamText(t, s),
+        listDir: (target, signal) => files.listDir(target, signal),
       }
       await expect(AgentInstructions.loadBaselineInstructions({
         cwd: dir,
