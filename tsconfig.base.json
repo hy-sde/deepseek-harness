@@ -688,7 +688,6 @@
       "@deepseek-ai/dsh-git/types": ["./packages/git/git/src/types.ts"],
       "@deepseek-ai/dsh-git/vcs": ["./packages/git/git/src/vcs.ts"],
       "@deepseek-ai/dsh-git/worktree": ["./packages/git/git/src/worktree.ts"],
-      "@deepseek-ai/dsh-host-directory-picker-auto/client": ["./packages/host/directory-picker-auto/src/client/index.ts"],
       "@deepseek-ai/dsh-host-directory-picker-native/worker": ["./packages/host/directory-picker-native/src/win32-dialog-worker.ts"],
       "@deepseek-ai/dsh-internal-urls/conflict": ["./packages/fs/internal-urls/src/conflict.ts"],
       "@deepseek-ai/dsh-internal-urls/gh": ["./packages/fs/internal-urls/src/gh.ts"],

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -29,7 +29,7 @@ afterEach(async () => {
 function agentWithCwd(ctx: Context, cwd: string): Agent {
   const id = SessionId(`tool-edit-cwd-${++callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = Session.create(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = {
     id,
     options: {},
@@ -53,7 +53,7 @@ function agentWithCwd(ctx: Context, cwd: string): Agent {
 describe('edit tool working directory', () => {
   it('prefers the owning session header cwd over the harness process cwd', () => {
     const id = SessionId('tool-edit-cwd-unit')
-    const session = Session.create(id, [], { version: 4, id, createdAt: 0, cwd: '/tmp/lease-lane', isSeeded: false })
+    const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd: '/tmp/lease-lane', isSeeded: false })
     const exec = { agent: { session } } as never
     expect(toolCwdFromExec(exec)).toBe('/tmp/lease-lane')
   })

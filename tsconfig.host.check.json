@@ -1923,9 +1923,6 @@
       "@deepseek-ai/dsh-git/worktree": [
         "./packages/git/git/src/worktree.ts"
       ],
-      "@deepseek-ai/dsh-host-directory-picker-auto/client": [
-        "./packages/host/directory-picker-auto/lib/types/client/index.d.ts"
-      ],
       "@deepseek-ai/dsh-host-directory-picker-native/worker": [
         "./packages/host/directory-picker-native/src/win32-dialog-worker.ts"
       ],
