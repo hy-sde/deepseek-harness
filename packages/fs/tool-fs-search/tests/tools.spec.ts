@@ -10,7 +10,7 @@
  * Real-`rg` behavior is pinned separately in integration.spec.ts.
  */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { projectToolSchema, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
@@ -254,11 +254,11 @@ describe('registration', () => {
     // Registration performs NO load-time probe: the packaged binary is always
     // available, so nothing spawns until a tool call.
     expect(subprocess.spawns).toHaveLength(0)
-    expect(ctx.tools.schemas().map(s => s.name).sort()).toEqual(['glob', 'grep'])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name).sort()).toEqual(['glob', 'grep'])
     const prompt = renderPrompt(await ctx.systemPrompt.assemble())
     expect(prompt).toContain('Use the glob tool')
     expect(prompt).toContain('Use the grep tool')
-    const glob = ctx.tools.schemas().find(schema => schema.name === 'glob')
+    const glob = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(schema => schema.name === 'glob')
     expect(glob?.description).toContain('sampled across top-level entries')
   })
 
@@ -276,14 +276,14 @@ describe('registration', () => {
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(ToolFsSearch, DEFAULT_CONFIG) // no subprocess service
-    expect(ctx.tools.schemas()).toHaveLength(0)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(0)
   })
 
   it('unregisters everything on fiber disposal (HMR safety)', async () => {
     const { ctx, fiber } = await setup()
-    expect(ctx.tools.schemas()).toHaveLength(2)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(2)
     await fiber.dispose()
-    expect(ctx.tools.schemas()).toHaveLength(0)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(0)
     const sections = (await ctx.systemPrompt.assemble()).sections.filter(s => !s.retire).map(s => s.name)
     expect(sections).not.toContain('tool:glob')
     expect(sections).not.toContain('tool:grep')
@@ -303,7 +303,7 @@ describe('registration', () => {
 
   it('describes the modification-time head when over-cap sampling is disabled', async () => {
     const { ctx } = await setup({ config: { sampleOverCapGlobResults: false } })
-    const glob = ctx.tools.schemas().find(schema => schema.name === 'glob')
+    const glob = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(schema => schema.name === 'glob')
     expect(glob?.description).toContain('Returns up to 100 paths in modification-time order; a larger result keeps the first paths')
     expect(glob?.description).not.toContain('sampled across top-level entries')
   })

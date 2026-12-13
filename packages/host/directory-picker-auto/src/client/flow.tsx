@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react'
-import type { FactoryComponentPropsOf, RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { FactoryComponentPropsOf, RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: the unified entry takes the hole owner's conversation contract.
 import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 

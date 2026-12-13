@@ -1,5 +1,5 @@
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { projectToolSchema, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -559,7 +559,7 @@ describe('web_fetch presentation meta and result view', () => {
 describe('tool-web registration', () => {
   it('registers both tools by default', async () => {
     const { fiber, ctx, agent } = await mountTools()
-    const names = ctx.tools.schemas().map(s => s.name)
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)
     expect(names).toContain('web_search')
     expect(names).toContain('web_fetch')
     const toolSet = await ctx.tools.resolve({ agent, modelSelection: TEST_MODEL_SELECTION, signal: testToolSignal })
@@ -568,12 +568,12 @@ describe('tool-web registration', () => {
     expect(new ToolExecutionPipeline(ctx).executionMode({ agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>('fetch-safe'), name: 'web_fetch', arguments: { url: 'https://a.test' } }))
       .toEqual({ kind: 'parallel' })
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('web_search')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)).not.toContain('web_search')
   })
 
   it('registers only enabled tools', async () => {
     const { fiber, ctx } = await mountTools({ config: { search: true, fetch: false } })
-    const names = ctx.tools.schemas().map(s => s.name)
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)
     expect(names).toContain('web_search')
     expect(names).not.toContain('web_fetch')
     await fiber.dispose()
@@ -581,7 +581,7 @@ describe('tool-web registration', () => {
 
   it('registers only web_fetch when search is disabled', async () => {
     const { fiber, ctx } = await mountTools({ config: { search: false, fetch: true } })
-    const names = ctx.tools.schemas().map(s => s.name)
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)
     expect(names).not.toContain('web_search')
     expect(names).toContain('web_fetch')
     await fiber.dispose()
@@ -589,7 +589,7 @@ describe('tool-web registration', () => {
 
   it('registers web_search even when no provider is available (schema follows enablement, not availability)', async () => {
     const { fiber, ctx, call } = await mountTools()
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('web_search')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)).toContain('web_search')
     // No provider is registered: the schema stays visible and execution reports
     // the structured unavailability instead.
     const out = await call('web_search', { queries: ['q'] })
@@ -1311,7 +1311,7 @@ describe('searchMaxQueries is plugin config', () => {
       webConfig: { searchProvider: 'stub-search' },
       search: provider,
     })
-    const schema = ctx.tools.schemas().find(item => item.name === 'web_search')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(item => item.name === 'web_search')
     expect(JSON.stringify(schema?.parameters)).toContain('1–2 queries; supports quoted phrases')
     const out = await call('web_search', { queries: ['one', 'two', 'three'] })
     expect(out.isError).toBe(true)

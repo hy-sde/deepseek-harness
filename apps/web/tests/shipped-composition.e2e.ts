@@ -1,4 +1,5 @@
 import { executeToolFixture, executeModelToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 // Boots the shipped Web composition over the built dist this lane already uses
 // and asserts its catalog, defaults, and one preset producer reaching a Host
 // registry. Browser scenarios in this lane own visual behavior.
@@ -165,7 +166,7 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
     }
   `)
   // The directory tool and conditional Team tools are global; presets supply the remaining registrations.
-  expect(ctx.tools.schemas().map(schema => schema.name)).toEqual([
+  expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).toEqual([
     'working_directory', 'team_task_create', 'team_task_list', 'team_task_get', 'team_task_update',
   ])
   const handle = await ctx.agents.create({
@@ -173,7 +174,7 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
     setup: agentCtx => ctx.agentPresets.mount(agentCtx).then(() => undefined),
   })
   try {
-    const names = ctx.tools.schemas(handle.agent).map(schema => schema.name).sort()
+    const names = ctx.tools.getAll(handle.agent).map(tool => projectToolSchema(tool, false)).map(schema => schema.name).sort()
     expect(names.filter(name => !RIPGREP_TOOLS.includes(name))).toEqual(EXPECTED_TOOLS)
     // The packaged ripgrep binary ships with the dependency, so the pair is a
     // fixed roster member on every host.

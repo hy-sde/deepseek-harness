@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react'
-import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Props of the occupant: one hole's owner conversation plus the framework render seats. */
 export type DirectoryFlowOutletProps =

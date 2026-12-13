@@ -1,4 +1,4 @@
-import { listChildren } from '../src/list-children.ts'
+import { projectToolSchema, listChildren } from '../src/list-children.ts'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -3673,7 +3673,7 @@ describe('continuable public API', () => {
       expect(subagents[absent]).toBeUndefined()
     }
     // No steering tool and no report tool are registered by this seam.
-    const names = ctx.tools.schemas().map(schema => schema.name)
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(schema => schema.name)
     expect(names).not.toContain('report')
     expect(names).not.toContain('steer_subagent')
   })

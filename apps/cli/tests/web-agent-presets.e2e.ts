@@ -1,4 +1,5 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
 import { createRequire } from 'node:module'
@@ -208,10 +209,10 @@ async function bootWeb(
 }
 
 const toolNames = (ctx: Context, agent?: Agent): string[] =>
-  ctx.tools.schemas(agent).map(schema => schema.name).sort()
+  ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, false)).map(schema => schema.name).sort()
 
 function toolParameterNames(ctx: Context, agent: Agent, toolName: string): string[] {
-  const schema = ctx.tools.schemas(agent).find(tool => tool.name === toolName)
+  const schema = ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, false)).find(tool => tool.name === toolName)
   if (schema === undefined) throw new Error(`missing tool schema ${toolName}`)
   const properties = schema.parameters.properties
   if (typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
@@ -416,7 +417,8 @@ describe('the shipped Web composition', () => {
       await ctx.agentPresets.select(agent, preset)
       expect(toolNames(ctx, agent)).toEqual(expect.arrayContaining(['subagent', 'subagent_fork']))
     }
-    expect(ctx.tools.schemas(agent)).toEqual(ctx.tools.schemas(direct.agent))
+    expect(ctx.tools.getAll(agent)
+      .map(tool => projectToolSchema(tool, false))).toEqual(ctx.tools.getAll(direct.agent).map(tool => projectToolSchema(tool, false)))
     const assembly = await ctx.systemPrompt.assemble({ scope: agent })
     if (target === 'ptc') {
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
@@ -687,8 +689,10 @@ describe('the shipped Web composition', () => {
             setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'cordis-coding-only').then(() => undefined),
           })
           try {
-            expect(ctx.tools.schemas(handle.agent).toSorted((left, right) => left.name.localeCompare(right.name)))
-              .toEqual(ctx.tools.schemas(codingOnly.agent).toSorted((left, right) => left.name.localeCompare(right.name)))
+            expect(ctx.tools.getAll(handle.agent)
+              .map(tool => projectToolSchema(tool, false)).toSorted((left, right) => left.name.localeCompare(right.name)))
+              .toEqual(ctx.tools.getAll(codingOnly.agent)
+                .map(tool => projectToolSchema(tool, false)).toSorted((left, right) => left.name.localeCompare(right.name)))
           } finally { await codingOnly.dispose() }
         } finally { await unregister() }
       } finally {
@@ -923,8 +927,8 @@ describe('the standard preset documentation skill', () => {
         setup: agentCtx => testCtx.agentPresets.mount(agentCtx, 'ptc').then(() => undefined),
       })
       expect((await testCtx.skills.get('dsh-doc', { cwd: root, scope: ptc.agent }))?.path).toBe(definition.path)
-      const schemas = testCtx.tools.schemas(standardAgent.agent)
-      expect(schemas).toEqual(testCtx.tools.schemas(baseline.agent))
+      const schemas = testCtx.tools.getAll(standardAgent.agent).map(tool => projectToolSchema(tool, false))
+      expect(schemas).toEqual(testCtx.tools.getAll(baseline.agent).map(tool => projectToolSchema(tool, false)))
       expect(schemas.map(tool => tool.name)).toContain('cordis_inspect')
       for (const handle of [baseline, standardAgent]) {
         handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Reply ready.' }], source: { kind: 'user' } }))
@@ -968,7 +972,7 @@ describe('the standard preset documentation skill', () => {
       })
       expect(loaded.isError).toBe(false)
       expect(loaded.content.some(block => block.type === 'text' && block.text.includes(definition.content))).toBe(true)
-      expect(testCtx.tools.schemas(standardAgent.agent)).toEqual(schemas)
+      expect(testCtx.tools.getAll(standardAgent.agent).map(tool => projectToolSchema(tool, false))).toEqual(schemas)
       expect(await readFile(profileManifest, 'utf8')).toBe(before)
     } finally {
       try { await docCtx?.fiber.dispose() } finally {
@@ -1217,7 +1221,8 @@ describe('a delegated child', () => {
       // The shipped `standard` preset is the whole coding agent; an empty
       // child here is the defect, and equality alone would not catch it.
       expect(toolNames(ctx, child.agent)).toContain('bash')
-      expect(ctx.tools.schemas(child.agent)).toEqual(ctx.tools.schemas(parent.agent))
+      expect(ctx.tools.getAll(child.agent)
+        .map(tool => projectToolSchema(tool, false))).toEqual(ctx.tools.getAll(parent.agent).map(tool => projectToolSchema(tool, false)))
       const calls = [
         ['schedule_create', {
           title: 'Check', prompt: 'Check', rrule: 'DTSTART:20990101T010000Z\nRRULE:FREQ=DAILY;COUNT=1', target: 'this_session',
