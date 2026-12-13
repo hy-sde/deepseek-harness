@@ -3070,7 +3070,15 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     } finally {
       await cold.fiber.dispose()
     }
-    expect(listingProbe.paths.filter(path => directories.includes(path)).sort()).toEqual([...directories].sort())
+    // Each directory is read exactly twice: one `stat` decides what it is, and one
+    // `readdir` lists it. The listing visits every directory once per pass, so a
+    // directory read three times would mean a traversal has been repeated.
+    const reads = new Map<string, number>()
+    for (const path of listingProbe.paths) {
+      if (directories.includes(path)) reads.set(path, (reads.get(path) ?? 0) + 1)
+    }
+    expect([...reads.keys()].sort()).toEqual([...directories].sort())
+    expect([...reads.values()]).toEqual(directories.map(() => 2))
   })
 
   it('reports the failure a sequential traversal would reach first', async () => {
