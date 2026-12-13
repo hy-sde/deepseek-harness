@@ -23,6 +23,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 async function harness(adapter: MockAdapter) {
   const ctx = new Context()
@@ -33,6 +34,7 @@ async function harness(adapter: MockAdapter) {
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(AgentRegistry)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(AgentLoop, { agents: [] })
   ctx.llm.registerAdapter(['mock'], adapter)
   return ctx
