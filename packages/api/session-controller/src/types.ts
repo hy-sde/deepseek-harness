@@ -154,7 +154,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly parentSessionId: SessionId
       readonly childSessionId: SessionId
     }
-    'subagent/unauthorized': { readonly childSessionId: SessionId }
     'subagent/catalog-diagnostic': {
       readonly parentSessionId: SessionId
       readonly childSessionId: SessionId
