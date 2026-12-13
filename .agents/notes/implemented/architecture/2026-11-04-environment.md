@@ -40,7 +40,7 @@ An exception that no code catches, such as one thrown in a timer callback, fails
 
 ### Transports are plugins
 
-The daemon only needs a byte stream. Providers register execution-host metadata and a transport with `ctx.execHosts.register(info, transport)`; each `open` returns a channel with its security facts and end reason. The shipped [SSH transport](../../../../packages/experimental/exec-host-ssh/README.md) runs `daemon.js serve --stdio` directly through OpenSSH; the local transport starts the same entry in a managed Node process. Each new connection starts a fresh daemon, while the registry reuses a live channel and never replays a sent run. Transports own process startup and shutdown; the registry owns the protocol and connection cache. A provider may register several execution hosts, and each run names one contributed handle.
+The daemon only needs a byte stream. Providers register execution-host metadata and a transport with `ctx.execHosts.register(info, transport)`; each `open` returns a channel with its security facts and end reason. The shipped SSH transport runs `daemon.js serve --stdio` directly through OpenSSH; the local transport starts the same entry in a managed Node process. Each new connection starts a fresh daemon, while the registry reuses a live channel and never replays a sent run. Transports own process startup and shutdown; the registry owns the protocol and connection cache. A provider may register several execution hosts, and each run names one contributed handle.
 
 ### Trust comes from the transport, and the handshake leaves room for more
 

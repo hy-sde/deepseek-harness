@@ -16,7 +16,7 @@ Status: implemented
 
 ### 工作负载
 
-[projection-cache-shape.ts](../../../../benchmarks/web-startup/projection-cache-shape.ts) 记录实测 home 中两个逐记录维度的十个分位点：JSON 值数量和紧凑字节数；离开那台机器的只有计数和字节总数。5,355 条合成记录中排名 `r` 的记录在分位 `r / 5,354` 处对两个维度做对数空间中的线性插值。与每条实测记录一样，每条合成记录有 43 行：37 个固定的小行，四个承担值数量预算的对象或元组数组，以及两个填满剩余字节的字符串。
+projection-cache-shape.ts 记录实测 home 中两个逐记录维度的十个分位点：JSON 值数量和紧凑字节数；离开那台机器的只有计数和字节总数。5,355 条合成记录中排名 `r` 的记录在分位 `r / 5,354` 处对两个维度做对数空间中的线性插值。与每条实测记录一样，每条合成记录有 43 行：37 个固定的小行，四个承担值数量预算的对象或元组数组，以及两个填满剩余字节的字符串。
 
 | 指标 | 实测 | 合成 |
 |---|---:|---:|
@@ -27,7 +27,7 @@ Status: implemented
 
 ### 测量端点
 
-[web-startup.bench.ts](../../../../benchmarks/web-startup/web-startup.bench.ts) 在串行基准阶段运行。一个 worker 用当前的 `serializeRecord` 为一个 home 播种，因此存储格式就是被测修订版本写入的格式。每次启动都运行构建后的 `apps/cli/lib/bin.js --profile web --port 0 --no-open`，使用私有的 `HOME` 和 `DSH_HOME`，关闭遥测，并把 DeepSeek 提供方指向本地 mock 服务器。计时从 spawn 开始，到输出 `dsh web: http://127.0.0.1:` 这一行时停止；Web 应用在 Loader 完成加载后打印这一行。计时之前，每个 home 先启动一次以写入初始设置。随后用例交替启动空 home 和已播种 home 各五次，并为两个中位数之差设定预算，从而把 Node 启动、模块加载和其他插件排除在判定之外。mock 服务器不得收到任何请求，且每份已播种的文档在启动之后必须仍可读取，因此被判为无效而移出的记录不会缩小被测缓存。在 Linux 上，worker 还会从 `/proc` 读取并报告 CLI 进程在就绪时的峰值常驻集大小；用例记录该值，但不为其设定预算。
+web-startup.bench.ts 在串行基准阶段运行。一个 worker 用当前的 `serializeRecord` 为一个 home 播种，因此存储格式就是被测修订版本写入的格式。每次启动都运行构建后的 `apps/cli/lib/bin.js --profile web --port 0 --no-open`，使用私有的 `HOME` 和 `DSH_HOME`，关闭遥测，并把 DeepSeek 提供方指向本地 mock 服务器。计时从 spawn 开始，到输出 `dsh web: http://127.0.0.1:` 这一行时停止；Web 应用在 Loader 完成加载后打印这一行。计时之前，每个 home 先启动一次以写入初始设置。随后用例交替启动空 home 和已播种 home 各五次，并为两个中位数之差设定预算，从而把 Node 启动、模块加载和其他插件排除在判定之外。mock 服务器不得收到任何请求，且每份已播种的文档在启动之后必须仍可读取，因此被判为无效而移出的记录不会缩小被测缓存。在 Linux 上，worker 还会从 `/proc` 读取并报告 CLI 进程在就绪时的峰值常驻集大小；用例记录该值，但不为其设定预算。
 
 预算为 1,625 ms：CI 期望值 1,300 ms 乘以共享的 1.25 余量，不使用参考机器的时间缩放。端点报告声明的 5% 存储等待占比：播种的文件位于页面缓存中，而修复后一次启动的性能剖析显示，时间花在 `JSON.parse`、垃圾回收和模块加载上。
 

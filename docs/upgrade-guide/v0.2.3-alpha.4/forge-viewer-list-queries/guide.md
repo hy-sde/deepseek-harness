@@ -11,7 +11,7 @@ English | [中文](guide.zh.md)
 
 In `@deepseek-ai/dsh-experimental-forge`, `ForgeViewerQuery` gains three required fields: `state` (`'open'`, `'merged'`, or `'closed'`, where `closed` leaves out the merged change requests), `order` (the new `ForgeViewerOrder`: `'updated'`, `'newest'`, or `'oldest'`), and `author` (one login, or `null` for every author). A list was always the open change requests, most recently updated first, of every author. `ChangeRequestSummary` gains the required `state`, the state the list was read for, and `createdAt`, the ISO 8601 creation time. `ForgeProvider.listForViewer` and the registry's `listForViewer` take the wider query; `countForViewer` still counts the open change requests.
 
-[forge-github](../../../../packages/experimental/forge-github/README.md#use-this-package) and [forge-gitlab](../../../../packages/experimental/forge-gitlab/README.md#use-this-package) read all three. In `@deepseek-ai/dsh-experimental-client-ui-forge`, the Remote stream `forgePanel.reviewLists` takes a `ForgeReviewQuery` (`{ repository, states, order, author }`) in place of the repository alone.
+forge-github and forge-gitlab read all three. In `@deepseek-ai/dsh-experimental-client-ui-forge`, the Remote stream `forgePanel.reviewLists` takes a `ForgeReviewQuery` (`{ repository, states, order, author }`) in place of the repository alone.
 
 A third-party plugin is affected when it provides `ForgeProvider.viewer`, calls `listForViewer`, builds a `ChangeRequestSummary`, or calls `forgePanel.reviewLists`.
 

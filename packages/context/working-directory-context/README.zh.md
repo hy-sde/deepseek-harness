@@ -31,7 +31,7 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-working-directory-context'
 ```
 
-该行给出经验证后由 `ctx.workingDirectory.get(session)` 报告的目录。使用实验性的 [`dsh-tool-exec-host`](../../experimental/tool-exec-host/README.zh.md) 插件且 `allowHostSwitch: false` 时，Session 选定的执行主机就是 Agent 唯一的机器，该行改为给出该主机上的目录。
+该行给出经验证后由 `ctx.workingDirectory.get(session)` 报告的目录。使用实验性的 `dsh-tool-exec-host` 插件且 `allowHostSwitch: false` 时，Session 选定的执行主机就是 Agent 唯一的机器，该行改为给出该主机上的目录。
 
 -----
 
@@ -66,7 +66,7 @@ kind: "package-reference"
 
 - [工作目录](../../../docs/subsystems/working-directory.zh.md)——目录选择、恢复与模型上下文。
 - [`dsh-working-directory`](../../session/working-directory/README.zh.md)——本插件借以验证并读取目录的目录服务。
-- [`dsh-tool-exec-host`](../../experimental/tool-exec-host/README.zh.md)——执行主机选择与 `allowHostSwitch`。
+- `dsh-tool-exec-host`——执行主机选择与 `allowHostSwitch`。
 - [context 组地图](../README.zh.md)——相邻的请求上下文包。
 
 -----

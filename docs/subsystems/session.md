@@ -1145,7 +1145,7 @@ Host service behind the `sessionAutoResume` Remote namespace.
 @Remote decide(decision: SessionAutoResumeDecision): void
 ```
 
-Source: [`packages/experimental/session-auto-resume/src/index.ts`](../../packages/experimental/session-auto-resume/src/index.ts)
+Source: `packages/experimental/session-auto-resume/src/index.ts`
 
 <a id="ctxsessioncontroller--sessioncontroller"></a>
 
@@ -1434,7 +1434,7 @@ Incremental Session-log contributor with caller-owned upload exclusions.
 registerExclusion(exclude: SessionLogUploadExclusion): () => Promise<void>
 ```
 
-Source: [`packages/session/session-log-deepseek/src/index.ts`](../../packages/session/session-log-deepseek/src/index.ts)
+Source: `packages/session/session-log-deepseek/src/index.ts`
 
 <a id="ctxsessions--sessionstore"></a>
 
@@ -1556,7 +1556,7 @@ Register the `sideConversations` projection and `sidechat:policy` prompt section
 @Remote('archiveUnused') archiveUnused(request: SidechatArchiveUnusedRequest): Promise<SidechatArchiveUnusedValue>
 ```
 
-Source: [`packages/experimental/client-ui-sidechat/src/index.ts`](../../packages/experimental/client-ui-sidechat/src/index.ts)
+Source: `packages/experimental/client-ui-sidechat/src/index.ts`
 
 <a id="api-session-events"></a>
 
@@ -1783,7 +1783,7 @@ Collect the Timeline installations that can manage one Agent; the nearest one in
 
 Types: [Agent](core.md) · [Scoped](scope.md)
 
-Source: [`packages/experimental/timeline/src/delegation.ts`](../../packages/experimental/timeline/src/delegation.ts)
+Source: `packages/experimental/timeline/src/delegation.ts`
 
 <a id="timelinepriority--emit"></a>
 
@@ -1800,5 +1800,5 @@ A saved user edit entered or left P0. Model task patches do not emit it.
 'timeline/priority'(session: Session): void
 ```
 
-Source: [`packages/experimental/timeline/src/storage.ts`](../../packages/experimental/timeline/src/storage.ts)
+Source: `packages/experimental/timeline/src/storage.ts`
 <!-- END GENERATED cordis-surface -->

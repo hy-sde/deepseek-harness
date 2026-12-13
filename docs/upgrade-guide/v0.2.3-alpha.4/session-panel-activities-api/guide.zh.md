@@ -19,6 +19,6 @@ description: "`sessionActivities` 服务重命名为 `sessionPanelActivities` �
 
 ## 迁移
 
-1. 将 `ctx.inject(['sessionActivities'], ...)` 与 `ctx.sessionActivities.registerSource(...)` 替换为 `ctx.inject(['sessionPanelActivities'], ...)` 与 `ctx.sessionPanelActivities.register(...)`，并把 `SessionActivities`／`SessionActivitySource`／`SessionActivityStatus` 类型导入替换为 `SessionPanelActivities`、`SessionPanelActivity`、`SessionPanelActivityItem` 与 `SessionPanelActivityItemStatus`（见[会话活动与会话岛](../../../../packages/client/ui-session-panel/README.zh.md#session-island)）。
+1. 将 `ctx.inject(['sessionActivities'], ...)` 与 `ctx.sessionActivities.registerSource(...)` 替换为 `ctx.inject(['sessionPanelActivities'], ...)` 与 `ctx.sessionPanelActivities.register(...)`，并把 `SessionActivities`／`SessionActivitySource`／`SessionActivityStatus` 类型导入替换为 `SessionPanelActivities`、`SessionPanelActivity`、`SessionPanelActivityItem` 与 `SessionPanelActivityItemStatus`（见会话活动与会话岛）。
 2. 移除对 `@deepseek-ai/dsh-client-ui-session-panel/client`、`@deepseek-ai/dsh-client-ui-jobs/client` 与 `@deepseek-ai/dsh-client-ui-agent-team/client` 中已删除内部组件属性及快照类型的导入；注册分栏或活动插槽的插件改用 `SessionPanelSectionOwnerProps`、`PanelFoldProps`、`PanelDetailsProps` 与 `SessionPanelActivityItem*OwnerProps`。
 3. 运行 TypeScript 类型检查（`pnpm run typecheck`），确认不再引用任何已重命名或已移除的导出。

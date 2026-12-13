@@ -93,4 +93,4 @@ Choose Chat mode in these places:
 | This is not a DeepSeek export, or the file is not a readable ZIP archive. | Upload the original ZIP file downloaded from the DeepSeek website. |
 | Another import is running. Try again later. | Try again after the current import ends. |
 
-For configuration fields and every failure reason, see the [import plugin reference](../../../packages/account/deepseek-chat-import/README.md).
+For configuration fields and every failure reason, see the import plugin reference.

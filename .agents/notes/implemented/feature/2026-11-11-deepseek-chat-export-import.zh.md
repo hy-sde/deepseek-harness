@@ -19,7 +19,7 @@ DeepSeek 官网（chat.deepseek.com）的“导出全部会话”产物是一个
 
 ## Decision
 
-包 [`@deepseek-ai/dsh-deepseek-chat-import`](../../../../packages/account/deepseek-chat-import/README.zh.md) 同时提供 Host 与 Client 两个编译面：
+包 `@deepseek-ai/dsh-deepseek-chat-import` 同时提供 Host 与 Client 两个编译面：
 
 - Host 面：一个 `TypertRemoteService`，在 `ctx.connection.fetch` 上注册精确上传路由 `POST /api/deepseek-chat-import/archive?workspaceId=…`，并提供 `@Remote limits()` 方法。路由把上传的 ZIP 暂存到暂存目录中一个没有文件名的文件，把最近的会话逐个写成所选工作区中的持久化 DSH Session，并以流式方式报告进度。
 - Client 面：在通用设置的“数据管理”分组中放一行“导入 DeepSeek 会话”。点击其操作后弹出对话框，包含文件区域（接收拖入的压缩包，或打开浏览器原生文件输入，`accept=.zip`）和工作区字段（渲染 ui-workspace 的 `workspace.picker` Factory）；浏览器上传文件，显示上传与导入进度以及结果。

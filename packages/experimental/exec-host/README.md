@@ -38,7 +38,7 @@ Mount the registry and one or more providers, then define each function once and
     host: build-box
 ```
 
-The dependency-free `lib/daemon.js` bundle is exported as `./daemon.js` and requires Node `^24.22.3 || >=26.13.1`. The [single SSH provider](../exec-host-ssh/README.md) installs a missing daemon at remote `~/.cache/dsh/daemon/daemon-<protocol major>.js` by default, which is `daemon-1.js` for protocol major 1; optional `daemonPath` selects another absolute path. Its documentation defines verification, reuse and replacement rules, and how it installs the pinned ripgrep beside the daemon. The [SSH config provider](../exec-host-ssh-config/README.md) and [local provider](../exec-host-local/README.md) contribute execution hosts independently. Providers that install binaries on a destination share `BOOTSTRAP_RELEASES` from the `@deepseek-ai/dsh-exec-host/bootstrap-releases` export: the pinned Node and ripgrep releases, with the artifact and checksums of each target's build. Mirror and registry base URLs stay in each provider's configuration.
+The dependency-free `lib/daemon.js` bundle is exported as `./daemon.js` and requires Node `^24.22.3 || >=26.13.1`. The single SSH provider installs a missing daemon at remote `~/.cache/dsh/daemon/daemon-<protocol major>.js` by default, which is `daemon-1.js` for protocol major 1; optional `daemonPath` selects another absolute path. Its documentation defines verification, reuse and replacement rules, and how it installs the pinned ripgrep beside the daemon. The SSH config provider and local provider contribute execution hosts independently. Providers that install binaries on a destination share `BOOTSTRAP_RELEASES` from the `@deepseek-ai/dsh-exec-host/bootstrap-releases` export: the pinned Node and ripgrep releases, with the artifact and checksums of each target's build. Mirror and registry base URLs stay in each provider's configuration.
 
 | Registry field | Default | Meaning |
 |---|---|---|
@@ -181,10 +181,10 @@ Requests have per-peer identifiers and cancellation accounting. A request cancel
 ## Further Exploration
 
 - [Execution host subsystem](../../../docs/subsystems/exec-host.md) — public service reference.
-- [SSH provider](../exec-host-ssh/README.md) — one configured destination.
-- [SSH config provider](../exec-host-ssh-config/README.md) — concrete OpenSSH aliases.
-- [Local provider](../exec-host-local/README.md) — a managed local execution process.
-- [SSH filesystem/process providers](../../ssh/README.md) — Session-wide execution-provider replacement.
+- SSH provider — one configured destination.
+- SSH config provider — concrete OpenSSH aliases.
+- Local provider — a managed local execution process.
+- SSH filesystem/process providers — Session-wide execution-provider replacement.
 
 -----
 

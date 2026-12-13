@@ -21,7 +21,7 @@ The tool execution environment packages and configuration rows are renamed to `e
 
 On `workspace-root/change`, the optional persisted field `data.environment` is renamed to `data.host` ([persistence record](../../../persistence-changes/2026-12-07-workspace-root-change-host.md)), and the `workingDirectoryEnvironment` and `toolEnvironment` projections become `workingDirectoryHost` and `toolExecHost`.
 
-[`@deepseek-ai/dsh-exec-host-ssh`](../../../../packages/experimental/exec-host-ssh/README.md) now installs its default remote daemon at `~/.cache/dsh/daemon/daemon-1.js` instead of `~/.cache/dsh/environment/daemon-1.js`, and uses `$DSH_HOME/state/exec-host-ssh/known_hosts` for newly trusted host keys.
+`@deepseek-ai/dsh-exec-host-ssh` now installs its default remote daemon at `~/.cache/dsh/daemon/daemon-1.js` instead of `~/.cache/dsh/environment/daemon-1.js`, and uses `$DSH_HOME/state/exec-host-ssh/known_hosts` for newly trusted host keys.
 
 Affected: profiles, patches, plugins, and custom tools that reference the former package names, plugin IDs, Cordis services, or `ToolDefinition.environment` / `exec.environment`.
 

@@ -2,7 +2,7 @@
 
 [English](boot.md) | 中文
 
-[boot 包组](../../packages/boot/README.zh.md)负责 launcher 提供的 profile 访问与插件管理器。[插件管理器](../../packages/boot/plugin-manager/README.zh.md)文档说明持久化、重载与包操作行为。
+[boot 包组](../../packages/boot/README.zh.md)负责 launcher 提供的 profile 访问与插件管理器。插件管理器文档说明持久化、重载与包操作行为。
 
 ## 管理记录
 
@@ -14,7 +14,7 @@
 
 `InstallBundleOptions.saveExact` 向共享包安装器传入 `--save-exact`。`InstallBundleOptions.enabled` 默认为 true，false 表示安装但不选择组合包层。`approvedBuilds` 在安装前向指定的待审批包名授予持久脚本权限。`registry` 指定首先询问的注册表；缺省为配置的那个。`expected` 指定该 spec 必须安装的包与清单版本；安装了其他任何内容的运行会连同其 profile 文件与模块一起被撤销，并以 `unexpected-package` 失败，所安装的包未声明组合包的运行以 `not-bundle` 失败，组合包 patch 无法加载的运行则以操作错误失败。
 
-`BundleDetail` 是 profile 中组合包的详细介绍：`{ status: 'found' }` 携带其 `origin`（`locale` 或 `readme`）、在包内的 `path` 和 `markdown`；否则为 `{ status: 'none' }`。[`readBundleDetail`](../../packages/boot/plugin-manager/README.zh.md#bundle-detail-documents) 说明读取顺序和图片路由。`NpmFileSource` 指定一个公共 npm 文件 CDN：`jsdelivr`、`unpkg` 或 `npmmirror`；一次读取的 `npmFileSources` 列出先请求的 CDN。
+`BundleDetail` 是 profile 中组合包的详细介绍：`{ status: 'found' }` 携带其 `origin`（`locale` 或 `readme`）、在包内的 `path` 和 `markdown`；否则为 `{ status: 'none' }`。`readBundleDetail` 说明读取顺序和图片路由。`NpmFileSource` 指定一个公共 npm 文件 CDN：`jsdelivr`、`unpkg` 或 `npmmirror`；一次读取的 `npmFileSources` 列出先请求的 CDN。
 
 `PluginRegistries` 携带配置的第一个注册表（`null` 即 pnpm 自身配置指定的那个）、随后依次询问的备选注册表，以及 `resolved`——pnpm 自身配置指向的 URL，未读到时为 `null`。`InspectOptions.registry` 指定一次查询首先询问的注册表。`ListBundlesOptions.names` 把一次组合包列表限定在这些包名上。
 
@@ -22,13 +22,13 @@
 
 ## 市场记录
 
-[Plugin Market](../../packages/boot/plugin-market/README.zh.md) 读取第 1 版索引格式，校验由 [`dsh-plugin-market-index`](../../packages/util/plugin-market-index/README.zh.md) 完成。
+Plugin Market 读取第 1 版索引格式，校验由 `dsh-plugin-market-index` 完成。
 
 `MarketIndexSummary` 携带一个已配置的索引 URL，以及最近一次成功读取得到的 `title` 和 `description`；最近一次读取失败时，还携带其 `error`。
 
 `MarketQuery` 选择索引的一页：模糊匹配的 `text`、一个 `category`、必须全部具备的 `labels`、一个 `MarketSort`、`offset`、不超过 100 的 `limit`、表示重新获取而不使用缓存文档的 `refresh`，以及用于继续读取同一文档后续页的 `fetchedAt`。`MarketSearchResult` 携带索引 URL、`title`、可选的 `description`、市场 `metadata`、该文档的 `fetchedAt`、本页的 `entries`、匹配总数 `total` 和 `nextOffset`。每个 `MarketListingEntry` 额外携带 `defaultVersion`，即默认安装的版本，以及 `installation`，即该包名在当前 profile 中的状态；其 `versions` 中的每个版本额外携带 `install`，即交给 `installBundle` 的精确 spec 和可选的首选 registry，`compatibility`，即包含版本豁免在内的 `engines.dsh` 评估结果，以及 `update`，即该版本能否通过 `updateBundle` 替换已安装的 Git 副本：它比该副本新，且固定到该副本来源的仓库目录中的一个提交。
 
-`PluginDetail` 是市场条目的详细介绍：`{ status: 'found' }` 携带其 `origin`（`locale`、`readme` 或 `repository`）、`markdown`，以及一个 `document` id，该文档中的图片由 `GET /api/plugin-market/detail-file` 提供；否则为 `{ status: 'none' }`。读取其来源的顺序见[插件市场的说明](../../packages/boot/plugin-market/README.zh.md#plugin-detail-documents)。
+`PluginDetail` 是市场条目的详细介绍：`{ status: 'found' }` 携带其 `origin`（`locale`、`readme` 或 `repository`）、`markdown`，以及一个 `document` id，该文档中的图片由 `GET /api/plugin-market/detail-file` 提供；否则为 `{ status: 'none' }`。读取其来源的顺序见插件市场的说明。
 
 ## Profile 重新组合
 
@@ -122,7 +122,7 @@ view(session: Session): ActionCardView
 
 Types: [Agent](core.zh.md) · [Session](session.zh.md) · [SkillCandidate](skills.zh.md) · [SkillProvider](skills.zh.md) · [SkillProviderControl](skills.zh.md)
 
-Source: [`packages/interaction/action-cards/src/index.ts`](../../packages/interaction/action-cards/src/index.ts)
+Source: `packages/interaction/action-cards/src/index.ts`
 
 <a id="ctxcliaccounts--cliaccounts"></a>
 
@@ -145,7 +145,7 @@ Holds what CLI app plugins register: for each plugin, the CLI path the model rea
 register<Account, Kind extends string, Phase extends string, Command extends string, Key extends string>( registration: CliAccountRegistration<Account, Kind, Phase, Command, Key>, ): CliAccountHandle<Account, Kind, Phase, Command>
 ```
 
-Source: [`packages/connector/cli-account/src/index.ts`](../../packages/connector/cli-account/src/index.ts)
+Source: `packages/connector/cli-account/src/index.ts`
 
 <a id="ctxconfigeditor--configeditor"></a>
 
@@ -336,7 +336,7 @@ Streams and changes the MCP server rows of the profile's composition for the Con
 @Remote importServers(picks: readonly ImportPick[]): Promise<readonly ImportResult[]>
 ```
 
-Source: [`packages/experimental/client-ui-connectors/src/index.ts`](../../packages/experimental/client-ui-connectors/src/index.ts)
+Source: `packages/experimental/client-ui-connectors/src/index.ts`
 
 <a id="ctxheadlessstartup--headlessstartupvalues"></a>
 
@@ -538,7 +538,7 @@ Manage profile files and apply their declared reload lifecycle.
 @Remote removeBundle(name: string): Promise<ChangeResult>
 ```
 
-Source: [`packages/boot/plugin-manager/src/index.ts`](../../packages/boot/plugin-manager/src/index.ts)
+Source: `packages/boot/plugin-manager/src/index.ts`
 
 <a id="ctxpluginmarket--pluginmarket"></a>
 
@@ -607,7 +607,7 @@ async entry(url: string, name: string): Promise<MarketListingEntry | undefined>
 @Remote async readEntryDetail( url: string, name: string, version: string, language: string, options?: { refresh?: boolean; npmFileSources?: NpmFileSource[] }, ): Promise<PluginDetail>
 ```
 
-Source: [`packages/boot/plugin-market/src/index.ts`](../../packages/boot/plugin-market/src/index.ts)
+Source: `packages/boot/plugin-market/src/index.ts`
 
 <a id="ctxpluginrecommendations--pluginrecommendations"></a>
 
@@ -629,7 +629,7 @@ Catalog lookups for card text and the enabling and connector installation behind
 
 Types: [Agent](core.zh.md)
 
-Source: [`packages/extensions/plugin-recommendations/src/index.ts`](../../packages/extensions/plugin-recommendations/src/index.ts)
+Source: `packages/extensions/plugin-recommendations/src/index.ts`
 
 <a id="ctxpluginregistryprobe--pluginregistryprobe"></a>
 
@@ -647,7 +647,7 @@ Compares public registry responses on the Host; the Client owns the initial sele
 @Remote async fastest(): Promise<string | null>
 ```
 
-Source: [`packages/client/ui-plugin-manager/src/index.ts`](../../packages/client/ui-plugin-manager/src/index.ts)
+Source: `packages/client/ui-plugin-manager/src/index.ts`
 
 <a id="ctxprofilecontext--profilecontext"></a>
 
@@ -760,7 +760,7 @@ The profile's plugins, bundles, or composition changed: a manager operation comp
 'plugin-manager/changed'(change: PluginChange): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerinstall-log--emit"></a>
 
@@ -777,7 +777,7 @@ One chunk of an installation run's output, streamed as the run produces it.
 'plugin-manager/install-log'(chunk: PluginInstallLogChunk): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerinstall-state--emit"></a>
 
@@ -795,7 +795,7 @@ An installation moved between its Host phases. `installing` is announced once pe
 'plugin-manager/install-state'(progress: PluginInstallProgress): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-manageroperation--parallel"></a>
 
@@ -812,7 +812,7 @@ One manager invocation started or ended; subscribers run independently without d
 'plugin-manager/operation'(operation: PluginOperation): void | Promise<void>
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerupdate-state--emit"></a>
 
@@ -830,7 +830,7 @@ An update moved to its next step: checking the target, removing the installed ve
 'plugin-manager/update-state'(progress: PluginUpdateProgress): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-market-events"></a>
 
@@ -850,5 +850,5 @@ The configured index sources changed.
 'plugin-market/changed'(): void
 ```
 
-Source: [`packages/boot/plugin-market/src/types.ts`](../../packages/boot/plugin-market/src/types.ts)
+Source: `packages/boot/plugin-market/src/types.ts`
 <!-- END GENERATED cordis-surface -->

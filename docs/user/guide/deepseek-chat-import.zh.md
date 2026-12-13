@@ -93,4 +93,4 @@
 | 这不是 DeepSeek 导出数据，或该文件不是可读取的 ZIP 压缩包。 | 上传从 DeepSeek 官网下载的原始 ZIP 文件。 |
 | 已有一个导入正在进行，请稍后再试。 | 等当前导入结束后再试。 |
 
-配置项和全部失败原因见[导入插件的参考文档](../../../packages/account/deepseek-chat-import/README.zh.md)。
+配置项和全部失败原因见导入插件的参考文档。

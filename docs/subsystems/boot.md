@@ -2,7 +2,7 @@
 
 English | [中文](boot.zh.md)
 
-The [boot package group](../../packages/boot/README.md) owns launcher-provided profile access and the plugin manager. [Plugin Manager](../../packages/boot/plugin-manager/README.md) documents persistence, reload and package-operation behavior.
+The [boot package group](../../packages/boot/README.md) owns launcher-provided profile access and the plugin manager. Plugin Manager documents persistence, reload and package-operation behavior.
 
 ## Management records
 
@@ -14,7 +14,7 @@ The [boot package group](../../packages/boot/README.md) owns launcher-provided p
 
 `InstallBundleOptions.saveExact` passes `--save-exact` to the shared package installer. `InstallBundleOptions.enabled` defaults to true. False installs without selecting the bundle layer. `approvedBuilds` grants persistent script permission to the supplied pending package names before installation. `registry` names the registry asked first; absent, the configured one. `expected` names the package and manifest version the spec must install; a run that installs anything else is undone with its profile files and modules and fails with `unexpected-package`, one whose package declares no bundle fails with `not-bundle`, and one whose bundle patches cannot load fails as an operation error.
 
-`BundleDetail` is a profile bundle's long description: `{ status: 'found' }` with its `origin` (`locale` or `readme`), its `path` inside the package, and its `markdown`, or `{ status: 'none' }`; [`readBundleDetail`](../../packages/boot/plugin-manager/README.md#bundle-detail-documents) documents the order and the image route. `NpmFileSource` names a public npm file CDN, `jsdelivr`, `unpkg`, or `npmmirror`; a read's `npmFileSources` lists the ones to ask first.
+`BundleDetail` is a profile bundle's long description: `{ status: 'found' }` with its `origin` (`locale` or `readme`), its `path` inside the package, and its `markdown`, or `{ status: 'none' }`; `readBundleDetail` documents the order and the image route. `NpmFileSource` names a public npm file CDN, `jsdelivr`, `unpkg`, or `npmmirror`; a read's `npmFileSources` lists the ones to ask first.
 
 `PluginRegistries` carries the configured first registry, `null` for the one pnpm's own configuration names, the fallbacks asked after it, and `resolved`, the URL pnpm's own configuration names or `null` while unread. `InspectOptions.registry` names the registry a lookup asks first. `ListBundlesOptions.names` limits a bundle listing to those packages.
 
@@ -22,13 +22,13 @@ The [boot package group](../../packages/boot/README.md) owns launcher-provided p
 
 ## Market records
 
-[Plugin Market](../../packages/boot/plugin-market/README.md) reads index format 1, validated by [`dsh-plugin-market-index`](../../packages/util/plugin-market-index/README.md).
+Plugin Market reads index format 1, validated by `dsh-plugin-market-index`.
 
 `MarketIndexSummary` carries one configured index URL with the `title` and `description` of its last successful read and, when the last read failed, its `error`.
 
 `MarketQuery` selects one page of an index: fuzzy `text`, a `category`, `labels` that must all be present, a `MarketSort`, `offset`, `limit` up to 100, `refresh` to fetch again instead of using a cached document, and `fetchedAt` to continue the pages of one document. `MarketSearchResult` carries the index URL, `title`, optional `description`, market `metadata`, the document's `fetchedAt`, the page's `entries`, the `total` number of matches, and the `nextOffset`. Each `MarketListingEntry` adds `defaultVersion`, the version installed by default, and `installation`, the profile's status for the package name; each of its `versions` adds `install`, the exact spec and optional first registry for `installBundle`, `compatibility`, the evaluation of its `engines.dsh` including a version exemption, and `update`, whether the version can replace an installed Git copy through `updateBundle`: it is newer and pins a commit of the repository directory that copy came from.
 
-`PluginDetail` is a market entry's long description: `{ status: 'found' }` with its `origin` (`locale`, `readme`, or `repository`), its `markdown`, and a `document` id whose images `GET /api/plugin-market/detail-file` serves, or `{ status: 'none' }`. The [plugin market documents the order](../../packages/boot/plugin-market/README.md#plugin-detail-documents) its sources are read in.
+`PluginDetail` is a market entry's long description: `{ status: 'found' }` with its `origin` (`locale`, `readme`, or `repository`), its `markdown`, and a `document` id whose images `GET /api/plugin-market/detail-file` serves, or `{ status: 'none' }`. The plugin market documents the order its sources are read in.
 
 ## Profile reconciliation
 
@@ -122,7 +122,7 @@ view(session: Session): ActionCardView
 
 Types: [Agent](core.md) · [Session](session.md) · [SkillCandidate](skills.md) · [SkillProvider](skills.md) · [SkillProviderControl](skills.md)
 
-Source: [`packages/interaction/action-cards/src/index.ts`](../../packages/interaction/action-cards/src/index.ts)
+Source: `packages/interaction/action-cards/src/index.ts`
 
 <a id="ctxcliaccounts--cliaccounts"></a>
 
@@ -145,7 +145,7 @@ Holds what CLI app plugins register: for each plugin, the CLI path the model rea
 register<Account, Kind extends string, Phase extends string, Command extends string, Key extends string>( registration: CliAccountRegistration<Account, Kind, Phase, Command, Key>, ): CliAccountHandle<Account, Kind, Phase, Command>
 ```
 
-Source: [`packages/connector/cli-account/src/index.ts`](../../packages/connector/cli-account/src/index.ts)
+Source: `packages/connector/cli-account/src/index.ts`
 
 <a id="ctxconfigeditor--configeditor"></a>
 
@@ -336,7 +336,7 @@ Streams and changes the MCP server rows of the profile's composition for the Con
 @Remote importServers(picks: readonly ImportPick[]): Promise<readonly ImportResult[]>
 ```
 
-Source: [`packages/experimental/client-ui-connectors/src/index.ts`](../../packages/experimental/client-ui-connectors/src/index.ts)
+Source: `packages/experimental/client-ui-connectors/src/index.ts`
 
 <a id="ctxheadlessstartup--headlessstartupvalues"></a>
 
@@ -538,7 +538,7 @@ Manage profile files and apply their declared reload lifecycle.
 @Remote removeBundle(name: string): Promise<ChangeResult>
 ```
 
-Source: [`packages/boot/plugin-manager/src/index.ts`](../../packages/boot/plugin-manager/src/index.ts)
+Source: `packages/boot/plugin-manager/src/index.ts`
 
 <a id="ctxpluginmarket--pluginmarket"></a>
 
@@ -607,7 +607,7 @@ async entry(url: string, name: string): Promise<MarketListingEntry | undefined>
 @Remote async readEntryDetail( url: string, name: string, version: string, language: string, options?: { refresh?: boolean; npmFileSources?: NpmFileSource[] }, ): Promise<PluginDetail>
 ```
 
-Source: [`packages/boot/plugin-market/src/index.ts`](../../packages/boot/plugin-market/src/index.ts)
+Source: `packages/boot/plugin-market/src/index.ts`
 
 <a id="ctxpluginrecommendations--pluginrecommendations"></a>
 
@@ -629,7 +629,7 @@ Catalog lookups for card text and the enabling and connector installation behind
 
 Types: [Agent](core.md)
 
-Source: [`packages/extensions/plugin-recommendations/src/index.ts`](../../packages/extensions/plugin-recommendations/src/index.ts)
+Source: `packages/extensions/plugin-recommendations/src/index.ts`
 
 <a id="ctxpluginregistryprobe--pluginregistryprobe"></a>
 
@@ -647,7 +647,7 @@ Compares public registry responses on the Host; the Client owns the initial sele
 @Remote async fastest(): Promise<string | null>
 ```
 
-Source: [`packages/client/ui-plugin-manager/src/index.ts`](../../packages/client/ui-plugin-manager/src/index.ts)
+Source: `packages/client/ui-plugin-manager/src/index.ts`
 
 <a id="ctxprofilecontext--profilecontext"></a>
 
@@ -760,7 +760,7 @@ The profile's plugins, bundles, or composition changed: a manager operation comp
 'plugin-manager/changed'(change: PluginChange): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerinstall-log--emit"></a>
 
@@ -777,7 +777,7 @@ One chunk of an installation run's output, streamed as the run produces it.
 'plugin-manager/install-log'(chunk: PluginInstallLogChunk): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerinstall-state--emit"></a>
 
@@ -795,7 +795,7 @@ An installation moved between its Host phases. `installing` is announced once pe
 'plugin-manager/install-state'(progress: PluginInstallProgress): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-manageroperation--parallel"></a>
 
@@ -812,7 +812,7 @@ One manager invocation started or ended; subscribers run independently without d
 'plugin-manager/operation'(operation: PluginOperation): void | Promise<void>
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-managerupdate-state--emit"></a>
 
@@ -830,7 +830,7 @@ An update moved to its next step: checking the target, removing the installed ve
 'plugin-manager/update-state'(progress: PluginUpdateProgress): void
 ```
 
-Source: [`packages/boot/plugin-manager/src/types.ts`](../../packages/boot/plugin-manager/src/types.ts)
+Source: `packages/boot/plugin-manager/src/types.ts`
 
 <a id="plugin-market-events"></a>
 
@@ -850,5 +850,5 @@ The configured index sources changed.
 'plugin-market/changed'(): void
 ```
 
-Source: [`packages/boot/plugin-market/src/types.ts`](../../packages/boot/plugin-market/src/types.ts)
+Source: `packages/boot/plugin-market/src/types.ts`
 <!-- END GENERATED cordis-surface -->

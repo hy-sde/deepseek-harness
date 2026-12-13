@@ -8,7 +8,7 @@
 
 `ExecHostInfo` 包含由提供方管理的 `ExecHostHandle` 和面向用户的 `displayName`。句柄是非空的不透明字符串，在同一注册表中必须唯一；显示名称可以重复。提供方将元数据与 `ExecHostTransport` 一同注册，连接配置保留在提供方内部。`list()` 返回元数据快照；`get(handle)` 读取当前注册项。不带载荷的 `exec-hosts/change` 事件在每次注册和每次实际生效的注销之后触发，消费方据此重新读取 `list()`。移除提供方会撤销其执行宿主并关闭相应连接。
 
-[单目标 SSH](../../packages/experimental/exec-host-ssh/README.zh.md)、[SSH 配置](../../packages/experimental/exec-host-ssh-config/README.zh.md)和[本地](../../packages/experimental/exec-host-local/README.zh.md)提供方使用同一套函数执行协议。SSH 配置发现针对具体别名组合使用单目标 SSH 提供方，并在加载期间跟随配置文件的变化。SSH 和本地传输均为每个新连接启动全新的 `daemon.js serve --stdio` 进程；复用活跃通道时保留该进程。
+单目标 SSH、SSH 配置和本地提供方使用同一套函数执行协议。SSH 配置发现针对具体别名组合使用单目标 SSH 提供方，并在加载期间跟随配置文件的变化。SSH 和本地传输均为每个新连接启动全新的 `daemon.js serve --stdio` 进程；复用活跃通道时保留该进程。
 
 ## 定义与运行
 

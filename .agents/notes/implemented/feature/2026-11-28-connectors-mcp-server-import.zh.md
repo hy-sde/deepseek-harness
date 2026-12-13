@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-已经在 Codex 或 Claude Code 中使用 MCP 服务器的用户，要把它们加到 DSH 中，只能在[“连接器”标签](../../../../packages/experimental/client-ui-connectors/README.zh.md)（[添加自定义服务器](2026-11-04-connectors-custom-mcp-servers.zh.md)的页面）的服务器表单里逐个重新填写。两个工具各用一个文件保存服务器，字段各不相同：Codex 用 TOML 文件，Claude Code 用 JSON 文件，其中还按项目保存服务器。条目中可能有密钥，可能有会在 Host 上运行的命令，还有认证设置，DSH 的行对这些设置的表达方式不同，或者无法表达。
+已经在 Codex 或 Claude Code 中使用 MCP 服务器的用户，要把它们加到 DSH 中，只能在“连接器”标签（[添加自定义服务器](2026-11-04-connectors-custom-mcp-servers.zh.md)的页面）的服务器表单里逐个重新填写。两个工具各用一个文件保存服务器，字段各不相同：Codex 用 TOML 文件，Claude Code 用 JSON 文件，其中还按项目保存服务器。条目中可能有密钥，可能有会在 Host 上运行的命令，还有认证设置，DSH 的行对这些设置的表达方式不同，或者无法表达。
 
 ## 决策
 

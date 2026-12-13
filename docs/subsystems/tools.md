@@ -799,7 +799,7 @@ Serves the New Session execution-host option. The execution hosts and the Sessio
 
 Types: [Session](session.md)
 
-Source: [`packages/experimental/client-ui-exec-host/src/index.ts`](../../packages/experimental/client-ui-exec-host/src/index.ts)
+Source: `packages/experimental/client-ui-exec-host/src/index.ts`
 
 <a id="ctxtoolexechosts--toolexechostservice"></a>
 
@@ -839,7 +839,7 @@ async set(session: Session, target: ToolExecHostSelection | undefined): Promise<
 
 Types: [Session](session.md)
 
-Source: [`packages/experimental/tool-exec-host/src/service.ts`](../../packages/experimental/tool-exec-host/src/service.ts)
+Source: `packages/experimental/tool-exec-host/src/service.ts`
 
 <a id="ctxtools--toolsservice"></a>
 

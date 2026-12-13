@@ -23,4 +23,4 @@ Defaults are unchanged. Affected: provider rows that set any old field, includin
 ## Migration
 
 1. In each `@deepseek-ai/dsh-exec-host-ssh` row and each `@deepseek-ai/dsh-exec-host-ssh-config` `ssh` object, move every old field to its new field. Write `npmRegistry: <url>` as `bootstrap.ripgrep.sources: [<url>]`. A source cannot contain credentials, a query, or a fragment; replace an authenticated registry URL with a mirror that serves the pinned tarballs without them, or set `bootstrap.ripgrep.file` to a local ripgrep executable.
-2. Start dsh and run `grep` on that SSH execution host. The configuration loads without an unrecognized-key error, and the search runs on the destination. See the [binary bootstrap reference](../../../../packages/experimental/exec-host-ssh/README.md#binary-bootstrap).
+2. Start dsh and run `grep` on that SSH execution host. The configuration loads without an unrecognized-key error, and the search runs on the destination. See the binary bootstrap reference.

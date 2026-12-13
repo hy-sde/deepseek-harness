@@ -19,7 +19,7 @@ One export can contain thousands of conversations and hundreds of megabytes of i
 
 ## Decision
 
-The package [`@deepseek-ai/dsh-deepseek-chat-import`](../../../../packages/account/deepseek-chat-import/README.md) has a Host face and a Client face:
+The package `@deepseek-ai/dsh-deepseek-chat-import` has a Host face and a Client face:
 
 - Host face: a `TypertRemoteService` that registers the exact upload route `POST /api/deepseek-chat-import/archive?workspaceId=…` on `ctx.connection.fetch` and the `@Remote limits()` method. The route stages the uploaded ZIP in an unnamed file of the staging directory, imports the most recent conversations one at a time as stored DSH Sessions in the chosen Workspace, and streams progress.
 - Client face: an "Import DeepSeek chats" row in the Data management group of General settings. Its action opens a dialog with a file area that takes a dropped archive or opens the browser-native file input (`accept=.zip`), and a Workspace field that renders the `workspace.picker` Factory from ui-workspace; the browser uploads the file and shows upload and import progress and the result.

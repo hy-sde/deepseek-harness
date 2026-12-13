@@ -8,7 +8,7 @@ The [`dsh-exec-host`](../../packages/experimental/exec-host/README.md) service e
 
 `ExecHostInfo` contains a provider-owned `ExecHostHandle` and a user-facing `displayName`. Handles are non-empty opaque strings and must be unique in one registry; display names may repeat. Providers register metadata together with an `ExecHostTransport`, retaining connection configuration privately. `list()` returns metadata snapshots; `get(handle)` reads the current registration. The payload-free `exec-hosts/change` event fires after each registration and each effective unregistration, so consumers re-read `list()`. Removing a provider withdraws its execution hosts and closes their connections.
 
-The [single SSH](../../packages/experimental/exec-host-ssh/README.md), [SSH configuration](../../packages/experimental/exec-host-ssh-config/README.md) and [local](../../packages/experimental/exec-host-local/README.md) providers use the same function-execution protocol. SSH configuration discovery composes the single-SSH provider for concrete aliases and follows changes to the configuration files while it is loaded. Both SSH and local transports start a fresh `daemon.js serve --stdio` process for each new connection; reusing a live channel keeps that process.
+The single SSH, SSH configuration and local providers use the same function-execution protocol. SSH configuration discovery composes the single-SSH provider for concrete aliases and follows changes to the configuration files while it is loaded. Both SSH and local transports start a fresh `daemon.js serve --stdio` process for each new connection; reusing a live channel keeps that process.
 
 ## Definitions and runs
 

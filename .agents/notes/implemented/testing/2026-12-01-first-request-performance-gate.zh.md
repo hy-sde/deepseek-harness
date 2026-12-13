@@ -6,13 +6,13 @@ Status: implemented
 
 ## 问题
 
-DSH 启动后的第一次 skill 目录查询通常发生在第一个新对话里，它组成[插件推荐](../../../../packages/extensions/plugin-recommendations/README.zh.md)的 `official-plugins` 条目时，读取的是 [Plugin Manager](../../../../packages/boot/plugin-manager/README.zh.md) 的完整列表。完整列表会同步读取每个列出组合包的清单与 patch，以及组合包及其每一行的 locale 文件与图标；在源码安装中，为了提供按需组合包，它还会把每个工作区包的清单读两遍。在一个空 home 的源码检出上，对第一个 Web 对话做的 CPU profile 显示，一次 6.5 秒的列表读取中，5.2 秒用于行的展示元信息，0.8 秒用于源码安装的查找。列表读取会阻塞 Host 事件循环，所以第一个 prompt 比之后的对话晚好几秒才到达模型。没有基准把第一个对话和之后的对话分开测量。
+DSH 启动后的第一次 skill 目录查询通常发生在第一个新对话里，它组成插件推荐的 `official-plugins` 条目时，读取的是 Plugin Manager 的完整列表。完整列表会同步读取每个列出组合包的清单与 patch，以及组合包及其每一行的 locale 文件与图标；在源码安装中，为了提供按需组合包，它还会把每个工作区包的清单读两遍。在一个空 home 的源码检出上，对第一个 Web 对话做的 CPU profile 显示，一次 6.5 秒的列表读取中，5.2 秒用于行的展示元信息，0.8 秒用于源码安装的查找。列表读取会阻塞 Host 事件循环，所以第一个 prompt 比之后的对话晚好几秒才到达模型。没有基准把第一个对话和之后的对话分开测量。
 
 ## 决定
 
 条目只依赖七个官方连接器的记录。插件推荐用连接器的包名调用 `listBundles({ names })` 组成条目，它只列出这些组合包，每条记录与完整列表中的记录相同，也不读取其他组合包的文件。Client 网关要求调用 Remote 方法时传入声明的参数个数，所以 Client 侧用 `listBundles({})` 取完整列表，进程内调用可以省略参数。组成好的条目一直保留，直到 `plugin-manager/changed` 将其丢弃。加载 skill 正文和获取插件页的清单都会读取完整列表。
 
-[首个请求基准](../../../../benchmarks/first-request/first-request.bench.ts)通过 SDK 在私有的空 home 中用随附的 `sdk` profile 启动构建后的 dsh，该 profile 挂载 skill 工具、操作卡片和插件推荐。它的 profile patch 禁用 DeepSeek 提供方，并插入一个[编译后的合成适配器](../../../../benchmarks/first-request/request-clock.ts)，对每个请求都回答该请求到达时的挂钟时间。`start()` 完成后，worker 依次运行四个新对话，并为每个对话记录从提交 prompt 到适配器收到第一个请求的时间。两个进程在同一台机器上读取 `performance.timeOrigin + performance.now()`。
+首个请求基准通过 SDK 在私有的空 home 中用随附的 `sdk` profile 启动构建后的 dsh，该 profile 挂载 skill 工具、操作卡片和插件推荐。它的 profile patch 禁用 DeepSeek 提供方，并插入一个编译后的合成适配器，对每个请求都回答该请求到达时的挂钟时间。`start()` 完成后，worker 依次运行四个新对话，并为每个对话记录从提交 prompt 到适配器收到第一个请求的时间。两个进程在同一台机器上读取 `performance.timeOrigin + performance.now()`。
 
 判定值是五个全新进程上的中位数，每个进程取第一个对话的延迟减去之后三个对话延迟的中位数。计时区间包括经由 JSON-RPC 的 prompt 路由、会话创建、第一次组成 skill 目录和请求准备；不包括 Loader 启动、提供方序列化和网络。这个差值只反映第一个对话独有的工作；每个请求都要付出的成本由[后端续接门禁](2026-09-06-backend-continuation-performance.zh.md)负责。worker 无法测量 DSH 子进程的 CPU 时间，所以报告标注 0.15 的存储等待占比。被测工作只产生一个字符串，因此这个用例没有内存端点。
 
