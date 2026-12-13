@@ -112,17 +112,13 @@ export function parseReadArgs(
  * @param selection - the plugin's selection of each call's files.
  */
 export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallFileSelection): void {
-  ctx.systemPrompt.section({
-    name: 'tool:read',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_READ'),
-    text: ({ scope }) => ctx.tools.get('read', scope) === undefined
-      ? ''
-      : 'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Results include line numbers. Use offset and limit to read a line range or continue a large file. Archive paths (foo.zip, foo.zip:dir) list archive members; foo.zip:dir/file reads one member as text. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded text; append ?outline=1 to a session log to read its turn outline instead of the transcript.',
-    retirement: 'The read tool is no longer available. Its guidance no longer applies.',
-  })
-
   ctx.tools.register(defineTool({
     name: 'read',
+    guidance: {
+      order: 'TOOL_READ',
+      text: 'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Results include line numbers. Use offset and limit to read a line range or continue a large file. Archive paths (foo.zip, foo.zip:dir) list archive members; foo.zip:dir/file reads one member as text. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded text; append ?outline=1 to a session log to read its turn outline instead of the transcript.',
+      retirement: 'The read tool is no longer available. Its guidance no longer applies.',
+    },
     description:
       'Read a UTF-8 text file and return line-numbered content. Archive paths (foo.zip, foo.zip:dir, foo.zip:dir/file) list the archive or read a member as text through a built-in multi-format engine. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded plaintext/JSONL through the same line-numbered window; a session log read with a ?outline=1 suffix (e.g. session.jsonl.zstd?outline=1) serves its turn outline instead of the transcript. Reads of a whole small UTF-8 file prefix the content with a hashline anchor header ([path#TAG]) — copy that tag verbatim into the edit tool\'s hashline sections so edits anchor on the exact content you saw. Lines longer than maxLineLength display truncated and are not registered as seen for edits; re-read them with a raised maxLineLength before editing.',
     parameters: {
