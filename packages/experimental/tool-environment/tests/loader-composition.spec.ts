@@ -139,7 +139,7 @@ async function boot(): Promise<Booted> {
     '- name: cordis:attachments', '  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`,
     '- name: cordis:fs-local', '  config:', `    cwd: ${JSON.stringify(local)}`,
     '- name: cordis:working-directory', '  config:', `    defaultDirectory: ${JSON.stringify(local)}`,
-    '- name: cordis:tool-fs',
+    '- name: cordis:tool-fs', '  config:', '    applyPatch: true',
     '- name: cordis:subprocess', '- name: cordis:sandbox',
     '- name: cordis:sandbox-policy', '  config:', '    mode: danger-full-access',
     '- name: cordis:environment',

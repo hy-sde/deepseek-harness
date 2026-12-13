@@ -13,27 +13,22 @@ import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import { sessionAgent } from './session-fixture.ts'
 import { OMP_NATIVE_ENV, nativeFamilyOf, resolveOmpNativeBinary, sqliteSuffixOf } from '../src/read-native.ts'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 const testToolSignal = new AbortController().signal
 
 let dir: string
+let agent: object
 let ctx: Context
-let fiber: Awaited<ReturnType<Context['plugin']>>
-const session = {
-  header: {},
-  append: () => {},
-  inject: () => {},
-  inheritedEventCount: 0 as never,
-  get seq(): number { return 0 },
-  snapshotEvents: () => [],
-}
+let fiber: Awaited<ReturnType<Context['plugin']>> | undefined
 
 let callCounter = 0
 function call(name: string, args: unknown) {
@@ -42,7 +37,7 @@ function call(name: string, args: unknown) {
     callId: ToolCallId(`call-${++callCounter}`),
     name,
     arguments: args,
-    agent: { session, ctx: { fiber: { assertActive: () => {} } } } as never,
+    agent: agent as never,
   })
 }
 
@@ -58,21 +53,30 @@ async function read(pathArg: string): Promise<ReadValue> {
   return (result as { value: ReadValue }).value
 }
 
+/** Temp directories a case created; two cases read the resolver without one. */
+const createdDirs: string[] = []
 afterEach(async () => {
-  await fiber.dispose()
-  await rm(dir, { recursive: true, force: true })
+  // Two cases read the resolver without a Context, so the hook releases only what a case created.
+  await fiber?.dispose()
+  fiber = undefined
+  for (const path of createdDirs.splice(0)) await rm(path, { recursive: true, force: true })
 })
 
 async function setup() {
   dir = await mkdtemp(join(tmpdir(), 'dsh-tool-fs-native-'))
+  createdDirs.push(dir)
+  agent = { ...sessionAgent(dir), ctx: { fiber: { assertActive: () => {} } } }
   ctx = new Context()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(WorkingDirectory, { defaultDirectory: dir })
   await ctx.plugin(LocalFileSystem, { cwd: dir })
   await ctx.plugin(FsPolicy)
   fiber = await ctx.plugin(ToolFs)
+  // The native registry selects its root after the plugin fibers settle, so the fixture waits for the lookup.
+  await vi.waitFor(() => { if (ctx?.tools.get('read') === undefined) { console.error('DBG', ctx?.tools.getAll().map(x => x.name).join(','), String(ctx?.tools.get('read'))) ; throw new Error('read is not registered yet') } })
 }
 
 // Sidecar fixtures live under native/dsh-omp-native/fixtures (repo-relative).

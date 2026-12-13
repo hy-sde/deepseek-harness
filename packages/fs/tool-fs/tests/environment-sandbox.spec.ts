@@ -174,7 +174,8 @@ async function setup(options: {
   await context.plugin(options.mode === undefined || options.unconfined === true ? RefusingFs : ConfiningRefusingFs)
   await context.plugin(FsPolicy)
   if (options.approval === true) await context.plugin(ApprovalService)
-  await context.plugin(ToolFs)
+  // The shipped `tool-fs` rows enable `applyPatch` explicitly; this fixture names the same choice.
+  await context.plugin(ToolFs, { applyPatch: true })
   await context.plugin(FakeEnvironments, registryConfig)
   const fake = context.get('environments') as FakeEnvironments
   // The fake answers runs and capabilities itself, so the registration only names the environment.

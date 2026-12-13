@@ -65,7 +65,8 @@ async function setup(options: {
   await ctx.plugin(options.confining === true ? ConfiningRefusingFs : RefusingFs)
   await ctx.plugin(FsPolicy)
   if (options.approval === true) await ctx.plugin(ApprovalService)
-  await ctx.plugin(ToolFs)
+  // The shipped `tool-fs` rows enable `applyPatch` explicitly; this fixture names the same choice.
+  await ctx.plugin(ToolFs, { applyPatch: true })
   if (options.environments !== false) await mountEnvironment(ctx)
   return ctx
 }

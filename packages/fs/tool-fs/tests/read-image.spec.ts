@@ -140,7 +140,8 @@ async function setup(options: SetupOptions = {}) {
       { provider: 'visual', id: 'legacy-model', name: 'Legacy' },
     ], options.resolvedModels))
   }
-  await ctx.plugin(ToolFs, options.toolFs ?? {})
+  // The shipped `tool-fs` rows enable `applyPatch` explicitly; a fixture overrides it when it says so.
+  await ctx.plugin(ToolFs, { applyPatch: true, ...options.toolFs })
   return ctx
 }
 
@@ -932,7 +933,7 @@ describe('image admission failures', () => {
 
 describe('registration surface', () => {
   it('registers only read_image without text guidance', async () => {
-    const ctx = await setup({ toolFs: { read: false, write: false, edit: false } })
+    const ctx = await setup({ toolFs: { read: false, write: false, edit: false, applyPatch: false } })
     try {
       expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(['read_image'])
       expect(ctx.tools.get('read_image')?.environment).toBe('bound')
@@ -989,7 +990,7 @@ describe('registration surface', () => {
     await ctx.plugin(LocalFileSystem, { cwd: dir })
     await ctx.plugin(FsPolicy)
     const attachmentsFiber = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-    const toolFsFiber = await ctx.plugin(ToolFs)
+    const toolFsFiber = await ctx.plugin(ToolFs, { applyPatch: true })
     const names = () => ctx.tools.getAll().map(schema => schema.name).sort()
     expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_image', 'write'])
 

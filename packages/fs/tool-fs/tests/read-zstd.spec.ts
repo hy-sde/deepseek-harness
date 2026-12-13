@@ -7,11 +7,12 @@
  * name carries `?` and exists on disk wins.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { FileSystem, FsError, FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
@@ -94,9 +95,12 @@ async function setup() {
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(WorkingDirectory)
   await ctx.plugin(ByteFs)
   await ctx.plugin(ToolFs)
+  // The native registry selects its root after the plugin fibers settle, so the fixture waits for the lookup.
+  await vi.waitFor(() => { if (ctx.tools.get('read') === undefined) throw new Error('read is not registered yet') })
   const fs = ctx.fs as ByteFs
   return { ctx, fs }
 }
