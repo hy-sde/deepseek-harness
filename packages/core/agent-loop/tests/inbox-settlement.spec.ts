@@ -133,9 +133,9 @@ describe('inbox settlement over the loop', () => {
     const events = agent.session.snapshotEvents()
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(events.some(event => event.type === 'step/start')).toBe(false)
-    // A listener that throws records the member it kept and still returns the
-    // claim, including the member it spliced out of the batch before throwing.
-    expect(events.flatMap(event => event.type === 'user/message' ? [event.data.id] : [])).toEqual([kept.id])
+    // A listener that throws leaves the claim in the inbox and records nothing,
+    // so the whole batch, including the member it spliced out, still returns.
+    expect(events.some(event => event.type === 'user/message')).toBe(false)
     expect(agent.inbox.nextTurn).toEqual([omitted, kept])
   })
 

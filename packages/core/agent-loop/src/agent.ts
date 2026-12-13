@@ -319,16 +319,19 @@ export class ReactLoopAgent implements Agent {
       return { ...decision, assembly, selection, toolStep }
     } catch (error: unknown) {
       const aborted = this.phase.kind === 'running' && this.phase.abort.signal.aborted
-      for (const message of claimed) {
-        try {
-          this.session.append('user/message', message, { surfaceOp: 'append' })
-        } catch (appendError: unknown) {
-          this.dispatch.emit('agent/error', { turn: position.turn, step: position.step, error: appendError })
+      // One answer per path: an aborted turn records the claim and keeps it out of
+      // the inbox; a failed turn leaves the claim in the inbox and records nothing,
+      // so neither can run a prompt twice.
+      if (aborted) {
+        for (const message of claimed) {
+          try {
+            this.session.append('user/message', message, { surfaceOp: 'append' })
+          } catch (appendError: unknown) {
+            this.dispatch.emit('agent/error', { turn: position.turn, step: position.step, error: appendError })
+          }
         }
+        if (claimed.length > 0) this.inbox.markClaimRecordedByAbort()
       }
-      // An aborted turn keeps the claimed prompt as the log's record, so ending it
-      // must not queue the same prompt again.
-      if (aborted && claimed.length > 0) this.inbox.markClaimRecordedByAbort()
       throw error
     }
   }
