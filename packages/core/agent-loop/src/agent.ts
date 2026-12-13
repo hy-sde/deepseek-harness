@@ -318,18 +318,13 @@ export class ReactLoopAgent implements Agent {
       if (decision.kind === 'reject') return decision
       return { ...decision, assembly, selection, toolStep }
     } catch (error: unknown) {
-      const recorded: UserMessage[] = []
       for (const message of claimed) {
         try {
           this.session.append('user/message', message, { surfaceOp: 'append' })
-          recorded.push(message)
         } catch (appendError: unknown) {
           this.dispatch.emit('agent/error', { turn: position.turn, step: position.step, error: appendError })
         }
       }
-      // The log now holds these prompts, so the turn ending must not queue them
-      // again; a message whose append failed still returns to the queue.
-      this.inbox.markClaimPersisted(recorded)
       throw error
     }
   }

@@ -43,9 +43,7 @@ async function harness(adapter = new MockAdapter([textResponse('done')])) {
 }
 
 describe('inbox settlement over the loop', () => {
-  // Fork behaviour: a claim the failed pre-step appended stays in the log and is
-  // not returned to the inbox, so the stopped prompt is recorded exactly once.
-  it('keeps a stopped claim in the log instead of returning it to the inbox', async () => {
+  it('keeps a claim recoverable when Stop interrupts pre-step', async () => {
     const { ctx, agent } = await harness()
     const claimed = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
@@ -63,9 +61,7 @@ describe('inbox settlement over the loop', () => {
     agent.cancel({ kind: 'user' }, { keepInbox: true })
     release.resolve(undefined)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([])
-    expect(agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : []))
-      .toEqual([stopped.id])
+    expect(agent.inbox.nextTurn).toEqual([stopped])
   })
 
   it('discards the claim when Stop clears the queue during pre-step', async () => {
@@ -118,7 +114,7 @@ describe('inbox settlement over the loop', () => {
     expect(agent.session.snapshotEvents().some(event => event.type === 'agent/inbox/spliced')).toBe(false)
   })
 
-  it('returns what the pre-step listener removed from the batch and records what it kept', async () => {
+  it('returns the entire claim without another wake when pre-step throws after filtering', async () => {
     const { ctx, agent } = await harness()
     const omitted = message('omitted')
     const kept = message('kept')
@@ -133,12 +129,8 @@ describe('inbox settlement over the loop', () => {
     const events = agent.session.snapshotEvents()
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(events.some(event => event.type === 'step/start')).toBe(false)
-    // The listener spliced `omitted` out of the batch before throwing, so only
-    // `kept` was appended; the message that never reached the log still returns.
-    expect(events.flatMap(event => event.type === 'user/message'
-      ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
-      : [])).toEqual(['kept'])
-    expect(agent.inbox.nextTurn).toEqual([omitted])
+    expect(events.some(event => event.type === 'user/message')).toBe(false)
+    expect(agent.inbox.nextTurn).toEqual([omitted, kept])
   })
 
   it('settles the claim at step start even if request preparation fails', async () => {
@@ -153,7 +145,7 @@ describe('inbox settlement over the loop', () => {
     expect(agent.inbox.nextTurn).toEqual([])
   })
 
-  it('records each prompt a failing pre-step claimed so it runs once after the fix', async () => {
+  it('returns a prompt on every failure so it runs once the cause is fixed', async () => {
     const adapter = new MockAdapter([textResponse('first'), textResponse('second'), textResponse('third')])
     const { ctx, agent } = await harness(adapter)
     let broken = true
@@ -164,21 +156,19 @@ describe('inbox settlement over the loop', () => {
     const stuck = message('stuck')
     const queued = message('while broken')
     const last = message('after fix')
-    const admitted = () => agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : [])
     agent.followup(stuck)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([])
-    expect(admitted()).toEqual([stuck.id])
+    expect(agent.inbox.nextTurn).toEqual([stuck])
 
     agent.followup(queued)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([])
-    expect(admitted()).toEqual([stuck.id, queued.id])
+    expect(agent.inbox.nextTurn).toEqual([stuck, queued])
 
     broken = false
     agent.followup(last)
     await agent.whenIdle()
-    expect(admitted()).toEqual([stuck.id, queued.id, last.id])
+    const admitted = agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : [])
+    expect(admitted).toEqual([stuck.id, queued.id, last.id])
     expect(agent.inbox.nextTurn).toEqual([])
   })
 
@@ -190,9 +180,9 @@ describe('inbox settlement over the loop', () => {
     const original = agent.session.append.bind(agent.session)
     let armed = false
     vi.spyOn(agent.session, 'append').mockImplementation((type, ...rest) => {
-      // Both the record of the claim and the return it would otherwise earn fail.
-      const returns = type === 'agent/inbox/spliced' && (rest[0] as { inserted: unknown[] }).inserted.length > 0
-      if (armed && (type === 'user/message' || returns)) throw new Error('append unavailable')
+      if (armed && type === 'agent/inbox/spliced' && (rest[0] as { inserted: unknown[] }).inserted.length > 0) {
+        throw new Error('append unavailable')
+      }
       return (original as (...args: unknown[]) => never)(type, ...rest)
     })
 
@@ -201,10 +191,7 @@ describe('inbox settlement over the loop', () => {
     armed = true
     await agent.whenIdle()
     expect(agent.inbox.nextTurn).toEqual([])
-    expect(errors).toEqual([
-      expect.objectContaining({ message: 'append unavailable' }),
-      expect.objectContaining({ message: 'append unavailable' }),
-    ])
+    expect(errors).toEqual([expect.objectContaining({ message: 'append unavailable' })])
     const ending = agent.session.snapshotEvents().find(event => event.type === 'turn/end')
     expect(ending?.data.reason.kind).toBe('error')
     expect(JSON.stringify(ending?.data.reason)).toContain('pre-step failed')
