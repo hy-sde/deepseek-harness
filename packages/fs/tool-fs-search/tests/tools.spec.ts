@@ -1,3 +1,4 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /**
  * Consumer-surface tests for the search tools over a FAKE subprocess service
  * and a FAKE spill backend, exercised through `executeToolFixture()` so nothing
@@ -10,7 +11,7 @@
  * Real-`rg` behavior is pinned separately in integration.spec.ts.
  */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { projectToolSchema, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'

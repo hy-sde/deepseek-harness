@@ -1,6 +1,7 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /** Real SDK negotiation, subscription, and cancellation through the connection supervisor. */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { projectToolSchema, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { z } from '@deepseek-ai/zod'
 
