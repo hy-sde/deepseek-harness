@@ -644,8 +644,8 @@
       "@deepseek-ai/dsh-mcp-manager/types": [
         "./packages/mcp/mcp-manager/src/types.ts"
       ],
-      "@deepseek-ai/dsh-tool-cordis/host": [
-        "./packages/extensions/tool-cordis/src/host.ts"
+      "@deepseek-ai/dsh-tool-subagent-control/list-agents": [
+        "./packages/subagent/tool-subagent-control/src/list-agents.ts"
       ],
       "@deepseek-ai/dsh-client-ui-slots": [
         "./packages/client/ui-slots/lib/types"

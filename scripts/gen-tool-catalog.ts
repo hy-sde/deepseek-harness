@@ -15,7 +15,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type OfficeKit from '@deepseek-ai/dsh-office-kit'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { type Session, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, type Session, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionPersistence from '@deepseek-ai/dsh-session-persistence'
 import type { SessionHandle, SessionHandleReadResult, SessionPersistenceCreateOptions } from '@deepseek-ai/dsh-session-persistence'
@@ -143,7 +143,7 @@ class CatalogWorkflowEngine extends WorkflowEngine {
 /** Schema collection needs the persistence service but must never access stored Sessions. */
 class CatalogSessionPersistence extends SessionPersistence {
   create = (header: SessionHeader, options?: SessionPersistenceCreateOptions): Promise<SessionHandle> =>
-    Promise.resolve(new CatalogSessionHandle(header, options?.inheritedEventCount ?? 0))
+    Promise.resolve(new CatalogSessionHandle(header, options?.inheritedEventCount ?? SessionLogOffset(0)))
   open = unavailableCatalogPersistence
   flush = unavailableCatalogPersistence
   stat = unavailableCatalogPersistence
@@ -159,7 +159,7 @@ class CatalogSessionHandle implements SessionHandle {
   readonly access = 'write' as const
   private events: SessionEvent[] = []
 
-  constructor(readonly header: SessionHeader, readonly inheritedEventCount: number) {
+  constructor(readonly header: SessionHeader, readonly inheritedEventCount: SessionLogOffset) {
     this.id = header.id
   }
 

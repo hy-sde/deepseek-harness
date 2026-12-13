@@ -47,6 +47,8 @@ Global model selection API over the LLM registry and the configured Agent defaul
 @Remote catalog(): Promise<ModelCatalog>
 ```
 
+Types: [ModelCatalog](session.zh.md)
+
 Source: [`packages/api/settings-controller/src/models.ts`](../../packages/api/settings-controller/src/models.ts)
 
 <a id="ctxsettings--settingsforms"></a>

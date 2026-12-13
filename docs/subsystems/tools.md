@@ -735,66 +735,6 @@ The full presentation field docs live in [`packages/core/tools/src/presentation.
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxenvironmentoption--environmentoptionservice"></a>
-
-### `ctx.environmentOption` — `EnvironmentOptionService`
-
-Serves the New Session execution-environment option. The environments and the Session's selection come from `ctx.toolEnvironments`, whose `set()` validates the environment and its directory and appends the Session's `workspace-root/change`; the directory menu reads the environment through EnvironmentFiles.
-
-```ts cordis-catalog
-/**
- * Read what the option shows for one Session: the execution environments its tool calls can run on, its current
- * selection, and the directory its directory menu starts at. A Host without the tool-environment service answers no
- * environments, which leaves the option hidden.
- * @param session - Session whose tool execution the option describes.
- * @param signal - request cancellation.
- * @returns the environments, the selection, and the Session's local directory.
- * @throws RemoteError `environmentOption/unavailable` when the Host runs no working-directory service.
- */
-@Remote // oxlint-disable-next-line typescript/require-await -- async keeps a refused or cancelled request a rejection, as Remote callers expect async state(session: Session, signal: AbortSignal): Promise<EnvironmentState>
-
-/**
- * List one directory of an execution environment, as the browser dialog lists it.
- * @param handle - environment handle from {@link EnvironmentState.hosts}.
- * @param path - absolute directory to list.
- * @param signal - aborts the read.
- * @returns the canonical directory, its breadcrumb ancestry, and its direct subdirectories in name order.
- * @throws RemoteError `environmentOption/unknown-host` when no environment has the handle,
- *   `environmentOption/not-a-directory` when the path is missing or is not a directory, or
- *   `environmentOption/unavailable` when the environment cannot be reached or the Host runs no environment registry.
- */
-@Remote async listDirectories(handle: string, path: string, signal: AbortSignal): Promise<EnvironmentListing>
-
-/**
- * Record the execution environment and directory one Session's following tool calls run in. The Session's local
- * directory does not move: relative tool paths resolve against `cwd` in that environment instead.
- * @param session - Session whose tool calls move.
- * @param handle - environment handle from {@link EnvironmentState.hosts}.
- * @param cwd - absolute directory in that environment.
- * @param signal - request cancellation.
- * @returns the committed selection, with the canonical directory the environment reported.
- * @throws RemoteError `environmentOption/unknown-host` when no environment has the handle,
- *   `environmentOption/refused` when the Host refuses the selection, such as for a Session that has used the worktree
- *   plugin, or `environmentOption/unavailable` when the environment could not check the directory or the Host runs no
- *   tool-environment service.
- */
-@Remote async setSelection(session: Session, handle: string, cwd: string, signal: AbortSignal): Promise<EnvironmentSelection>
-
-/**
- * Record that one Session's following tool calls run on the local machine, which keeps the Session's local directory.
- * A Session already on the local machine records nothing.
- * @param session - Session whose tool calls return to the local machine.
- * @param signal - request cancellation.
- * @throws RemoteError `environmentOption/refused` when the Host refuses the change, such as for a Session that has
- *   used the worktree plugin, or `environmentOption/unavailable` when the Host runs no tool-environment service.
- */
-@Remote async clearSelection(session: Session, signal: AbortSignal): Promise<void>
-```
-
-Types: [Session](session.md)
-
-Source: `packages/experimental/client-ui-environment/src/index.ts`
-
 <a id="ctxtoolenvironments--toolenvironmentservice"></a>
 
 ### `ctx.toolEnvironments` — `ToolEnvironmentService`

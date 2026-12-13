@@ -50,11 +50,6 @@
       isolate:
         http: im
 
-    # The plugin page of this bundle: create bots by scanning or from
-    # credentials, edit their access and agent, check and remove them.
-    - id: im-connector-ui
-      name: '@deepseek-ai/dsh-client-ui-im-connector'
-
     # Platforms: Feishu / Lark applications created by scanning, and QQ bots
     # bound by scanning. Each runs no adapter until a bot of it exists. The
     # connector and both platforms share the IM `http` isolation, so their
