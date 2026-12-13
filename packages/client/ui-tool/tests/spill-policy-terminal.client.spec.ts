@@ -22,6 +22,7 @@ import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { describe, expect, it } from 'vitest'
 import { isSpilledShellCall, terminalCardModel } from '../src/client/tool/models/terminal-card-model.ts'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const spillReference = {
   locator: brandString<SpillLocator>('/spill/shell.txt'),
@@ -46,6 +47,7 @@ const shellArgs = { command: 'fixture-output', description: 'Return shell output
 async function executeShell(text: string, nested: boolean, name = 'bash', maxInlineTokens = 256) {
   const ctx = new Context()
   try {
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)

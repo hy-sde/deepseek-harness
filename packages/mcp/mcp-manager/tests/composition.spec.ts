@@ -9,6 +9,7 @@ import Hmr from '@deepseek-ai/dsh-hmr'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { managerProfile } from './profile-fixture.ts'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const { MockClient, MockTransport } = vi.hoisted(() => {
   class MockTransport {
@@ -49,6 +50,7 @@ vi.mock('@deepseek-ai/mcp-client/stdio', () => ({
 
 async function registry(): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)

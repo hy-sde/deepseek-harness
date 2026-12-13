@@ -20,6 +20,7 @@ import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import { zstdTargetOf } from '../src/read-zstd.ts'
 import { compressZstdFrame } from '@deepseek-ai/dsh-zstd-frame'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const testToolSignal = new AbortController().signal
 const ENCODER = new TextEncoder()
@@ -92,6 +93,7 @@ class ByteFs extends FileSystem {
 async function setup() {
   const ctx = new Context()
   await ctx.plugin(SystemPrompt)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(WorkingDirectory)
