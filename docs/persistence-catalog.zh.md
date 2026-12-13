@@ -4742,7 +4742,7 @@ SHA-256: `18dc21f12bbac8ade8377e6fbb54179e20c3d955d73fba3244c57fb6bf001df0`
 
 <a id="persistence-type-sha256-5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphprojection"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphprojection"></a>
 
 <a id="persistence-type-sessiongraphprojection"></a>
 
@@ -4750,7 +4750,7 @@ SHA-256: `18dc21f12bbac8ade8377e6fbb54179e20c3d955d73fba3244c57fb6bf001df0`
 
 SHA-256: `5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0`
 
-来源：[`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/graph-projection/src/types.ts)
+来源：[`packages/graph/graph-projection/lib/types/types.d.ts:29`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4766,7 +4766,7 @@ SHA-256: `5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0`
 
 <a id="persistence-type-sha256-7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkentry"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkentry"></a>
 
 <a id="persistence-type-sessiongraphworkentry"></a>
 
@@ -4774,7 +4774,7 @@ SHA-256: `5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0`
 
 SHA-256: `7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7`
 
-来源：[`packages/graph/graph-projection/src/types.ts:25`](../packages/graph/graph-projection/src/types.ts)
+来源：[`packages/graph/graph-projection/lib/types/types.d.ts:15`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4794,7 +4794,7 @@ SHA-256: `fb77fe1e788fd7b6335560a8b0e5bf264a6b4ece318d7e88b1c1e495a2bdfd01`
 
 <a id="persistence-type-sha256-156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkstatus"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkstatus"></a>
 
 <a id="persistence-type-sessiongraphworkstatus"></a>
 
@@ -4802,7 +4802,7 @@ SHA-256: `fb77fe1e788fd7b6335560a8b0e5bf264a6b4ece318d7e88b1c1e495a2bdfd01`
 
 SHA-256: `156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58`
 
-来源：[`packages/graph/graph-projection/src/types.ts:16`](../packages/graph/graph-projection/src/types.ts)
+来源：[`packages/graph/graph-projection/lib/types/types.d.ts:13`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 以下类型之一：
 
@@ -6616,7 +6616,7 @@ SHA-256: `693f4952fb5565da96c06bace8924b098ac2fbc915fde0ff8019701183abc057`
 
 SHA-256: `d6ef5e94d2494ba08a7abef6a0d6dc6c0b3aae756b83d713f30c4d8fd90593c1`
 
-来源：[`packages/graph/graph-projection/src/types.ts:102`](../packages/graph/graph-projection/src/types.ts)
+来源：[`packages/graph/graph-projection/lib/types/types.d.ts:88`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -6739,7 +6739,7 @@ SHA-256: `17d1afb770d9941936130996da00dc86782cfef731d8d6526162c301256a4ac3`
 
 SHA-256: `2974e643cf25df760e9d69198ec1c83d6a965d517d8d4185ceced2033875f1bd`
 
-来源：[`packages/graph/graph-projection/src/types.ts:49`](../packages/graph/graph-projection/src/types.ts)
+来源：[`packages/graph/graph-projection/lib/types/types.d.ts:38`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

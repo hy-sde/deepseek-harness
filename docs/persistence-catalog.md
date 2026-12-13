@@ -4740,7 +4740,7 @@ Sources: [`packages/schedule/schedule/src/types.ts:206`](../packages/schedule/sc
 
 <a id="persistence-type-sha256-5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphprojection"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphprojection"></a>
 
 <a id="persistence-type-sessiongraphprojection"></a>
 
@@ -4748,7 +4748,7 @@ Sources: [`packages/schedule/schedule/src/types.ts:206`](../packages/schedule/sc
 
 SHA-256: `5c0dac174567cac36142ff9596db8e9d0c188770649a700b0bf9c039c413bbc0`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:29`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4764,7 +4764,7 @@ Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/g
 
 <a id="persistence-type-sha256-7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkentry"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkentry"></a>
 
 <a id="persistence-type-sessiongraphworkentry"></a>
 
@@ -4772,7 +4772,7 @@ Sources: [`packages/graph/graph-projection/src/types.ts:40`](../packages/graph/g
 
 SHA-256: `7af44dcb72f46385fd62892a7869e996f4677a89497d2cdd2f239348c88efcd7`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:25`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:15`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4792,7 +4792,7 @@ Array of [`SessionGraphWorkEntry`](#persistence-type-sha256-7af44dcb72f46385fd62
 
 <a id="persistence-type-sha256-156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58"></a>
 
-<a id="persistence-type-packagesgraphgraph-projectionsrctypestssessiongraphworkstatus"></a>
+<a id="persistence-type-packagesgraphgraph-projectionlibtypestypesdtssessiongraphworkstatus"></a>
 
 <a id="persistence-type-sessiongraphworkstatus"></a>
 
@@ -4800,7 +4800,7 @@ Array of [`SessionGraphWorkEntry`](#persistence-type-sha256-7af44dcb72f46385fd62
 
 SHA-256: `156819f1866bf97e13777ce9bf3abc2eeb8a22f1754c55bd29b2b78f35e09a58`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:16`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:13`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 One of:
 
@@ -6614,7 +6614,7 @@ Sources: [`packages/llm/llm/src/types.ts:168`](../packages/llm/llm/src/types.ts)
 
 SHA-256: `d6ef5e94d2494ba08a7abef6a0d6dc6c0b3aae756b83d713f30c4d8fd90593c1`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:102`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:88`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6737,7 +6737,7 @@ Sources: [`packages/core/session/src/types.ts:419`](../packages/core/session/src
 
 SHA-256: `2974e643cf25df760e9d69198ec1c83d6a965d517d8d4185ceced2033875f1bd`
 
-Sources: [`packages/graph/graph-projection/src/types.ts:49`](../packages/graph/graph-projection/src/types.ts)
+Sources: [`packages/graph/graph-projection/lib/types/types.d.ts:38`](../packages/graph/graph-projection/lib/types/types.d.ts)
 
 | Property | Presence | Type |
 |---|---|---|
