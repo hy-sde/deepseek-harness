@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-api-gateway",
   "description": "Typert Remote Host dispatcher and Client API endpoint",
-  "version": "0.2.3-alpha.2",
+  "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
   },
@@ -65,9 +65,10 @@
   "dependencies": {
     "@deepseek-ai/dsh-deque": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
+    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
+    "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "ws": "8.22.0",
-    "@deepseek-ai/dsh-typert-protocol": "workspace:*"
+    "ws": "8.22.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

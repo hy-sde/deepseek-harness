@@ -8,23 +8,14 @@
     "src"
   ],
   "references": [
-    {
-      "path": "../../../vendor/cosmokit"
-    },
-    {
-      "path": "../../../vendor/cordis"
-    },
-    {
-      "path": "../../../vendor/schemastery"
-    },
-    {
-      "path": "../../fs/fs"
-    },
-    {
-      "path": "../../util/home-paths"
-    },
-    {
-      "path": "../skill"
-    }
+    { "path": "../../../vendor/cosmokit" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../fs/fs" },
+    { "path": "../../util/home-paths" },
+    { "path": "../skill" },
+    { "path": "../../fs/fs-local" },
+    { "path": "../../fs/fs-env" },
+    { "path": "../../experimental/environment" }
   ]
 }
