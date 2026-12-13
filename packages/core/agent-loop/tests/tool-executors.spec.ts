@@ -173,7 +173,7 @@ it('dispatches through the root selected at dispatch, which runs only entries th
   expect(results[1]?.message.content).toEqual([{ type: 'text', text: 'shared' }])
 })
 
-it('fails a step whose selected root is unavailable before admitting model-visible input', async () => {
+it('fails a step whose selected root is unavailable after recording the claimed input', async () => {
   const adapter = new MockAdapter([textResponse('unused')])
   const ctx = await setup(adapter)
   const key = { preset: 'unloaded' }
@@ -184,7 +184,11 @@ it('fails a step whose selected root is unavailable before admitting model-visib
   expect(() => ToolStep.capture(ctx.tools, agent)).toThrow(expect.objectContaining({ code: 'TOOL_REGISTRY_UNAVAILABLE' }) as Error)
   await run(ctx, agent)
   expect(adapter.requests).toEqual([])
-  expect(agent.session.snapshotEvents().filter(event => ['request/header', 'system/message', 'user/message'].includes(event.type))).toEqual([])
+  // The loop persists the claimed input in preStep before it resolves the tool
+  // step, so a failed pre-step keeps the prompt in the session instead of
+  // dropping it. No request header and no system prompt are recorded.
+  expect(agent.session.snapshotEvents().filter(event => ['request/header', 'system/message'].includes(event.type))).toEqual([])
+  expect(agent.session.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(1)
   expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')?.data).toMatchObject({
     reason: { kind: 'error', error: { message: expect.stringContaining('selected tool registry is unavailable') as string } },
   })
