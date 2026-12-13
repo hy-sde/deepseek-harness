@@ -5,7 +5,7 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
+import { agentEvents, type Agent, type ModelSelection } from '@deepseek-ai/dsh-agent'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import TurndownService from 'turndown'
@@ -87,7 +87,7 @@ function searchProvider(result: WebSearchResult, isAvailable = available): WebSe
  */
 function agentOnRoute(id: string, route?: string): Agent {
   const requestContext = () => route === undefined ? undefined : { provider: route, model: 'test' }
-  return { id: brandString<SessionId>(id), session: { requestContext } } as Agent
+  return { id: brandString<SessionId>(id), session: { requestContext }, model: { current: requestContext } } as Agent
 }
 
 /** Mount the real registry, seam, and tool-web; return an executor helper. */
@@ -111,6 +111,9 @@ async function mountTools(opts: {
   const fiber = await ctx.plugin(ToolWeb, opts.config ?? {})
   const agent = agentOnRoute('tool-web', opts.route)
   await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
+  // tool-web shows each Web tool to an Agent only after its readiness check answers,
+  // which runs on creation. A stub that is never announced stays hidden.
+  await agentEvents(ctx, agent).serial('agent/created', { source: 'startup' })
   let counter = 0
   const call = (name: string, args: unknown) => executeInStep(ctx, agent, { signal: testToolSignal, callId: brandString<ToolCallId>(`call-${++counter}`), name, arguments: args })
   return { ctx, agent, fiber, call }
@@ -1257,6 +1260,7 @@ describe('searchMaxResults is plugin config', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {})
     await expect(ctx.plugin(ToolWeb, { searchMaxResults: value }))
       .rejects.toThrow(/tool-web: searchMaxResults must be a positive integer/)
@@ -1360,6 +1364,7 @@ describe('searchMaxQueries is plugin config', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {})
     await expect(ctx.plugin(ToolWeb, { searchMaxQueries: value }))
       .rejects.toThrow(/tool-web: searchMaxQueries must be a positive integer/)
@@ -1390,6 +1395,7 @@ describe('tool-call timeout budget is plugin config', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {})
     await expect(ctx.plugin(ToolWeb, config))
       .rejects.toThrow(new RegExp(`tool-web: ${key} must be a positive integer`))
@@ -1424,6 +1430,7 @@ describe('fetchMaxOutputChars is plugin config', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {})
     await expect(ctx.plugin(ToolWeb, { fetchMaxOutputChars: value }))
       .rejects.toThrow(/tool-web: fetchMaxOutputChars must be a positive integer/)
@@ -1547,6 +1554,7 @@ describe('web tool admission per model step', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {
       ...setup.searchProvider === undefined ? {} : { searchProvider: setup.searchProvider },
       ...setup.fetchProvider === undefined ? {} : { fetchProvider: setup.fetchProvider },
