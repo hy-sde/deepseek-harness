@@ -4,7 +4,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import {
   SettingsFormModel, settingsNumberField,
   type SettingsFieldSpec, type SettingsFieldState, type SettingsFormActions, type SettingsFormScope, type SettingsFormShell,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+} from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** Host-owned delegation defaults and live capacity. */
 export interface SubagentLimitsSettings {

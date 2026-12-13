@@ -1,7 +1,6 @@
-import { clientBundle } from '../tsdown.client.ts'
+import { staticLinked } from '../tsdown.client.ts'
 
-// The Host entry is hand-written JavaScript, so tsc emits nothing for it under lib/types.
-export default clientBundle(
+export default staticLinked(
   import.meta.dirname,
-  ['src/index.js'],
+  ['lib/types/index.js'],
 )

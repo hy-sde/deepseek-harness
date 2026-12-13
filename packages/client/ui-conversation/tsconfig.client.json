@@ -55,9 +55,6 @@
       "path": "../ui-renderer"
     },
     {
-      "path": "../ui-responsive"
-    },
-    {
       "path": "../ui-session"
     },
     {
@@ -65,9 +62,6 @@
     },
     {
       "path": "../../core/session"
-    },
-    {
-      "path": "../../core/session-store"
     },
     {
       "path": "../../interaction/commands"

@@ -4,7 +4,7 @@ import { createIFrameScriptRealmFactory } from './iframe.ts'
 
 /** Provider plugin identity. */
 export const name = 'script-realm-iframe'
-/** Factory registry supplied by the script-realm plugin. */
+/** Provider registry supplied by the kernel Client plugin. */
 export const inject = ['scriptRealms']
 
 /**

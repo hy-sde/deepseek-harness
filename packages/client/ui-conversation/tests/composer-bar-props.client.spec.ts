@@ -3,7 +3,7 @@ import { Html } from '@effect/ui/html'
 import { Schema } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerBarInjected, ComposerBarProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { SlotCore, type ChildrenDecl, type PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { SlotCore, type ChildrenDecl, type PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Native root frame that renders the composer bar seat it declares. */
 const RootFrame = Html.component({

@@ -6,7 +6,7 @@ import type {
   SearchBlockLabels,
   TerminalBlockLabels,
   WebBlockLabels,
-} from '../src/client/index.ts'
+} from '../src/index.ts'
 
 export const markdownLabels: MarkdownLabels = {
   code: { copyLabel: '复制', copiedLabel: '复制成功' },

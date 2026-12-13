@@ -15,20 +15,20 @@
   en: 5ee429751fcbeb4f
   zh: 981a37018b6cae3a
 /deepseek-ai-dsh-client-ui-chat/reference-previews:
-  en: dfc85501134da211
-  zh: 99b48f2921aa7966
+  en: 1df01a015c533b6a
+  zh: 200c16c8d264b546
 /deepseek-ai-dsh-client-ui-chat/hidden-chat-rows:
-  en: 9f31cb0c3cf9ab1e
-  zh: d2379babf8db788e
+  en: 8ca277dc7fed699f
+  zh: 167478dba50f3904
 /deepseek-ai-dsh-client-ui-chat/command-and-failure-rows:
   en: 46d7500962a8bb8b
   zh: 709f29cae742d604
 /deepseek-ai-dsh-client-ui-chat/inherited-history-divider:
-  en: c46ffb5dce84c081
-  zh: 2e4b9022c28b8812
+  en: a191f90e9a64f6fe
+  zh: 8e91b8660f9baa18
 /deepseek-ai-dsh-client-ui-chat/turn-token-usage:
-  en: b36906686f3aefa7
-  zh: 087741aa57c8988a
+  en: d363057b5c0b2571
+  zh: 0f6fe864d9673576
 /deepseek-ai-dsh-client-ui-chat/completed-turn-footer:
   en: 382821ca3ffa60dd
   zh: 9840ffa07c13082a
@@ -36,11 +36,11 @@
   en: 7cc6692b879aa500
   zh: e924733c88b526c9
 /deepseek-ai-dsh-client-ui-chat/grouped-rendering:
-  en: 974bc92d216b3e2c
-  zh: 1f406e181c6fc7b3
+  en: 40000f5c6e6f6025
+  zh: 2879f3cb4d83ae32
 /deepseek-ai-dsh-client-ui-chat/scroll-ownership:
-  en: f4e408299ba61fa6
-  zh: a314d01ddf1cfffb
+  en: 06c6adbef24ab1ad
+  zh: 0f1c63f0a7ce8c4b
 /deepseek-ai-dsh-client-ui-chat/model-experience:
   en: c17b4dd43a61c569
   zh: f7414309810c3a08

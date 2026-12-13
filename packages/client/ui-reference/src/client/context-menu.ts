@@ -7,7 +7,7 @@ import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client
 import type { ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import { resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ReferenceKey } from './locales.ts'

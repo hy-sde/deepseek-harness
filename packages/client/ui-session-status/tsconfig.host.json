@@ -19,9 +19,6 @@
       "path": "../../core/session"
     },
     {
-      "path": "../../core/session-store"
-    },
-    {
       "path": "../../typert/protocol"
     },
     {

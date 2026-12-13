@@ -4,7 +4,7 @@ import {
   type DesktopFileDrag, type DesktopFileSource, type FileDragHandle, type FileDragRequestId,
 } from '@deepseek-ai/dsh-util-file-drag'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { FileDragSource, PreparedFileDrag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { FileDragSource, PreparedFileDrag } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** Application-local browser transfer owner, including detached source-node drag end. */
 export class FileTransfers {

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { DesktopChannelSource } from '../src/client/desktop-channel-source.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '../src/types.ts'
 
-const nightly: DesktopChannelState = { channel: 'nightly', unlocked: true, changing: false }
+const nightly: DesktopChannelState = { channel: 'nightly', packagedChannel: 'nightly', changing: false }
 const stable: DesktopChannelState = { ...nightly, channel: 'stable' }
 
 function fixture() {
@@ -11,7 +11,7 @@ function fixture() {
   let listener: (state: DesktopChannelState) => void = () => {}
   const unsubscribe = vi.fn()
   const select = vi.fn(() => set.promise)
-  const source = new DesktopChannelSource({ get: () => get.promise, set: select, unlockNightly: () => select(),
+  const source = new DesktopChannelSource({ get: () => get.promise, set: select,
     subscribe(next) { listener = next; return unsubscribe } })
   return { source, get, set, select, unsubscribe, emit: (state: DesktopChannelState) => { listener(state) } }
 }
@@ -122,20 +122,13 @@ it('does not let a late initial read overwrite an accepted selection', async () 
 })
 
 
-it('skips redundant healthy submits and unlocks from locked stable to nightly', async () => {
+it('does not submit or toast for the current healthy selection', async () => {
   const f = fixture()
-  const lockedStable: DesktopChannelState = { ...stable, unlocked: false }
-  f.get.resolve(lockedStable)
+  f.get.resolve(nightly)
   await f.get.promise
-  await f.source.select('stable')
-  expect(f.select).not.toHaveBeenCalled()
-  const unlocking = f.source.unlockNightly()
-  expect(f.select).toHaveBeenCalledExactlyOnceWith()
-  f.set.resolve({ kind: 'applied', state: nightly })
-  await unlocking
   await f.source.select('nightly')
-  expect(f.select).toHaveBeenCalledOnce()
-  expect(f.source.store.getSnapshot().state).toEqual(nightly)
+  expect(f.select).not.toHaveBeenCalled()
+  expect(f.source.store.getSnapshot()).toEqual({ state: nightly, failed: false })
   f.source.dispose()
 })
 

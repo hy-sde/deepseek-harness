@@ -14,9 +14,25 @@ function declarations(selector: string): string[] {
 
 describe('SkillRow.module.css summary line', () => {
   it('uses the shared ToolCall secondary font-size axis', () => {
-    expect(declarations('.summary')).toEqual(expect.arrayContaining([
-      'font-size: var(--dsh-content-font-size-secondary, 13px)',
-      'line-height: calc(24px + var(--dsh-content-font-delta, 0px))',
+    for (const selector of ['.title', '.summary']) {
+      expect(declarations(selector)).toEqual(expect.arrayContaining([
+        'font-size: var(--dsh-content-font-size-secondary, 13px)',
+        'line-height: calc(24px + var(--dsh-content-font-delta, 0px))',
+      ]))
+    }
+  })
+
+  it('scales the collapsed row and business glyph with the global font delta', () => {
+    expect(declarations('.row')).toEqual(expect.arrayContaining([
+      'height: calc(24px + var(--dsh-content-font-delta, 0px))',
+    ]))
+    expect(declarations('.leading')).toEqual(expect.arrayContaining([
+      'width: calc(16px + var(--dsh-content-font-delta, 0px))',
+      'height: calc(16px + var(--dsh-content-font-delta, 0px))',
+    ]))
+    expect(declarations('.leading svg')).toEqual(expect.arrayContaining([
+      'width: calc(14px + var(--dsh-content-font-delta, 0px))',
+      'height: calc(14px + var(--dsh-content-font-delta, 0px))',
     ]))
   })
 })

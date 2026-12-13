@@ -1,15 +1,10 @@
 /**
- * Shared browser platform modules. Shell seeding and client bundle externals
- * consume these lists so their module identities cannot drift.
+ * Shared browser platform modules. Seeding, bundling externals, and Vite
+ * aliases consume this list so their module identities cannot drift.
  * @module @deepseek-ai/dsh-client-web/src/platform
  */
 
-/**
- * Module specifiers every dynamic Client bundle requires from the module table without declaring them: the shell
- * seeds Cordis, Zod, and the `staticLinked` client-store; the `immediately` row `@deepseek-ai/dsh-client-ui-react`
- * provides React, React DOM, and TanStack Virtual from its own bundle; and each other workspace package in the list
- * is a dynamic Client package with `immediately: true` that registers through its own Client row.
- */
+/** The module specifiers the shell shares into the frozen module table. */
 export const PLATFORM_MODULES = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/zod',
@@ -31,5 +26,5 @@ export const STATIC_MODULE_MANIFEST_EXPORT = '__$dsh_client_module_manifest'
 export const PRELOADED_CLIENT_EXTERNALS = [
 ] as const
 
-/** One platform module specifier. */
+/** One platform module specifier (a seed-table key). */
 export type PlatformModule = (typeof PLATFORM_MODULES)[number]
