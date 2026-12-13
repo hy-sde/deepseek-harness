@@ -7,7 +7,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createSyntheticSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { FsTargetKey } from '@deepseek-ai/dsh-fs'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
@@ -36,7 +36,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`tool-edit-hashline-${callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createSyntheticSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = {
     id,
     options: {},

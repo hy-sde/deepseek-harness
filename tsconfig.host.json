@@ -152,7 +152,6 @@
     "apps/web/tests/default-workspace.e2e.ts",
     "apps/web/tests/new-session-refused.e2e.ts",
     "apps/web/tests/workspace-recency.e2e.ts",
-    "apps/web/tests/sidechat-session-panel.e2e.ts",
     "apps/web/tests/session-drag-scroll.e2e.ts",
     "apps/web/tests/session-unarchive.e2e.ts",
     "apps/web/tests/session-archive-active.e2e.ts",
@@ -227,7 +226,6 @@
     "apps/web/tests/produced-file-mentions.e2e.ts",
     "apps/web/tests/context-menus.e2e.ts",
     "apps/web/tests/subagent-conversation.e2e.ts",
-    "apps/web/tests/sidechat.e2e.ts",
     "apps/web/tests/subagent-fork-divider.e2e.ts",
     "apps/web/tests/subagent-summary.e2e.ts",
     "apps/web/tests/subagent-result-notice.e2e.ts",
@@ -297,7 +295,6 @@
     "apps/web/tests/code-preview.e2e.ts",
     "apps/web/tests/new-file-preview-settings.e2e.ts",
     "apps/web/tests/chat-preset.snapshot.ts",
-    "apps/web/tests/sidechat-branch-reminder.snapshot.ts",
     "apps/web/tests/connectors-import.e2e.ts",
     "apps/web/tests/layout-widths.e2e.ts"
   ],

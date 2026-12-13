@@ -9,7 +9,7 @@
  * @module @deepseek-ai/dsh-agent-spine-demo
  */
 
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
 import Timer from '@deepseek-ai/cordis-plugin-timer'
 import z from '@deepseek-ai/schemastery'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
@@ -106,10 +106,10 @@ export interface Config {
   includeHarnessIdentity?: SystemPromptConfig['includeHarnessIdentity']
   /** Whether model history includes dynamic runtime-context snapshots (default true). */
   includeRuntimeContext?: SystemPromptConfig['includeRuntimeContext']
-  /** The deployment persona prefix (see dsh-system-prompt's `Config`). */
-  personaPrefix?: SystemPromptConfig['personaPrefix']
-  /** The deployment persona suffix (see dsh-system-prompt's `Config`). */
-  personaSuffix?: SystemPromptConfig['personaSuffix']
+  /** The deployment persona prefix; a plain string resolves to the same volatile value (see dsh-system-prompt's `Config`). */
+  personaPrefix?: string | SystemPromptConfig['personaPrefix']
+  /** The deployment persona suffix; a plain string resolves to the same volatile value (see dsh-system-prompt's `Config`). */
+  personaSuffix?: string | SystemPromptConfig['personaSuffix']
   /** The explicit model-facing tool order (see dsh-system-prompt's `Config`). */
   toolOrder?: SystemPromptConfig['toolOrder']
   /** Unused since executors mount as plugins; kept for config compat. */
@@ -246,6 +246,11 @@ export function pickSpineConfig(config: Omit<Config, 'agents'>): Omit<Config, 'a
  * and core registries first, then extension plugins that wrap request/tool
  * seams, then the loop that drives them.
  */
+/** The current string of a persona field the owner declares volatile. */
+function personaValue(field: string | Volatile<string> | undefined): string {
+  return typeof field === 'string' ? field : field?.get() ?? ''
+}
+
 export function apply(ctx: Context, config: Config): void {
   const nestedDshHome = config.skills?.filesystem?.dshHome
   if (config.dshHome !== undefined && nestedDshHome !== undefined
@@ -263,8 +268,8 @@ export function apply(ctx: Context, config: Config): void {
     includeHarnessIdentity: config.includeHarnessIdentity ?? true,
     includeRuntimeContext: config.includeRuntimeContext ?? true,
     // The owner declares both persona fields volatile; the mounted config takes the current string.
-    personaPrefix: config.personaPrefix?.get() ?? '',
-    personaSuffix: config.personaSuffix?.get() ?? '',
+    personaPrefix: personaValue(config.personaPrefix),
+    personaSuffix: personaValue(config.personaSuffix),
     ...config.toolOrder !== undefined ? { toolOrder: config.toolOrder } : {},
   })
   ctx.plugin(ToolRuntime, config.tools ?? {})
