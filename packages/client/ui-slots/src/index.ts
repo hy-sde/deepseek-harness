@@ -19,7 +19,7 @@ import type { Atom } from 'effect/reactivity'
 import type {
   BoundActions, HandleOf, PropsStore, StoreDecl,
 } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable, KeyedStandardSource } from './renderer.ts'
+import type { HostObservable, KeyedStandardSource, RootStandardSourceContribution } from './renderer.ts'
 
 export * from './store.ts'
 export * from './renderer.ts'
@@ -593,6 +593,9 @@ export interface PropsRenderFactories {
 
 /** Bare fixed and keyed observables are accepted only in apply/injection machinery. */
 export type Sources = Record<string, HostObservable<unknown>>
+
+/** Observable handle and root-source contribution contracts consumers name through this package. */
+export type { HostObservable, RootStandardSourceContribution }
 export type KeyedSources = Record<string, KeyedStandardSource>
 export type StandardPropsOf<K extends keyof SlotMap & string> = ScopeStandardProps<ScopeOf<K>>
 /** Resolve a contextual source for this dispatch's standard kit and owner context. */

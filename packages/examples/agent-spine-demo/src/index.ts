@@ -13,16 +13,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import Timer from '@deepseek-ai/cordis-plugin-timer'
 import z from '@deepseek-ai/schemastery'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionTitleService, { type Config as SessionTitleConfig } from '@deepseek-ai/dsh-session-title'
 import SystemPrompt, { type Config as SystemPromptConfig } from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 /** The tool registry no longer takes a config (executors mount instead); kept for demo config compat. */
 type ToolsConfig = {
   /** Removed. Mount a native, PTC, or catalog tool executor plugin instead of configuring the registry. */
   mode?: never
-  /** Moved to the PTC tool executor configuration (`dsh-tool-executor-ptc`). */
+  /** Moved to the PTC tool executor configuration (`dsh-tool-registry-ptc`). */
   maxParallelSubCalls?: never
 }
 import SkillRegistry, { type Config as SkillRegistryConfig } from '@deepseek-ai/dsh-skill'

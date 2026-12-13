@@ -3,28 +3,37 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/slots.md
 /web-client-slots:
-  en: c0aa2a0ebbd5a0ef
-  zh: 836e5746a4c12a97
+  en: 9589b6e70cc22263
+  zh: a175dac9961a2eed
 /web-client-slots/declaration-and-lifecycle:
   en: 1782c444728dc1a0
   zh: 4f6e095efa48cea9
 /web-client-slots/cardinality-and-scope:
-  en: 7acac5fa3717ea78
-  zh: e3592529c37160c6
+  en: c2b775f534172e1f
+  zh: c321b9bb92fa85f7
+/web-client-slots/cardinality-and-scope/which-package-supplies-the-rendered-content:
+  en: 8232218c69f4a360
+  zh: abb56963f98507cb
+/web-client-slots/cardinality-and-scope/list-item-roots:
+  en: 04eb09f7ec2b8a97
+  zh: 693a1509f932d2ed
 /web-client-slots/cardinality-and-scope/hoc-layers:
-  en: ff4904c118f273bf
-  zh: 08b65bf61eec0e51
+  en: a17a676a492749a7
+  zh: 459f2d731ff8e697
 /web-client-slots/component-inputs:
-  en: 0c28d19e58d1c5f2
-  zh: b1bbbc206a9361b0
+  en: 63a63c919050e3d1
+  zh: 86e7d325b1c98388
+/web-client-slots/framework-provided-hooks:
+  en: f153e36a57b38697
+  zh: 6c405c79a1f25939
 /web-client-slots/framework-provided-data:
-  en: f4a98c7707142caa
-  zh: a68b50ce010ace56
+  en: c948feaf2953f40b
+  zh: 91041e08a6af59bd
 /web-client-slots/developer-provided-injection:
   en: cc1c8ab2fa62ec57
   zh: 345a8376e17144f1
 /web-client-slots/conversation-hierarchy:
-  en: 1dcc85b70bb78e24
+  en: 6b111252355f0633
   zh: a657745aabeda59d
 /web-client-slots/extension-rules:
   en: be090b396587ccd6

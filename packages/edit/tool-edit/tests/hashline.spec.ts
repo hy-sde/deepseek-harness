@@ -4,16 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { FsTargetKey } from '@deepseek-ai/dsh-fs'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import { computeFileHash, getSessionSnapshotStore, InMemorySnapshotStore, Patch, type PatchSection } from '@deepseek-ai/dsh-hashline'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import * as ToolEdit from '@deepseek-ai/dsh-tool-edit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -35,7 +36,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`tool-edit-hashline-${callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = Session.create(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = {
     id,
     options: {},
@@ -73,6 +74,7 @@ async function setup(config: ToolEdit.Config = {}, options: { lsp?: unknown } = 
   contexts.push(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
@@ -236,6 +238,7 @@ describe('tool-edit (hashline) × tool-fs read × fs-observation-policy', () => 
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
@@ -316,6 +319,7 @@ describe('tool-edit (hashline mode) × edit-result seen-line registration', () =
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
@@ -405,6 +409,7 @@ describe('tool-edit (hashline mode) × carried seen lines across outside changes
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
@@ -526,6 +531,7 @@ describe('tool-edit (hashline mode) × default seen-line enforcement', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
@@ -704,6 +710,7 @@ describe('tool-edit (hashline mode) × column-cut wide lines (upstream #15649)',
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
@@ -877,6 +884,7 @@ describe('tool-edit (hashline mode) × carried read seen lines', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, { defaultDirectory: root })

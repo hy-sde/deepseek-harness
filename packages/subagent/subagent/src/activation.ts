@@ -2,6 +2,7 @@
  * @module @deepseek-ai/dsh-subagent/activation
  */
 
+import { foldConsumedWork } from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import type { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -162,7 +163,7 @@ export function captureLocalResult(activation: LocalActivation): SubagentResult 
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const events = activation.handle.agent.session.snapshotEvents(activation.outputStart)
   const output = finalAssistantOutput(events) ?? []
-  const stopReason = activation.failureAt === undefined ? epochStopReason(events) : 'error'
+  const stopReason = activation.failureAt === undefined ? epochStopReason(foldConsumedWork(events)) : 'error'
   const structured = activation.structured
   if (structured !== undefined) {
     const captured = structured.captured()

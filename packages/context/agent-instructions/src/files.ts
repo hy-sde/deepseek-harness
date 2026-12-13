@@ -33,6 +33,9 @@ export interface InstructionFile {
 }
 
 /** An instruction file whose UTF-8 content was read successfully. */
+/** The filesystem operations instruction discovery needs. */
+export type InstructionFileSystem = Pick<FileSystem, 'resolve' | 'stat' | 'streamText' | 'listDir'>
+
 export interface LoadedInstructionFile extends InstructionFile {
   content: string
   /** Provider freshness token when the file was loaded through `ctx.fs`. */
@@ -170,7 +173,7 @@ async function nodeStatFile(path: string, signal?: AbortSignal): Promise<StatFil
 
 async function fsStatFile(
   path: string,
-  fileSystem: FileSystem,
+  fileSystem: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<StatFileProbe> {
   // resolve() follows a final-component symlink to its target's stable identity;
@@ -194,13 +197,13 @@ async function fsStatFile(
 
 async function statFile(
   path: string,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<StatFileProbe> {
   return fileSystem === undefined ? nodeStatFile(path, signal) : fsStatFile(path, fileSystem, signal)
 }
 
-async function existsAsMarker(path: string, fileSystem?: FileSystem, signal?: AbortSignal): Promise<boolean> {
+async function existsAsMarker(path: string, fileSystem?: InstructionFileSystem, signal?: AbortSignal): Promise<boolean> {
   if (fileSystem !== undefined) {
     try {
       const target = await fileSystem.resolve(path, signalOptions(signal))
@@ -235,7 +238,7 @@ async function existsAsMarker(path: string, fileSystem?: FileSystem, signal?: Ab
 export async function findProjectRoot(
   cwd: string,
   markers: readonly string[],
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<string> {
   let current = resolve(cwd)
@@ -299,7 +302,7 @@ async function allExistingInstructionFiles(
   dir: string,
   root: string,
   instructionFileCandidates: readonly string[],
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<DiscoveredInstructionFile[]> {
   const found: DiscoveredInstructionFile[] = []
@@ -325,7 +328,10 @@ async function allExistingInstructionFiles(
 
 async function discoverInstructionFiles(
   options: DiscoverOptions,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
+  // Project scopes are read through the execution environment's filesystem when the
+  // caller has one; user-global scopes always stay on the Host filesystem they name.
+  projectFileSystem: InstructionFileSystem | undefined = fileSystem,
 ): Promise<DiscoveredInstructionFile[]> {
   const config = resolveDiscoveryConfig(options)
   const files: DiscoveredInstructionFile[] = []
@@ -358,15 +364,15 @@ async function discoverInstructionFiles(
 
   const cwd = resolve(options.cwd)
   const projectRoot = options.projectRoot
-    ?? await findProjectRoot(cwd, config.projectRootMarkers, fileSystem, options.signal)
+    ?? await findProjectRoot(cwd, config.projectRootMarkers, projectFileSystem, options.signal)
   for (const dir of ancestorChain(projectRoot, cwd)) {
     for (const candidates of [config.instructionFileCandidates, config.localInstructionFileCandidates]) {
-      for (const file of await allExistingInstructionFiles(dir, projectRoot, candidates, fileSystem, options.signal)) {
+      for (const file of await allExistingInstructionFiles(dir, projectRoot, candidates, projectFileSystem, options.signal)) {
         addFile(file)
       }
     }
     if (config.inheritForeignRules) {
-      for (const file of await discoverForeignRuleFiles(dir, projectRoot, fileSystem, options.signal)) {
+      for (const file of await discoverForeignRuleFiles(dir, projectRoot, projectFileSystem, options.signal)) {
         addFile(file)
       }
     }
@@ -395,7 +401,7 @@ async function* nodeTextChunks(path: string, signal?: AbortSignal): AsyncIterabl
 async function readBounded(
   file: { absolutePath: string; target?: FsTarget; size?: number },
   maxSourceBytes: number,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   // TODO(total-instruction-read-bound): enforce an aggregate source budget
@@ -463,7 +469,7 @@ export function dedupInstructionFilesByCandidateGroup(files: LoadedInstructionFi
  */
 export async function loadBaselineInstructions(
   options: LoadOptions,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
 ): Promise<RenderedAgentInstructions | undefined> {
   return (await loadBaselineInstructionSet(options, fileSystem))?.rendered
 }
@@ -476,12 +482,13 @@ export async function loadBaselineInstructions(
  */
 export async function loadBaselineInstructionSet(
   options: LoadOptions,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
+  projectFileSystem: InstructionFileSystem | undefined = fileSystem,
 ): Promise<RenderedInstructionSet | undefined> {
   const config = resolveConfig(options)
   if (config.maxBytes <= 0 || !Number.isFinite(config.maxBytes)) return undefined
   if (config.maxSourceBytes <= 0 || !Number.isFinite(config.maxSourceBytes)) return undefined
-  const discovered = await discoverInstructionFiles(options, fileSystem)
+  const discovered = await discoverInstructionFiles(options, fileSystem, projectFileSystem)
   const loaded: LoadedInstructionFile[] = []
   for (const file of discovered) {
     const raw = await readBounded(file, config.maxSourceBytes, fileSystem, options.signal)
@@ -562,7 +569,7 @@ export async function probeScopeInstruction(
   scope: string,
   projectRoot: string,
   resolved: ResolvedConfig,
-  fileSystem: FileSystem,
+  fileSystem: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<ScopeInstructionProbe> {
   const candidate = scopeInstructionFile(scope, projectRoot, resolved)
@@ -599,7 +606,7 @@ export async function probeScopeInstruction(
 export async function readScopeInstruction(
   file: ProbedInstructionFile,
   maxSourceBytes: number,
-  fileSystem: FileSystem,
+  fileSystem: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<LoadedInstructionFile | undefined> {
   const raw = await readBounded(file, maxSourceBytes, fileSystem, signal)

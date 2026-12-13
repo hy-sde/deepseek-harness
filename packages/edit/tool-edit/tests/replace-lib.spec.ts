@@ -5,15 +5,16 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolEdit from '@deepseek-ai/dsh-tool-edit'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
@@ -27,7 +28,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`so-lib-e2e-${callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = Session.create(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = { id, options: {}, session, inbox: createInboxStub(), status: 'idle', ctx: scope.ctx,
     model: { current: () => undefined, select: () => {} },
     send: () => { }, followup: () => { }, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
@@ -43,6 +44,7 @@ async function setup() {
   roots.push(root)
   const ctx = new Context(); contexts.push(ctx)
   await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SessionProjectionRegistry); await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root }); await ctx.plugin(FsPolicy)
   await ctx.plugin(ToolEdit, {})

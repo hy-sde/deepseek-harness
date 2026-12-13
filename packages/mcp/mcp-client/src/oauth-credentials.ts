@@ -6,7 +6,7 @@ import type { CredentialKey, CredentialRecord } from '@deepseek-ai/dsh-credentia
 import { OAuthClientInformationFullSchema, OAuthClientInformationSchema, OAuthMetadataSchema, OAuthTokensSchema, OpenIdProviderMetadataSchema } from '@modelcontextprotocol/core'
 import { refreshAuthorization } from '@modelcontextprotocol/client'
 import type { AuthProvider, FetchLike, StoredOAuthClientInformation } from '@modelcontextprotocol/client'
-import z from 'zod'
+import z from '@deepseek-ai/zod'
 import { McpAuthorizationRequired, McpLocalError, oauthFailure } from './diagnostic.ts'
 import type { McpOAuthConfig } from './oauth-options.ts'
 import { OAuthSchema } from './oauth-options.ts'

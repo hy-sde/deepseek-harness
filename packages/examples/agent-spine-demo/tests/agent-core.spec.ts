@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { renderPrompt, TOOL_ORDER_REST } from '@deepseek-ai/dsh-system-prompt'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as agentCore from '../src/index.ts'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -168,7 +170,7 @@ describe('dsh-agent-spine-demo bundle', () => {
         maxTitleBytes: 80,
       },
     })
-    const session = ctx.sessions.create(SessionId('configured-title-limits'))
+    const session = await createLiveSession(ctx, { id: SessionId('configured-title-limits') })
     session.append('turn/start', {
       turn: 1,
     })
@@ -238,7 +240,7 @@ describe('dsh-agent-spine-demo bundle', () => {
     const ctx = await mount({ workspaceContext: false })
 
     expect(ctx.skills).toBeDefined()
-    expect(ctx.tools.schemas().map(tool => tool.name)).toContain('skill')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(tool => tool.name)).toContain('skill')
     expect(await ctx.skills.list()).toEqual([])
 
     await ctx.fiber.dispose()
@@ -627,7 +629,7 @@ describe('dsh-agent-spine-demo bundle', () => {
       toolJobs: { waitTimeoutMs: 7, maxWaitTimeoutMs: 11 },
     }, true)
 
-    const bash = ctx.tools.schemas().find(tool => tool.name === 'bash')
+    const bash = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(tool => tool.name === 'bash')
     expect(bash).toBeDefined()
     expect(Object.keys((bash!.parameters as { properties: Record<string, unknown> }).properties))
       .not.toContain('run_in_background')
@@ -658,7 +660,7 @@ describe('dsh-agent-spine-demo bundle', () => {
       toolJobs: false,
     }, true)
 
-    expect(ctx.tools.schemas().map(tool => tool.name)).toEqual(['bash'])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(tool => tool.name)).toEqual(['bash'])
     expect(ctx.get('skills')).toBeUndefined()
     expect(ctx.get('jobs')).toBeDefined()
 
@@ -676,7 +678,7 @@ describe('dsh-agent-spine-demo bundle', () => {
       toolJobs: false,
     }, true)
 
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toEqual([])
     ctx.systemPrompt.context({ name: 'policy', order: 0, text: 'hidden policy' })
     expect(renderPrompt(await ctx.systemPrompt.assemble()))
       .toBe('You are a helpful software engineer assistant.')

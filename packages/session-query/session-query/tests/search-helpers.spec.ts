@@ -3,13 +3,15 @@ import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage, type ToolCallId, createMessage, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import { CompactionId } from '@deepseek-ai/dsh-compaction'
-import SessionStore, {
+import {
   SESSION_FORMAT_VERSION,
   type SessionId,
   SessionSeq,
 } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import {
   buildSessionEventRecords,
@@ -52,30 +54,24 @@ describe('session-query semantic extraction', () => {
       { type: 'future-content', payload: 'hidden' } as never,
     ]
     const events: SessionEvent[] = [
-      {
-        type: 'user/message', seq: SessionSeq(0), time: 1, data: createUserMessage({
-          content: messageContent, source: { kind: 'user' },
-        }), surfaceOp: 'append',
-      },
-      {
-        type: 'assistant/message', seq: SessionSeq(1), time: 2, data: {
-          stream: [],
-          turn: 1, step: 1,
-          message: createMessage({
-            role: 'assistant',
-            content: messageContent,
-            source: {
-              kind: 'model',
-              ...{ provider: 'mock', model: 'mock' },
-            },
-          }),
-        }, surfaceOp: 'append',
-      },
-      {
-        type: 'user/message', seq: SessionSeq(2), time: 3, data: createUserMessage({
-          content: messageContent, source: { kind: 'test' },
-        }), surfaceOp: 'append',
-      },
+      { type: 'user/message', seq: SessionSeq(0), time: 1, data: createUserMessage({
+        content: messageContent, source: { kind: 'user' },
+      }), surfaceOp: 'append' },
+      { type: 'assistant/message', seq: SessionSeq(1), time: 2, data: {
+        stream: [],
+        turn: 1, step: 1,
+        message: createMessage({
+          role: 'assistant',
+          content: messageContent,
+          source: {
+            kind: 'model',
+            ...{ provider: 'mock', model: 'mock' },
+          },
+        }),
+      }, surfaceOp: 'append' },
+      { type: 'user/message', seq: SessionSeq(2), time: 3, data: createUserMessage({
+        content: messageContent, source: { kind: 'test' },
+      }), surfaceOp: 'append' },
       { type: 'tool/call', seq: SessionSeq(3), time: 5, data: { turn: 1, step: 1, callId, name: 'bash', arguments: '{"cmd":"pwd"}' } },
       {
         type: 'tool/result',
@@ -130,22 +126,6 @@ describe('session-query semantic extraction', () => {
     expect(extractSessionEventText(events[4]!)).toBe('failed\nOops\nE_OOPS')
     expect(extractSessionEventText(events[5]!)).toBe('')
     expect(extractSessionEventText(events[6]!)).toBe('in_progress\nship search')
-    expect(extractSessionEventText({
-      type: 'compaction/summary',
-      seq: SessionSeq(10),
-      time: 11,
-      data: {
-        compactionId: CompactionId('c-1'),
-        summary: [{ type: 'text', text: 'the user wanted search; we shipped it' }],
-        shadowedRange: { start: SessionSeq(0), end: SessionSeq(5) },
-        shadowedSeqs: [0, 1, 2, 3, 4, 5].map(SessionSeq),
-        shadowedTokenCount: 120,
-        provider: 'mock',
-        model: 'mock',
-        rawOutput: [],
-        llmStreamCall: true,
-      },
-    })).toBe('the user wanted search; we shipped it')
   })
 
   it('extracts meaningful turn outcomes and skips structural or unknown events', () => {
@@ -185,11 +165,9 @@ describe('session-query semantic extraction', () => {
 
 describe('session-query document and filter helpers', () => {
   const events: SessionEvent[] = [
-    {
-      type: 'user/message', seq: SessionSeq(0), time: 10, data: createUserMessage({
-        content: [{ type: 'text', text: 'Hello\n(AI)+' }], source: { kind: 'user' },
-      }), surfaceOp: 'append',
-    },
+    { type: 'user/message', seq: SessionSeq(0), time: 10, data: createUserMessage({
+      content: [{ type: 'text', text: 'Hello\n(AI)+' }], source: { kind: 'user' },
+    }), surfaceOp: 'append' },
     {
       type: 'assistant/attempt',
       seq: SessionSeq(1),
@@ -200,15 +178,13 @@ describe('session-query document and filter helpers', () => {
         stream: [{ type: 'text-chunks', time0: 11, index: 0, dt: [], texts: ['raw'] }],
       },
     },
-    {
-      type: 'user/message', seq: SessionSeq(2), time: 12, data:
-        createUserMessage({
-          content: [{ type: 'text', text: 'replacement' }],
-          source: { kind: 'test' },
-        }),
-      surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(0) },
-      sourceEventSeqs: [SessionSeq(0)],
-    },
+    { type: 'user/message', seq: SessionSeq(2), time: 12, data:
+      createUserMessage({
+        content: [{ type: 'text', text: 'replacement' }],
+        source: { kind: 'test' },
+      }),
+    surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(0) },
+    sourceEventSeqs: [SessionSeq(0)] },
     { type: 'turn/end', seq: SessionSeq(3), time: 13, data: { turn: 1, reason: { kind: 'interrupted' } } },
   ]
 
@@ -316,9 +292,10 @@ describe('session-query document and filter helpers', () => {
   it('exposes the scan path on the combined query service', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TestSessionQueryEngine)
-    const session = ctx.sessions.create(id)
+    const session = await createLiveSession(ctx, { id: id })
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'Alpha\n beta' }], source: { kind: 'user' },
     }), { surfaceOp: 'append' })
@@ -333,9 +310,10 @@ describe('session-query document and filter helpers', () => {
 it('registers exact and abstract search behavior under one ctx key', async () => {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   const fiber = await ctx.plugin(TestSessionQueryEngine)
-  const session = ctx.sessions.create(id)
+  const session = await createLiveSession(ctx, { id: id })
   await expect(ctx.sessionQuery.searchSessions({ query: 'AI' })).resolves.toEqual({ items: [] })
   await expect(ctx.sessionQuery.searchEvents({ sessionId: id, query: 'AI' }))
     .resolves.toEqual({ session: session.header, items: [] })

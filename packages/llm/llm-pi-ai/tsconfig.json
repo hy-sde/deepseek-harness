@@ -48,10 +48,10 @@
       "path": "../../../vendor/loader"
     },
     {
-      "path": "../../../vendor/pi-ai"
+      "path": "../../settings/settings"
     },
     {
-      "path": "../../settings/settings"
+      "path": "../../boot/app-boot"
     }
   ]
 }

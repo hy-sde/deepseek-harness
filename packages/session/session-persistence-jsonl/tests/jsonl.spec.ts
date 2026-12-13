@@ -22,7 +22,8 @@ import {
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const statRace = vi.hoisted(() => ({
   path: undefined as string | undefined,
@@ -42,14 +43,15 @@ const readdirFailure = vi.hoisted(() => ({
 }))
 
 /**
- * While active, every `readdir` and `stat` waits `delayMs`, records how many
- * such calls overlap, and fails with the error registered for its path.
+ * While active, every `readdir` and `stat` waits `delayMs`, records its path
+ * and how many such calls overlap, and fails with the error registered for its path.
  */
 const listingProbe = vi.hoisted(() => ({
   active: false,
   delayMs: 0,
   inFlight: 0,
   maxInFlight: 0,
+  paths: [] as string[],
   failures: new Map<string, Error>(),
 }))
 
@@ -77,6 +79,7 @@ const pausedRead = vi.hoisted(() => ({
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   const probeListingRead = async <T>(path: string, read: () => Promise<T>): Promise<T> => {
+    listingProbe.paths.push(path)
     listingProbe.inFlight += 1
     listingProbe.maxInFlight = Math.max(listingProbe.maxInFlight, listingProbe.inFlight)
     try {
@@ -370,6 +373,7 @@ runLiveWritePathContract('jsonl', LIVE_WRITE_BATCH_MAX_DELAY_MS, async () => {
     const ctx = new Context()
     liveContexts.push(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
     return ctx
   }
@@ -461,6 +465,10 @@ describe('JsonlSessionPersistence: format helpers', () => {
     ))
     expect(scan.meta).toEqual(full)
     expect(scan.inheritedEventCount).toBe(3)
+    const side: SessionHeader = { ...full, origin: 'side' }
+    expect(scanLog(Buffer.from(
+      `${[toHeaderLine(side, SessionLogOffset(3)), ...events].map(value => JSON.stringify(value)).join('\n')}\n`,
+    )).meta).toEqual(side)
   })
 
   it.each([
@@ -2908,6 +2916,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
     dirs.push(dir)
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none', ...config })
     return { ctx, root: dir }
   }
@@ -2916,7 +2925,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
     // A huge delay window with a 1-byte threshold: the byte threshold must
     // force a next-tick drain instead of waiting out the delay window.
     const { ctx } = await mountWith({ liveFlushMaxDelayMs: 60_000, liveFlushMaxBytes: 1 })
-    const session = ctx.sessions.create(SessionId('byte-threshold'))
+    const session = await createLiveSession(ctx, { id: SessionId('byte-threshold') })
     const handle = await ctx.sessionPersistence.create(session.header)
     vi.useFakeTimers()
     try {
@@ -2940,7 +2949,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
 
   it('waits out the delay window when under the byte threshold', async () => {
     const { ctx } = await mountWith({ liveFlushMaxDelayMs: 500, liveFlushMaxBytes: 1 << 20 })
-    const session = ctx.sessions.create(SessionId('delay-window'))
+    const session = await createLiveSession(ctx, { id: SessionId('delay-window') })
     const handle = await ctx.sessionPersistence.create(session.header)
     vi.useFakeTimers()
     try {
@@ -3005,6 +3014,7 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     listingProbe.delayMs = 0
     listingProbe.inFlight = 0
     listingProbe.maxInFlight = 0
+    listingProbe.paths.length = 0
     listingProbe.failures.clear()
     await listingCtx.fiber.dispose()
     await rm(listingRoot, { recursive: true, force: true })
@@ -3043,6 +3053,32 @@ describe('JsonlSessionPersistence listing concurrency', () => {
 
     expect(listingProbe.maxInFlight).toBe(2)
     for (const listing of listings) expect(listing.map(s => s.header.id).sort()).toEqual(expected)
+  })
+
+  it('reads the root, each project, and each Session directory once in a cold listing', async () => {
+    await seed('/work-a', ['once-a1', 'once-a2'])
+    await seed('/work-b', ['once-b1'])
+    const projects = await directoriesOf(listingRoot)
+    const sessions = (await Promise.all(projects.map(directoriesOf))).flat()
+    const directories = [listingRoot, ...projects, ...sessions]
+    const cold = new Context()
+    try {
+      await cold.plugin(JsonlSessionPersistence, { root: listingRoot, compression: 'none', listConcurrency: 2 })
+      listingProbe.active = true
+      expect((await cold.sessionPersistence.list()).map(s => s.header.id).sort()).toEqual(['once-a1', 'once-a2', 'once-b1'])
+      listingProbe.active = false
+    } finally {
+      await cold.fiber.dispose()
+    }
+    // Each directory is read exactly twice: one `stat` decides what it is, and one
+    // `readdir` lists it. The listing visits every directory once per pass, so a
+    // directory read three times would mean a traversal has been repeated.
+    const reads = new Map<string, number>()
+    for (const path of listingProbe.paths) {
+      if (directories.includes(path)) reads.set(path, (reads.get(path) ?? 0) + 1)
+    }
+    expect([...reads.keys()].sort()).toEqual([...directories].sort())
+    expect([...reads.values()]).toEqual(directories.map(() => 2))
   })
 
   it('reports the failure a sequential traversal would reach first', async () => {

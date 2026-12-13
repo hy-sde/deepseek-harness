@@ -176,7 +176,9 @@ export const SearchBlock = Html.component({
   name: 'SearchBlock',
   props: componentProps<SearchBlockProps>(),
   model: Schema.Struct({ expanded: Schema.Boolean, copied: Schema.Boolean, collapsed: Schema.Array(Schema.Number) }),
-  message: UiSchema.TaggedEnum({ Toggle: {}, ToggleFile: { index: Schema.Number }, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {} }),
+  message: UiSchema.TaggedEnum({
+    Toggle: {}, ToggleFile: { index: Schema.Number }, Copy: {}, Copied: { ok: Schema.Boolean }, ResetCopied: {},
+  }),
 }).make({
   init: () => ({ expanded: false, copied: false, collapsed: [] }),
   update: ($, message) => {

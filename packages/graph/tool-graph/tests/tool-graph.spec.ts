@@ -19,7 +19,8 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
-import { Session, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { createDetachedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createAgentGraphController } from '../src/controller.ts'
 import { registerAgentGraphTools, type ToolCallIdentity } from '../src/tools.ts'
@@ -545,7 +546,7 @@ describe('plugin composition', () => {
     ctx.provide('agentGraphController', fixture.controller)
     await ctx.plugin(toolGraphPackage, {})
     const sessionId = brandString<SessionId>(ROOT)
-    const session = Session.create(sessionId, [], {
+    const session = createDetachedSession(sessionId, [], {
       version: SESSION_FORMAT_VERSION,
       id: sessionId,
       createdAt: Date.now(),
@@ -575,7 +576,7 @@ describe('plugin composition', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(toolGraphPackage, {})
     const sessionId = brandString<SessionId>(ROOT)
-    const session = Session.create(sessionId, [], {
+    const session = createDetachedSession(sessionId, [], {
       version: SESSION_FORMAT_VERSION,
       id: sessionId,
       createdAt: Date.now(),
@@ -603,7 +604,7 @@ describe('plugin composition', () => {
     ctx.provide('agentGraphController', fixture.controller)
     await ctx.plugin(toolGraphPackage, {})
     const sessionId = brandString<SessionId>('session-other')
-    const session = Session.create(sessionId, [], {
+    const session = createDetachedSession(sessionId, [], {
       version: SESSION_FORMAT_VERSION,
       id: sessionId,
       createdAt: Date.now(),

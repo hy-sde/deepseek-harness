@@ -10,11 +10,11 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId, ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
-import { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tools'
+import { TOOL_ABORTED_BEFORE_DISPATCH, projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -25,7 +25,7 @@ import * as mock from './scripted-provider.ts'
 import type { Config as toolConfig } from '../src/index.ts'
 import * as tool from '../src/index.ts'
 import policyPackage from '@deepseek-ai/dsh-orchestration-policy'
-import { Session, type SessionId } from '@deepseek-ai/dsh-session'
+import { type SessionId } from '@deepseek-ai/dsh-session'
 import {
   callSubagent,
   disposeSetupProvider,
@@ -103,7 +103,7 @@ describe('dsh-tool-subagent', () => {
 
   it('exposes only task inputs without scheduling controls', async () => {
     const ctx = await setup({ provider: 'mock' })
-    const schema = ctx.tools.schemas().find(s => s.name === 'subagent')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')
     const props = (schema!.parameters as { properties?: Record<string, unknown> }).properties ?? {}
     expect(Object.keys(props).sort()).toEqual([
       'description',
@@ -121,7 +121,7 @@ describe('dsh-tool-subagent', () => {
       onStart: (request: SubagentStartRequest) => { seen = request },
     })
     try {
-      const schema = ctx.tools.schemas().find(s => s.name === 'subagent')
+      const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')
       const props = (schema!.parameters as { properties?: Record<string, unknown> }).properties ?? {}
       expect(props).toHaveProperty('workspace')
 
@@ -139,13 +139,13 @@ describe('dsh-tool-subagent', () => {
 
   it('classifies delegations as concurrency-safe', async () => {
     const ctx = await setup({ provider: 'mock' })
-    expect(new ToolExecutionPipeline(ctx).executionMode({
+    expect(new ToolExecutionPipeline(ctx, { get: (name, scope) => ctx.tools.get(name, scope) }).executionMode({
       signal: testToolSignal,
       callId: brandString<ToolCallId>('subagent-first'),
       name: 'subagent',
       arguments: { description: 'do work', prompt: 'Reply OK' },
     })).toEqual({ kind: 'parallel' })
-    expect(new ToolExecutionPipeline(ctx).executionMode({
+    expect(new ToolExecutionPipeline(ctx, { get: (name, scope) => ctx.tools.get(name, scope) }).executionMode({
       signal: testToolSignal,
       callId: brandString<ToolCallId>('subagent-second'),
       name: 'subagent',
@@ -187,7 +187,7 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(tool, { provider: 'spawn', toolName: 'subagent' })
     await ctx.plugin(tool, { provider: 'acp', toolName: 'subagent_acp' })
 
-    const names = ctx.tools.schemas().map(s => s.name).filter(n => n.startsWith('subagent')).sort()
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name).filter(n => n.startsWith('subagent')).sort()
     expect(names).toEqual(['subagent', 'subagent_acp'])
 
     const parent = (await ctx.agents.create({ sessionId: brandString<SessionId>('multi-provider-parent') })).agent
@@ -293,7 +293,7 @@ describe('dsh-tool-subagent', () => {
       provider: 'alpha',
       model: 'child-model',
     })
-    const schema = ctx.tools.schemas(modelSelectionSetupAgent(ctx)).find(entry => entry.name === 'subagent')!
+    const schema = ctx.tools.getAll(modelSelectionSetupAgent(ctx)).map(tool => projectToolSchema(tool, false)).find(entry => entry.name === 'subagent')!
     expect((schema.parameters as { properties: Record<string, { description: string }> }).properties['provider']!.description)
       .toContain('to run the subagent on the default model configured for this tool.')
     expect(seen?.agentOptions).toEqual({
@@ -359,7 +359,7 @@ describe('dsh-tool-subagent', () => {
     tool.apply(ctx, { maxDepth: 'provider-managed', provider: 'bare' })
     await new Promise(r => setTimeout(r, 10))
 
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(true)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(true)
     await callSubagent(ctx, { description: 'd', prompt: 'p' })
     expect(seen?.agentOptions).toBeUndefined()
   })
@@ -380,10 +380,10 @@ describe('dsh-tool-subagent', () => {
     // Direct apply (schema bypass): also covers the waiting-note's default
     // toolName fallback, which validated config pre-fills.
     tool.apply(ctx, { provider: 'mock' })
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(false)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(false)
     // Backend arrives (as a delayed sibling fiber would): the tool appears.
     await mock.mountScriptedProvider(ctx, { name: 'mock', reply: 'late but fine' })
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(true)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(true)
     const result = await callSubagent(ctx, { description: 'd', prompt: 'p' })
     expect(text(result)).toMatch(/^started subagent /)
   })
@@ -399,7 +399,7 @@ describe('dsh-tool-subagent', () => {
 
     const assembly = await ctx.systemPrompt.assemble()
     expect(assembly.sections.find(section => section.name === 'tool:subagent')?.text).toBe('')
-    expect(ctx.tools.schemas().some(schema => schema.name === 'subagent')).toBe(false)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(schema => schema.name === 'subagent')).toBe(false)
   })
 
   it('shares delegation guidance across visible tools as providers and plugin fibers change', async () => {
@@ -483,16 +483,16 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(SubagentRuntime)
     const backend = await mock.mountScriptedProvider(ctx, { name: 'mock' }) // fresh conversation (descriptor: false)
     await ctx.plugin(tool, { provider: 'mock' })
-    expect(ctx.tools.schemas().find(s => s.name === 'subagent')!.description).toContain('works in its own context')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!.description).toContain('works in its own context')
 
     // Backend unloads (HMR shape): the tool must not outlive its provider.
     await backend.dispose()
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(false)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(false)
 
     // Backend reloads with a DIFFERENT conversation-history descriptor: the wording is re-derived
     // from the fresh provider, not served stale from the first mount.
     await mock.mountScriptedProvider(ctx, { name: 'mock', inheritsParentContext: true })
-    expect(ctx.tools.schemas().find(s => s.name === 'subagent')!.description).toContain('inherits this conversation')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!.description).toContain('inherits this conversation')
   })
 
   it('the tool PLUGIN fiber owns its lifecycle listeners: disposal unmounts, and a disposed fiber never zombie-mounts', async () => {
@@ -513,15 +513,15 @@ describe('dsh-tool-subagent', () => {
       provider: 'continuable',
       maxDepth: 'provider-managed',
     })
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(true)
-    const session = Session.create(brandString<SessionId>('tool-subagent-disposal'))
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(true)
+    const session = createDetachedSession(brandString<SessionId>('tool-subagent-disposal'))
     const initial = await ctx.systemPrompt.assemble({ session })
     expect(initial.sections.some(s => s.name === 'tool:subagent')).toBe(true)
     for (const message of admittedMessages(initial)) {
       session.append('system/message', { turn: 1, step: 1, message }, { surfaceOp: 'append' })
     }
     await mounted.dispose()
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(false)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(false)
     const retirement = await ctx.systemPrompt.assemble({ session })
     expect(admittedMessages(retirement).flatMap(message => message.source.sections ?? []))
       .toContainEqual(expect.objectContaining({ name: 'tool:subagent', state: 'retired' }))
@@ -536,7 +536,7 @@ describe('dsh-tool-subagent', () => {
     const waiting = await ctx.plugin(tool, { provider: 'later', toolName: 'subagent_later' })
     await waiting.dispose()
     await mock.mountScriptedProvider(ctx, { name: 'later' })
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent_later')).toBe(false)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent_later')).toBe(false)
   })
 
   it('ignores lifecycle events for OTHER providers', async () => {
@@ -548,15 +548,15 @@ describe('dsh-tool-subagent', () => {
     // An unrelated provider registering (added-event with another name) and
     // unregistering (removed-event with another name) must not touch the tool.
     const other = await mock.mountScriptedProvider(ctx, { name: 'other', inheritsParentContext: true })
-    expect(ctx.tools.schemas().filter(s => s.name === 'subagent')).toHaveLength(1)
-    expect(ctx.tools.schemas().find(s => s.name === 'subagent')!.description).toContain('works in its own context')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).filter(s => s.name === 'subagent')).toHaveLength(1)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!.description).toContain('works in its own context')
     await other.dispose()
-    expect(ctx.tools.schemas().some(s => s.name === 'subagent')).toBe(true)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(true)
   })
 
   it('derives spawn-shaped wording from a fresh-conversation provider (default mock)', async () => {
     const ctx = await setup({ provider: 'mock' })
-    const schema = ctx.tools.schemas().find(s => s.name === 'subagent')!
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!
     expect(schema.description).toContain('works in its own context')
     const props = (schema.parameters as { properties: Record<string, { description: string }> }).properties
     expect(props['prompt']!.description).toContain('include everything it needs')
@@ -567,7 +567,7 @@ describe('dsh-tool-subagent', () => {
       provider: 'mock',
       toolName: 'subagent',
     }, { inheritsParentContext: true })
-    const schema = ctx.tools.schemas().find(s => s.name === 'subagent')!
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!
     expect(schema.description).toContain('inherits this conversation')
     expect(schema.description).not.toContain('does not see this conversation')
     expect(schema.description).not.toContain('Inspect options with `list_subagent_models`')
@@ -614,7 +614,7 @@ describe('dsh-tool-subagent', () => {
       booted = false
     }
     // Either it never booted, or it booted but registered no tool.
-    const present = ctx.get('tools')?.schemas().some(s => s.name === 'subagent') ?? false
+    const present = (ctx.get('tools')?.getAll() ?? []).map(definition => projectToolSchema(definition, true)).some(s => s.name === 'subagent')
     expect(booted && present).toBe(false)
   })
 
@@ -778,7 +778,7 @@ describe('dsh-tool-subagent local activation', () => {
 
   it('classifies local activations concurrency-safe', async () => {
     const { ctx } = await continuableSetup()
-    expect(new ToolExecutionPipeline(ctx).executionMode({
+    expect(new ToolExecutionPipeline(ctx, { get: (name, scope) => ctx.tools.get(name, scope) }).executionMode({
       signal: testToolSignal,
       callId: brandString<ToolCallId>('subagent-continuable'),
       name: 'subagent',
@@ -788,7 +788,7 @@ describe('dsh-tool-subagent local activation', () => {
 
   it('starts a local activation and returns only its name in the tool receipt', async () => {
     const { ctx, parent } = await continuableSetup()
-    const schema = ctx.tools.schemas().find(s => s.name === 'subagent')!
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(s => s.name === 'subagent')!
     // Continuable delegation has no Task, so the schema promises no collection.
     expect(schema.description).not.toContain('job_output')
     expect(schema.description).not.toContain('job_kill')

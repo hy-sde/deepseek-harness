@@ -1,7 +1,8 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /** Real SDK negotiation, subscription, and cancellation through the connection supervisor. */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { z } from '@deepseek-ai/zod'
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -77,7 +78,7 @@ describe('modern MCP connections', () => {
       contents: [{ uri: 'memo://readme', text: 'memo' }],
     }))
     const ctx = await connect(server)
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toEqual([])
   })
 
   it('keeps shared resource tools for a configured server without resource capability', async () => {
@@ -86,7 +87,7 @@ describe('modern MCP connections', () => {
       content: [{ type: 'text', text: 'pong' }],
     }))
     const ctx = await connect(server, { resources: true })
-    const names = ctx.tools.schemas().map(tool => tool.name)
+    const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(tool => tool.name)
     expect(names.toSorted()).toEqual([
       'list_mcp_resource_templates', 'list_mcp_resources', 'mcp__fixture__ping', 'read_mcp_resource',
     ])
@@ -110,7 +111,7 @@ describe('modern MCP connections', () => {
     })
     expect(read.isError).toBe(true)
     if (read.isError) expect(read.error.message).toContain('Method not found')
-    expect(ctx.tools.schemas().map(tool => tool.name)).toEqual(names)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(tool => tool.name)).toEqual(names)
     const ping = await executeToolFixture(ctx, {
       name: 'mcp__fixture__ping', arguments: {},
       callId: brandString<ToolCallId>('ping-after-resource-errors'), signal: new AbortController().signal,

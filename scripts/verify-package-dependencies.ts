@@ -322,7 +322,7 @@ export function collectRuntimeSourceExportUses(path: string, source: string): Ru
     || left.column - right.column)
 }
 
-function resolveLocal(importer: string, specifier: string): string | undefined {
+export function resolveLocal(importer: string, specifier: string): string | undefined {
   const raw = resolve(dirname(importer), specifier)
   const candidates = extname(raw) === ''
     ? [`${raw}.ts`, `${raw}.tsx`, `${raw}.mts`, `${raw}.cts`, join(raw, 'index.ts'), join(raw, 'index.tsx')]

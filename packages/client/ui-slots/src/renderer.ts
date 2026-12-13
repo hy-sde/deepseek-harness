@@ -51,7 +51,11 @@ export interface SlotRendererHost {
   specOf(key: string): SlotSpec<SlotEntryDef> | undefined
   isLive(entry: StoredEntry): boolean
   storeOf(entry: StoredEntry, scopeBinding: ScopedStandardSourceBinding | undefined): StoreInstanceLike | undefined
-  factoryStoreOf(definition: StoredFactory, scopeBinding: ScopedStandardSourceBinding | undefined, occurrence: object): StoreInstanceLike | undefined
+  factoryStoreOf(
+    definition: StoredFactory,
+    scopeBinding: ScopedStandardSourceBinding | undefined,
+    occurrence: object,
+  ): StoreInstanceLike | undefined
   retainFactoryOccurrence(definition: StoredFactory, occurrence: object): () => void
   subscribeFactory(name: string, fn: () => void): () => void
   getFactoryVersion(name: string): number

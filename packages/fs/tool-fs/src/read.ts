@@ -16,6 +16,7 @@ import { tryReadNative } from './read-native.ts'
 import { tryReadZstd } from './read-zstd.ts'
 import { conflictNoticeForRead, tryReadInternal } from './internal-routing.ts'
 import { resolveRegularReadTarget } from './read-target.ts'
+import type { CallFileSelection } from './environment.ts'
 
 /** Default and maximum number of lines returned by one `read` call (the `readLimit` config). */
 export const READ_LIMIT = 2000
@@ -108,19 +109,16 @@ export function parseReadArgs(
  * Register the `read` tool and its scope-aware system-prompt guidance.
  * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
  * @param caps - the deployment's resolved read caps (plugin config after defaulting).
+ * @param selection - the plugin's selection of each call's files.
  */
-export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
-  ctx.systemPrompt.section({
-    name: 'tool:read',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_READ'),
-    text: ({ scope }) => ctx.tools.get('read', scope) === undefined
-      ? ''
-      : 'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Results include line numbers. Use offset and limit to read a line range or continue a large file. Archive paths (foo.zip, foo.zip:dir) list archive members; foo.zip:dir/file reads one member as text. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded text; append ?outline=1 to a session log to read its turn outline instead of the transcript.',
-    retirement: 'The read tool is no longer available. Its guidance no longer applies.',
-  })
-
+export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallFileSelection): void {
   ctx.tools.register(defineTool({
     name: 'read',
+    guidance: {
+      order: 'TOOL_READ',
+      text: 'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Results include line numbers. Use offset and limit to read a line range or continue a large file. Archive paths (foo.zip, foo.zip:dir) list archive members; foo.zip:dir/file reads one member as text. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded text; append ?outline=1 to a session log to read its turn outline instead of the transcript.',
+      retirement: 'The read tool is no longer available. Its guidance no longer applies.',
+    },
     description:
       'Read a UTF-8 text file and return line-numbered content. Archive paths (foo.zip, foo.zip:dir, foo.zip:dir/file) list the archive or read a member as text through a built-in multi-format engine. Zstd paths (foo.zst, foo.zstd, session.jsonl.zstd) serve their decoded plaintext/JSONL through the same line-numbered window; a session log read with a ?outline=1 suffix (e.g. session.jsonl.zstd?outline=1) serves its turn outline instead of the transcript. Reads of a whole small UTF-8 file prefix the content with a hashline anchor header ([path#TAG]) — copy that tag verbatim into the edit tool\'s hashline sections so edits anchor on the exact content you saw. Lines longer than maxLineLength display truncated and are not registered as seen for edits; re-read them with a raised maxLineLength before editing.',
     parameters: {
@@ -188,8 +186,10 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
     },
     // Observation races fail closed because guarded mutations re-check the version in-lock.
     isConcurrencySafe: () => true,
+    environment: 'bound',
     async execute(args, exec) {
       const input = parseReadArgs(args, caps.limit, caps.maxLineLength)
+      const files = await selection.files(exec)
       // Internal-URL routing (conflict://, pr://, issue://, …) is opt-in via a
       // mounted `ctx.internalUrls` registry; without one, read stays
       // filesystem-only.
@@ -234,7 +234,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
       // are read through the extracted Rust sidecar (rasterization / table
       // query) when the binary is present. Falls through to the regular read
       // when the sidecar is absent or the path is not PDF/SQLite.
-      const nativeRead = await tryReadNative(ctx, exec, input.filePath, caps)
+      const nativeRead = await tryReadNative(ctx, files, exec, input.filePath, caps)
       if (nativeRead !== undefined) {
         return {
           path: nativeRead.displayPath,
@@ -246,14 +246,14 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
 
       // One stat: absence observation OR type check + size routing + present version.
       // A concurrent write can only make a later guarded mutation fail stale and require reread.
-      const { target, info } = await resolveRegularReadTarget(ctx, exec, input.filePath)
+      const { target, info } = await resolveRegularReadTarget(ctx, files, exec, input.filePath)
 
       // Stream when the file is large OR size is unknown, so a size-less backend
       // never buffers an arbitrarily large file.
       let fullText: string | undefined
       const chunks = info.size === undefined || info.size >= caps.streamMinSize
-        ? await ctx.fs.streamText(target, exec.signal)
-        : [(fullText = await ctx.fs.readText(target, exec.signal))]
+        ? await files.fs.streamText(target, exec.signal)
+        : [(fullText = await files.fs.readText(target, exec.signal))]
       const window = await buildWindow(
         chunks,
         { offset: input.offset, limit: input.limit, maxLineLength: input.maxLineLength, maxBytes: caps.maxBytes },
@@ -335,7 +335,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
       }
 
       const outcome = {
-        path: ctx.fs.processPath(target),
+        path: files.fs.processPath(target),
         offset: input.offset,
         lines: window.lines,
         totalLines: window.totalLines,

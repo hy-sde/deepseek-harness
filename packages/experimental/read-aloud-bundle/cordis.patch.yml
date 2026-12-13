@@ -1,0 +1,7 @@
+- insert:
+    - id: text-to-speech
+      name: '@deepseek-ai/dsh-text-to-speech'
+      config:
+        defaultProvider: deepseek-tts
+    - id: read-aloud
+      name: '@deepseek-ai/dsh-read-aloud'

@@ -11,6 +11,96 @@
   "extends": "./tsconfig.host.json",
   "compilerOptions": {
     "paths": {
+      "@deepseek-ai/dsh-mcp-manager/server": [
+        "./packages/mcp/mcp-manager/src/server-row.ts"
+      ],
+      "@deepseek-ai/dsh-text-to-speech/types": [
+        "./packages/experimental/text-to-speech/src/types.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-core": [
+        "./vendor/im/core/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-core/src/*": [
+        "./vendor/im/core/src/*"
+      ],
+      "@deepseek-ai/cordis-plugin-im-core/testing": [
+        "./vendor/im/core/src/testing.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-core/testing/*": [
+        "./vendor/im/core/src/testing/*"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-lark": [
+        "./vendor/im/adapter-lark/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-lark/src/*": [
+        "./vendor/im/adapter-lark/src/*"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-qq": [
+        "./vendor/im/adapter-qq/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-qq/src/*": [
+        "./vendor/im/adapter-qq/src/*"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-telegram": [
+        "./vendor/im/adapter-telegram/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-adapter-telegram/src/*": [
+        "./vendor/im/adapter-telegram/src/*"
+      ],
+      "@deepseek-ai/cordis-plugin-im-markdown": [
+        "./vendor/im/markdown/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-im-markdown/src/*": [
+        "./vendor/im/markdown/src/*"
+      ],
+      "@deepseek-ai/satori-element": [
+        "./vendor/im/element/src/index.ts"
+      ],
+      "@deepseek-ai/satori-element/src/*": [
+        "./vendor/im/element/src/*"
+      ],
+      "@deepseek-ai/satori-element/jsx-runtime": [
+        "./vendor/im/element/src/index.ts"
+      ],
+      "@deepseek-ai/satori-element/jsx-dev-runtime": [
+        "./vendor/im/element/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-element": [
+        "./vendor/element/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-element/jsx-runtime": [
+        "./vendor/element/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-element/jsx-dev-runtime": [
+        "./vendor/element/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-element/src/*": [
+        "./vendor/element/src/*"
+      ],
+      "@deepseek-ai/cordis-plugin-http": [
+        "./vendor/http/src/index.ts"
+      ],
+      "@deepseek-ai/cordis-plugin-http/src/*": [
+        "./vendor/http/src/*"
+      ],
+      "@deepseek-ai/cordis-fetch-file": [
+        "./vendor/fetch-file/src/node.ts"
+      ],
+      "@deepseek-ai/cordis-fetch-file/src/*": [
+        "./vendor/fetch-file/src/*"
+      ],
+      "@deepseek-ai/dsh-client-ui-react": [
+        "./packages/client/ui-react/src"
+      ],
+      "@deepseek-ai/dsh-client-ui-responsive": [
+        "./packages/client/ui-responsive/src"
+      ],
+      "@deepseek-ai/dsh-util-bwrap": [
+        "./packages/util/bwrap/src"
+      ],
+      "@deepseek-ai/dsh-util-file-operations": [
+        "./packages/util/file-operations/src"
+      ],
       "@deepseek-ai/dsh-desktop-publisher/*": [
         "./apps/desktop-publisher/src/*"
       ],
@@ -461,14 +551,14 @@
       "@deepseek-ai/dsh-session-reference/types": [
         "./packages/context/session-reference/src/types.ts"
       ],
-      "@deepseek-ai/dsh-tool-executor-ptc/types": [
-        "./packages/core/tool-executor-ptc/src/types.ts"
+      "@deepseek-ai/dsh-tool-registry-ptc/types": [
+        "./packages/core/tool-registry-ptc/src/types.ts"
       ],
-      "@deepseek-ai/dsh-tool-executor-ptc/run-code": [
-        "./packages/core/tool-executor-ptc/src/run-code.ts"
+      "@deepseek-ai/dsh-tool-registry-ptc/run-code": [
+        "./packages/core/tool-registry-ptc/src/run-code.ts"
       ],
-      "@deepseek-ai/dsh-tool-executor-ptc/client": [
-        "./packages/core/tool-executor-ptc/src/client.ts"
+      "@deepseek-ai/dsh-tool-registry-ptc/client": [
+        "./packages/core/tool-registry-ptc/src/client.ts"
       ],
       "@deepseek-ai/dsh-tools/pipeline": [
         "./packages/core/tools/src/pipeline.ts"
@@ -519,7 +609,7 @@
         "./packages/host/directory-picker-auto/src"
       ],
       "@deepseek-ai/dsh-host-directory-picker-auto/*": [
-        "./packages/host/directory-picker-auto/src/*"
+        "./packages/host/directory-picker-auto/lib/types/*"
       ],
       "@deepseek-ai/dsh-host-product-telemetry-otel": [
         "./packages/host/product-telemetry-otel/src"
@@ -554,8 +644,8 @@
       "@deepseek-ai/dsh-mcp-manager/types": [
         "./packages/mcp/mcp-manager/src/types.ts"
       ],
-      "@deepseek-ai/dsh-tool-cordis/host": [
-        "./packages/extensions/tool-cordis/src/host.ts"
+      "@deepseek-ai/dsh-tool-subagent-control/list-agents": [
+        "./packages/subagent/tool-subagent-control/src/list-agents.ts"
       ],
       "@deepseek-ai/dsh-client-ui-slots": [
         "./packages/client/ui-slots/lib/types"
@@ -1092,6 +1182,18 @@
       "@deepseek-ai/dsh-deque": [
         "./packages/util/deque/src"
       ],
+      "@deepseek-ai/dsh-environment": [
+        "./packages/experimental/environment/src"
+      ],
+      "@deepseek-ai/dsh-environment-local": [
+        "./packages/experimental/environment-local/src"
+      ],
+      "@deepseek-ai/dsh-environment-ssh": [
+        "./packages/experimental/environment-ssh/src"
+      ],
+      "@deepseek-ai/dsh-environment-ssh-config": [
+        "./packages/experimental/environment-ssh-config/src"
+      ],
       "@deepseek-ai/dsh-error": [
         "./packages/util/error/src"
       ],
@@ -1101,11 +1203,17 @@
       "@deepseek-ai/dsh-file-reference-local": [
         "./packages/context/file-reference-local/src"
       ],
+      "@deepseek-ai/dsh-frame-forwarding": [
+        "./packages/experimental/frame-forwarding/src"
+      ],
       "@deepseek-ai/dsh-fs": [
         "./packages/fs/fs/src"
       ],
       "@deepseek-ai/dsh-fs-archive": [
         "./packages/fs/fs-archive/src"
+      ],
+      "@deepseek-ai/dsh-fs-env": [
+        "./packages/fs/fs-env/src"
       ],
       "@deepseek-ai/dsh-fs-local": [
         "./packages/fs/fs-local/src"
@@ -1161,6 +1269,27 @@
       "@deepseek-ai/dsh-http-proxy": [
         "./packages/util/http-proxy/src"
       ],
+      "@deepseek-ai/dsh-im": [
+        "./packages/experimental/im/src"
+      ],
+      "@deepseek-ai/dsh-im-bundle": [
+        "./packages/experimental/im-bundle/src"
+      ],
+      "@deepseek-ai/dsh-im-connector": [
+        "./packages/experimental/im-connector/src"
+      ],
+      "@deepseek-ai/dsh-im-connector-lark": [
+        "./packages/experimental/im-connector-lark/src"
+      ],
+      "@deepseek-ai/dsh-im-connector-qq": [
+        "./packages/experimental/im-connector-qq/src"
+      ],
+      "@deepseek-ai/dsh-im-session-commands": [
+        "./packages/experimental/im-session-commands/src"
+      ],
+      "@deepseek-ai/dsh-im-telegram-store": [
+        "./packages/experimental/im-telegram-store/src"
+      ],
       "@deepseek-ai/dsh-internal-urls": [
         "./packages/fs/internal-urls/src"
       ],
@@ -1184,6 +1313,9 @@
       ],
       "@deepseek-ai/dsh-llm-deepseek-api-key": [
         "./packages/llm/llm-deepseek-api-key/src"
+      ],
+      "@deepseek-ai/dsh-llm-mock": [
+        "./packages/experimental/llm-mock/src"
       ],
       "@deepseek-ai/dsh-llm-mock-server": [
         "./packages/test-support/llm-mock-server/src"
@@ -1266,6 +1398,15 @@
       "@deepseek-ai/dsh-pwsh-sandbox": [
         "./packages/shell/pwsh-sandbox/src"
       ],
+      "@deepseek-ai/dsh-read-aloud": [
+        "./packages/experimental/read-aloud/src"
+      ],
+      "@deepseek-ai/dsh-read-aloud-bundle": [
+        "./packages/experimental/read-aloud-bundle/src"
+      ],
+      "@deepseek-ai/dsh-remote-config": [
+        "./packages/boot/remote-config/src"
+      ],
       "@deepseek-ai/dsh-remote-mock": [
         "./packages/test-support/remote-mock/lib/types"
       ],
@@ -1281,6 +1422,9 @@
       "@deepseek-ai/dsh-sandbox-policy": [
         "./packages/sandbox/sandbox-policy/src"
       ],
+      "@deepseek-ai/dsh-sandbox-policy-git": [
+        "./packages/experimental/sandbox-policy-git/src"
+      ],
       "@deepseek-ai/dsh-sandbox-windows-acl": [
         "./packages/sandbox/sandbox-windows-acl/src"
       ],
@@ -1295,6 +1439,12 @@
       ],
       "@deepseek-ai/dsh-session-checkpoint-policy": [
         "./packages/session/session-checkpoint-policy/src"
+      ],
+      "@deepseek-ai/dsh-session-data": [
+        "./packages/core/session-data/src"
+      ],
+      "@deepseek-ai/dsh-session-data-persisted": [
+        "./packages/session/session-data-persisted/src"
       ],
       "@deepseek-ai/dsh-session-format": [
         "./packages/session/session-format/src"
@@ -1344,6 +1494,9 @@
       "@deepseek-ai/dsh-session-stats": [
         "./packages/session/session-stats/src"
       ],
+      "@deepseek-ai/dsh-session-store": [
+        "./packages/core/session-store/src"
+      ],
       "@deepseek-ai/dsh-session-title": [
         "./packages/session/session-title/src"
       ],
@@ -1361,6 +1514,9 @@
       ],
       "@deepseek-ai/dsh-settings": [
         "./packages/settings/settings/src"
+      ],
+      "@deepseek-ai/dsh-shared-texture": [
+        "./packages/shared-texture/shared-texture/src"
       ],
       "@deepseek-ai/dsh-shell": [
         "./packages/shell/shell/src"
@@ -1422,6 +1578,9 @@
       "@deepseek-ai/dsh-terminal-bash": [
         "./packages/terminal/terminal-bash/src"
       ],
+      "@deepseek-ai/dsh-text-to-speech": [
+        "./packages/experimental/text-to-speech/src"
+      ],
       "@deepseek-ai/dsh-time-context": [
         "./packages/context/time-context/src"
       ],
@@ -1464,14 +1623,14 @@
       "@deepseek-ai/dsh-tool-debug": [
         "./packages/debug/tool-debug/src"
       ],
+      "@deepseek-ai/dsh-tool-document": [
+        "./packages/document/tool-document/src"
+      ],
       "@deepseek-ai/dsh-tool-edit": [
         "./packages/edit/tool-edit/src"
       ],
-      "@deepseek-ai/dsh-tool-executor-native": [
-        "./packages/core/tool-executor-native/src"
-      ],
-      "@deepseek-ai/dsh-tool-executor-ptc": [
-        "./packages/core/tool-executor-ptc/src"
+      "@deepseek-ai/dsh-tool-environment": [
+        "./packages/experimental/tool-environment/src"
       ],
       "@deepseek-ai/dsh-tool-fs": [
         "./packages/fs/tool-fs/src"
@@ -1500,14 +1659,17 @@
       "@deepseek-ai/dsh-tool-memory": [
         "./packages/memory/tool-memory/src"
       ],
-      "@deepseek-ai/dsh-tool-office": [
-        "./packages/document/tool-office/src"
-      ],
       "@deepseek-ai/dsh-tool-present": [
         "./packages/deliverables/tool-present/src"
       ],
       "@deepseek-ai/dsh-tool-pwsh-persistent": [
         "./packages/shell/tool-pwsh-persistent/src"
+      ],
+      "@deepseek-ai/dsh-tool-registry-native": [
+        "./packages/core/tool-registry-native/src"
+      ],
+      "@deepseek-ai/dsh-tool-registry-ptc": [
+        "./packages/core/tool-registry-ptc/src"
       ],
       "@deepseek-ai/dsh-tool-schedule": [
         "./packages/schedule/tool-schedule/src"
@@ -1722,8 +1884,17 @@
       "@deepseek-ai/dsh-client-ui-workspace/client": [
         "./packages/client/ui-workspace/lib/types/client/index.d.ts"
       ],
+      "@deepseek-ai/dsh-environment/daemon.js": [
+        "./packages/experimental/environment/src/daemon.ts"
+      ],
       "@deepseek-ai/dsh-experimental-webworker-runtime/worker": [
         "./packages/experimental/webworker-runtime/src/worker.ts"
+      ],
+      "@deepseek-ai/dsh-frame-forwarding/client": [
+        "./packages/experimental/frame-forwarding/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-frame-forwarding/types": [
+        "./packages/experimental/frame-forwarding/src/types.ts"
       ],
       "@deepseek-ai/dsh-git/conventional": [
         "./packages/git/git/src/conventional/index.ts"
@@ -1773,6 +1944,9 @@
       "@deepseek-ai/dsh-internal-urls/types": [
         "./packages/fs/internal-urls/src/types.ts"
       ],
+      "@deepseek-ai/dsh-llm-pi-ai/provider": [
+        "./packages/llm/llm-pi-ai/src/provider-row.ts"
+      ],
       "@deepseek-ai/dsh-mcp-account/types": [
         "./packages/mcp/mcp-account/src/types.ts"
       ],
@@ -1785,11 +1959,20 @@
       "@deepseek-ai/dsh-ptc-runtime-node/process": [
         "./packages/ptc-runtime/ptc-runtime-node/src/process-entry.ts"
       ],
+      "@deepseek-ai/dsh-read-aloud/types": [
+        "./packages/experimental/read-aloud/src/types.ts"
+      ],
       "@deepseek-ai/dsh-sandbox-windows-acl/runner": [
         "./packages/sandbox/sandbox-windows-acl/src/runner.ts"
       ],
       "@deepseek-ai/dsh-session-url/handler": [
         "./packages/session-query/session-url/src/handler.ts"
+      ],
+      "@deepseek-ai/dsh-shared-texture/client": [
+        "./packages/shared-texture/shared-texture/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-shared-texture/types": [
+        "./packages/shared-texture/shared-texture/src/types.ts"
       ],
       "@deepseek-ai/dsh-subagent/internal": [
         "./packages/subagent/subagent/src/internal.ts"
@@ -1849,10 +2032,73 @@
   },
   "references": [
     {
+      "path": "./packages/boot/remote-config"
+    },
+    {
+      "path": "./packages/experimental/im-bundle"
+    },
+    {
+      "path": "./packages/experimental/im"
+    },
+    {
+      "path": "./packages/experimental/im-connector"
+    },
+    {
+      "path": "./packages/experimental/im-connector-lark"
+    },
+    {
+      "path": "./packages/experimental/im-connector-qq"
+    },
+    {
+      "path": "./packages/experimental/im-session-commands"
+    },
+    {
+      "path": "./packages/experimental/im-telegram-store"
+    },
+    {
+      "path": "./vendor/im/core"
+    },
+    {
+      "path": "./vendor/im/adapter-lark"
+    },
+    {
+      "path": "./vendor/im/adapter-qq"
+    },
+    {
+      "path": "./vendor/im/adapter-telegram"
+    },
+    {
+      "path": "./vendor/im/markdown"
+    },
+    {
+      "path": "./vendor/im/element"
+    },
+    {
+      "path": "./vendor/element"
+    },
+    {
+      "path": "./vendor/http"
+    },
+    {
+      "path": "./vendor/fetch-file"
+    },
+    {
       "path": "./packages/client/product-analytics/tsconfig.host.json"
     },
     {
+      "path": "./packages/experimental/frame-forwarding/tsconfig.host.json"
+    },
+    {
       "path": "./packages/telemetry/otel"
+    },
+    {
+      "path": "./packages/experimental/text-to-speech"
+    },
+    {
+      "path": "./packages/experimental/read-aloud"
+    },
+    {
+      "path": "./packages/experimental/read-aloud-bundle"
     },
     {
       "path": "./packages/client/locale/tsconfig.host.json"
@@ -1912,13 +2158,10 @@
       "path": "./packages/client/ui-sidebar-browser/tsconfig.host.json"
     },
     {
-      "path": "./packages/client/ui-settings-general/tsconfig.host.json"
-    },
-    {
       "path": "./packages/document/office-kit"
     },
     {
-      "path": "./packages/document/tool-office"
+      "path": "./packages/document/tool-document"
     },
     {
       "path": "./packages/client/ui-deliverables/tsconfig.host.json"
@@ -2044,6 +2287,12 @@
       "path": "./packages/util/output-retention"
     },
     {
+      "path": "./packages/util/bwrap"
+    },
+    {
+      "path": "./packages/util/file-operations"
+    },
+    {
       "path": "./packages/util/atomic-write"
     },
     {
@@ -2069,6 +2318,12 @@
     },
     {
       "path": "./packages/core/session"
+    },
+    {
+      "path": "./packages/core/session-data"
+    },
+    {
+      "path": "./packages/core/session-store"
     },
     {
       "path": "./packages/core/scope"
@@ -2131,6 +2386,9 @@
       "path": "./packages/session/session-checkpoint-policy"
     },
     {
+      "path": "./packages/session/session-data-persisted"
+    },
+    {
       "path": "./packages/session/session-persistence-jsonl"
     },
     {
@@ -2189,6 +2447,24 @@
     },
     {
       "path": "./packages/session/working-directory"
+    },
+    {
+      "path": "./packages/experimental/sandbox-policy-git"
+    },
+    {
+      "path": "./packages/experimental/environment"
+    },
+    {
+      "path": "./packages/experimental/environment-local"
+    },
+    {
+      "path": "./packages/experimental/environment-ssh-config"
+    },
+    {
+      "path": "./packages/experimental/environment-ssh"
+    },
+    {
+      "path": "./packages/experimental/tool-environment"
     },
     {
       "path": "./packages/session-query/tool-session-list"
@@ -2266,10 +2542,10 @@
       "path": "./packages/core/tools"
     },
     {
-      "path": "./packages/core/tool-executor-native"
+      "path": "./packages/core/tool-registry-native"
     },
     {
-      "path": "./packages/core/tool-executor-ptc"
+      "path": "./packages/core/tool-registry-ptc"
     },
     {
       "path": "./packages/skill/skill"
@@ -2332,6 +2608,9 @@
       "path": "./packages/llm/llm-pi-ai"
     },
     {
+      "path": "./packages/experimental/llm-mock"
+    },
+    {
       "path": "./packages/shell/bash-local"
     },
     {
@@ -2378,6 +2657,9 @@
     },
     {
       "path": "./packages/fs/fs"
+    },
+    {
+      "path": "./packages/fs/fs-env"
     },
     {
       "path": "./packages/fs/fs-local"
@@ -2557,7 +2839,7 @@
       "path": "./packages/host/directory-picker"
     },
     {
-      "path": "./packages/host/directory-picker-auto"
+      "path": "./packages/host/directory-picker-auto/tsconfig.host.json"
     },
     {
       "path": "./packages/host/directory-picker-browse"
@@ -2696,6 +2978,9 @@
     },
     {
       "path": "./packages/web/web-search-public"
+    },
+    {
+      "path": "./packages/shared-texture/shared-texture/tsconfig.host.json"
     }
   ]
 }

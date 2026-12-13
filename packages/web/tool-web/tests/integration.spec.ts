@@ -1,3 +1,4 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /**
  * Integration: the real fetch backend (`dsh-web-fetch-http`) + a real search provider
  * (`dsh-web-search-public`) + the real seam (`dsh-web`) + the model tool (`dsh-tool-web`) + the
@@ -8,18 +9,20 @@
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AddressInfo } from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as WebFetchLocal from '@deepseek-ai/dsh-web-fetch-http'
 import * as WebSearchPublic from '@deepseek-ai/dsh-web-search-public'
@@ -36,7 +39,7 @@ let handler: Handler
 let ctx: Context
 let fiber: Awaited<ReturnType<Context['plugin']>>
 // web_search and web_fetch are conditional registrations, so calls run inside an agent's step admission.
-const agent = { id: brandString<SessionId>('tool-web-integration'), session: { requestContext: () => undefined } } as Agent
+const agent = { id: brandString<SessionId>('tool-web-integration'), session: { requestContext: () => undefined }, model: { current: () => undefined } } as Agent
 
 beforeEach(async () => {
   handler = (_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<h1>Hello</h1><p>World</p>') }
@@ -49,6 +52,7 @@ beforeEach(async () => {
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)
+  await ctx.plugin(AgentRegistry)
   await ctx.plugin(WebRuntime, { searchProvider: WebSearchPublic.PUBLIC_PROVIDER_ID, fetchProvider: WebFetchLocal.LOCAL_FETCH_PROVIDER_ID })
   await ctx.plugin(WebFetchLocal, {})
   await ctx.plugin(WebSearchPublic, { engines: ['duckduckgo'], timeoutMs: 1000 })
@@ -59,6 +63,8 @@ beforeEach(async () => {
   await ctx.plugin(TimeoutPolicy)
   fiber = await ctx.plugin(ToolWeb)
   await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
+  // tool-web admits a Web tool to an Agent once its readiness check answers, which runs on creation.
+  await agentEvents(ctx, agent).serial('agent/created', { source: 'startup' })
 })
 
 afterEach(async () => {
@@ -70,12 +76,14 @@ afterEach(async () => {
 
 let counter = 0
 async function call(name: string, args: unknown, on: Context = ctx): Promise<ToolExecutionResult> {
-  const toolSet = await on.tools.resolve({ agent, modelSelection: { provider: 'test', model: 'test' }, signal: testToolSignal })
-  try {
-    return await executeToolFixture(on, { agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>(`call-${++counter}`), name, arguments: args })
-  } finally {
-    toolSet.dispose()
-  }
+  return await executeToolFixture(on, {
+    agent,
+    toolStep: ToolStep.capture(on.tools, agent),
+    signal: testToolSignal,
+    callId: brandString<ToolCallId>(`call-${++counter}`),
+    name,
+    arguments: args,
+  })
 }
 
 describe('web_fetch integration over the real backend', () => {
@@ -129,7 +137,7 @@ describe('web_search integration over the real public provider', () => {
 
 describe('tool-call timeout policy over the migrated web tools', () => {
   it('neither model schema exposes a timeout parameter after the migration', () => {
-    const byName = new Map(ctx.tools.schemas().map(s => [s.name, s]))
+    const byName = new Map(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => [s.name, s]))
     const fetchParams = byName.get('web_fetch')!.parameters as { properties: Record<string, unknown> }
     const searchParams = byName.get('web_search')!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(Object.keys(fetchParams.properties)).toEqual(['url'])
@@ -160,12 +168,16 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
     await tctx.plugin(SystemPrompt)
     await tctx.plugin(ToolRuntime)
     await tctx.plugin(NativeToolExecutor)
+    await tctx.plugin(AgentRegistry)
     await tctx.plugin(WebRuntime, { fetchProvider: WebFetchLocal.LOCAL_FETCH_PROVIDER_ID })
     // Provider backstop well ABOVE the tool-call budget, so the policy wins.
     await tctx.plugin(WebFetchLocal, { timeoutMs: 30_000 })
     await tctx.plugin(TimeoutPolicy)
     // The tool-call budget is declared by tool-web config, enforced by the policy.
     tfiber = await tctx.plugin(ToolWeb, { fetchTimeoutMs: 50 })
+    await tctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
+    // The readiness check that admits web_fetch runs when the Agent is announced.
+    await agentEvents(tctx, agent).serial('agent/created', { source: 'startup' })
   })
 
   afterEach(async () => {

@@ -2,7 +2,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { InboxState, InboxTarget } from '@deepseek-ai/dsh-agent/types'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { base64ToBytes, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
@@ -49,28 +49,6 @@ function projectionsBaseline(value: SessionProjectionBaseline): ProjectionsBasel
   }
 }
 
-/** Normalize an arbitrary thrown value into the Remote failure the snapshot reports. */
-function remoteFailureOf(value: unknown): RemoteFailure {
-  return new RemoteError(
-    'gateway/internal',
-    value instanceof Error ? value.message : String(value),
-    {},
-    { cause: value },
-  )
-}
-
-/** Race one open against a wall-clock budget; the budget is a hard 'timed-out' win (no open cancellation). */
-function openWithTimeout<T>(opening: Promise<T>, timeoutMs: number): Promise<T | 'timed-out'> {
-  if (timeoutMs <= 0) return opening
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { resolve('timed-out') }, timeoutMs)
-    void opening.then(
-      (value) => { clearTimeout(timer); resolve(value) },
-      (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))) },
-    )
-  })
-}
-
 /** Minimum message count for ordinary history windows. */
 export const PAGE_MESSAGES = 50
 
@@ -78,8 +56,6 @@ const HISTORY_PAGE_OPTIONS = { maxMessages: 500, turnWindow: { minMessages: PAGE
 
 /** Minimum messages per page while a turn jump loops backwards. */
 export const JUMP_PAGE_MESSAGES = 200
-/** Default wall-clock budget that bounds a Session open's first history frame (see SessionOptions.openTimeoutMs). */
-export const DEFAULT_OPEN_TIMEOUT_MS = 30_000
 
 const JUMP_PAGE_OPTIONS = {
   ...HISTORY_PAGE_OPTIONS,
@@ -118,13 +94,6 @@ export interface SessionOptions {
    * private store (bare object-layer construction).
    */
   projections?: ProjectionValueStore
-  /**
-   * Wall-clock budget for the first history frame of an open. A Session whose
-   * opening never settles within the budget lands in openState 'error'
-   * (retryable through {@link reopen}) instead of hanging in 'loading'
-   * forever. Defaults to {@link DEFAULT_OPEN_TIMEOUT_MS}; 0 disables the guard.
-   */
-  openTimeoutMs?: number
 }
 
 /**
@@ -383,15 +352,13 @@ export class Session implements SessionFace {
    */
   async readAttachment(
     attachment: ImageAttachmentRef,
-  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array }>> {
+  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array<ArrayBuffer> }>> {
     const result = await this.remote.session.attachment({
       sessionId: this.sessionId,
       attachment,
     })
     if (!result.ok) return result
-    const binary = atob(result.value.data)
-    const data = Uint8Array.from(binary, char => char.charCodeAt(0))
-    return { ok: true, value: { attachment: result.value.attachment, data } }
+    return { ok: true, value: { attachment: result.value.attachment, data: base64ToBytes(result.value.data) } }
   }
 
   /** Apply one operation to a still-pending queue occurrence. */
@@ -461,9 +428,8 @@ export class Session implements SessionFace {
   }
 
   /**
-   * Rebuild the history window from scratch — the retry path after a failed
-   * or stale open (snapshot.openState 'error'). Invalidates any in-flight
-   * open first, then re-runs the tail-page open.
+   * Rebuild the history window from scratch: the retry path after a failed or
+   * stale open. Discards any in-flight open, then re-runs the tail-page open.
    * @returns completion once the new window is open; a retry failure lands in snapshot.openError.
    */
   async reopen(): Promise<void> {
@@ -638,7 +604,19 @@ export class Session implements SessionFace {
    *  reconnecting control stream and remains untouched. */
   async resync(): Promise<void> {
     if (this.openState === 'cold') return // never opened: no window to rebuild (doOpen flips to 'loading' synchronously, so cold implies no in-flight open)
-    await this.reopen()
+    const generation = ++this.openGeneration
+    this.clearOlderHistory()
+    const events = this.events
+    this.events = undefined
+    await events?.dispose()
+    // A disconnect during teardown ends this rebuild; the Session stays cold.
+    if (generation !== this.openGeneration) return
+    this.openPromise = null
+    this.openState = 'cold'
+    this.openError = null
+    this.baseSeq = SessionLogOffset(0)
+    this.notifier.markDirty()
+    await this.open()
   }
 
   // ---- Subscription API (useSyncExternalStore direct wiring) ----
@@ -804,23 +782,15 @@ export class Session implements SessionFace {
     })
     this.events = events
     try {
-      const timeoutMs = this.options.openTimeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS
-      const outcome = await openWithTimeout(events.open(HISTORY_PAGE_OPTIONS), timeoutMs)
-      if (outcome === 'timed-out') {
-        throw new RemoteError(
-          'gateway/internal',
-          `session open did not settle within ${timeoutMs}ms (the first history frame never arrived)`,
-          {},
-        )
-      }
+      await events.open(HISTORY_PAGE_OPTIONS)
       if (generation !== this.openGeneration || this.events !== events) return
       this.openState = 'open'
     } catch (error) {
       if (generation !== this.openGeneration || this.events !== events) return
+      if (!isRemoteFailure(error)) throw error
       this.events = undefined
       this.openState = 'error'
-      this.openError = isRemoteFailure(error) ? error : remoteFailureOf(error)
-      void events.dispose()
+      this.openError = error
     } finally {
       if (generation === this.openGeneration) this.notifier.markDirty()
     }
@@ -1081,12 +1051,13 @@ export class Session implements SessionFace {
   /** Publish a terminal background failure only while this stream still owns the Session. */
   private failEventStream(events: SessionEventStream, generation: number, error: unknown): void {
     if (generation !== this.openGeneration || this.events !== events) return
+    if (!isRemoteFailure(error)) throw error
     this.openGeneration++
     this.clearOlderHistory()
     this.events = undefined
     this.openPromise = null
     this.openState = 'error'
-    this.openError = isRemoteFailure(error) ? error : remoteFailureOf(error)
+    this.openError = error
     void events.dispose()
     this.notifier.markDirty()
   }

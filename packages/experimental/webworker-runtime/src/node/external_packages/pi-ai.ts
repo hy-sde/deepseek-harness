@@ -79,6 +79,8 @@ export const openAICompletionsApi = notImplementedFail(MODULE, 'openAICompletion
 
 /** OpenAI responses API binding (unavailable). */
 export const openAIResponsesApi = notImplementedFail(MODULE, 'openAIResponsesApi')
+/** Added by pi-ai 1.8.0 beside the other provider APIs. */
+export const googleGenerativeAIApi = notImplementedFail(MODULE, 'googleGenerativeAIApi')
 
 /** CommonJS interop marker: the worker loader hands `default` to default imports. */
 export const __esModule = true
@@ -87,4 +89,5 @@ export const __esModule = true
 export default {
   createProvider, createModels, getSupportedThinkingLevels, isContextOverflow, builtinModels, builtinProviders,
   getBuiltinModels, getAllBuiltinModels, anthropicMessagesApi, openAICompletionsApi, openAIResponsesApi,
+  googleGenerativeAIApi,
 }

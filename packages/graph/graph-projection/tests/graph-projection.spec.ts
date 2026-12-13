@@ -10,7 +10,9 @@
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -38,9 +40,10 @@ function cursor(value: number): SessionSeqCursor {
 async function harness(withGraphPlugin: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   if (withGraphPlugin) await ctx.plugin(GraphProjectionPlugin)
-  return { ctx, session: ctx.sessions.create(SessionId('graphed')) }
+  return { ctx, session: await createLiveSession(ctx, { id: SessionId('graphed') }) }
 }
 
 /** Build one snapshot and append its `graph/change` publish; returns event and snapshot. */
@@ -155,8 +158,9 @@ describe('graph projection unit', () => {
   it('removes the key when the mounting fiber unloads (HMR safety)', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
-    const session = ctx.sessions.create(SessionId('graphed-hmr'))
+    const session = await createLiveSession(ctx, { id: SessionId('graphed-hmr') })
     const fiber = await ctx.plugin(GraphProjectionPlugin)
     publish(session, 'g-main', 1)
     expect('graph' in ctx.sessionProjections.snapshot(session).values).toBe(true)

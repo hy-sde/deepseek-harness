@@ -430,8 +430,10 @@ function sharedHygieneGates(): Gate[] {
     pnpmScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
     pnpmScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
     pnpmScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),
+    pnpmScript('no-nested-ternary', 'verify-no-nested-ternary', { label: 'no new nested conditionals' }),
     pnpmScript('empty-catch', 'verify-empty-catch', { label: 'no new silent catches' }),
     pnpmScript('css-selectors', 'verify-css-selectors', { label: 'bucketed CSS selectors' }),
+    pnpmScript('theme-attributes', 'verify-theme-attributes', { label: 'no theme attributes in feature plugins' }),
     pnpmScript('cordis-root', 'verify-cordis-root', { label: 'no new Cordis root reads' }),
     pnpmScript('no-top-level-await', 'verify-no-top-level-await', { label: 'no module-scope await' }),
     pnpmScript('plugin-entry-exports', 'verify-plugin-entry-exports', { label: 'plugin entry exports' }),
@@ -812,7 +814,8 @@ function coverageExemptHeavyGate(workerArgs: readonly string[]): Gate {
 // One CI file shard of the instrumented inventory (DSH_COVERAGE_SHARD); the
 // coordinator writes coverage/shard/ and the report job merges and applies
 // thresholds. The first shard also runs the uninstrumented heavy suites with
-// the coverage lane's usual worker split. Sharding needs the partition
+// the coverage lane's usual worker split. Native Windows shards provision the
+// Electron binary their instrumented suites load. Sharding needs the partition
 // coordinator, so a missing count is a misconfiguration rather than a
 // whole-inventory fallback.
 function coverageShardGates(): Gate[] {
@@ -826,7 +829,10 @@ function coverageShardGates(): Gate[] {
   }
   return [
     pnpmScript('native-system', 'build:native-system'),
-    { ...partitionedCoverageGate(partitions), needs: ['native-system'] },
+    {
+      ...partitionedCoverageGate(partitions),
+      needs: ['native-system'],
+    },
     ...shard.index === 1 ? [coverageExemptHeavyGate(coverageWorkerArgs().exempt)] : [],
   ]
 }
@@ -889,6 +895,10 @@ function hygieneLeafGates(options: { artifactNeeds?: string[] } = {}): Gate[] {
     pnpmScript('dsh-package-licenses', 'verify-dsh-package-licenses', { label: 'DSH package licenses' }),
     pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
+      ...artifactOptions,
+    }),
+    pnpmScript('client-package-consumer-types', 'verify-client-package-consumer-types', {
+      label: 'Client package consumer types',
       ...artifactOptions,
     }),
     ...sharedHygieneGates(),

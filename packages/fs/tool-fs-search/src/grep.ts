@@ -548,7 +548,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()
-    const value = acceptedDirectCallValue(ctx, tool, exec, result, decision) as
+    const value = acceptedDirectCallValue(tool, exec, result, decision) as
       { matches: GrepMatch[]; git?: Record<string, string> } | undefined
     if (value === undefined) return decision
     const matches = value.matches

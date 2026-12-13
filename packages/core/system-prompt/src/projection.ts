@@ -1,6 +1,6 @@
 /** Committed system sections and pending compaction recovery folded from the Session log. */
 
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { SystemMessage, TextBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'

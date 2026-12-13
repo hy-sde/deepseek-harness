@@ -15,7 +15,6 @@
     "src/catalog.ts",
     "src/commands.ts",
     "src/control.ts",
-    "src/file-references.ts",
     "src/history.ts",
     "src/history/controller.ts",
     "src/history/listener.ts",
@@ -31,16 +30,19 @@
   ],
   "references": [
     {
-      "path": "../gateway/tsconfig.host.json"
-    },
-    {
-      "path": "../../util/timeout"
-    },
-    {
       "path": "../../../vendor/cordis"
     },
     {
       "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../../client/connection/tsconfig.host.json"
+    },
+    {
+      "path": "../../client/file-upload/tsconfig.host.json"
     },
     {
       "path": "../../core/agent"
@@ -55,16 +57,10 @@
       "path": "../../core/session"
     },
     {
-      "path": "../../context/file-reference"
+      "path": "../../core/session-store"
     },
     {
-      "path": "../../attachment/attachment"
-    },
-    {
-      "path": "../../client/file-upload/tsconfig.host.json"
-    },
-    {
-      "path": "../../client/connection/tsconfig.host.json"
+      "path": "../../fs/fs"
     },
     {
       "path": "../../interaction/permission-presets"
@@ -73,19 +69,13 @@
       "path": "../../jobs/jobs"
     },
     {
-      "path": "../../fs/fs"
-    },
-    {
       "path": "../../llm/llm"
     },
     {
-      "path": "../../util/deque"
-    },
-    {
-      "path": "../../util/native-command"
-    },
-    {
       "path": "../../preset/agent-preset-registry"
+    },
+    {
+      "path": "../../session-query/session-query"
     },
     {
       "path": "../../session/session-persistence"
@@ -100,7 +90,7 @@
       "path": "../../session/session-title"
     },
     {
-      "path": "../../session-query/session-query"
+      "path": "../../session/working-directory"
     },
     {
       "path": "../../skill/skill"
@@ -109,28 +99,37 @@
       "path": "../../subagent/subagent"
     },
     {
-      "path": "../../util/time"
-    },
-    {
-      "path": "../../util/values"
-    },
-    {
       "path": "../../typert/protocol"
-    },
-    {
-      "path": "../remote-access/tsconfig.host.json"
     },
     {
       "path": "../../typert/registry"
     },
     {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../util/deque"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../../util/timeout"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
       "path": "../../workspace/workspace"
     },
     {
-      "path": "../../session/working-directory"
+      "path": "../gateway/tsconfig.host.json"
     },
     {
-      "path": "../../util/brand"
+      "path": "../remote-access/tsconfig.host.json"
+    },
+    {
+      "path": "../workspace-files/tsconfig.host.json"
     }
   ]
 }

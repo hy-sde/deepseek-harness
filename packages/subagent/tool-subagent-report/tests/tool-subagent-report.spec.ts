@@ -9,6 +9,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { ToolCallId, LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -171,11 +172,11 @@ async function sectionNames(ctx: Context, agent: Agent): Promise<string[]> {
 describe('dsh-tool-subagent-report', () => {
   it('registers report only in continuable child scopes', async () => {
     const { ctx, parent } = await setup()
-    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('report')
-    expect(ctx.tools.schemas(parent).map(schema => schema.name)).not.toContain('report')
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).not.toContain('report')
+    expect(ctx.tools.getAll(parent).map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).not.toContain('report')
 
     const { child } = await startChild(ctx, parent)
-    const schemas = ctx.tools.schemas(child).filter(schema => schema.name === 'report')
+    const schemas = ctx.tools.getAll(child).map(tool => projectToolSchema(tool, false)).filter(schema => schema.name === 'report')
     expect(schemas).toHaveLength(1)
     const properties = (schemas[0]?.parameters as { properties: Record<string, unknown> }).properties
     expect(Object.keys(properties)).toEqual([
@@ -192,7 +193,7 @@ describe('dsh-tool-subagent-report', () => {
   it('adds no implicit capability when the package is absent', async () => {
     const { ctx, parent } = await setup({ load: false })
     const { child } = await startChild(ctx, parent)
-    expect(ctx.tools.schemas(child).map(schema => schema.name)).not.toContain('report')
+    expect(ctx.tools.getAll(child).map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).not.toContain('report')
     expect((await callReport(ctx, child, 'missing')).isError).toBe(true)
   })
 
@@ -408,14 +409,14 @@ describe('dsh-tool-subagent-report', () => {
   it('keeps resident installations until the host disposes the subagent service', async () => {
     const { ctx, parent, fiber } = await setup()
     const { child } = await startChild(ctx, parent)
-    expect(ctx.tools.schemas(child).map(schema => schema.name)).toContain('report')
+    expect(ctx.tools.getAll(child).map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).toContain('report')
     expect(await sectionNames(ctx, child)).toContain('tool:report')
 
     // The report contribution is registered on the host ctx (not the tool
     // fiber), so disposing the tool plugin alone leaves the live child's
     // installation in place until the subagent service itself goes away.
     await fiber?.dispose()
-    expect(ctx.tools.schemas(child).map(schema => schema.name)).toContain('report')
+    expect(ctx.tools.getAll(child).map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).toContain('report')
     // Disposing the tool fiber disposes the host ctx (tool plugin owns the
     // whole spine in this fixture), so the child loses the subagents service
     // with it.
@@ -481,7 +482,7 @@ describe('dsh-tool-subagent-report', () => {
     expect(failure).toBeInstanceOf(AggregateError)
     if (!(failure instanceof AggregateError)) throw new Error('expected aggregate revocation failure')
     expect(failure.errors).toEqual([toolFailure, promptFailure])
-    expect(ctx.tools.schemas(child).map(schema => schema.name)).not.toContain('report')
+    expect(ctx.tools.getAll(child).map(tool => projectToolSchema(tool, false)).map(schema => schema.name)).not.toContain('report')
     expect(await sectionNames(ctx, child)).not.toContain('tool:report')
   })
 

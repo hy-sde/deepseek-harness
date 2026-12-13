@@ -4,15 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolEdit from '@deepseek-ai/dsh-tool-edit'
 import { parseApplyPatch, parseApplyPatchStreaming } from '../src/apply-patch.ts'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -29,7 +31,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`tool-edit-owner-${callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = Session.create(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = {
     id,
     options: {},
@@ -74,6 +76,7 @@ async function setup(
   contexts.push(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
@@ -86,8 +89,8 @@ async function setup(
 describe('tool-edit (replace mode)', () => {
   it('registers the edit tool with the mode-matched schema and diff/generic calls', async () => {
     const { ctx, fiber } = await setup({ description: 'custom edit description' })
-    expect(ctx.tools.schemas().map(item => item.name)).toEqual(['edit'])
-    const schema = ctx.tools.schemas()[0]
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(item => item.name)).toEqual(['edit'])
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, false))[0]
     expect(schema?.description).toBe('custom edit description')
     const properties = (schema?.parameters as {
       properties: Record<string, { type?: string }>
@@ -136,13 +139,13 @@ describe('tool-edit (replace mode)', () => {
     })
 
     await fiber.dispose()
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toEqual([])
     expect(ctx.tools.get('edit')).toBeUndefined()
   })
 
   it('exposes the replace-mode argument surface only in replace mode', async () => {
     const { ctx, fiber } = await setup({ mode: 'replace' })
-    const properties = ((ctx.tools.schemas()[0]?.parameters as {
+    const properties = ((ctx.tools.getAll().map(tool => projectToolSchema(tool, false))[0]?.parameters as {
       properties: Record<string, { type?: string }>
     }).properties)
     expect(properties.path?.type).toBe('string')

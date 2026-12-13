@@ -197,6 +197,16 @@ class FakeWorkspaces implements IWorkspaces {
     }))
   }
 
+  readonly archiveAllSessions: IWorkspaces['archiveAllSessions'] = async (workspaceId) => {
+    this.list.update(state => ({
+      ...state,
+      items: state.items.map(workspace => workspace.workspaceId === workspaceId
+        ? { ...workspace, sessionIds: [] }
+        : workspace),
+    }))
+    return []
+  }
+
   declare readonly create: IWorkspaces['create']
   declare readonly rename: IWorkspaces['rename']
   declare readonly delete: IWorkspaces['delete']

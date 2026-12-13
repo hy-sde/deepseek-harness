@@ -200,7 +200,8 @@ export const DiffBlock = Html.component({
       h.div.class(css.body).children(
         ...(capped ? rows.slice(0, headLines) : rows).map(row => h.div.class(css.line, ROW_CLASS[row.kind] ?? false).children(row.text)),
         hidden > 0 ? FoldToggle(h, { className: css.expand, expanded, hidden, labels }).on('click', { _tag: 'Toggle' }) : undefined,
-        ...(capped && tailLines > 0 ? rows.slice(rows.length - tailLines) : []).map(row => h.div.class(css.line, ROW_CLASS[row.kind] ?? false).children(row.text)),
+        ...(capped && tailLines > 0 ? rows.slice(rows.length - tailLines) : [])
+          .map(row => h.div.class(css.line, ROW_CLASS[row.kind] ?? false).children(row.text)),
       ),
     )
   },

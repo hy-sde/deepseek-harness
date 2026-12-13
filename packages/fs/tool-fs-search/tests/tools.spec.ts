@@ -1,3 +1,4 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /**
  * Consumer-surface tests for the search tools over a FAKE subprocess service
  * and a FAKE spill backend, exercised through `executeToolFixture()` so nothing
@@ -12,7 +13,7 @@
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -21,7 +22,7 @@ import { join, sep } from 'node:path'
 import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolCallParent, type ToolExecution, type ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
@@ -226,7 +227,7 @@ function call(
   ctx: Context,
   name: string,
   args: unknown,
-  options: { agent?: object; signal?: AbortSignal; parent?: ToolExecutionToken } = {},
+  options: { agent?: object; signal?: AbortSignal; parent?: ToolCallParent } = {},
 ) {
   return executeToolFixture(ctx, {
     signal: testToolSignal,
@@ -254,11 +255,11 @@ describe('registration', () => {
     // Registration performs NO load-time probe: the packaged binary is always
     // available, so nothing spawns until a tool call.
     expect(subprocess.spawns).toHaveLength(0)
-    expect(ctx.tools.schemas().map(s => s.name).sort()).toEqual(['glob', 'grep'])
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name).sort()).toEqual(['glob', 'grep'])
     const prompt = renderPrompt(await ctx.systemPrompt.assemble())
     expect(prompt).toContain('Use the glob tool')
     expect(prompt).toContain('Use the grep tool')
-    const glob = ctx.tools.schemas().find(schema => schema.name === 'glob')
+    const glob = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(schema => schema.name === 'glob')
     expect(glob?.description).toContain('sampled across top-level entries')
   })
 
@@ -276,14 +277,14 @@ describe('registration', () => {
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(ToolFsSearch, DEFAULT_CONFIG) // no subprocess service
-    expect(ctx.tools.schemas()).toHaveLength(0)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(0)
   })
 
   it('unregisters everything on fiber disposal (HMR safety)', async () => {
     const { ctx, fiber } = await setup()
-    expect(ctx.tools.schemas()).toHaveLength(2)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(2)
     await fiber.dispose()
-    expect(ctx.tools.schemas()).toHaveLength(0)
+    expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false))).toHaveLength(0)
     const sections = (await ctx.systemPrompt.assemble()).sections.filter(s => !s.retire).map(s => s.name)
     expect(sections).not.toContain('tool:glob')
     expect(sections).not.toContain('tool:grep')
@@ -303,7 +304,7 @@ describe('registration', () => {
 
   it('describes the modification-time head when over-cap sampling is disabled', async () => {
     const { ctx } = await setup({ config: { sampleOverCapGlobResults: false } })
-    const glob = ctx.tools.schemas().find(schema => schema.name === 'glob')
+    const glob = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).find(schema => schema.name === 'glob')
     expect(glob?.description).toContain('Returns up to 100 paths in modification-time order; a larger result keeps the first paths')
     expect(glob?.description).not.toContain('sampled across top-level entries')
   })
@@ -924,7 +925,7 @@ describe('glob results', () => {
     subprocess.handler = () => runResult('a.ts\nb.ts\nc.ts\nd.ts\n')
     const result = await call(ctx, 'glob', { pattern: '*.ts' }, {
       agent: agent('/w'),
-      parent: Symbol('run_code') as ToolExecutionToken,
+      parent: { token: Symbol('run_code') as ToolExecutionToken, environment: undefined },
     })
     if (result.isError) throw new Error('expected glob success')
     expect(result.value).toEqual({ root: '.', paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts'] })
@@ -1071,7 +1072,7 @@ describe('grep results', () => {
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n${matchLine('b.ts', 2, 'two')}\n`)
     const result = await call(ctx, 'grep', { pattern: 'o' }, {
       agent: agent('/w'),
-      parent: Symbol('run_code') as ToolExecutionToken,
+      parent: { token: Symbol('run_code') as ToolExecutionToken, environment: undefined },
     })
     if (result.isError) throw new Error('expected grep success')
     expect(result.value).toEqual({
@@ -1383,7 +1384,7 @@ describe('presentation', () => {
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n`)
     const result = await call(ctx, 'grep', { pattern: 'o' }, {
       agent: agent('/w'),
-      parent: Symbol('run_code') as ToolExecutionToken,
+      parent: { token: Symbol('run_code') as ToolExecutionToken, environment: undefined },
     })
     if (result.isError) throw new Error('expected grep success')
     expect(result.meta).toEqual({

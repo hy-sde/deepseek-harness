@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq, buildSessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionId as SessionIdType } from '@deepseek-ai/dsh-session'
 import * as persistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness, prepareStoredSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { createSessionTestRemote } from './test-remote.ts'
 
@@ -35,12 +35,12 @@ it('releases child storage when the creation setup fails', async () => {
   const { ctx, parent, remote } = await fixture()
   const failure = new Error('child setup failed')
   let childId: SessionIdType | undefined
-  const create = AgentRegistry.prototype.create
-  const created = vi.spyOn(ctx.agents, 'create').mockImplementation(async function (this: AgentRegistry, options) {
-    childId = options.sessionId
-    expect(options.parentSource).toEqual({ sessionId: parent.id, endSeq: parent.session.seq })
-    expect(options.seed).toEqual([...parent.session.snapshotEvents(), expect.objectContaining({ type: 'session/end-seed', seq: parent.session.seq })])
-    return create.call(this, { ...options, setup: () => { throw failure } })
+  const create = AgentRegistry.prototype.createFromData
+  const created = vi.spyOn(ctx.agents, 'createFromData').mockImplementation(async function (this: AgentRegistry, data, options) {
+    childId = data.header.id
+    // The fork hands the child's data over already seeded with the parent's events.
+    expect(data.snapshotEvents()).toEqual([...parent.session.snapshotEvents(), expect.objectContaining({ type: 'session/end-seed', seq: parent.session.seq })])
+    return create.call(this, data, { ...options, setup: () => { throw failure } })
   })
   onTestFinished(() => { created.mockRestore() })
   const result = await remote.fork({ sessionId: parent.id })
@@ -57,21 +57,25 @@ it('releases child storage when the creation setup fails', async () => {
 
 it('publishes the identity requested from the creation factory', async () => {
   const { ctx, parent, remote } = await fixture()
-  const created = vi.spyOn(ctx.agents, 'create')
+  const created = vi.spyOn(ctx.agents, 'createFromData')
   onTestFinished(() => { created.mockRestore() })
   const result = await remote.fork({ sessionId: parent.id })
   if (!result.ok) throw result.error
-  expect(result.value.sessionId).toBe(created.mock.calls[0]?.[0].sessionId)
+  expect(result.value.sessionId).toBe(created.mock.calls[0]?.[0].header.id)
   expect(ctx.agents.get(result.value.sessionId)?.id).toBe(result.value.sessionId)
   expect(created).toHaveBeenCalledOnce()
 })
 
 it('keeps cold read repairs in the child segment when the parent continues before creation', async () => {
   const { ctx, remote } = await fixture()
-  const parent = Session.create(SessionId('cold-parent'))
-  parent.append('turn/start', { turn: 1 })
-  const writer = await ctx.sessionPersistence.create(parent.header)
-  try { await writer.append(parent.snapshotEvents()) } finally { await writer.close() }
+  // The parent is written to the backend without becoming live in `ctx.sessions`, so the fork reads it cold.
+  const data = await ctx.sessionData.create(buildSessionHeader(SessionId('cold-parent')))
+  const parent = prepareStoredSession(ctx, data, { mode: 'create' })
+  // The parent stays cold: its first turn is written through its own data handle,
+  // not through a live Session.
+  data.append([{ type: 'turn/start', seq: SessionSeq(0), time: 1, data: { turn: 1 } }])
+  await data.flush()
+  await data.close()
   const create = ctx.sessionPersistence.create.bind(ctx.sessionPersistence)
   const creating = vi.spyOn(ctx.sessionPersistence, 'create').mockImplementation(async (header, options) => {
     expect(options?.parentSource).toMatchObject({ sessionId: parent.id, endSeq: 1 })

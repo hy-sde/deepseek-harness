@@ -18,6 +18,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import type { CallFiles } from './environment.ts'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { buildWindow } from './read-render.ts'
@@ -228,13 +229,15 @@ async function windowSidecarText(text: string, caps: ReadToolCaps, displayPath: 
  * Try to read `filePath` through the `dsh-omp-native` sidecar. Returns a result
  * when the file is a PDF or SQLite database and the sidecar is present, or
  * `undefined` when the caller should fall through to the regular text read.
- * @param ctx - the plugin context providing `fs` resolution and observation.
+ * @param ctx - the plugin context that emits observation events.
+ * @param files - the files of the call's environment.
  * @param exec - the current tool execution, including session cwd and signal.
  * @param filePath - the raw path supplied to the read tool.
  * @param caps - the resolved read caps (line/byte limits).
  */
 export async function tryReadNative(
   ctx: Context,
+  files: CallFiles,
   exec: ToolExecution,
   filePath: string,
   caps: ReadToolCaps,
@@ -253,14 +256,14 @@ export async function tryReadNative(
   const suffix = family.suffix
   const basePath = suffix.length > 0 ? filePath.slice(0, filePath.length - suffix.length) : filePath
 
-  const { target, info } = await resolveRegularReadTarget(ctx, exec, basePath)
+  const { target, info } = await resolveRegularReadTarget(ctx, files, exec, basePath)
   if (info.size !== undefined && info.size > 20 * 1024 * 1024) {
     // PDF rasterizer ceiling (20 MiB). Leave huge files to the regular read.
     return undefined
   }
 
   /* v8 ignore next -- LocalFileSystem always reports size for regular files; the fallback guards exotic backends. */
-  const sniffBytes = await ctx.fs.readBytes(target, exec.signal, Math.max(info.size ?? 0, SNIFF_BYTES))
+  const sniffBytes = await files.fs.readBytes(target, exec.signal, Math.max(info.size ?? 0, SNIFF_BYTES))
   const asString = new TextDecoder().decode(sniffBytes.subarray(0, SNIFF_BYTES))
 
   if (family.family === 'sqlite' && asString.startsWith(SQLITE_MAGIC)) {

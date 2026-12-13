@@ -83,6 +83,7 @@ export function workspaceBaselineIdentity(
   config: ResolvedConfig,
   cwd: string,
   projectRoot: string,
+  environment?: string,
 ): string {
   return JSON.stringify({
     projectRoot: relative(cwd, projectRoot),
@@ -92,6 +93,7 @@ export function workspaceBaselineIdentity(
     instructionFileCandidates: config.instructionFileCandidates,
     localInstructionFileCandidates: config.localInstructionFileCandidates,
     inheritForeignRules: config.inheritForeignRules,
+    ...environment === undefined ? {} : { environment },
   })
 }
 

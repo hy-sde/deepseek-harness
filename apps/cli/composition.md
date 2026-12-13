@@ -18,8 +18,10 @@ flowchart LR
   cfg --> plugin_dsh_base_llm_slots
   plugin_dsh_base_deepseek_llm_api_extensions["deepseek-llm-api-extensions<br/>@deepseek-ai/dsh-deepseek-llm-api-extensions"]
   cfg --> plugin_dsh_base_deepseek_llm_api_extensions
-  plugin_dsh_base_session["session<br/>@deepseek-ai/dsh-session"]
+  plugin_dsh_base_session["session<br/>@deepseek-ai/dsh-session-store"]
   cfg --> plugin_dsh_base_session
+  plugin_dsh_base_session_data["session-data<br/>@deepseek-ai/dsh-session-data-persisted"]
+  cfg --> plugin_dsh_base_session_data
   plugin_dsh_base_typert["typert<br/>@deepseek-ai/dsh-typert-registry"]
   cfg --> plugin_dsh_base_typert
   plugin_dsh_base_typert_loader["typert-loader<br/>@deepseek-ai/dsh-typert-loader"]
@@ -192,10 +194,10 @@ flowchart LR
   cfg --> plugin_dsh_base_mcp_resources
   plugin_dsh_base_tools["tools<br/>@deepseek-ai/dsh-tools"]
   cfg --> plugin_dsh_base_tools
-  plugin_dsh_base_tool_executor_native["tool-executor-native<br/>@deepseek-ai/dsh-tool-executor-native"]
-  cfg --> plugin_dsh_base_tool_executor_native
-  plugin_dsh_base_tool_executor_ptc["tool-executor-ptc<br/>@deepseek-ai/dsh-tool-executor-ptc"]
-  cfg --> plugin_dsh_base_tool_executor_ptc
+  plugin_dsh_base_tool_registry_native["tool-registry-native<br/>@deepseek-ai/dsh-tool-registry-native"]
+  cfg --> plugin_dsh_base_tool_registry_native
+  plugin_dsh_base_tool_registry_ptc["tool-registry-ptc<br/>@deepseek-ai/dsh-tool-registry-ptc"]
+  cfg --> plugin_dsh_base_tool_registry_ptc
   plugin_dsh_base_system_prompt["system-prompt<br/>@deepseek-ai/dsh-system-prompt"]
   cfg --> plugin_dsh_base_system_prompt
   plugin_dsh_base_agent_loop["agent-loop<br/>@deepseek-ai/dsh-agent-loop"]
@@ -213,7 +215,8 @@ flowchart LR
 | `llm` | `@deepseek-ai/dsh-llm` |
 | `llm-slots` | `@deepseek-ai/dsh-llm-slots` |
 | `deepseek-llm-api-extensions` | `@deepseek-ai/dsh-deepseek-llm-api-extensions` |
-| `session` | `@deepseek-ai/dsh-session` |
+| `session` | `@deepseek-ai/dsh-session-store` |
+| `session-data` | `@deepseek-ai/dsh-session-data-persisted` |
 | `typert` | `@deepseek-ai/dsh-typert-registry` |
 | `typert-loader` | `@deepseek-ai/dsh-typert-loader` |
 | `typert-gateway` | `@deepseek-ai/dsh-api-gateway` |
@@ -300,8 +303,8 @@ flowchart LR
 | `tool-web` | `@deepseek-ai/dsh-tool-web` |
 | `mcp-resources` | `@deepseek-ai/dsh-mcp-resources` |
 | `tools` | `@deepseek-ai/dsh-tools` |
-| `tool-executor-native` | `@deepseek-ai/dsh-tool-executor-native` |
-| `tool-executor-ptc` | `@deepseek-ai/dsh-tool-executor-ptc` |
+| `tool-registry-native` | `@deepseek-ai/dsh-tool-registry-native` |
+| `tool-registry-ptc` | `@deepseek-ai/dsh-tool-registry-ptc` |
 | `system-prompt` | `@deepseek-ai/dsh-system-prompt` |
 | `agent-loop` | `@deepseek-ai/dsh-agent-loop` |
 | `fs-sandbox` | `@deepseek-ai/dsh-fs-sandbox` |

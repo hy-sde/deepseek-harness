@@ -1,7 +1,7 @@
 /**
  * Model-facing literal edit, unique-match by default. It obtains an optional guard from the
- * single intent slot, calls `ctx.fs.editText` without a separate stat, then records the observed
- * version; no policy means an unconditional atomic edit.
+ * single intent slot, calls `editText` on the files of the call's environment without a
+ * separate stat, then records the observed version; no policy means an unconditional atomic edit.
  * @module @deepseek-ai/dsh-tool-fs/src/edit
  */
 
@@ -13,7 +13,7 @@ import type { } from '@deepseek-ai/dsh-fs'
 import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { mutationResult } from './mutation-result.ts'
-import { sessionResolveOptions } from './session-cwd.ts'
+import type { CallFileSelection } from './environment.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
 /** Validated `edit` arguments after defaulting. */
@@ -81,18 +81,14 @@ function isStaleVersionError(error: unknown): boolean {
  * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
  * @param sandbox - the shared sandbox-escalation API (advertisement, mode stamping, denial mapping).
  */
-export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void {
-  ctx.systemPrompt.section({
-    name: 'tool:edit',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_EDIT'),
-    text: ({ scope }) => ctx.tools.get('edit', scope) === undefined
-      ? ''
-      : 'Read a file before editing it (the default fs-observation-policy requires it), unless you just created or edited it in this session.',
-    retirement: 'The edit tool is no longer available. Its guidance no longer applies.',
-  })
-
+export function applyEditTool(ctx: Context, sandbox: FsSandboxController, selection: CallFileSelection): void {
   ctx.tools.register(defineTool({
     name: 'edit',
+    guidance: {
+      order: 'TOOL_EDIT',
+      text: 'Read a file before editing it (the default fs-observation-policy requires it), unless you just created or edited it in this session.',
+      retirement: 'The edit tool is no longer available. Its guidance no longer applies.',
+    },
     description: 'Edit an existing UTF-8 text file by replacing literal text.',
     parameters: {
       file_path: {
@@ -125,21 +121,23 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
           .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
       }),
     },
+    environment: 'bound',
     async execute(args: EditToolArgs, exec) {
       const input = parseEditArgs(args)
       // Resolve the per-call sandbox policy (approved mode > session override
       // > backend default, plus the session cwd root) BEFORE anything executes.
       const sandboxPolicy = await sandbox.resolvePolicy('edit', args, exec)
-      const target = await ctx.fs.resolve(input.filePath, await sessionResolveOptions(ctx, exec, input.filePath))
+      const files = await selection.files(exec)
+      const target = await files.fs.resolve(input.filePath, files.resolveOptions)
       // Single-slot decision: the policy plugin returns { version: vObserved } or
       // throws FS_NOT_OBSERVED; the bare default is undefined (unconditional edit).
       // No stat — the bare default never manufactures a version basis. The intent
       // slot itself can throw FS_NOT_OBSERVED for an unread target, so it sits
       // inside the try: both that refusal and the provider's guarded-mutation
       // failure get the model-facing remedy below.
-      const applyEdit = async (): Promise<Awaited<ReturnType<typeof ctx.fs.editText>>> => {
+      const applyEdit = async (): Promise<Awaited<ReturnType<typeof files.fs.editText>>> => {
         const intent = await ctx.waterfall('fs/edit-intent', target, exec, () => undefined)
-        return ctx.fs.editText(
+        return files.fs.editText(
           target,
           { oldString: input.oldString, newString: input.newString, replaceAll: input.replaceAll },
           intent,
@@ -162,8 +160,8 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
         // old_string-anchored edit is atomic per call, so nothing partial can
         // land; if the anchor no longer matches, the retry surfaces that error.
         if (isStaleVersionError(remedied)) {
-          const info = await ctx.fs.stat(target, exec.signal)
-          await ctx.fs.readText(target, exec.signal)
+          const info = await files.fs.stat(target, exec.signal)
+          await files.fs.readText(target, exec.signal)
           if (info !== undefined) ctx.emit('fs/observed', target, { kind: 'present', version: info.version }, exec)
           try {
             outcome = await applyEdit()
@@ -177,7 +175,7 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
           throw remedied
         }
       }
-      return mutationResult(ctx, target, outcome, exec)
+      return mutationResult(ctx, files.fs, target, outcome, exec)
     },
     // Pure display: a diff card of the literal replacement (old_string → new_string), derived
     // from the call args. `oldText: old_string || null` matches claude-agent-acp's Edit arm;

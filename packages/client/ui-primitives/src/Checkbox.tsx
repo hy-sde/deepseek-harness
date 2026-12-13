@@ -18,7 +18,10 @@ export interface CheckboxProps {
  * @param props - Checked state, label, disabled state and label placement.
  * @returns An input builder; `.on('change', ({checked}) => message)` and refs target the input, not its label.
  */
-export function Checkbox<Msg>(h: Html.H<Msg>, { checked, label, disabled = false, title, className, modalAutofocus = false }: CheckboxProps) {
+export function Checkbox<Msg>(
+  h: Html.H<Msg>,
+  { checked, label, disabled = false, title, className, modalAutofocus = false }: CheckboxProps,
+) {
   return h.input.attr('type', 'checkbox').checked(checked).prop('disabled', disabled)
     .attr('data-modal-autofocus', modalAutofocus ? 'true' : undefined)
     .forward(node => h.label.class(css.checkbox, className ?? false).attr('title', title).children(

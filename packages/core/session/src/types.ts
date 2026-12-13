@@ -7,7 +7,6 @@ import type {
   LlmCallConfig,
   LlmCallConfigAdapterDefaults,
   LlmFailure,
-  MessageId,
   SystemMessage,
   SystemPromptUpdate,
   TokenUsage,
@@ -17,6 +16,8 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import type { TypertResource } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+
+export * from './surface.ts'
 
 /** Identifies one session in the store (and its persistence artifacts). */
 export type SessionId = Branded<'SessionId'>
@@ -110,7 +111,7 @@ export interface SessionHeader {
    */
   readonly cwd?: string
   /**
-   * Direct creator of a subagent Session. Ordinary forks omit this field;
+   * Direct creator of a subagent Session, or the source of a side conversation. Ordinary forks omit this field;
    * historical ordinary forks may retain their source id here. Presence alone
    * does not classify a Session as a subagent; use `origin` for that distinction.
    */
@@ -121,10 +122,11 @@ export interface SessionHeader {
    */
   readonly isSeeded: boolean
   /**
-   * Coarse product classification for a session created as a subagent child.
-   * This is presentation metadata, not proof that the child is continuable.
+   * Coarse product classification: `subagent` for a subagent child, `side` for
+   * a side conversation forked from another Session. Absence means an ordinary
+   * Session. This is presentation metadata, not proof that the Session is continuable.
    */
-  readonly origin?: 'subagent'
+  readonly origin?: SessionOrigin
   /**
    * Delegation depth: absent (zero) for a top-level session, parent depth + 1
    * for a subagent child. Persisted so a recursion budget survives restart and
@@ -140,39 +142,33 @@ export interface SessionHeader {
   readonly agentPreset?: string
 }
 
+/** Durable product classification of a Session that is not an ordinary top-level Session. */
+export type SessionOrigin = 'subagent' | 'side'
+
 /**
- * Caller-supplied storage fields that `buildSessionHeader` folds into a new {@link SessionHeader}.
+ * Caller-supplied storage fields that `SessionDataService.create(id, meta)` and
+ * `buildSessionHeader` fold into a new {@link SessionHeader}.
  * `isSeeded` marks fork lineage; supplying replay history alone does not make it inherited.
  */
 export interface SessionHeaderMeta {
   readonly cwd?: string
+  /** Direct creator of a subagent Session or source of a side conversation; see {@link SessionHeader.parentSession}. */
   readonly parentSession?: SessionId
   readonly createdAt?: number
   readonly isSeeded?: boolean
-  readonly origin?: 'subagent'
+  readonly origin?: SessionOrigin
   readonly delegationDepth?: number
   readonly agentPreset?: string
 }
 
 /**
- * Options for creating a {@link Session} via the store. `seed` replays/forks
- * an existing event log; `meta` carries the caller-supplied storage fields the
- * store folds into a {@link SessionHeader}.
+ * Shared construction semantics for a Session built from writable Session data.
+ * `create` marks a fresh log, including fork lineage; `restore` adopts an opened
+ * stored log and applies its resume marker rules.
  */
-export interface CreateSessionOptions {
-  /** Initial replay or fork history supplied at construction. */
-  readonly seed?: readonly SessionEvent[]
-  /**
-   * Exact fork-inherited prefix length when `meta.isSeeded` is true. The
-   * constructor appends the child-owned tagged marker at the cut unless
-   * the seed already includes it followed by child-owned fork closers.
-   */
-  readonly inheritedEventCount?: SessionLogOffset
-  /**
-   * Storage metadata read once before publication. `isSeeded` marks fork
-   * lineage; supplying replay history alone does not make it inherited.
-   */
-  readonly meta?: SessionHeaderMeta
+export interface SessionConstructionOptions {
+  /** Whether the data was newly created (`create`) or restored from storage (`restore`). */
+  readonly mode: 'create' | 'restore'
 }
 
 /**
@@ -180,26 +176,6 @@ export interface CreateSessionOptions {
  * frozen aliases plus independently owned unfrozen values in the same seed.
  */
 export type SessionSeedEventState = 'detached' | 'shared-frozen'
-
-/**
- * Adoptable storage values transferred to {@link SessionStore.prepare}
- * without another copy or freeze pass.
- */
-export interface RestoredSessionOptions {
-  /** Events that are independently owned or already deeply frozen. */
-  readonly seed: SessionEvent[]
-  /** Independently owned storage metadata to validate and freeze in place. */
-  readonly meta: SessionHeader
-  /** Exact number of fork-inherited leading events decoded from storage. */
-  readonly inheritedEventCount: SessionLogOffset
-  /** Aliasing state carried from the operation that produced the seed. */
-  readonly eventState: SessionSeedEventState
-}
-
-/** Inputs accepted while constructing an unpublished Session. */
-export type PrepareSessionOptions =
-  | (CreateSessionOptions & { readonly eventState?: undefined })
-  | RestoredSessionOptions
 
 /** Why an active agent driver was cancelled. */
 export type AgentCancelCause =
@@ -223,8 +199,8 @@ export interface TurnEndReasonMap {
   /**
    * The turn failed. `error` is always a structured failure: the `LlmError`
    * facts verbatim, or `{ message: errorChain(error), code }` flattened from
-   * any other error, where `code` is `TOOL_ACTIVATION_FAILED` for a failed
-   * tool condition and `UNKNOWN` otherwise.
+   * any other error under the `UNKNOWN` code. Released logs may also carry
+   * `TOOL_ACTIVATION_FAILED`.
    */
   error: { kind: 'error'; error: LlmFailure }
   /** At least one step reached its output-token ceiling, even if a plugin continued the turn. */
@@ -441,91 +417,10 @@ export interface SessionEventMap {
    * so tolerating concurrent writers needs a signal beyond the log.
    */
   'session/end-seed': { inherited?: true }
-  /**
-   * One recorded human remark about this session. Log-only and independent
-   * of its trigger; it never enters model context or derived history.
-   */
-  'feedback/record': FeedbackRecord
-  /** Log-only human feedback; never enters model history. */
-  'feedback/message-put': MessageFeedbackPut
-  /** Log-only deletion; earlier ratings and notes remain in the log. */
-  'feedback/message-delete': MessageFeedbackDelete
 }
 
 /** The appendable event-type keys of {@link SessionEventMap}, plugin-merged extensions included. */
 export type SessionEventType = keyof SessionEventMap
-
-/**
- * Feedback event vocabulary, retained for historical Session-log
- * compatibility. The feedback services that produced these events were
- * removed; the event types remain part of the durable wire vocabulary so
- * logs that contain them stay readable (the persistence read path refuses
- * event types outside {@link SessionEventMap} unless an event is marked
- * ignorable). Treat the members below as frozen: do not add new feedback
- * event types, and do not reshape these payloads.
- */
-
-/** One of the fixed feedback categories; the ids are durable log vocabulary. */
-export type FeedbackCategory =
-  | 'task-result'
-  | 'instruction-following'
-  | 'product-interaction'
-  | 'service-stability'
-  | 'resource-cost'
-  | 'security-privacy-permission'
-  | 'other'
-
-/**
- * One recorded human remark about a Session. Both members are optional: a
- * submission with neither still records that the human asked for the
- * Session to be reviewed, which is what authorizes log delivery.
- */
-export interface FeedbackRecord {
-  /** Free-text remark with surrounding whitespace removed; never empty when present. */
-  readonly text?: string
-  /** Category the human filed the remark under. */
-  readonly category?: FeedbackCategory
-}
-
-/** Opaque compare-and-set token for one exact feedback item revision. */
-export type MessageFeedbackVersion = Branded<'MessageFeedbackVersion'>
-
-/** The human's overall judgment of one assistant message. */
-export type MessageFeedbackRating = 'positive' | 'negative'
-
-/** One current feedback value and its opaque mutation token. */
-export interface MessageFeedbackItem {
-  /** Stable identity of the assistant message inside the owning Session. */
-  readonly messageId: MessageId
-  /** Overall positive or negative judgment. */
-  readonly rating: MessageFeedbackRating
-  /** Optional explanation, preserved verbatim after validation. */
-  readonly note?: string
-  /** Category the human filed the judgment under. */
-  readonly category?: FeedbackCategory
-  /** Equality-only token replaced by every material create or update. */
-  readonly version: MessageFeedbackVersion
-  /** Host-assigned creation time in Unix epoch milliseconds. */
-  readonly createdAt: number
-  /** Host-assigned time of the most recent material update. */
-  readonly updatedAt: number
-}
-
-/** A material creation or edit, retaining its complete current value. */
-export interface MessageFeedbackPut {
-  /** Owning Session; inherited feedback in a fork belongs to its parent. */
-  readonly sessionId: SessionId
-  /** Value after this mutation, including the original creation time. */
-  readonly item: MessageFeedbackItem
-}
-
-/** A material deletion of one current feedback item. */
-export interface MessageFeedbackDelete {
-  /** Session that owns the deleted feedback. */
-  readonly sessionId: SessionId
-  /** Message whose feedback was removed. */
-  readonly messageId: MessageId
-}
 
 /**
  * The subset of {@link SessionEventType} values whose events produce LLM

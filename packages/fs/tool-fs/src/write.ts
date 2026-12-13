@@ -15,7 +15,7 @@ import { computeHunkDiffs, diffsFromMeta, pathFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { resolveContextOf } from './internal-routing.ts'
 import { mutationResult } from './mutation-result.ts'
-import { sessionResolveOptions } from './session-cwd.ts'
+import type { CallFileSelection } from './environment.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
 /**
@@ -57,24 +57,26 @@ interface WriteToolArgs {
 }
 
 /**
- * Register the `write` tool and its scope-aware system-prompt guidance.
- * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
+ * Register the `write` tool and its system-prompt guidance with the same lifetime.
+ * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses the files of each call's environment.
  * @param sandbox - the shared sandbox-escalation API (advertisement, mode stamping, denial mapping).
+ * @param withEdit - whether this plugin also registers `edit`, which the guidance then recommends for targeted changes.
+ * @param selection - the plugin's selection of each call's files.
  */
-export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void {
-  ctx.systemPrompt.section({
-    name: 'tool:write',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_WRITE'),
-    text: ({ scope }) => ctx.tools.get('write', scope) === undefined
-      ? ''
-      : 'Read an existing file before overwriting it with write (the default fs-observation-policy requires it)'
-        + (ctx.tools.get('edit', scope) === undefined ? '' : ' and prefer edit for targeted changes')
-        + '.',
-    retirement: 'The write tool is no longer available. Its guidance no longer applies.',
-  })
-
+export function applyWriteTool(
+  ctx: Context,
+  sandbox: FsSandboxController,
+  withEdit: boolean,
+  selection: CallFileSelection,
+): void {
   ctx.tools.register(defineTool({
     name: 'write',
+    guidance: {
+      order: 'TOOL_WRITE',
+      text: 'Read an existing file before overwriting it with write (the default fs-observation-policy requires it)'
+        + `${withEdit ? ' and prefer edit for targeted changes' : ''}.`,
+      retirement: 'The write tool is no longer available. Its guidance no longer applies.',
+    },
     description: 'Create or fully replace a UTF-8 text file.',
     parameters: {
       file_path: {
@@ -112,6 +114,7 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
             .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
       }),
     },
+    environment: 'bound',
     async execute(args: WriteToolArgs, exec) {
       const input = parseWriteArgs(args)
       // Internal-URL writes (e.g. `conflict://<N>` resolution) dispatch to the
@@ -139,20 +142,21 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
       // > backend default, plus the session cwd root) BEFORE anything executes;
       // an escalating call throws its distinct text on any non-grant.
       const sandboxPolicy = await sandbox.resolvePolicy('write', args, exec)
-      const target = await ctx.fs.resolve(input.filePath, await sessionResolveOptions(ctx, exec, input.filePath))
+      const files = await selection.files(exec)
+      const target = await files.fs.resolve(input.filePath, files.resolveOptions)
       // Single-slot decision: the policy plugin produces createIfAbsent/
       // replaceIfVersion; the bare default is undefined (unconditional). No stat.
       const intent = await ctx.waterfall('fs/write-intent', target, exec, () => undefined)
       let outcome: FsWriteOutcome
       try {
-        outcome = await ctx.fs.writeText(target, input.content, intent, exec.signal, sandboxPolicy)
+        outcome = await files.fs.writeText(target, input.content, intent, exec.signal, sandboxPolicy)
       } catch (error: unknown) {
         // A sandbox denial becomes the shared [sandbox: …] marker (the model
         // recognizes it from bash); guarded mutation failures receive their
         // stable model-facing diagnostic; anything else passes through.
         throw remediateFsError(sandbox.mapError(error, sandboxPolicy), target.displayPath)
       }
-      return mutationResult(ctx, target, outcome, exec)
+      return mutationResult(ctx, files.fs, target, outcome, exec)
     },
     // Pure display: a diff card. A call-time presenter has no access to prior
     // file content, so `oldText: null` also represents an overwrite here.

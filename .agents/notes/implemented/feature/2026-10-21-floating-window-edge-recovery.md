@@ -65,10 +65,10 @@ The change touches one package, `@deepseek-ai/dsh-client-ui-dockkit`, and leaves
 |---|---|
 | `packages/client/ui-dockkit/src/engine/geometry.ts` | `FloatBounds`, `FLOAT_RESISTANCE`, `legalFloatRect`, `resistedRect`, `unresistedRect`, `boundedResize` |
 | `packages/client/ui-dockkit/src/engine/spring.ts` | the pure spring integrator, its rest predicate `springSettled`, `launchVelocity` and its timing limits |
-| `packages/client/ui-dockkit/src/components/FloatLayer.tsx` | `useFloatGestures`: viewport projection, resistance, release spring, drawn-velocity sampling, reduced motion, frame loop and cancellation; `rectOf` and `floatStyle` for both renderers |
-| `packages/client/ui-dockkit/src/components/TabLayout.tsx` | draws the hook's displayed rectangle through `floatStyle` |
-| `packages/client/ui-dockkit/src/components/TabBody.tsx` | the memoized body every layout (`FloatLayer`, `TabLayout`, `TabPanel`) draws |
-| `packages/client/ui-dockkit/src/contract/adapter.ts` | when `TabRenderer` is called again |
+| `FloatLayer.tsx` | `useFloatGestures`: viewport projection, resistance, release spring, drawn-velocity sampling, reduced motion, frame loop and cancellation; `rectOf` and `floatStyle` for both renderers |
+| `TabLayout.tsx` | draws the hook's displayed rectangle through `floatStyle` |
+| `TabBody.tsx` | the memoized body every layout (`FloatLayer`, `TabLayout`, `TabPanel`) draws |
+| `adapter.ts` | when `TabRenderer` is called again |
 | `packages/client/ui-dockkit/src/components/dockkit.module.css` | the resting clamp of position and size on `.float` |
 | `packages/client/ui-dockkit/README.md` pair | the edge rule beside the float renderer description |
 | `apps/web/tests/sidebar-right.e2e.ts` | a browser case for the resistance and the return |

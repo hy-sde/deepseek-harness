@@ -22,7 +22,7 @@ describe('reasoning schema boundary', () => {
   it('accepts an empty provider section and propagates unexpected catalog failures', () => {
     expect(() => { assertServiceable({}) }).not.toThrow()
     const failure = new TypeError('model metadata lookup failed')
-    expect(() => resolveProfiles({ deepseek: { models: [{
+    expect(() => resolveProfiles({ openrouter: { models: [{
       id: '111',
       get name(): string { throw failure },
     }], api: 'openai-completions' } }, 'deferred')).toThrow(failure)

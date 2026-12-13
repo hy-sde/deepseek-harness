@@ -22,7 +22,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/types'
 import z from '@deepseek-ai/schemastery'
-import { z as zod } from 'zod'
+import { z as zod } from '@deepseek-ai/zod'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
@@ -174,6 +174,22 @@ export interface Config {
 }
 
 /**
+ * Render a failed switch for the Remote caller. `emit()` aggregates listener
+ * failures, so prefer their messages over the wrapper text; a fence or
+ * validation hint must survive the round trip.
+ * @param error - the thrown value from the preset application.
+ * @returns the actionable message, joined when several listeners failed.
+ */
+function failureMessage(error: unknown): string {
+  if (error instanceof AggregateError) {
+    /* v8 ignore next -- listener failures are Error instances */
+    return error.errors.map(member => member instanceof Error ? member.message : String(member)).join('; ')
+  }
+  /* v8 ignore next -- the setters and the log append only throw Error subclasses */
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
  * Owns the deployment's configured permission presets, the fixed Auto
  * integration hook, and their write path. Requires a confining `ctx.shell` executor and
  * `ctx.approval`; unmatched knob values are reported as
@@ -276,8 +292,15 @@ export class PermissionPresetService extends TypertRemoteService {
           if (!this.names.includes(name)) {
             return { kind: 'error', text: `unknown preset "${name}" (available: ${this.names.join(', ')})` }
           }
-          this.apply(agent.session, name, (policy) => { this.ctx.approval.setPolicy(agent, policy) })
-          return { kind: 'success', text: `preset ${name}` }
+          try {
+            this.apply(agent.session, name, (policy) => { this.ctx.approval.setPolicy(agent, policy) })
+            return { kind: 'success', text: `preset ${name}` }
+          } catch (error: unknown) {
+            // The write path is a dispatch (`sandbox/mode`, `approval/policy`),
+            // so a listener veto arrives as an AggregateError; surface the
+            // veto reason instead of the aggregate message.
+            return { kind: 'error', text: failureMessage(error) }
+          }
         },
       })
     })
@@ -348,9 +371,7 @@ export class PermissionPresetService extends TypertRemoteService {
     try {
       this.apply(session, request.preset, (policy) => { setApproval(session, policy) })
     } catch (error: unknown) {
-      /* v8 ignore next -- the setters and the log append only throw Error subclasses, so `String` has nothing to render. */
-      const message = error instanceof Error ? error.message : String(error)
-      throw new RemoteError('gateway/bad-request', message, {}, { cause: error })
+      throw new RemoteError('gateway/bad-request', failureMessage(error), {}, { cause: error })
     }
     return { currentValue: this.current(session) }
   }

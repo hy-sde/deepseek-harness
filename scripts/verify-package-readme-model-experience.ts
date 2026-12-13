@@ -30,6 +30,7 @@ interface SentenceContract {
  * so an absent section cannot be mistaken for forgotten documentation.
  */
 const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
+  'packages/core/session-data': 'The package defines the data layer Sessions are built from and registers nothing; Session construction and the model-facing reads built on it belong to the Session Store.',
   'packages/fs/fs-patch': 'The pure library only parses caller-supplied patch text and applies hunks to text; consumers own tools, execution, capture, and model output.',
   'packages/util/file-drag': 'The package resolves export names and declares native file operations; it does not construct model input.',
   'packages/core/scope': 'The package is a model-agnostic registration and lifecycle primitive; model-facing consumers own any context selection.',
@@ -56,6 +57,28 @@ const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
  * blocks. A package moves on or off this list with its context behavior.
  */
 const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
+  'packages/boot/remote-config': { kind: 'none', reason: 'Configuration retrieval contributes no model context or tools.' },
+  'packages/experimental/im-bundle': { kind: 'indirect', reason: 'The application bundle delegates message context and tools to the IM packages.' },
+  'packages/experimental/llm-mock': { kind: 'none', reason: 'The mock route answers every call with fixed text and sends no model request.' },
+  'packages/shared-texture/shared-texture': { kind: 'none', reason: 'Shared-texture service definitions and renderer bridge types add no model input.' },
+  'packages/experimental/frame-forwarding': { kind: 'none', reason: 'Native frame transport between Host plugins and the Desktop renderer; it contributes no model context or Session events.' },
+  'packages/experimental/text-to-speech': { kind: 'none', reason: 'The synthesis registry routes text to a provider without modifying model context.' },
+  'packages/experimental/read-aloud': { kind: 'none', reason: 'Read-aloud reads stored replies and returns transient audio without modifying model context.' },
+  'packages/experimental/read-aloud-bundle': { kind: 'none', reason: 'The bundle composes read-aloud plugins that leave model context unchanged.' },
+  'packages/experimental/environment-local': { kind: 'indirect', reason: 'Carries local execution for tools; those tools own model input and results.' },
+  'packages/experimental/environment-ssh-config': { kind: 'indirect', reason: 'Discovers SSH environments for tools; those tools own model input and results.' },
+  'packages/experimental/environment-ssh': { kind: 'indirect', reason: 'Carries execution environment runs for the tools that call them; it adds no model input.' },
+  'packages/experimental/environment': { kind: 'indirect', reason: 'Runs code for the tools that call it; those tools own every schema and rendered result the model sees.' },
+  'packages/experimental/sandbox-policy-git': { kind: 'indirect', reason: 'The sandbox policy renders registered directories in its policy context; this package only registers one.' },
+  'packages/fs/fs-env': { kind: 'indirect', reason: 'The environment backend delegates model rendering to dsh-tool-fs.' },
+  'packages/session/session-data-persisted': { kind: 'indirect', reason: 'The service stores or adds the interrupted-turn closers that dsh-session defines; it registers no prompt, schema, or tool of its own.' },
+  'packages/util/file-operations': { kind: 'indirect', reason: 'Filesystem providers run these rules; dsh-tool-fs renders their results and failures.' },
+  'packages/util/bwrap': { kind: 'indirect', reason: 'dsh-sandbox-local carries its denial and runner-failure signatures; sandbox consumers render the resulting facts.' },
+  'packages/experimental/im-connector': { kind: 'indirect', reason: 'A bot\'s access composes the dispatcher session of the IM host, which owns the model-visible content.' },
+  'packages/experimental/im-connector-lark': { kind: 'none', reason: 'The platform plugin runs adapters and application setup; message content reaches models through the IM host.' },
+  'packages/experimental/im-connector-qq': { kind: 'none', reason: 'The platform plugin runs adapters and bot binding; message content reaches models through the IM host.' },
+  'packages/experimental/im-session-commands': { kind: 'indirect', reason: 'Built-in commands answer in chat without calling a model; passthrough commands (default /compact) delegate through ctx.commands to the owning plugin.' },
+  'packages/experimental/im-telegram-store': { kind: 'none', reason: 'The store keeps chat platform session state that no model request reads.' },
   'packages/client/config': { kind: 'none', reason: 'Browser configuration types register nothing and add no model input.' },
   'packages/client/script-realm': { kind: 'none', reason: 'Optional browser execution-provider registration contributes no model input.' },
   'packages/client/script-realm-iframe': { kind: 'none', reason: 'Same-origin browser script environments contribute no model input.' },

@@ -30,8 +30,13 @@
     "tests/remote-connection-fixture.ts",
     "tests/home-whale.e2e.ts",
     "tests/sidebar-drawer.e2e.ts",
+    "tests/sidebar-fullscreen.e2e.ts",
     "tests/session-panel-layout.e2e.ts",
     "tests/cordis-inspect-subagent.e2e.ts",
+    "tests/plugin-recommendations.e2e.ts",
+    "tests/connector-recommendations.e2e.ts",
+    "tests/deepseek-chat-import.e2e.ts",
+    "tests/japanese-plugin-metadata.e2e.ts",
     "tests/context-menus.e2e.ts",
     "tests/additional-locales.e2e.ts",
     "tests/rich-text-quotes.e2e.ts",
@@ -43,6 +48,7 @@
     "tests/chat-fold-opened-group.e2e.ts",
     "tests/chat-flow-layout.e2e.ts",
     "tests/layout-bottom.e2e.ts",
+    "tests/client-package-specifiers.e2e.ts",
     "tests/shortcuts-desktop.e2e.ts",
     "tests/shortcuts-workspace.e2e.ts",
     "tests/shortcuts-panels.e2e.ts",
@@ -61,6 +67,8 @@
     "tests/connection-recovery.e2e.ts",
     "tests/server-restart.e2e.ts",
     "tests/voice-input.e2e.ts",
+    "tests/voice-input-cloud.e2e.ts",
+    "tests/read-aloud.e2e.ts",
     "tests/cot-translation.e2e.ts",
         "tests/forge-panel.e2e.ts",
     "tests/voice-setup.e2e.ts",
@@ -88,7 +96,9 @@
     "tests/shell-command-details.e2e.ts",
     "tests/terminal-command-browser.ts",
     "tests/focus-rings.e2e.ts",
+    "tests/document-hooks.e2e.ts",
     "tests/chat-scroll-fixture.ts",
+    "tests/synthetic-session.ts",
     "tests/trajectory-virtualization.e2e.ts",
     "tests/lifecycle-chrome.e2e.ts",
     "tests/reasoning-preview.e2e.ts",
@@ -105,6 +115,10 @@
     "tests/plugin-config.e2e.ts",
     "tests/input-plugin-extensions.e2e.ts",
     "tests/entry-customization.e2e.ts",
+    "tests/cua-optin.e2e.ts",
+    "tests/bundle-platform.e2e.ts",
+    "tests/connectors-custom-servers.e2e.ts",
+    "tests/connectors-tab.e2e.ts",
     "tests/cua-permissions.e2e.ts",
     "tests/schedule-header.e2e.ts",
     "tests/schedule-phone.e2e.ts",
@@ -118,6 +132,7 @@
     "tests/settings-chrome.e2e.ts",
     "tests/caption-overlays.e2e.ts",
     "tests/settings-appearance.e2e.ts",
+    "tests/settings-group-dividers.e2e.ts",
     "tests/menu-material.e2e.ts",
     "tests/desktop-locale.e2e.ts",
     "tests/settings-import.e2e.ts",
@@ -131,6 +146,7 @@
     "tests/deepseek-messages-chat.e2e.ts",
     "tests/models-settings-recovery.e2e.ts",
     "tests/models-settings-setup-posture.e2e.ts",
+    "tests/models-settings-deployment.e2e.ts",
     "tests/default-model.e2e.ts",
     "tests/model-menu-observer.e2e.ts",
     "tests/default-workspace.e2e.ts",
@@ -146,6 +162,7 @@
     "tests/workspace-new-session-folding.e2e.ts",
     "tests/workspace-management.e2e.ts",
     "tests/workspace-recency.e2e.ts",
+    "tests/sidechat-session-panel.e2e.ts",
     "tests/session-drag-scroll.e2e.ts",
     "tests/session-unarchive.e2e.ts",
     "tests/session-archive-active.e2e.ts",
@@ -219,6 +236,7 @@
     "tests/goal-bar.e2e.ts",
     "tests/goal-command-presentation.e2e.ts",
     "tests/subagent-conversation.e2e.ts",
+    "tests/sidechat.e2e.ts",
     "tests/subagent-fork-divider.e2e.ts",
     "tests/composer-paste-routing.e2e.ts",
     "tests/subagent-interrupt.e2e.ts",
@@ -245,22 +263,20 @@
     "tests/complex-history.perf.ts",
     "tests/pwsh-terminal.e2e.ts",
     "tests/workflow-run.e2e.ts",
+    "tests/linear-connection.e2e.ts",
+    "tests/linear-oauth-fixture.ts",
+    "tests/notion-connection.e2e.ts",
+    "tests/notion-oauth-fixture.ts",
+    "tests/tencent-docs-connection.e2e.ts",
+    "tests/tencent-docs-oauth-fixture.ts",
+    "tests/feishu-connection.e2e.ts",
+    "tests/environment-directory-browser.e2e.ts"
   ],
   "references": [
-    {
-      "path": "../../packages/client/store"
-    },
-    {
-      "path": "../../packages/client/web"
-    },
-    {
-      "path": "../../packages/client/modules"
-    },
-    {
-      "path": "../../packages/test-support/client-runtime"
-    },
-    {
-      "path": "../../packages/test-support/remote-mock"
-    }
+    { "path": "../../packages/client/store" },
+    { "path": "../../packages/client/web" },
+    { "path": "../../packages/client/modules" },
+    { "path": "../../packages/test-support/client-runtime" },
+    { "path": "../../packages/test-support/remote-mock" }
   ]
 }
