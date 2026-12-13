@@ -139,13 +139,6 @@ export class ReactLoopInbox implements InboxContract {
   /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
   private claimDiscarded = false
 
-  /**
-   * Whether a failed pre-step already appended the claim to the session, which
-   * makes the log the claim's home: returning it to the queue as well would
-   * run the same prompt twice.
-   */
-  private claimPersisted = false
-
   constructor(
     private readonly readState: () => InboxProjectionState,
     private readonly session: Session,
@@ -169,20 +162,7 @@ export class ReactLoopInbox implements InboxContract {
    * @throws when the Session refuses the return; the claim stays settled by `turn/end`.
    */
   returnClaims(): void {
-    if (this.claimDiscarded) return
-    if (this.claimPersisted) {
-      this.claimPersisted = false
-      return
-    }
-    this.returnClaim('pending')
-  }
-
-  /**
-   * Record that the claim's messages reached the session without opening a step,
-   * so ending the turn does not queue them for a second run.
-   */
-  markClaimPersisted(): void {
-    this.claimPersisted = true
+    if (!this.claimDiscarded) this.returnClaim('pending')
   }
 
   /** Return the claim an interrupted turn left for an unopened step; a no-op after a completed turn. */
@@ -220,7 +200,6 @@ export class ReactLoopInbox implements InboxContract {
    */
   claim(target: InboxTarget, turn: number): UserMessage[] {
     this.claimDiscarded = false
-    this.claimPersisted = false
     const claimed = this.mutate('next-step', 0, this.nextStep.length, [], false)
     if (target === 'next-turn') claimed.push(...this.mutate('next-turn', 0, 1, [], false))
     for (const message of claimed) this.dispatch.emit('agent/inbox/claimed', { message, turn })
