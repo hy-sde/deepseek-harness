@@ -2447,6 +2447,41 @@
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolRegistry",
       "source": "packages/core/tools/src/registry.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolHostMode",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-telemetry.md",
+      "symbol": "SessionTelemetryCapture",
+      "source": "packages/session/session-telemetry/src/coordinator.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-projection.md",
+      "symbol": "ProjectionStateMeta",
+      "source": "packages/session/session-projection/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-projection.md",
+      "symbol": "CachedSnapshotOptions",
+      "source": "packages/session/session-projection-cache/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/shell.md",
+      "symbol": "ShellDialect",
+      "source": "packages/shell/shell/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/shell.md",
+      "symbol": "ShellProgram",
+      "source": "packages/shell/shell/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/otel.md",
+      "symbol": "ShellImplementation",
+      "source": "packages/telemetry/otel/src/types.ts"
     }
   ]
 }

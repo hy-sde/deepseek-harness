@@ -24,8 +24,8 @@ interface SubagentCapacity {
 /**
  * Start-time options supported by a registered backend. The manager checks
  * every requested option before preparing a local child or starting an external
- * execution. depthLimit controls maxDepth; the remaining flag names match
- * SubagentStartRequest fields.
+ * execution. `depthLimit` controls `maxDepth`; `workspace` authorizes the
+ * model-facing workspace alias that callers normalize to `cwd`.
  */
 interface SubagentCapabilities {
   readonly agentOptions: boolean
@@ -33,6 +33,12 @@ interface SubagentCapabilities {
   readonly agentPreset: boolean
   readonly outputSchema: boolean
   readonly depthLimit: boolean
+  /**
+   * Optional (additive capability): absolute child workspace override.
+   * In-process providers honor it and advertise `true`; backends that cannot
+   * omit the field, and the service rejects a workspace request on them.
+   */
+  readonly workspace?: boolean
 }
 ```
 
@@ -336,6 +342,47 @@ interface SubagentRun {
 
 ```ts type-equiv
 /**
+ * What the continuation manager asks a provider for while materializing one
+ * continuable child's FIRST activation. The manager has already reserved the
+ * durable child identity and owns every later operation, so this request
+ * carries only what distinguishes a fresh child from one seeded with parent
+ * history.
+ */
+interface ContinuableCreateRequest {
+  /** Absolute initial directory captured before provider preparation. */
+  readonly cwd: string
+  /** The reserved durable child session id, for provider diagnostics. */
+  readonly sessionId: SessionId
+  /** The delegating parent agent whose history a seeding provider reads. */
+  readonly parent: Agent
+  /**
+   * Caller cancellation, which owns preparation only until the manager accepts
+   * the initial prompt into the child's inbox.
+   */
+  readonly signal: AbortSignal
+}
+```
+
+```ts type-equiv
+/**
+ * A provider's detached contribution to one continuable child's creation. This
+ * is DATA, never a capability: it carries no Agent, `AgentHandle`, prompt
+ * delivery, result, disposal, or resume operation, because the continuation
+ * manager owns the child's whole lifecycle after preparation.
+ */
+interface ContinuableCreateSpec {
+  /**
+   * Unmodified completed-turn prefix of the parent's log, contiguous from seq
+   * 0 with lossless JSON and balanced steps and turns; absent for a fresh child.
+   * The manager uses its length as the fork cut and stores the prefix as
+   * supplied, so a transformed prefix would diverge from the parent history.
+   */
+  readonly seed?: readonly SessionEvent[]
+}
+```
+
+```ts type-equiv
+/**
  * One registered transport for running child agents. Providers are trusted
  * same-process implementations; callers treat descriptors and returned values
  * as borrowed immutable data. The service may call one provider concurrently
@@ -381,6 +428,21 @@ interface SubagentProvider {
    * result settlement, and disposal remain independent for each run.
    */
   start?(request: ResolvedSubagentStartRequest): Promise<SubagentRun>
+  /**
+   * OPTIONAL (continuable-creation capability): contribute the detached
+   * creation inputs that distinguish this provider's continuable children —
+   * only whether the child session is seeded with parent history. Method
+   * presence selects local activation execution. Providers without it execute
+   * through start and do not accept subsequent messages.
+   *
+   * This is the provider's ONLY participation in a continuable child. The
+   * continuation manager owns identity reservation, composition, Agent
+   * creation, prompt delivery, cold resume, ownership, and disposal, so a
+   * provider never sees the child's Agent, handle, turns, or teardown.
+   * Distinct preparations may overlap; each follows its own signal and returns
+   * data belonging only to `request.sessionId`.
+   */
+  prepareContinuable?(request: ContinuableCreateRequest): Promise<ContinuableCreateSpec>
 }
 ```
 

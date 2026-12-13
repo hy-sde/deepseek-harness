@@ -269,6 +269,12 @@ export function snapshotFileSystem(
         ...entry.size === undefined ? {} : { size: entry.size },
       })
     },
+    // The snapshot records instruction files, never directory listings, so foreign-format
+    // discovery inside it finds nothing unless a fallback filesystem answers for the path.
+    listDir(target, signal) {
+      if (fallback !== undefined) return fallback.listDir(target, signal)
+      return Promise.resolve([])
+    },
     streamText(target, signal) {
       const entry = entryOf(target)
       if (entry === undefined && fallback !== undefined) {

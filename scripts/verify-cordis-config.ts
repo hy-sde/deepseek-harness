@@ -58,7 +58,6 @@ const CHOOSER_BACKEND_PACKAGES = [
 /** The shipped compositions that mount agent presets: bundle package directories in layer order. */
 const PRESET_COMPOSITIONS: readonly (readonly string[])[] = [
   ['packages/bundle/base', 'packages/bundle/web-app'],
-  ['packages/bundle/base', 'packages/bundle/sdk-app', 'packages/bundle/sdk-preset'],
 ]
 
 const errors: string[] = []

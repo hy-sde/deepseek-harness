@@ -14,6 +14,8 @@
     { "path": "../../fs/fs" },
     { "path": "../../util/home-paths" },
     { "path": "../skill" },
-    { "path": "../../fs/fs-local" }
+    { "path": "../../fs/fs-local" },
+    { "path": "../../experimental/exec-host" },
+    { "path": "../../fs/fs-exec-host" }
   ]
 }

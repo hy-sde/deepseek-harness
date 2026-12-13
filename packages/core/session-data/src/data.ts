@@ -46,7 +46,7 @@ export interface SessionStateDefinition<K extends string, S> {
  * Decoder of a stored state: the one operation this service performs on a
  * registration's schema, so any validation library's schema satisfies it.
  */
-export interface SessionStateParser<S> {
+export interface SessionStateParser<S = unknown> {
   /**
    * @param value - stored state read from the projection cache.
    * @returns the state to seed the fold with.
