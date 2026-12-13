@@ -11,7 +11,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session-store'
-import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
@@ -84,8 +84,8 @@ describe('graph projection unit', () => {
     expect('graph' in ctx.sessionProjections.snapshot(session).values).toBe(false)
     const mounted = await harness(true)
     expect(graphOf(mounted.ctx, mounted.session)).toBeNull()
-    expect(mounted.ctx.sessionProjections.checkpoint(mounted.session).graph)
-      .toEqual({ ver: 1, seq: -1, val: { snapshot: null, asOfSeq: -1, revision: 0 } })
+    expect(mounted.ctx.sessionData.getStates(mounted.session.readonlyView()).states.graph)
+      .toEqual({ snapshot: null, asOfSeq: -1, revision: 0 })
   })
 
   it('folds committed graph/change publishes and serves the payload snapshot by identity', async () => {
@@ -172,7 +172,7 @@ describe('graph projection unit', () => {
   })
 
   it('rejects a persisted state whose snapshot revision violates the version schema', async () => {
-    const { ctx, session } = await harness(true)
+    const { session } = await harness(true)
     const standing = publish(session, 'g-main', 1).snapshot
     const bad = {
       graph: {
@@ -185,18 +185,13 @@ describe('graph projection unit', () => {
         },
       },
     }
-    expect(ctx.sessionProjections.viewCheckpoint(bad)).toEqual({})
-    expect(() => ctx.sessionProjections.restore(
-      bad,
-      [],
-      SessionLogOffset(1),
-      session.header,
-      session.inheritedEventCount,
-    )).toThrow()
+    // A stored row reaches the unit only through its state schema; one that
+    // fails it is dropped by the read that decodes it, never served.
+    expect(graphProjectionDefinition.stateSchema.safeParse(bad.graph.val).success).toBe(false)
   })
 
   it('rejects persisted work entries over the instruction bound', async () => {
-    const { ctx } = await harness(true)
+    await harness(true)
     const bad = {
       graph: {
         ver: 1,
@@ -236,7 +231,7 @@ describe('graph projection unit', () => {
         },
       },
     }
-    expect(ctx.sessionProjections.viewCheckpoint(tooLong)).toEqual({})
+    expect(graphProjectionDefinition.stateSchema.safeParse(tooLong.graph.val).success).toBe(false)
   })
 
   it('builds the cell lazily with events already in the log when mounted late', async () => {

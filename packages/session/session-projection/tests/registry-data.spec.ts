@@ -61,10 +61,10 @@ async function registryContext(): Promise<Context> {
   return ctx
 }
 
-function detachedData(raw: string, turns = 2): ArraySessionData {
+function detachedData(ctx: Context, raw: string, turns = 2): ArraySessionData {
   return new ArraySessionData(checkSessionLog(
     id(raw), buildSessionHeader(id(raw)), Array.from({ length: turns }, (_, seq) => turnStart(seq)), undefined, 'snapshot',
-  ))
+  ), ctx.sessionData)
 }
 
 describe('projection state over Session data', () => {
@@ -77,7 +77,7 @@ describe('projection state over Session data', () => {
     const view = session.readonlyView()
     expect(handle.stateOf(session)).toBe(REGISTERED_START + 1)
     expect(ctx.sessionProjections.snapshotData(view, ['testDataCount']).values).toEqual({ testDataCount: REGISTERED_START + 1 })
-    const data = detachedData('data-and-view')
+    const data = detachedData(ctx, 'data-and-view')
     expect(ctx.sessionProjections.snapshotData(data.readonlyView(), ['testDataCount']).values).toEqual({ testDataCount: REGISTERED_START + 2 })
     data.append([turnStart(2)])
     expect(ctx.sessionProjections.snapshotData(data.readonlyView(), ['testDataCount']).values).toEqual({ testDataCount: REGISTERED_START + 3 })
@@ -85,7 +85,7 @@ describe('projection state over Session data', () => {
 
   it('serves data snapshots only while the key has a live registrant', async () => {
     const ctx = await registryContext()
-    const data = detachedData('unregistered')
+    const data = detachedData(ctx, 'unregistered')
     const view = data.readonlyView()
     const definition = countDefinition('testReleased')
     expect(ctx.sessionProjections.snapshotData(view, ['testReleased']).values).toEqual({})
@@ -99,7 +99,7 @@ describe('projection state over Session data', () => {
 
   it('keeps a unit readable through data snapshots until the last registration of its key releases', async () => {
     const ctx = await registryContext()
-    const data = detachedData('counted-registration')
+    const data = detachedData(ctx, 'counted-registration')
     const definition = countDefinition('testShared')
     const registered = { testShared: REGISTERED_START + 2 }
     const handles = [
@@ -116,7 +116,7 @@ describe('projection state over Session data', () => {
 
   it('shares one unit per key regardless of definition object and folds it with the first registrant transition', async () => {
     const ctx = await registryContext()
-    const data = detachedData('shared-unit')
+    const data = detachedData(ctx, 'shared-unit')
     const view = data.readonlyView()
     const definition = countDefinition('testShared')
     const first = await ctx.sessionProjections.register(definition)
@@ -137,7 +137,7 @@ describe('projection state over Session data', () => {
     const apply = countTurns()
     const owner = await ctx.sessionProjections.register(countDefinition('testFunctionOwner', apply))
     const reuser = await ctx.sessionProjections.register(countDefinition('testFunctionReuser', apply))
-    const data = detachedData('apply-owner')
+    const data = detachedData(ctx, 'apply-owner')
     const view = data.readonlyView()
     expect(ctx.sessionProjections.snapshotData(view).values).toEqual({
       testFunctionOwner: REGISTERED_START + 2,
@@ -148,7 +148,7 @@ describe('projection state over Session data', () => {
       testFunctionOwner: REGISTERED_START + 3,
       testFunctionReuser: REGISTERED_START + 3,
     })
-    expect(reuser.stateOf(Session.fromData(detachedData('apply-reuser-restored'), { mode: 'restore' }))).toBe(REGISTERED_START + 2)
+    expect(reuser.stateOf(Session.fromData(detachedData(ctx, 'apply-reuser-restored'), { mode: 'restore' }))).toBe(REGISTERED_START + 2)
     await owner.dispose()
     expect(ctx.sessionProjections.snapshotData(view).values).toEqual({ testFunctionReuser: REGISTERED_START + 3 })
     await reuser.dispose()
@@ -181,7 +181,7 @@ describe('projection state over Session data', () => {
   it('reports a stopped unit in the snapshot that read it', async () => {
     const ctx = await registryContext()
     await ctx.sessionProjections.register(countDefinition('testRestoreFailure', () => { throw new Error('fold failed') }))
-    const data = detachedData('restore-failure')
+    const data = detachedData(ctx, 'restore-failure')
     const snapshot = ctx.sessionProjections.getProjections(data.readonlyView(), ['testRestoreFailure'])
     // A read never fails on a stopped unit: it serves the prefix the unit accepted and carries the failure.
     expect(() => {

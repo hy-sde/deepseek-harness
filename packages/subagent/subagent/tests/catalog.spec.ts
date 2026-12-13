@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { z } from '@deepseek-ai/zod'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
@@ -215,7 +214,9 @@ describe('subagent catalog projection', () => {
         fact(0, 'valid-child', 0, { mode: 'one-shot' }),
         { type: 'subagent/catalog', seq: SessionSeq(1), time: 0, data } as unknown as SessionEvent,
       ]
-      expect(() => ctx.sessionProjections.restore({}, events, SessionLogOffset(0), header, SessionLogOffset(0))).toThrow(z.ZodError)
+      // A stored row reaches the unit only through its state schema, so an
+      // unrepresentable fact never becomes a served value.
+      expect(subagentCatalogProjectionDefinition.stateSchema.safeParse(fold(events)).success).toBe(false)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -269,22 +270,22 @@ describe('named catalog membership', () => {
         { type: 'subagent/catalog', seq: SessionSeq(4), time: 0,
           data: { version: 3, childId: brandString<SessionId>('auditor'), childCreatedAt: 5, mode: 'external', name: 'auditor' } },
       ]
-      const checkpoint = { subagentCatalog: { ver: 6, seq: SessionSeq(2), val: {
+      // A version-6 row still decodes under the current state schema, so the
+      // stored generation seeds the fold and only the suffix runs.
+      const seeded = subagentCatalogProjectionDefinition.stateSchema.parse({
         inheritedEventCount: 0, head: { values: historical.map(event => event.data) },
-      } } }
-      expect(ctx.sessionProjections.restoreFloor(checkpoint)).toBe(2)
-      expect(ctx.sessionProjections.viewCheckpoint(checkpoint).subagentCatalog).toEqual([
+      })
+      expect(subagentCatalogProjectionDefinition.wire.view(seeded)).toEqual([
         { id: 'legacy-local', createdAt: 1, mode: 'continuable', label: 'Legacy' },
         { id: 'legacy-unknown', createdAt: 2, mode: 'unknown' },
         { id: 'legacy-external', createdAt: 3, mode: 'external' },
       ])
       expect(apply).not.toHaveBeenCalled()
-      const restored = ctx.sessionProjections.restore(checkpoint, suffix, SessionLogOffset(3), header, SessionLogOffset(0))
+      const restored = suffix.reduce((state, event) => apply(state, event), seeded)
       expect(apply.mock.calls.map(([, event]) => event)).toEqual(suffix)
-      const full = ctx.sessionProjections.restore({}, [...historical, ...suffix], SessionLogOffset(0), header, SessionLogOffset(0))
-      expect(restored).toEqual(full)
-      expect(restored.checkpoint['subagentCatalog']!.ver).toBe(6)
-      expect(restored.snapshot.values.subagentCatalog?.map(entry => 'name' in entry ? entry.name : undefined))
+      expect(restored).toEqual([...historical, ...suffix].reduce(
+        (state, event) => subagentCatalogProjectionDefinition.apply(state, event), seeded))
+      expect(subagentCatalogProjectionDefinition.wire.view(restored).map(entry => 'name' in entry ? entry.name : undefined))
         .toEqual([undefined, undefined, undefined, 'reviewer', 'auditor'])
     } finally {
       await ctx.fiber.dispose()

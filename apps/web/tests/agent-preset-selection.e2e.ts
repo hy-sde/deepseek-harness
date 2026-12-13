@@ -16,7 +16,8 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
-  SESSION_FORMAT_VERSION, type SessionId as sessionId, type SessionEvent, type SessionHeader, type SessionId,
+  SESSION_FORMAT_VERSION, type Session as SessionInterface,
+  type SessionId as sessionId, type SessionEvent, type SessionHeader, type SessionId,
 } from '@deepseek-ai/dsh-session'
 import { SUBAGENT_DESCRIPTOR_VERSION } from '@deepseek-ai/dsh-subagent'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
@@ -218,6 +219,17 @@ async function menuOptions(page: Page): Promise<string[]> {
   const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
   await menu.waitFor({ timeout: 10_000 })
   return await menu.getByRole('option').allTextContents()
+}
+
+/**
+ * The preset a Session's log records it runs under, read from the projection
+ * state the booted tree holds for it.
+ * @param scaffold - the booted scaffold whose services hold the Session.
+ * @param session - the Session to read.
+ * @returns the recorded preset id.
+ */
+function agentPresetState(scaffold: WebScaffold, session: SessionInterface): unknown {
+  return (scaffold.ctx.sessionData.getStates(session.readonlyView()).states as Record<string, unknown>).agentPreset
 }
 
 describe('web e2e: agent-preset selection', () => {
@@ -484,7 +496,7 @@ it.each([false, true])('starts Creator from Settings with Coding Tools=%s withou
     expect((await creatorComposer.innerText()).trim()).toBe('')
     expect(await picker.getAttribute('aria-haspopup')).toBe('menu')
     expect(creator.session.header.agentPreset).toBe('cordis')
-    expect(scaffold.ctx.sessionProjections.checkpoint(creator.session).agentPreset?.val).toBe('cordis')
+    expect(agentPresetState(scaffold, creator.session)).toBe('cordis')
     expect(scaffold.ctx.agentPresets.composedPreset(creator.ctx)).toBe('cordis')
     expect(scaffold.ctx.tools.getAll(creator).map(tool => projectToolSchema(tool, false)).map(tool => tool.name))
       .toEqual(expect.arrayContaining(['cordis_inspect']))
@@ -492,7 +504,7 @@ it.each([false, true])('starts Creator from Settings with Coding Tools=%s withou
     expect(creator.session.snapshotEvents().filter(event => event.type === 'agent-preset/selected')).toEqual([])
     expect(creator.session.snapshotEvents().some(event => event.type === 'user/message' || event.type === 'turn/start')).toBe(false)
     // The draft's blank keeps its preset and starts no turn.
-    expect(scaffold.ctx.sessionProjections.checkpoint(standard.session).agentPreset?.val).toBe('standard')
+    expect(agentPresetState(scaffold, standard.session)).toBe('standard')
     expect(scaffold.ctx.agentPresets.composedPreset(standard.ctx)).toBe('standard')
     expect(standard.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'
       || event.type === 'user/message' || event.type === 'turn/start')).toBe(false)
@@ -517,9 +529,9 @@ it.each([false, true])('starts Creator from Settings with Coding Tools=%s withou
     const reopened = scaffold.ctx.agents.get(standard.id)
     if (reopened === undefined) throw new Error('New Session did not keep the Standard blank live')
     expect(reopened.session.header.agentPreset).toBe('standard')
-    expect(scaffold.ctx.sessionProjections.checkpoint(reopened.session).agentPreset?.val).toBe('standard')
+    expect(agentPresetState(scaffold, reopened.session)).toBe('standard')
     expect(scaffold.ctx.agentPresets.composedPreset(reopened.ctx)).toBe('standard')
-    expect(scaffold.ctx.sessionProjections.checkpoint(creator.session).agentPreset?.val).toBe('cordis')
+    expect(agentPresetState(scaffold, creator.session)).toBe('cordis')
     await page.getByRole('button', { name: 'Standard mode', exact: true }).waitFor()
     expect(scaffold.ctx.settings.describe().find(row => row.ns === 'ui-settings')?.value).toMatchObject({ enabled: developerTools })
     expect(scaffold.ctx.agentPresets.defaultId).toBe('standard')
