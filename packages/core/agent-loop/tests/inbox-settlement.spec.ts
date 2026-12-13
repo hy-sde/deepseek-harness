@@ -43,7 +43,9 @@ async function harness(adapter = new MockAdapter([textResponse('done')])) {
 }
 
 describe('inbox settlement over the loop', () => {
-  it('keeps a claim recoverable when Stop interrupts pre-step', async () => {
+  // Fork behaviour: the aborted pre-step appends the claim, and that log record
+  // is the stopped prompt's home, so the turn ending does not queue it again.
+  it('keeps a stopped claim in the log instead of returning it to the inbox', async () => {
     const { ctx, agent } = await harness()
     const claimed = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
@@ -61,7 +63,9 @@ describe('inbox settlement over the loop', () => {
     agent.cancel({ kind: 'user' }, { keepInbox: true })
     release.resolve(undefined)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([stopped])
+    expect(agent.inbox.nextTurn).toEqual([])
+    expect(agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : []))
+      .toEqual([stopped.id])
   })
 
   it('discards the claim when Stop clears the queue during pre-step', async () => {
@@ -129,7 +133,9 @@ describe('inbox settlement over the loop', () => {
     const events = agent.session.snapshotEvents()
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(events.some(event => event.type === 'step/start')).toBe(false)
-    expect(events.some(event => event.type === 'user/message')).toBe(false)
+    // A listener that throws records the member it kept and still returns the
+    // claim, including the member it spliced out of the batch before throwing.
+    expect(events.flatMap(event => event.type === 'user/message' ? [event.data.id] : [])).toEqual([kept.id])
     expect(agent.inbox.nextTurn).toEqual([omitted, kept])
   })
 

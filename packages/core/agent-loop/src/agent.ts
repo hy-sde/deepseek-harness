@@ -318,6 +318,7 @@ export class ReactLoopAgent implements Agent {
       if (decision.kind === 'reject') return decision
       return { ...decision, assembly, selection, toolStep }
     } catch (error: unknown) {
+      const aborted = this.phase.kind === 'running' && this.phase.abort.signal.aborted
       for (const message of claimed) {
         try {
           this.session.append('user/message', message, { surfaceOp: 'append' })
@@ -325,6 +326,9 @@ export class ReactLoopAgent implements Agent {
           this.dispatch.emit('agent/error', { turn: position.turn, step: position.step, error: appendError })
         }
       }
+      // An aborted turn keeps the claimed prompt as the log's record, so ending it
+      // must not queue the same prompt again.
+      if (aborted && claimed.length > 0) this.inbox.markClaimRecordedByAbort()
       throw error
     }
   }
@@ -415,7 +419,7 @@ export class ReactLoopAgent implements Agent {
         : { kind: 'aborted', reason: cause }
       // Before `turn/end` settles the claim, the inbox returns it unless the queue was cleared.
       try {
-        this.inbox.returnClaims()
+        this.inbox.returnClaims(cause !== undefined)
       } catch (returnError: unknown) {
         // kick() contains only reported failures; the original error is in `turn/end`.
         this.throwError(returnError)
