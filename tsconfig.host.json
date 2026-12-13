@@ -320,6 +320,7 @@
     "scripts/client-bundle-purity.spec.ts"
   ],
   "references": [
+    { "path": "./packages/client/ui-device-info/tsconfig.host.json" },
     { "path": "./packages/boot/remote-config" },
     { "path": "./packages/experimental/im-bundle" },
     { "path": "./packages/experimental/im" },
@@ -492,6 +493,7 @@
     { "path": "./packages/skill/tool-skill" },
     { "path": "./packages/interaction/tool-ask-user" },
     { "path": "./packages/context/agent-instructions" },
+    { "path": "./packages/context/latest-reminder" },
     { "path": "./packages/core/agent-loop" },
     { "path": "./packages/llm/llm-retry" },
     { "path": "./packages/subprocess/subprocess" },
