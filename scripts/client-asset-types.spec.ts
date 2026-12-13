@@ -9,6 +9,13 @@ import { PACKAGE_ASSET_MEDIA_TYPES } from '../packages/client/modules/src/assets
 
 const DECLARATIONS = join(import.meta.dirname, 'types/client-assets/index.d.ts')
 
+/**
+ * Stylesheet-only extensions: Vite resolves these font imports from a
+ * dependency's CSS at build time, so they never travel through the package
+ * `./assets/*` export that {@link PACKAGE_ASSET_MEDIA_TYPES} serves.
+ */
+const STYLESHEET_FONT_EXTENSIONS = ['.woff2', '.woff', '.ttf', '.otf'] as const
+
 describe('client asset type declarations', () => {
   it('declare a string default export for exactly the supported extensions', () => {
     const program = ts.createProgram({
@@ -22,7 +29,7 @@ describe('client asset type declarations', () => {
       .filter(module => module.declarations?.some(declaration => declaration.getSourceFile() === declarations))
 
     expect(modules.map(module => JSON.parse(module.getName()) as string).sort())
-      .toEqual([...PACKAGE_ASSET_MEDIA_TYPES.keys()].map(extension => `*${extension}`).sort())
+      .toEqual([...PACKAGE_ASSET_MEDIA_TYPES.keys(), ...STYLESHEET_FONT_EXTENSIONS].map(extension => `*${extension}`).sort())
     for (const module of modules) {
       const defaultExport = checker.getExportsOfModule(module).find(symbol => symbol.getName() === 'default')
       if (defaultExport === undefined) throw new Error(`${module.getName()} declares no default export`)
