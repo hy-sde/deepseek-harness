@@ -52,7 +52,7 @@ const absent = Atom.make<undefined>(undefined)
 
 /** Renderer-instance adaptation and authority caches. No business snapshot is mirrored. */
 export class NativeSlots {
-  readonly atoms = new SnapshotAtoms()
+  readonly atoms: SnapshotAtoms = new SnapshotAtoms()
   private readonly identities = new WeakMap<object, string>()
   private nextIdentity = 0
   private readonly fixed = new WeakMap<object, Props>()

@@ -26,6 +26,7 @@ import type {
 import { SlotAssemblyError } from './errors.ts'
 import { NativeSlots } from './scoped-slots.ts'
 import type { SlotOutletFace } from './effect-outlet.ts'
+import type { EffectHostFace } from './effect-renderer.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -410,7 +411,7 @@ export class SlotRegistry extends Service {
    * park on.
    * @returns the host face for effect-renderer mounts.
    */
-  effectHostFace() {
+  effectHostFace(): EffectHostFace {
     return {
       entries: (key: keyof SlotMap & string) => this.entries(key),
       rootBinding: (): StandardSourceBinding => this._rootBinding,

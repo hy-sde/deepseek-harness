@@ -2579,7 +2579,11 @@ class FaceAnalyzer {
     }
     if (ts.isImportTypeNode(node)) {
       const argument = node.argument as ts.LiteralTypeNode & { readonly literal: ts.StringLiteral }
-      const symbol = node.qualifier === undefined ? undefined : this.checker.getSymbolAtLocation(node.qualifier)
+      // A `typeof` import names a value, which has no type declaration to target; like a type query it
+      // carries only the expression it names.
+      const symbol = node.qualifier === undefined || node.isTypeOf
+        ? undefined
+        : this.checker.getSymbolAtLocation(node.qualifier)
       return add({
         kind: 'import-type',
         module: argument.literal.text,

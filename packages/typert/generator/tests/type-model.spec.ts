@@ -672,6 +672,32 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
     expect(record?.kind === 'interface' ? record.members.map(member => member.name) : []).toEqual(['value', 'extra'])
   })
 
+  it('models a value a typeof import query names without a declaration target', () => {
+    const root = copyFixture('typert-value-import-type-')
+    writeFileSync(join(root, 'packages/host/src/factory.ts'), [
+      'export function createValue(): { readonly value: number } {',
+      '  return { value: 1 }',
+      '}',
+      '',
+    ].join('\n'))
+    const sourcePath = join(root, 'packages/host/src/index.ts')
+    writeFileSync(sourcePath, [
+      readFileSync(sourcePath, 'utf8'),
+      '/** @typert object */',
+      'export interface UsesFactory {',
+      "  readonly factory: ReturnType<typeof import('./factory.ts').createValue>",
+      '}',
+      '',
+    ].join('\n'))
+
+    const nodes = new WorkspaceAnalyzer({ root }).analyze().faces
+      .flatMap(face => face.graph.nodes)
+    const query = nodes.find(node => node.kind === 'import-type' && node.qualifier === 'createValue')
+
+    expect(query).toEqual(expect.objectContaining({ kind: 'import-type', typeof: true }))
+    expect(query).not.toHaveProperty('target')
+  })
+
   it('rejects relative imports across same-face package boundaries', () => {
     const root = copyFixture('typert-relative-package-')
     addSameFacePackage(root, '@fixture/host/models', 'Payload')

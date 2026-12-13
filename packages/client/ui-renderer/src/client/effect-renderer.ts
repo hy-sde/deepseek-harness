@@ -35,6 +35,7 @@ export interface EffectRendererService {
    * fail loud on an empty slot.
    * @param key - declared SlotMap key; mounts the first registered entry.
    * @param container - element the mounted Effect tree owns.
+   * @param extraProps - props merged last over the derived ones, replacing a derived prop of the same name.
    * @returns mount handle, valid across the pending and mounted phases.
    */
   mount(key: string, container: HTMLElement, extraProps?: Readonly<Record<string, unknown>>): EffectMount
@@ -42,6 +43,7 @@ export interface EffectRendererService {
    * Whether the slot has a registered entry the Effect path could mount —
    * compositions without an Effect entry skip the mount silently.
    * @param key - declared SlotMap key.
+   * @returns `true` when a registered entry exists for the key.
    */
   hasEntry(key: string): boolean
 }

@@ -9,7 +9,7 @@ import { EffectRenderer, type EffectRendererService } from './effect-renderer.ts
 
 export { SlotRegistry } from './registry.ts'
 export type { RootOwnerProps } from './registry.ts'
-export type { EffectMount, EffectRendererService } from './effect-renderer.ts'
+export type { EffectHostFace, EffectMount, EffectRendererService } from './effect-renderer.ts'
 export { NativeSlots, SlotOutlet, FactoryOutlet } from './scoped-slots.ts'
 export type { SlotOutletFace } from './effect-outlet.ts'
 export type { FrameRenderProps } from './effect-assembly.ts'
