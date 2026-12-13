@@ -423,7 +423,7 @@ async function grepInternalUrl(
   const targetPath = resource.sourcePath
   if (targetPath !== undefined) {
     const run = await runRipgrep(ctx, exec, 'grep', buildGrepCommand({ ...input, path: targetPath }), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
-    if (run.noMatches) return []
+    if (run.exitCode === 1) return []
     return parseGrepMatches(run.stdout).map(match => ({ path: resource.url, lineNumber: match.lineNumber, line: match.line }))
   }
   // Virtual resource: feed ripgrep the same content through a temp file so the
@@ -434,7 +434,7 @@ async function grepInternalUrl(
   try {
     writeFileSync(file, resource.content, 'utf8')
     const run = await runRipgrep(ctx, exec, 'grep', buildGrepCommand({ ...input, path: file }), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
-    if (run.noMatches) return []
+    if (run.exitCode === 1) return []
     return parseGrepMatches(run.stdout).map(match => ({ path: resource.url, lineNumber: match.lineNumber, line: match.line }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -515,7 +515,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
         return { matches: await grepInternalUrl(ctx, exec, resource, input, caps) }
       }
       const run = await runRipgrep(ctx, exec, 'grep', buildGrepCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
-      if (run.noMatches) return { matches: [] }
+      if (run.exitCode === 1) return { matches: [] }
 
       const all: GrepMatch[] = []
       for (const raw of parseGrepMatches(run.stdout)) {

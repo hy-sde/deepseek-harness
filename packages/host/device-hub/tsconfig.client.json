@@ -46,9 +46,6 @@
       "path": "../../client/ui-slots"
     },
     {
-      "path": "../../client/ui-device-info/tsconfig.client.json"
-    },
-    {
       "path": "../../client/resources"
     }
   ]

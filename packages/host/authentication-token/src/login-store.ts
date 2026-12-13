@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import type { DeviceId } from '@deepseek-ai/dsh-device-hub/types'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 const fingerprintSchema = z.hash('sha256', { enc: 'base64url' })
 const binding = z.object({ deviceId: z.uuid(), expiresAt: z.int().positive() })

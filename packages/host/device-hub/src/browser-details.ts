@@ -1,6 +1,6 @@
 /** Page-reported device details and their precedence in the directory. */
 import { readBrowserModel } from '@deepseek-ai/dsh-util-values'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { BrowserDetailsReport, DeviceBrowserInfo, DeviceIdentity } from './types.ts'
 
 const text = z.string().max(128).trim().regex(/^[^\p{Cc}\p{Cf}]+$/u)

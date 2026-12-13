@@ -31,7 +31,7 @@
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "zod": "4.6.6"
+    "@deepseek-ai/zod": "workspace:~"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-device-hub": "workspace:*",

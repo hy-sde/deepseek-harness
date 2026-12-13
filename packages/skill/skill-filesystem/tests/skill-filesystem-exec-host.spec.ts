@@ -25,7 +25,6 @@ import ExecHostRegistry, {
 } from '@deepseek-ai/dsh-exec-host'
 import { serveConnection } from '@deepseek-ai/dsh-exec-host/src/daemon.ts'
 import SkillRegistry, { SkillError } from '@deepseek-ai/dsh-skill'
-import type { ToolExecHostService } from '@deepseek-ai/dsh-tool-exec-host'
 import { fileOperation, fileOperationError, fileOperations } from '@deepseek-ai/dsh-util-file-operations'
 import * as SkillFileSystem from '../src/index.ts'
 
@@ -328,7 +327,7 @@ describe('skill roots in a non-local execution host', () => {
     await writeSkill(join(remoteHome, '.agents/skills'), 'remote-agents-skill', 'In the remote agents home', 'Remote agents body.')
     const { ctx, registry } = await countingSetup(home, { home: remoteHome })
     try {
-      const hostSwitch: { allowHostSwitch: ToolExecHostService['allowHostSwitch'] } = { allowHostSwitch: false }
+      const hostSwitch: { allowHostSwitch: boolean } = { allowHostSwitch: false }
       ctx.provide('toolExecHosts', hostSwitch)
       const lookup = { cwd: workspace, host: 'build' }
       const listed = async () => (await ctx.skills.list(lookup)).map(skill => [skill.name, skill.source])
@@ -370,7 +369,7 @@ describe('skill roots in a non-local execution host', () => {
     const { home, workspace } = await checkouts()
     const { ctx, registry } = await countingSetup(home, { home: remoteHome, platform })
     try {
-      ctx.provide('toolExecHosts', { allowHostSwitch: false } satisfies Pick<ToolExecHostService, 'allowHostSwitch'>)
+      ctx.provide('toolExecHosts', { allowHostSwitch: false } satisfies { allowHostSwitch: boolean })
       await ctx.skills.list({ cwd: workspace, host: 'build' })
       expect(registry.requests.at(-1)).toMatchObject({
         roots: [{ source: 'user-dsh', path: paths[0] }, { source: 'user-agents', path: paths[1] }],

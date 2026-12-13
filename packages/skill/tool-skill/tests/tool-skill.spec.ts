@@ -21,7 +21,6 @@ import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import AgentRegistry, { agentEvents, type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
 import SkillRegistry, { type SkillSummary } from '@deepseek-ai/dsh-skill'
 import * as SkillFileSystem from '@deepseek-ai/dsh-skill-filesystem'
-import type { ToolExecHostService } from '@deepseek-ai/dsh-tool-exec-host'
 import * as toolSkill from '@deepseek-ai/dsh-tool-skill'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -59,7 +58,8 @@ async function writeSkill(root: string, name: string, description: string, body:
 }
 
 /** What the skill tool reads from `ctx.toolExecHosts`; a test changes `allowHostSwitch` between calls. */
-type HostSwitch = { -readonly [Key in 'allowHostSwitch' | 'localAlias']: ToolExecHostService[Key] }
+type ToolExecHostSwitch = { readonly allowHostSwitch: boolean; readonly localAlias: string }
+type HostSwitch = { -readonly [Key in 'allowHostSwitch' | 'localAlias']: ToolExecHostSwitch[Key] }
 
 async function setup(
   home: string, config: toolSkill.Config = {},

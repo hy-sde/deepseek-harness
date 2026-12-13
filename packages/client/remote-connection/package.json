@@ -70,6 +70,7 @@
   ],
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-device-hub": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@deepseek-ai/zod": "workspace:~"
@@ -95,6 +96,7 @@
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-remote-mock": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*",
+    "@deepseek-ai/dsh-device-hub": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/zod": "workspace:~",
     "react": "^18.2.0",

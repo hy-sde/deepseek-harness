@@ -8,7 +8,7 @@
 import type * as nodePath from 'node:path'
 import type { ExecHostRegistry, ExecHostRunner } from '@deepseek-ai/dsh-exec-host'
 import { FsError, FsTargetKey, FsVersion, type FsTarget } from '@deepseek-ai/dsh-fs'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { InstructionFileSystem } from './files.ts'
 
 /** Snapshot state of one candidate instruction file (absent candidates are omitted). */

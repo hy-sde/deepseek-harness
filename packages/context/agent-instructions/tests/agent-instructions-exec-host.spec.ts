@@ -40,7 +40,6 @@ import { FsError, FsVersion } from '@deepseek-ai/dsh-fs'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import { createAssistantMessage, createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId, UserMessage } from '@deepseek-ai/dsh-session'
-import type { ToolExecHostService } from '@deepseek-ai/dsh-tool-exec-host'
 import type { ToolHostId, ToolExecution, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 
 /** Every temp dir created by this file, removed after each test. */
@@ -123,7 +122,8 @@ const inProcess: ExecHostTransport = {
 }
 
 /** What the instructions read from `ctx.toolExecHosts`; a test changes `allowHostSwitch` between requests. */
-type HostSwitch = { -readonly [Key in 'allowHostSwitch' | 'localAlias']: ToolExecHostService[Key] }
+type ToolExecHostSwitch = { readonly allowHostSwitch: boolean; readonly localAlias: string }
+type HostSwitch = { -readonly [Key in 'allowHostSwitch' | 'localAlias']: ToolExecHostSwitch[Key] }
 
 async function setup(
   local: string,

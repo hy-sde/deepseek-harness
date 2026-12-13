@@ -16,7 +16,7 @@ import type { SessionHandle, SessionHandleReadResult } from '@deepseek-ai/dsh-se
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import { PersistedSessionData, ReadonlyPersistedSessionData } from '@deepseek-ai/dsh-session-data-persisted/src/data.ts'
 import PersistedSessionDataService from '../src/index.ts'
 

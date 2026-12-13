@@ -40,7 +40,7 @@ changes:
 <a id="verification"></a>
 ## 验证
 
-pnpm exec vitest run packages/experimental/tool-exec-host packages/session/working-directory：所有测试通过，包括从日志、从 checkpoint 加后续事件以及在 fork 中恢复选择状态，以及验证带 `host` 的事件保持本地目录的工作目录测试。
+pnpm exec vitest run packages/session/working-directory：所有测试通过（2 个文件、22 个测试），包括从日志、从 checkpoint 加后续事件以及在 fork 中恢复选择状态，以及验证带 `host` 的事件保持本地目录的工作目录测试。本 fork 以库的形式承载执行主机接缝而非插件，因此本记录只列出该测试套件；pnpm run verify-persistence-changes 报告每个根都与已确认的历史一致。
 
 <a id="dev-note"></a>
 ## 开发备注

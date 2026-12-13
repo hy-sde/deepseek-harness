@@ -40,7 +40,7 @@ Breaking rename for the experimental execution-host plugin. `cwd` remains the Se
 <a id="verification"></a>
 ## Verification
 
-pnpm exec vitest run packages/experimental/tool-exec-host packages/session/working-directory: all tests passed, including selection replay from the log, from a checkpoint plus its suffix, and in a fork, and a working-directory test confirming an event with `host` preserves the local directory.
+pnpm exec vitest run packages/session/working-directory: all tests passed (2 files, 22 tests), including selection replay from the log, from a checkpoint plus its suffix, and in a fork, and a working-directory test confirming an event with `host` preserves the local directory. This fork carries the execution host as a library seam rather than a plugin, so this record names only that suite; pnpm run verify-persistence-changes reports every root matching its acknowledged history.
 
 <a id="dev-note"></a>
 ## Dev Note

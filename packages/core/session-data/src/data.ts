@@ -5,7 +5,6 @@
  */
 
 import { Context, FiberState, Service } from '@deepseek-ai/cordis'
-import type { ZodType } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { buildForkSeed, buildSessionHeader, SessionForkError, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionHeaderMeta, SessionId, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session'
@@ -44,6 +43,18 @@ export interface SessionStateDefinition<K extends string, S> {
 }
 
 /**
+ * Decoder of a stored state: the one operation this service performs on a
+ * registration's schema, so any validation library's schema satisfies it.
+ */
+export interface SessionStateParser<S> {
+  /**
+   * @param value - stored state read from the projection cache.
+   * @returns the state to seed the fold with.
+   */
+  parse(value: unknown): S
+}
+
+/**
  * A state definition plus its optional persisted form. A registration that
  * carries `stateVersion` is persisted by the projection cache and restored on
  * open; `stateSchema` validates a stored state before it seeds the fold.
@@ -52,7 +63,7 @@ export interface SessionStateRegistration<K extends string, S> extends SessionSt
   /** Non-negative persisted-form version; a registration without it is never persisted. */
   readonly stateVersion?: number
   /** Validates a stored state before it seeds the fold; paired with `stateVersion`. */
-  readonly stateSchema?: ZodType<S>
+  readonly stateSchema?: SessionStateParser<S>
 }
 
 /** Position and registration status of one served state. */

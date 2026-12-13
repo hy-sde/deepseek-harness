@@ -1,7 +1,7 @@
 /** Coordinates a single device logout across the credential issuers registered for this request. */
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 import type { DeviceLogoutIssuer, DeviceLogoutProvider, DeviceLogoutResult, LogoutFailure } from './login-types.ts'
 import type { DeviceId } from './types.ts'
 import { snapshotDeviceJson } from './wire-json.ts'

@@ -6,7 +6,6 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { ZodType } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionSeqCursor } from '@deepseek-ai/dsh-session'
@@ -16,6 +15,7 @@ import type {
   SessionStateHandle,
   SessionStateKeySelection,
   SessionStateMeta,
+  SessionStateParser,
   SessionStateRegistration,
   SessionStateSnapshot,
   SessionStoredStateRows,
@@ -47,7 +47,7 @@ interface ErasedStateDefinition {
   init(header: SessionHeader, inheritedEventCount: SessionLogOffset): unknown
   apply(state: unknown, event: SessionEvent): unknown
   stateVersion: number | undefined
-  stateSchema: ZodType | undefined
+  stateSchema: SessionStateParser | undefined
 }
 
 /** Per-session per-key watermark cell. */

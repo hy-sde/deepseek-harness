@@ -10,7 +10,6 @@ import {
 } from '@deepseek-ai/dsh-llm'
 import type { SessionId, Session } from '@deepseek-ai/dsh-session'
 import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import type { ToolExecHostService } from '@deepseek-ai/dsh-tool-exec-host'
 import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
 import * as HarnessDevContext from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -163,7 +162,7 @@ describe('harness-dev-context', () => {
   ] as const)('reports the checkout and Web GUI URL to an Agent on a selected execution host unless that host is its only machine (%s)', async (_name, allowHostSwitch, names) => {
     const { ctx, harness } = await promptLoop(undefined)
     const selected = new Set<object>()
-    if (allowHostSwitch !== undefined) ctx.provide('toolExecHosts', { allowHostSwitch } satisfies Pick<ToolExecHostService, 'allowHostSwitch'>)
+    if (allowHostSwitch !== undefined) ctx.provide('toolExecHosts', { allowHostSwitch } satisfies { allowHostSwitch: boolean })
     ctx.provide('workingDirectory', {
       host: (session: object) => selected.has(session) ? { id: 'build', cwd: '/srv/app' } : undefined,
     } satisfies Pick<WorkingDirectoryService, 'host'>)

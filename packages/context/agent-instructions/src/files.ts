@@ -54,7 +54,7 @@ interface DiscoveredInstructionFile extends InstructionFile {
  * Provider operations that instruction discovery reads through: `ctx.fs` for the host's files, or the files of the
  * checkout the Session's tool calls target.
  */
-export type InstructionFileSystem = Pick<FileSystem, 'resolve' | 'stat' | 'streamText'>
+export type InstructionFileSystem = Pick<FileSystem, 'resolve' | 'stat' | 'streamText' | 'listDir'>
 
 /** Provider metadata for a probed scope candidate before its content is read. */
 export interface ProbedInstructionFile extends InstructionFile {

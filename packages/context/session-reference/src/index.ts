@@ -34,11 +34,8 @@ import type {
   PreparedReferencedMessage, SessionReferenceCandidate, SessionReferenceInput,
   SessionReferenceMentionCandidate, SessionReferenceSource,
 } from './types.ts'
-import {
-  formatSessionReferenceMention,
-  parseSessionReferenceText,
-  type ParsedSessionReferenceText,
-} from './uri.ts'
+import { formatSessionReferenceMention } from './grammar.ts'
+import { parseSessionReferenceText, type ParsedSessionReferenceText } from './uri.ts'
 
 export type * from './types.ts'
 export type { Config, SessionReferenceErrorCode } from './config.ts'

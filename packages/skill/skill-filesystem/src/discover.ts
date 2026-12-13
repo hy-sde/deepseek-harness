@@ -11,7 +11,7 @@
 
 import type * as nodePath from 'node:path'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 /** Skill sources produced by filesystem root discovery. */
 export type FileSystemSkillSource = 'project-dsh' | 'project-agents' | 'custom' | 'user-dsh' | 'user-agents' | 'bundled'

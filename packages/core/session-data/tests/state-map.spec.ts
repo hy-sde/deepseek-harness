@@ -10,7 +10,7 @@ import { buildSessionHeader, SessionLogOffset, SessionSeq } from '@deepseek-ai/d
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionData, SessionStateRegistration, SessionStoredStateRows } from '@deepseek-ai/dsh-session-data'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 const id = (raw: string): SessionId => brandString<SessionId>(raw)
 

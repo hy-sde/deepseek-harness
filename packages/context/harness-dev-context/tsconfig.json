@@ -33,8 +33,6 @@
       "path": "../../bundle/web-app"
     },
     {
-    },
-    {
       "path": "../../session/working-directory"
     }
   ]
