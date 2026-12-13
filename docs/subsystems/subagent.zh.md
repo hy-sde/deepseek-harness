@@ -396,10 +396,9 @@ interface SubagentProvider {
   /** The start-time features this provider supports (see {@link SubagentCapabilities}). */
   readonly capabilities: SubagentCapabilities
   /**
-   * Whether the child starts with the parent's completed turns. The subagent manager forks a
-   * {@link SubagentProvider.continuable} provider's child there; a `start()` provider that sets
-   * it gives its child the same history. The model-facing tool derives its wording from it. It
-   * says nothing about tool registration, injected services, or authority inheritance.
+   * Whether the child sees the parent's completed-turn prefix. This is descriptive, not a
+   * service-validated start capability: the model-facing tool derives truthful wording from it.
+   * It says nothing about tool registration, injected services, or authority inheritance.
    */
   readonly inheritsParentContext: boolean
   /**
@@ -409,15 +408,6 @@ interface SubagentProvider {
    * is detached immutable data and requires `agentOptions` support.
    */
   readonly agentRouteDefaults?: Readonly<{ provider: string; model: string }>
-  /**
-   * Run children as local continuable Agents. The continuation manager owns identity
-   * reservation, history selection from {@link SubagentProvider.inheritsParentContext},
-   * composition, Agent creation, prompt delivery, cold resume, ownership, and disposal, so the
-   * provider never sees the child's Agent, handle, turns, or teardown, and its `start` is not
-   * called. Without this declaration the provider executes through `start` and its children do
-   * not accept subsequent messages.
-   */
-  readonly continuable?: true
   /**
    * Establish one external execution and return its owned handle.
    * The service has already validated that every requested start-time

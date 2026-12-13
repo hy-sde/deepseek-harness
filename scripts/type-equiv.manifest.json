@@ -2289,11 +2289,6 @@
       "source": "packages/subagent/subagent/src/list-children.ts"
     },
     {
-      "doc": "docs/subsystems/subagent.md",
-      "symbol": "SubagentChildPhaseState",
-      "source": "packages/subagent/subagent/src/control-types.ts"
-    },
-    {
       "doc": "docs/subsystems/system-prompt.md",
       "symbol": "AssembledContext",
       "source": "packages/core/system-prompt/src/index.ts"
@@ -2430,11 +2425,6 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolEnvironmentMode",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
       "symbol": "ToolGuidance",
       "source": "packages/core/tools/src/contracts.ts"
     },
@@ -2449,14 +2439,19 @@
       "source": "packages/core/tools/src/registry.ts"
     },
     {
+      "doc": "docs/subsystems/sandbox.md",
+      "symbol": "SandboxRunner",
+      "source": "packages/sandbox/sandbox/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/sandbox.md",
+      "symbol": "SandboxBackendDescription",
+      "source": "packages/sandbox/sandbox/src/index.ts"
+    },
+    {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolHostMode",
       "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/session-telemetry.md",
-      "symbol": "SessionTelemetryCapture",
-      "source": "packages/session/session-telemetry/src/coordinator.ts"
     },
     {
       "doc": "docs/subsystems/session-projection.md",
@@ -2481,6 +2476,11 @@
     {
       "doc": "docs/subsystems/otel.md",
       "symbol": "ShellImplementation",
+      "source": "packages/telemetry/otel/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/otel.md",
+      "symbol": "ExecutionEnvironmentSnapshot",
       "source": "packages/telemetry/otel/src/types.ts"
     }
   ]
