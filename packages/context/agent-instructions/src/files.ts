@@ -78,6 +78,8 @@ interface DiscoverOptions {
   projectRootMarkers?: string[]
   instructionFileCandidates?: string[]
   localInstructionFileCandidates?: string[]
+  /** When set, overrides the resolved {@link Config} default: false disables foreign-format rule discovery. */
+  inheritForeignRules?: boolean
   projectRoot?: string
   signal?: AbortSignal
 }
@@ -433,7 +435,7 @@ async function discoverInstructionFiles(
         addFile(file, projectHost)
       }
     }
-    if (config.inheritForeignRules) {
+    if (options.inheritForeignRules ?? config.inheritForeignRules) {
       for (const file of await discoverForeignRuleFiles(dir, projectRoot, projectFileSystem, options.signal)) {
         addFile(file, projectHost)
       }
