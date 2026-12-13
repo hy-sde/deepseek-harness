@@ -111,7 +111,6 @@ export const SERVICE_PAGE: Record<string, string> = {
   sandboxPolicy: 'sandbox.md',
   sessionPersistence: 'persistence.md',
   sessionQuery: 'session-query.md',
-  sessionFileReferences: 'session-reference.md',
   sessionReferenceResolver: 'session-reference.md',
   sessionProjectionCache: 'session-projection.md',
   sessionProjections: 'session-projection.md',
@@ -150,6 +149,18 @@ export const SERVICE_PAGE: Record<string, string> = {
   directoryPickerController: 'workspace.md',
   wikiController: 'wiki.md',
   wikiGraph: 'wiki.md',
+  desktopFiles: 'workspace.md',
+  environments: 'environment.md',
+  im: 'im.md',
+  imConnector: 'im.md',
+  modelController: 'settings.md',
+  piAiProviders: 'llm-streaming.md',
+  readAloud: 'read-aloud.md',
+  remoteConfig: 'boot.md',
+  sessionData: 'session.md',
+  sharedTexture: 'shared-texture.md',
+  textToSpeech: 'read-aloud.md',
+  toolEnvironments: 'tools.md',
 }
 
 /**
@@ -214,6 +225,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   sidebarRight: 'client-side right-Sidebar navigation face — packages/client/ui-sidebar-right/README.md owns the API',
   sidebarRightTabs: 'client-side right-Sidebar tab-type registry — packages/client/ui-sidebar-right/README.md owns the API',
   documentPreviews: 'client-side document renderer registry — docs/subsystems/sidebar-right.md owns the API',
+  frameForwarding: 'experimental Desktop service whose package README is its only documentation until it stabilizes — packages/experimental/frame-forwarding/README.md owns the API',
+  desktopFrameReceiver: 'internal Desktop receiver for the experimental frame-forwarding plugin — packages/experimental/frame-forwarding/README.md owns its availability and lifecycle',
 }
 
 /**
@@ -258,6 +271,9 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'workflow': 'workflow.md',
   'workspace': 'workspace.md',
   'working-directory': 'working-directory.md',
+  'environments': 'environment.md',
+  'im': 'im.md',
+  'ptc-runtime': 'ptc-runtime.md',
 }
 
 /**
@@ -1034,6 +1050,81 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ScreenshotResult: 'browser.md',
   WaitUntil: 'browser.md',
   CloseMode: 'browser.md',
+  EnvironmentCapabilities: 'environment.md',
+  EnvironmentDefineOptions: 'environment.md',
+  EnvironmentFunction: 'environment.md',
+  EnvironmentHandle: 'environment.md',
+  EnvironmentHandlers: 'environment.md',
+  EnvironmentInfo: 'environment.md',
+  EnvironmentRunner: 'environment.md',
+  EnvironmentTransport: 'environment.md',
+  EnvironmentValue: 'environment.md',
+
+  ToolRegistry: 'tools.md',
+
+  ReadonlySessionData: 'session.md',
+  SessionData: 'session.md',
+  SessionDataCreateOptions: 'session.md',
+  SessionDataReadOptions: 'session.md',
+  SessionDataWriteOptions: 'session.md',
+
+  SessionConstructionOptions: 'persistence.md',
+  SessionHeaderMeta: 'persistence.md',
+
+  CreateAgentFromDataOptions: 'core.md',
+
+  SubagentSelectModelReceipt: 'subagent.md',
+  SubagentSelectModelRequest: 'subagent.md',
+
+  AutomationCandidate: 'schedule.md',
+  ScheduleId: 'schedule.md',
+
+  FsWriteBytesOutcome: 'filesystem.md',
+
+  DesktopFileOpenRequest: 'workspace.md',
+  DesktopFileOpenValue: 'workspace.md',
+  NativeFileApplication: 'workspace.md',
+  WorkspaceArchiveAllSessionsRequest: 'workspace.md',
+  WorkspaceArchiveAllSessionsValue: 'workspace.md',
+
+  DeepSeekLlmApiHeaderMap: 'llm-streaming.md',
+  DeepSeekLlmApiHeaderProvider: 'llm-streaming.md',
+  DeepSeekLlmApiHeaderRequest: 'llm-streaming.md',
+  PiAiProviderProfile: 'llm-streaming.md',
+  PiAiProviderRegistration: 'llm-streaming.md',
+
+  OfficeEditorRequest: 'office-kit.md',
+
+  SharedTextureClaim: 'shared-texture.md',
+
+  AudioFrame: 'read-aloud.md',
+  ReadAloudStatus: 'read-aloud.md',
+  ReadingPlan: 'read-aloud.md',
+  ReadingTarget: 'read-aloud.md',
+  SampleRequest: 'read-aloud.md',
+  SegmentRequest: 'read-aloud.md',
+  SynthesisProvider: 'read-aloud.md',
+  SynthesisRequest: 'read-aloud.md',
+  SynthesisSelectionPatch: 'read-aloud.md',
+  SynthesisSnapshot: 'read-aloud.md',
+  SynthesisSpec: 'read-aloud.md',
+  VoiceSelection: 'read-aloud.md',
+
+  ImBot: 'im.md',
+  ImBotId: 'im.md',
+  ImBotInput: 'im.md',
+  ImBotPatch: 'im.md',
+  ImBotReadiness: 'im.md',
+  ImBotState: 'im.md',
+  ImChat: 'im.md',
+  ImChatKey: 'im.md',
+  ImConnectorPlatform: 'im.md',
+  ImFormatOptions: 'im.md',
+  ImProvisionRequest: 'im.md',
+  ImSendOptions: 'im.md',
+  ImSendResult: 'im.md',
+  ImSourceConfig: 'im.md',
+  ImStatus: 'im.md',
 }
 
 /** TypeScript lib and pinned framework types with no repository-owned data page. */
@@ -1053,6 +1144,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
   'Extract',
   'Map',
   'NonNullable',
+  'NoInfer',
   'Omit',
   'Partial',
   'Parameters',
@@ -1074,6 +1166,16 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  Bot: 'Satori v4 bot contract is owned by vendor/im/core (vendored upstream fork)',
+  Fragment: 'Satori v4 element fragment is owned by vendor/im/core and vendor/im/element (vendored upstream fork)',
+  MembersPage: 'Satori v4 member page is owned by vendor/im/core (vendored upstream fork)',
+  MessageStream: 'Satori v4 message stream is owned by vendor/im/core (vendored upstream fork)',
+  StreamOptions: 'Satori v4 stream options are owned by vendor/im/core (vendored upstream fork)',
+  EditorDocument: 'interactive native editor handle is owned by the @deepseek-ai/libreoffice-kit/editor API',
+  RuntimeInfo: 'Kit runtime metadata is owned by the @deepseek-ai/libreoffice-kit API',
+  RemoteConfigSnapshot: 'remote config snapshot is owned by packages/boot/remote-config/README.md',
+  ToolEnvironmentHost: 'environment host record is owned by packages/experimental/tool-environment/README.md',
+  ToolEnvironmentSelection: 'environment selection record is owned by packages/experimental/tool-environment/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Settings account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

@@ -15,9 +15,10 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type OfficeKit from '@deepseek-ai/dsh-office-kit'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { type Session, type SessionId } from '@deepseek-ai/dsh-session'
+import { type Session, type SessionEvent, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionPersistence from '@deepseek-ai/dsh-session-persistence'
+import type { SessionHandle, SessionHandleReadResult, SessionPersistenceCreateOptions } from '@deepseek-ai/dsh-session-persistence'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SqliteSessionQueryEngine from '@deepseek-ai/dsh-session-query-sqlite'
@@ -63,6 +64,8 @@ import * as ToolEdit from '@deepseek-ai/dsh-tool-edit'
 import * as ToolGraph from '@deepseek-ai/dsh-tool-graph'
 import * as ToolStrReplaceEditor from '@deepseek-ai/dsh-tool-str-replace-editor'
 import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
+import * as ToolEnvironment from '@deepseek-ai/dsh-tool-environment'
+import EnvironmentRegistry from '@deepseek-ai/dsh-environment'
 import * as ToolAst from '@deepseek-ai/dsh-tool-ast'
 import Memory from '@deepseek-ai/dsh-memory'
 import * as ToolMemory from '@deepseek-ai/dsh-tool-memory'
@@ -139,11 +142,47 @@ class CatalogWorkflowEngine extends WorkflowEngine {
 
 /** Schema collection needs the persistence service but must never access stored Sessions. */
 class CatalogSessionPersistence extends SessionPersistence {
-  create = unavailableCatalogPersistence
+  create = (header: SessionHeader, options?: SessionPersistenceCreateOptions): Promise<SessionHandle> =>
+    Promise.resolve(new CatalogSessionHandle(header, options?.inheritedEventCount ?? 0))
   open = unavailableCatalogPersistence
   flush = unavailableCatalogPersistence
   stat = unavailableCatalogPersistence
   list = unavailableCatalogPersistence
+}
+
+/**
+ * The write handle of a Session whose tool schemas are being harvested: the shipped backend writes
+ * to disk, so the log stays in memory here and a harness-created Session records its own events.
+ */
+class CatalogSessionHandle implements SessionHandle {
+  readonly id: SessionId
+  readonly access = 'write' as const
+  private events: SessionEvent[] = []
+
+  constructor(readonly header: SessionHeader, readonly inheritedEventCount: number) {
+    this.id = header.id
+  }
+
+  read(offset = 0, length = this.events.length): Promise<SessionHandleReadResult> {
+    return Promise.resolve({ eventState: 'detached', events: this.events.slice(offset, offset + length) })
+  }
+
+  append(events: readonly SessionEvent[]): Promise<void> {
+    this.events.push(...events)
+    return Promise.resolve()
+  }
+
+  flush(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close()
+  }
 }
 
 /** Schema collection does not read Workspace records or open their durable domain. */
@@ -489,6 +528,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments.',
   },
   {
+    pkg: '@deepseek-ai/dsh-tool-environment',
+    dir: 'tool-environment',
+    source: 'packages/experimental/tool-environment/src/change-host.ts',
+    requires: ['ctx.tools', 'ctx.environments', 'ctx.sessionProjections', 'ctx.systemPrompt', 'ctx.workingDirectory', 'a calling Agent'],
+    writes: ['tool/call', 'workspace-root/change', 'tool/result'],
+    async mount(ctx) {
+      // Schema harvest never connects to an environment; the plugin's environment registry offers the native root the harvest selects.
+      await ctx.plugin(EnvironmentRegistry)
+      // The catalog lists `change_host`, which a deployment must opt into.
+      await ctx.plugin(ToolEnvironment, ToolEnvironment.Config({ allowHostSwitch: true }))
+    },
+    note:
+      'Opt-in, and `change_host` exists only with `allowHostSwitch: true`; the catalog sets it. The plugin selects the environment registry of its scope, which offers whichever root the scope selects. The description lists the local host and every registered environment; the catalog has none registered. Without the flag, only a Host plugin selects a host through `ctx.toolEnvironments`. The `parameter` and `prefix` styles register no `change_host` and instead add a host parameter or prefixed copies to the tools that support environments.',
+  },
+  {
     pkg: '@deepseek-ai/dsh-tool-ast',
     dir: 'tool-ast',
     source: 'packages/ast/tool-ast/src/index.ts',
@@ -813,11 +867,12 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@deepseek-ai/dsh-tool-web',
     dir: 'tool-web',
     source: 'packages/web/tool-web/src/index.ts',
-    requires: ['ctx.tools', 'ctx.web', 'ctx.systemPrompt'],
+    requires: ['ctx.tools', 'ctx.web', 'ctx.systemPrompt', 'ctx.agents'],
     writes: ['tool/call', 'tool/result'],
     async mount(ctx) {
       // Mount search and fetch providers so both tools register. Their schemas
       // do not depend on provider identity or availability.
+      await ctx.plugin(AgentRegistry)
       await ctx.plugin(WebRuntime, { searchProvider: WebSearchPublic.PUBLIC_PROVIDER_ID })
       await ctx.plugin(WebSearchPublic)
       await ctx.plugin(WebFetchLocal)
