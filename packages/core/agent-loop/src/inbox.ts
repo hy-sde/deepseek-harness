@@ -139,13 +139,6 @@ export class ReactLoopInbox implements InboxContract {
   /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
   private claimDiscarded = false
 
-  /**
-   * Whether the aborted pre-step already appended the claim to the session. An
-   * abort keeps the claim as the log's record and must not queue it again; a
-   * listener that throws keeps its claim in the inbox as its home.
-   */
-  private claimRecordedByAbort = false
-
   constructor(
     private readonly readState: () => InboxProjectionState,
     private readonly session: Session,
@@ -168,16 +161,8 @@ export class ReactLoopInbox implements InboxContract {
    * Call before `turn/end` settles the claim.
    * @throws when the Session refuses the return; the claim stays settled by `turn/end`.
    */
-  returnClaims(suppressRecorded = false): void {
-    if (this.claimDiscarded) return
-    const recorded = suppressRecorded && this.claimRecordedByAbort
-    this.claimRecordedByAbort = false
-    if (!recorded) this.returnClaim('pending')
-  }
-
-  /** Record that an aborted pre-step appended the claim, so the turn ending does not queue it again. */
-  markClaimRecordedByAbort(): void {
-    this.claimRecordedByAbort = true
+  returnClaims(): void {
+    if (!this.claimDiscarded) this.returnClaim('pending')
   }
 
   /** Return the claim an interrupted turn left for an unopened step; a no-op after a completed turn. */
@@ -215,7 +200,6 @@ export class ReactLoopInbox implements InboxContract {
    */
   claim(target: InboxTarget, turn: number): UserMessage[] {
     this.claimDiscarded = false
-    this.claimRecordedByAbort = false
     const claimed = this.mutate('next-step', 0, this.nextStep.length, [], false)
     if (target === 'next-turn') claimed.push(...this.mutate('next-turn', 0, 1, [], false))
     for (const message of claimed) this.dispatch.emit('agent/inbox/claimed', { message, turn })
