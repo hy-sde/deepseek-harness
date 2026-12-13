@@ -588,6 +588,23 @@ async waitForTreeWork(root: Agent): Promise<boolean>
 async sendMessage( sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions, ): Promise<MessageId>
 
 /**
+ * Register one deployment capability installed into every continuable
+ * child's unpublished creation context.
+ * @param contribution - synchronous child-scope installer returning its disposer.
+ * @returns an idempotent registration undo.
+ */
+registerContinuableSetup( contribution: (childCtx: Context) => () => void, ): () => void
+
+/**
+ * Deliver one resident continuable child's report to its live direct parent.
+ * @param child - exact live reporting Agent.
+ * @param content - model-authored report content.
+ * @param options - scheduling policy, caller cancellation, and structured arm.
+ * @returns the accepted durable message id.
+ */
+async reportFrom( child: Agent, content: ContentBlock[], options: SubagentReportOptions, ): Promise<MessageId>
+
+/**
  * Interrupt one live child's current execution under a trusted user
  * operation or an exact live ancestor Agent. Fire-and-return: the cancel
  * signal is issued before this returns, but the target may keep running
@@ -630,6 +647,20 @@ async selectModel( childId: SessionId, selection: Readonly<ModelSelection>, auth
 async drainDescendants(parents: readonly Agent[]): Promise<void>
 
 /**
+/**
+ * Read the parent's durable direct-child catalog without loading or resuming an Agent.
+ * The service owns and releases the live-preferred Session observation. Each row is
+ * enriched with the child's observational phase and teardown overlays; rows report
+ * the closed phase when the manager is not running.
+ * @param parentSessionId - parent whose direct children are requested.
+ * @param signal - cancellation forwarded to the Session query.
+ * @returns catalog children in parent event order.
+ * @throws {@link SubagentError} when query or catalog projection is unavailable.
+ * @throws SessionQueryError when the parent cannot be read or the query is cancelled.
+ */
+listChildren(parentSessionId: SessionId, signal?: AbortSignal): Promise<SubagentLiveCatalogEntry[]>
+
+/**
  * Recursively list reachable parent catalogs in stable pre-order, preserving
  * each catalog's event order. Each row carries its catalog parent and depth;
  * external children are leaves; one-shot and unknown-mode children remain
@@ -637,15 +668,17 @@ async drainDescendants(parents: readonly Agent[]): Promise<void>
  * produce unsupported diagnostics. Unreadable child catalogs produce corrupt
  * or unavailable diagnostics and stop only that branch. Root read failures,
  * missing services or projections, and cancellation reject the whole listing.
- * The traversal reads each parent's live or cached catalog and observes the Session on a cache miss.
- * It leaves Agents unloaded and omits Sessions absent from reachable catalogs.
+ * Each catalog is observed once and released before the next read. No Agent
+ * is loaded or resumed; Sessions absent from reachable catalogs are omitted.
+ * Child rows are enriched with the child's observational phase and teardown
+ * overlays; they report the closed phase when the manager is not running.
  * @param rootSessionId - session whose catalog starts descendant discovery.
  * @param signal - cancellation forwarded to and checked around each catalog read.
  * @returns children and branch diagnostics in parent-catalog pre-order.
  * @throws {@link SubagentError} when listing dependencies are unavailable or the caller cancels.
  * @throws SessionQueryError when the root catalog cannot be read.
  */
-listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentDescendantListEntry[]>
+listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentLiveDescendantListEntry[]>
 
 /**
  * Deliver one browser-authored message to a continuable child through its
@@ -695,9 +728,8 @@ listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<Subagen
 /**
  * Register a provider under its name. Registration is effect-scoped and HMR
  * safe; removing a provider blocks new starts but does not revoke runs that
- * were already returned to their holders. A provider that neither declares
- * `continuable` nor implements `start` is rejected with UNSUPPORTED_CAPABILITY
- * before registration.
+ * were already returned to their holders. Providers without either execution
+ * method are rejected with UNSUPPORTED_CAPABILITY before registration.
  * @param provider - the trusted provider implementation.
  * @returns the exact Cordis effect disposer.
  */
@@ -709,6 +741,36 @@ registerProvider(provider: SubagentProvider): () => void
  * @returns the provider, or undefined when absent.
  */
 getProvider(name: string): SubagentProvider | undefined
+
+/**
+ * List the durable open decisions one exact live parent owes answers to.
+ * @param parent - live Agent whose ledger is read; a child resolves to its root.
+ * @returns the open decisions recorded for that parent's root, in ledger order.
+ */
+listOpenDecisions(parent: Agent): OpenDecision[]
+
+/**
+ * Close one open decision by key; idempotent.
+ * @param parent - live Agent whose ledger is updated; a child resolves to its root.
+ * @param childId - child Session whose decision is closed.
+ * @param key - decision key as the child asked it, normalized before lookup.
+ * @returns whether a decision was open and the call closed it.
+ */
+resolveOpenDecision(parent: Agent, childId: SessionId, key: string): boolean
+
+/**
+ * One supervision pass: diagnose stalled resident children and raise keyed
+ * wedge decisions with cool-down and stale re-notification. Public for tests.
+ * @param now - the pass's epoch-ms clock.
+ */
+async runSupervision(now: number): Promise<void>
+
+/**
+ * Mark one child's stream activity for wedge supervision (process-local).
+ * @param childId - child Session whose stream activity changed.
+ * @param active - whether a model stream is running for that child.
+ */
+noteStream(childId: SessionId, active: boolean): void
 ```
 
 Types: [Agent](core.zh.md) · [ContentBlock](llm-streaming.zh.md) · [MessageId](llm-streaming.zh.md) · [ModelSelection](core.zh.md) · [SessionId](core.zh.md)

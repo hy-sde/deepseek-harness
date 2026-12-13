@@ -1120,33 +1120,6 @@ interface PluginRecord {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxsessionautoresume--sessionautoresume"></a>
-
-### `ctx.sessionAutoResume` — `SessionAutoResume`
-
-Host service behind the `sessionAutoResume` Remote namespace.
-
-```ts cordis-catalog
-/**
- * Stream the current startup candidates: one view on open, then one after
- * each coalesced change, until the carrier closes the stream or the service stops.
- * @param signal - cancellation owned by the Remote stream carrier.
- * @returns whole-view frames.
- */
-@Remote({ mode: 'stream' }) async *watch(signal: AbortSignal): AsyncIterable<SessionAutoResumeView>
-
-/**
- * Apply one user decision. Resumed Sessions join the restoration queue;
- * dismissed undecided Sessions are forgotten durably; dismissed settled
- * items leave this run's report; acknowledged earlier runs' reports are
- * deleted. Ids in any other state are ignored.
- * @param decision - Sessions to resume and to clear, and earlier runs to close.
- */
-@Remote decide(decision: SessionAutoResumeDecision): void
-```
-
-Source: `packages/experimental/session-auto-resume/src/index.ts`
-
 <a id="ctxsessioncontroller--sessioncontroller"></a>
 
 ### `ctx.sessionController` — `SessionController`
@@ -1154,6 +1127,36 @@ Source: `packages/experimental/session-auto-resume/src/index.ts`
 Host service backing the generated `ctx.remote.session` namespace.
 
 ```ts cordis-catalog
+/**
+ * Report whether this deployment can hand a Session workspace path to a native desktop.
+ * @returns true when the matching open operation is available.
+ */
+@Remote('canOpenWorkspacePath') canOpenWorkspacePath(): boolean
+
+/**
+ * Describe the serving desktop for authenticated file-action routes.
+ * @returns Host name, configured availability, and platform-specific file-manager behavior.
+ */
+workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null }
+
+/**
+ * Open or reveal one verified workspace path on the Host desktop.
+ * @param request - path after best-effort Session workspace resolution.
+ * @param signal - caller lifetime; abort terminates the native command.
+ * @returns confirmation after the native opener accepts the path.
+ * @throws RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.
+ */
+@Remote('openWorkspacePath') async openWorkspacePath( request: SessionOpenWorkspacePathRequest, signal: AbortSignal, ): Promise<SessionOpenWorkspacePathValue>
+
+/**
+ * Query current file handlers on the serving desktop without activating an Agent.
+ * @param request - file path in Host filesystem syntax.
+ * @param signal - caller lifetime, propagated to filesystem and desktop queries.
+ * @returns OS application names, icons, and default selection; empty when desktop opening is unavailable.
+ * @throws RemoteError when the path is invalid, the query is cancelled, or native discovery fails.
+ */
+@Remote('workspacePathApplications') async workspacePathApplications( request: { readonly path: string }, signal: AbortSignal, ): Promise<readonly SessionWorkspacePathApplication[]>
+
 /**
  * Resolve or resume one ordinary Session for another Host API domain.
  * @param sessionId - Session identity whose Agent owns the operation.
@@ -1192,6 +1195,12 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
  * @returns the normalized selection installed for the Session, without waiting for default persistence.
  */
 @Remote('selectModel') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>
+
+/**
+ * Describe every currently routable model for Host-generation selectors.
+ * @returns provider-grouped models, the deployment default, and isolated provider failures.
+ */
+@Remote('modelCatalog') modelCatalog(): Promise<ModelCatalog>
 
 /**
  * Rename one Session after explicitly resuming it.
@@ -1416,26 +1425,6 @@ Types: [SessionHeader](persistence.zh.md) · [SessionHeaderMeta](persistence.zh.
 
 Source: [`packages/core/session-data/src/data.ts`](../../packages/core/session-data/src/data.ts)
 
-<a id="ctxsessionlogdeepseek--sessionlogdeepseekservice"></a>
-
-### `ctx.sessionLogDeepSeek` — `SessionLogDeepSeekService`
-
-Incremental Session-log contributor with caller-owned upload exclusions.
-
-```ts cordis-catalog
-/**
- * Exclude matching requests before reading or preparing their log contribution.
- * Any matching rule suppresses both the field and its acceptance callback. With
- * no matching rules, normal upload eligibility applies. A throwing rule fails
- * this contribution; the request-extension registry omits it and reports the error.
- * @param exclude - synchronous, side-effect-free predicate; `true` skips this upload.
- * @returns effect disposer that removes this registration when called or when the caller unloads.
- */
-registerExclusion(exclude: SessionLogUploadExclusion): () => Promise<void>
-```
-
-Source: `packages/session/session-log-deepseek/src/index.ts`
-
 <a id="ctxsessions--sessionstore"></a>
 
 ### `ctx.sessions` — `SessionStore`
@@ -1529,34 +1518,6 @@ prepare(data: SessionData, options: SessionConstructionOptions): Session
 Types: [SessionConstructionOptions](persistence.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/core/session/src/store.ts`](../../packages/core/session/src/store.ts)
-
-<a id="ctxsidechat--sidechatcontroller"></a>
-
-### `ctx.sidechat` — `SidechatController`
-
-Register the `sideConversations` projection and `sidechat:policy` prompt section, and record each side conversation on its source upon its first post-fork turn, user message, logged command, compaction, or admitted user prompt so unused side tabs stay out of the source's Session panel until used. A resident source receives the record at once; a cold source is resumed through the Session Controller first, as the next prompt to it would. A source that already lists the side conversation is left alone, and a source that cannot be resumed is logged while the side conversation stays unlisted. Unload stops new `fork`, `archiveUnused`, and `session/event` admissions, drains in-flight forks and pending source records, and releases the projection last.
-
-```ts cordis-catalog
-/**
- * Fork a side conversation from the source's latest stored event, a running turn included, which requires a
- * started turn. Concurrent forks of the same source run in arrival order so numbered initial titles never
- * collide. The child records the source as its `parentSession` with `origin: 'side'`, joins the source's
- * Workspace, and never runs the input its source had queued: the inherited queue is canceled before the
- * child's setup. A subagent or a side conversation cannot be the source.
- * @param request - source Session and optional localized title prefix.
- * @returns the new Session identity.
- */
-@Remote('fork') fork(request: SidechatForkRequest): Promise<SidechatForkValue>
-
-/**
- * Silently archive a side conversation when its post-fork Host log contains no usage event.
- * @param request - side conversation Session identity.
- * @returns whether the side conversation was archived.
- */
-@Remote('archiveUnused') archiveUnused(request: SidechatArchiveUnusedRequest): Promise<SidechatArchiveUnusedValue>
-```
-
-Source: `packages/experimental/client-ui-sidechat/src/index.ts`
 
 <a id="api-session-events"></a>
 
@@ -1758,47 +1719,4 @@ Awaited parallel durability checkpoint: every listener runs and the caller await
 Types: [Scoped](scope.zh.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
-
-<a id="timeline-events"></a>
-
-### `timeline/*` events
-
-<a id="timelineinstallation--emit"></a>
-
-#### `timeline/installation` — emit
-
-Collect the Timeline installations that can manage one Agent; the nearest one in the Agent's scope chain owns its planning tools. Each installation answers with its own record. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): an installation in a preset or Agent scope answers only for Agents in that scope.
-
-```ts cordis-catalog
-/**
- * Collect the Timeline installations that can manage one Agent; the
- * nearest one in the Agent's scope chain owns its planning tools. Each
- * installation answers with its own record.
- * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): an installation in a preset or Agent scope answers only for Agents in that scope.
- * @param installations - receives each answering installation's record.
- * @mode emit
- */
-'timeline/installation'(this: Scoped<Agent>, installations: TimelineInstallation[]): void
-```
-
-Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)
-
-Source: `packages/experimental/timeline/src/delegation.ts`
-
-<a id="timelinepriority--emit"></a>
-
-#### `timeline/priority` — emit
-
-A saved user edit entered or left P0. Model task patches do not emit it.
-
-```ts cordis-catalog
-/**
- * A saved user edit entered or left P0. Model task patches do not emit it.
- * @mode emit
- * @param session - the session that owns the task.
- */
-'timeline/priority'(session: Session): void
-```
-
-Source: `packages/experimental/timeline/src/storage.ts`
 <!-- END GENERATED cordis-surface -->

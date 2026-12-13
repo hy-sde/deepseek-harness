@@ -91,12 +91,6 @@ interface ToolDefinition extends ToolSchema {
    */
   readonly host?: ToolHostMode
   /**
-   * The pre-rename name for {@link ToolDefinition.host}, kept for definitions and
-   * callers written against the execution-environment seam; both always carry
-   * the same value.
-   */
-  readonly environment?: ToolHostMode
-  /**
    * The definition a host registry derived this entry from, such as
    * a copy it offers on an execution host. A consumer that recognizes
    * its own entry, such as a PTC root's prompt sections, follows this chain.
@@ -740,106 +734,6 @@ The full presentation field docs live in [`packages/core/tools/src/presentation.
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
-
-<a id="ctxexechostoption--exechostoptionservice"></a>
-
-### `ctx.execHostOption` — `ExecHostOptionService`
-
-Serves the New Session execution-host option. The execution hosts and the Session's selection come from `ctx.toolExecHosts`, whose `set()` validates the host and its directory and appends the Session's `workspace-root/change`; the directory menu reads the host through ExecHostFiles.
-
-```ts cordis-catalog
-/**
- * Read what the option shows for one Session: the execution hosts its tool calls can run on and its current
- * selection. A Host without the tool-exec-host service answers no execution hosts, which leaves the option hidden.
- * @param session - Session whose tool execution the option describes.
- * @param signal - request cancellation.
- * @returns the execution hosts and the selection.
- */
-@Remote // oxlint-disable-next-line typescript/require-await -- async keeps a refused or cancelled request a rejection, as Remote callers expect async state(session: Session, signal: AbortSignal): Promise<ExecHostOptionState>
-
-/**
- * List one directory of an execution host, as the browser dialog lists it. Omitting `path` lists the execution host's
- * home directory.
- * @param handle - execution host handle from {@link ExecHostOptionState.hosts}.
- * @param path - absolute directory to list, or undefined for the execution host's home directory.
- * @param signal - aborts the read.
- * @returns the canonical directory, the execution host's home anchor, its breadcrumb ancestry, and its
- *   direct subdirectories in name order.
- * @throws RemoteError `execHostOption/unknown-host` when no execution host has the handle,
- *   `execHostOption/not-a-directory` when the path is missing or is not a directory, or
- *   `execHostOption/unavailable` when the execution host cannot be reached or the Host runs no execution-host registry.
- */
-@Remote async listDirectories(handle: string, path: string | undefined, signal: AbortSignal): Promise<ExecHostOptionListing>
-
-/**
- * Record the execution host and directory one Session's following tool calls run on. The Session's local
- * directory does not move: relative tool paths resolve against `cwd` on that host instead.
- * @param session - Session whose tool calls move.
- * @param handle - execution host handle from {@link ExecHostOptionState.hosts}.
- * @param cwd - absolute directory on that execution host.
- * @param signal - request cancellation.
- * @returns the committed selection, with the canonical directory the execution host reported.
- * @throws RemoteError `execHostOption/unknown-host` when no execution host has the handle,
- *   `execHostOption/refused` when the Host refuses the selection, such as for a Session that has used the worktree
- *   plugin, or `execHostOption/unavailable` when the execution host could not check the directory or the Host runs no
- *   tool-exec-host service.
- */
-@Remote async setSelection(session: Session, handle: string, cwd: string, signal: AbortSignal): Promise<ExecHostOptionSelection>
-
-/**
- * Record that one Session's following tool calls run on the local machine, which keeps the Session's local directory.
- * A Session already on the local machine records nothing.
- * @param session - Session whose tool calls return to the local machine.
- * @param signal - request cancellation.
- * @throws RemoteError `execHostOption/refused` when the Host refuses the change, such as for a Session that has
- *   used the worktree plugin, or `execHostOption/unavailable` when the Host runs no tool-exec-host service.
- */
-@Remote async clearSelection(session: Session, signal: AbortSignal): Promise<void>
-```
-
-Types: [Session](session.md)
-
-Source: `packages/experimental/client-ui-exec-host/src/index.ts`
-
-<a id="ctxtoolexechosts--toolexechostservice"></a>
-
-### `ctx.toolExecHosts` — `ToolExecHostService`
-
-Reads and records the host a Session's tool calls run on, and reports whether the model can switch hosts.
-
-```ts cordis-catalog
-/**
- * List the hosts a Session's tool calls can run on, as configured right now.
- * @returns the local host first, then the registered execution hosts in registration order.
- * @throws ExecHostAliasConflictError when a registered execution host handle equals the local alias.
- */
-hosts(): readonly ToolExecHost[]
-
-/**
- * Read the host one Session's following tool calls run on.
- * @param session - Session whose selection is read.
- * @returns the selected host and directory, or undefined while the local host is selected.
- */
-selectionOf(session: Session): ToolExecHostSelection | undefined
-
-/**
- * Record the host one Session's following tool calls run on. The switch style reads it for every call prepared
- * afterwards, so a Host plugin can select a host for a new Session; the Session's local working directory is kept.
- * @param session - Session whose selection changes.
- * @param target - host and absolute directory in it, or undefined to select the local host.
- * @returns the committed selection, or undefined for the local host.
- * @throws WorktreeSessionError when the Session has used the worktree plugin, whose checkouts are local directories.
- * @throws ToolExecHostSelectionError when the host is the local one, the directory is not absolute, or the
- *   host reports no such directory.
- * @throws ExecHostAliasConflictError when a registered execution host handle equals the local alias.
- * @throws the caller's abort reason.
- */
-async set(session: Session, target: ToolExecHostSelection | undefined): Promise<ToolExecHostSelection | undefined>
-```
-
-Types: [Session](session.md)
-
-Source: `packages/experimental/tool-exec-host/src/service.ts`
 
 <a id="ctxtools--toolsservice"></a>
 
