@@ -35,7 +35,7 @@ async function harness(adapter: MockAdapter) {
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(MemorySessionDataService)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   ctx.llm.registerAdapter(['mock'], adapter)
   return ctx
 }

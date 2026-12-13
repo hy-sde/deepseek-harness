@@ -15,7 +15,7 @@ import { applyApplyPatchTool } from './apply-patch.ts'
 import { applyEditTool } from './edit.ts'
 import { applyReadImageTool } from './read-image.ts'
 import { READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from './read-render.ts'
-import { CallFileSelection } from './environment.ts'
+import { CallFileSelection } from './exec-host.ts'
 import { FsSandboxController } from './sandbox.ts'
 
 /** Cordis plugin name used by loader diagnostics. */

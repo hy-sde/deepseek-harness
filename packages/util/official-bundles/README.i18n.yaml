@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/util/official-bundles/README.md
 /:
-  en: 00a50b9b076e5c53
-  zh: 06067da06f80d432
+  en: 3055a574de353a82
+  zh: 026b9a73b70f5118
 /deepseek-ai-dsh-official-bundles:
   en: 9095133679593012
   zh: ac6b05dc3eff68b6
@@ -15,29 +15,29 @@
   en: 80b31a934611cb4a
   zh: 05f3f7f9cb2fd881
 /deepseek-ai-dsh-official-bundles/use-this-package:
-  en: 62c8aa1af42d91d7
-  zh: 39674a200b42b0d2
+  en: 1cb89d16a6de115c
+  zh: 75925ae7a16278ad
 /deepseek-ai-dsh-official-bundles/use-this-package/profile-templates:
-  en: 4cbbd8e377e7f4f6
-  zh: e5abb23826d939b5
+  en: 4cce19ac9c0e1e95
+  zh: f008d2e24ba1531b
 /deepseek-ai-dsh-official-bundles/use-this-package/optional-and-retired-bundles:
-  en: 7427d8546c07be56
-  zh: e5d9e118928ac4c7
+  en: 8d94e2b44efb9c1d
+  zh: c049a19e471d188b
 /deepseek-ai-dsh-official-bundles/use-this-package/plugin-manager-lists:
-  en: 32e6579fc58773ab
-  zh: 47b4007bcada363b
+  en: 78644a11c2de7614
+  zh: 8fe7cff365c8c0f5
 /deepseek-ai-dsh-official-bundles/use-this-package/on-demand-bundles:
-  en: d7a075ecf0160ded
-  zh: f291ad0f2211b0b2
+  en: 63156f2fcae2e089
+  zh: 64b8618197508282
 /deepseek-ai-dsh-official-bundles/use-this-package/connector-bundles:
-  en: 46acf798f1451e02
-  zh: 17cfe9bbb1e223af
+  en: 844c03f859ca0c8c
+  zh: a65bd01145b40c8e
 /deepseek-ai-dsh-official-bundles/understand-the-implementation:
   en: 7799e9dfe2a83cbe
-  zh: 20297346c8b0a415
+  zh: 46064459a23d458d
 /deepseek-ai-dsh-official-bundles/understand-the-implementation/source-map:
-  en: 3a82e905caceef8d
-  zh: 3a378734bfa64784
+  en: 808a93cd55975c8c
+  zh: 850298ea886b2b34
 /deepseek-ai-dsh-official-bundles/further-exploration:
   en: 16a331e64c81b2a5
   zh: abfe9b1a1294b6b3

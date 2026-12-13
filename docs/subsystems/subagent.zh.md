@@ -6,7 +6,7 @@
 
 ## 能力与 activation 请求
 
-所有后端都使用 startActivation。能力标记校验请求选项；prepareContinuable 选择本地 Agent 创建，start 选择一次外部执行。面向模型的工具采用 parent 回传。Workflow 与 code mode 消费者可以等待 caller 结果，不额外向父代理注入消息。历史子会话的 descriptor 不可用时，以 `mode: 'unknown'` 保持可发现性，但不授予继续执行能力；[包 README](../../packages/subagent/subagent/README.zh.md) 定义目录持久化语义。
+所有后端都使用 startActivation。能力标记校验请求选项；`continuable` 声明选择本地 Agent 创建，`start` 选择一次外部执行。面向模型的工具采用 parent 回传。Workflow 与 code mode 消费者可以等待 caller 结果，不额外向父代理注入消息。历史子会话的 descriptor 不可用时，以 `mode: 'unknown'` 保持可发现性，但不授予继续执行能力；[包 README](../../packages/subagent/subagent/README.zh.md) 定义目录持久化语义。
 
 由 Host 选定的可选 `cwd` 指定子级的初始目录；相对路径以父级的当前目录为基准解析。省略时，在准入阶段捕获该目录。面向模型的委派工具不传目录。本地子 Session 保留父级的原始项目，冷恢复保留其日志中的目录状态。
 
@@ -24,8 +24,8 @@ interface SubagentCapacity {
 /**
  * Start-time options supported by a registered backend. The manager checks
  * every requested option before preparing a local child or starting an external
- * execution. `depthLimit` controls `maxDepth`; `workspace` authorizes the
- * model-facing workspace alias that callers normalize to `cwd`.
+ * execution. depthLimit controls maxDepth; the remaining flag names match
+ * SubagentStartRequest fields.
  */
 interface SubagentCapabilities {
   readonly agentOptions: boolean
@@ -33,12 +33,6 @@ interface SubagentCapabilities {
   readonly agentPreset: boolean
   readonly outputSchema: boolean
   readonly depthLimit: boolean
-  /**
-   * Optional (additive capability): absolute child workspace override.
-   * In-process providers honor it and advertise `true`; backends that cannot
-   * omit the field, and the service rejects a workspace request on them.
-   */
-  readonly workspace?: boolean
 }
 ```
 
@@ -155,48 +149,7 @@ interface ResolvedSubagentStartRequest extends SubagentStartRequest {
 
 本地子级模型使用 Agent 的 `modelSelection` 投影。创建在继承历史之后、发布之前记录完整的初始选择；后续切换模型不重写 descriptor。descriptor 只记录身份字段；历史组装字段仍可读取。参见[子级模型规则](../../packages/subagent/subagent/README.zh.md#child-model-choices)。
 
-本地子代理拥有持久 Session，最多有一个在线 activation。Manager 预留身份和容量，通过后端准备子代理，并管理输入准入、冷恢复以及先子后父的释放顺序。activation 结果在资源释放和完成通知之后结算。释放操作单独报告清理失败，不会覆盖已捕获的结果。结构化结果提交会关闭该 activation 的输入；之后的冷恢复不会继承输出 schema。
-
-```ts type-equiv
-/**
- * What the continuation manager asks a provider for while materializing one
- * continuable child's FIRST activation. The manager has already reserved the
- * durable child identity and owns every later operation, so this request
- * carries only what distinguishes a fresh child from one seeded with parent
- * history.
- */
-interface ContinuableCreateRequest {
-  /** Absolute initial directory captured before provider preparation. */
-  readonly cwd: string
-  /** The reserved durable child session id, for provider diagnostics. */
-  readonly sessionId: SessionId
-  /** The delegating parent agent whose history a seeding provider reads. */
-  readonly parent: Agent
-  /**
-   * Caller cancellation, which owns preparation only until the manager accepts
-   * the initial prompt into the child's inbox.
-   */
-  readonly signal: AbortSignal
-}
-```
-
-```ts type-equiv
-/**
- * A provider's detached contribution to one continuable child's creation. This
- * is DATA, never a capability: it carries no Agent, `AgentHandle`, prompt
- * delivery, result, disposal, or resume operation, because the continuation
- * manager owns the child's whole lifecycle after preparation.
- */
-interface ContinuableCreateSpec {
-  /**
-   * Unmodified completed-turn prefix of the parent's log, contiguous from seq
-   * 0 with lossless JSON and balanced steps and turns; absent for a fresh child.
-   * The manager uses its length as the fork cut and stores the prefix as
-   * supplied, so a transformed prefix would diverge from the parent history.
-   */
-  readonly seed?: readonly SessionEvent[]
-}
-```
+本地子代理拥有持久 Session，最多有一个在线 activation。Manager 预留身份和容量，在提供方继承父级上下文时把父级对话 fork 给子代理，并管理输入准入、冷恢复以及先子后父的释放顺序。activation 结果在资源释放和完成通知之后结算。释放操作单独报告清理失败，不会覆盖已捕获的结果。结构化结果提交会关闭该 activation 的输入；之后的冷恢复不会继承输出 schema。
 
 ## Agent 名称
 
@@ -212,19 +165,6 @@ interface SubagentMemberNames {
 }
 ```
 
-```ts type-equiv
-/** Phase plus teardown overlays observed for one child at listing time. */
-interface SubagentChildPhaseState {
-  /** Lifecycle phase derived from the manager's activation books. */
-  readonly phase: SubagentChildPhase
-  /** The child sits inside a scoped-teardown root's closing scope. */
-  readonly closingScope: boolean
-  /** The manager is draining every activation (host teardown). */
-  readonly draining: boolean
-}
-```
-
-## 消息与中断
 ## 消息、中断与模型选择
 
 `sendMessage` 要求确切在线发送方和同一根树中的目标 Session id。根和可继续成员可跨分支发消息；接纳时重新校验发送方和根。运行中目标接收 Steer；只冷恢复不在线的目标，其创建祖先可以保持离线。外部执行拒绝后续输入。本地和外部执行仅向仍在线的直接创建者报告最终文本、结构化输出、诊断和状态；caller 投递抑制这些通知。`drainDescendants` 等待整棵树释放；activation 回执的 `dispose()` 仅释放那一次执行。
@@ -392,7 +332,7 @@ interface SubagentRun {
 
 ## 提供方约定：SubagentProvider
 
-`SubagentManager` 统一管理启动、消息准入与执行生命周期。Spawn 与 Fork 提供用于本地 Agent 的独立创建输入；运行外部子进程的提供方提供一个执行句柄，不增加多轮能力。每条 activation 都是直接持有 AgentHandle 或 SubagentRun 的执行期记录。外部完成由句柄的 result promise 确定；inbox 与空闲准入仅属于本地执行。两条路径共用准入、容量、父子所有权、取消和释放机制。[包参考](../../packages/subagent/subagent/README.zh.md)说明组合与部署要求。
+`SubagentManager` 统一管理启动、消息准入与执行生命周期。Spawn 与 Fork 声明可继续的本地 Agent；只有 Fork 的子代理继承父级上下文。Codex、Claude Code、ACP 和 DSH SDK 提供一个执行句柄，不增加多轮能力。每条 activation 都是直接持有 AgentHandle 或 SubagentRun 的执行期记录。外部完成由句柄的 result promise 确定；inbox 与空闲准入仅属于本地执行。两条路径共用准入、容量、父子所有权、取消和释放机制。[包参考](../../packages/subagent/subagent/README.zh.md)说明组合与部署要求。
 
 ```ts type-equiv
 /**
@@ -409,9 +349,10 @@ interface SubagentProvider {
   /** The start-time features this provider supports (see {@link SubagentCapabilities}). */
   readonly capabilities: SubagentCapabilities
   /**
-   * Whether the child sees the parent's completed-turn prefix. This is descriptive, not a
-   * service-validated start capability: the model-facing tool derives truthful wording from it.
-   * It says nothing about tool registration, injected services, or authority inheritance.
+   * Whether the child starts with the parent's completed turns. The subagent manager forks a
+   * {@link SubagentProvider.continuable} provider's child there; a `start()` provider that sets
+   * it gives its child the same history. The model-facing tool derives its wording from it. It
+   * says nothing about tool registration, injected services, or authority inheritance.
    */
   readonly inheritsParentContext: boolean
   /**
@@ -422,6 +363,15 @@ interface SubagentProvider {
    */
   readonly agentRouteDefaults?: Readonly<{ provider: string; model: string }>
   /**
+   * Run children as local continuable Agents. The continuation manager owns identity
+   * reservation, history selection from {@link SubagentProvider.inheritsParentContext},
+   * composition, Agent creation, prompt delivery, cold resume, ownership, and disposal, so the
+   * provider never sees the child's Agent, handle, turns, or teardown, and its `start` is not
+   * called. Without this declaration the provider executes through `start` and its children do
+   * not accept subsequent messages.
+   */
+  readonly continuable?: true
+  /**
    * Establish one external execution and return its owned handle.
    * The service has already validated that every requested start-time
    * capability is supported. Before fulfillment, the provider owns setup and
@@ -431,21 +381,6 @@ interface SubagentProvider {
    * result settlement, and disposal remain independent for each run.
    */
   start?(request: ResolvedSubagentStartRequest): Promise<SubagentRun>
-  /**
-   * OPTIONAL (continuable-creation capability): contribute the detached
-   * creation inputs that distinguish this provider's continuable children —
-   * only whether the child session is seeded with parent history. Method
-   * presence selects local activation execution. Providers without it execute
-   * through start and do not accept subsequent messages.
-   *
-   * This is the provider's ONLY participation in a continuable child. The
-   * continuation manager owns identity reservation, composition, Agent
-   * creation, prompt delivery, cold resume, ownership, and disposal, so a
-   * provider never sees the child's Agent, handle, turns, or teardown.
-   * Distinct preparations may overlap; each follows its own signal and returns
-   * data belonging only to `request.sessionId`.
-   */
-  prepareContinuable?(request: ContinuableCreateRequest): Promise<ContinuableCreateSpec>
 }
 ```
 
@@ -601,23 +536,6 @@ async waitForTreeWork(root: Agent): Promise<boolean>
 async sendMessage( sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions, ): Promise<MessageId>
 
 /**
- * Register one deployment capability installed into every continuable
- * child's unpublished creation context.
- * @param contribution - synchronous child-scope installer returning its disposer.
- * @returns an idempotent registration undo.
- */
-registerContinuableSetup( contribution: (childCtx: Context) => () => void, ): () => void
-
-/**
- * Deliver one resident continuable child's report to its live direct parent.
- * @param child - exact live reporting Agent.
- * @param content - model-authored report content.
- * @param options - scheduling policy, caller cancellation, and structured arm.
- * @returns the accepted durable message id.
- */
-async reportFrom( child: Agent, content: ContentBlock[], options: SubagentReportOptions, ): Promise<MessageId>
-
-/**
  * Interrupt one live child's current execution under a trusted user
  * operation or an exact live ancestor Agent. Fire-and-return: the cancel
  * signal is issued before this returns, but the target may keep running
@@ -660,20 +578,6 @@ async selectModel( childId: SessionId, selection: Readonly<ModelSelection>, auth
 async drainDescendants(parents: readonly Agent[]): Promise<void>
 
 /**
-/**
- * Read the parent's durable direct-child catalog without loading or resuming an Agent.
- * The service owns and releases the live-preferred Session observation. Each row is
- * enriched with the child's observational phase and teardown overlays; rows report
- * the closed phase when the manager is not running.
- * @param parentSessionId - parent whose direct children are requested.
- * @param signal - cancellation forwarded to the Session query.
- * @returns catalog children in parent event order.
- * @throws {@link SubagentError} when query or catalog projection is unavailable.
- * @throws SessionQueryError when the parent cannot be read or the query is cancelled.
- */
-listChildren(parentSessionId: SessionId, signal?: AbortSignal): Promise<SubagentLiveCatalogEntry[]>
-
-/**
  * Recursively list reachable parent catalogs in stable pre-order, preserving
  * each catalog's event order. Each row carries its catalog parent and depth;
  * external children are leaves; one-shot and unknown-mode children remain
@@ -681,17 +585,15 @@ listChildren(parentSessionId: SessionId, signal?: AbortSignal): Promise<Subagent
  * produce unsupported diagnostics. Unreadable child catalogs produce corrupt
  * or unavailable diagnostics and stop only that branch. Root read failures,
  * missing services or projections, and cancellation reject the whole listing.
- * Each catalog is observed once and released before the next read. No Agent
- * is loaded or resumed; Sessions absent from reachable catalogs are omitted.
- * Child rows are enriched with the child's observational phase and teardown
- * overlays; they report the closed phase when the manager is not running.
+ * The traversal reads each parent's live or cached catalog and observes the Session on a cache miss.
+ * It leaves Agents unloaded and omits Sessions absent from reachable catalogs.
  * @param rootSessionId - session whose catalog starts descendant discovery.
  * @param signal - cancellation forwarded to and checked around each catalog read.
  * @returns children and branch diagnostics in parent-catalog pre-order.
  * @throws {@link SubagentError} when listing dependencies are unavailable or the caller cancels.
  * @throws SessionQueryError when the root catalog cannot be read.
  */
-listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentLiveDescendantListEntry[]>
+listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentDescendantListEntry[]>
 
 /**
  * Deliver one browser-authored message to a continuable child through its
@@ -741,8 +643,9 @@ listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<Subagen
 /**
  * Register a provider under its name. Registration is effect-scoped and HMR
  * safe; removing a provider blocks new starts but does not revoke runs that
- * were already returned to their holders. Providers without either execution
- * method are rejected with UNSUPPORTED_CAPABILITY before registration.
+ * were already returned to their holders. A provider that neither declares
+ * `continuable` nor implements `start` is rejected with UNSUPPORTED_CAPABILITY
+ * before registration.
  * @param provider - the trusted provider implementation.
  * @returns the exact Cordis effect disposer.
  */
@@ -754,36 +657,6 @@ registerProvider(provider: SubagentProvider): () => void
  * @returns the provider, or undefined when absent.
  */
 getProvider(name: string): SubagentProvider | undefined
-
-/**
- * List the durable open decisions one exact live parent owes answers to.
- * @param parent - live Agent whose ledger is read; a child resolves to its root.
- * @returns the open decisions recorded for that parent's root, in ledger order.
- */
-listOpenDecisions(parent: Agent): OpenDecision[]
-
-/**
- * Close one open decision by key; idempotent.
- * @param parent - live Agent whose ledger is updated; a child resolves to its root.
- * @param childId - child Session whose decision is closed.
- * @param key - decision key as the child asked it, normalized before lookup.
- * @returns whether a decision was open and the call closed it.
- */
-resolveOpenDecision(parent: Agent, childId: SessionId, key: string): boolean
-
-/**
- * One supervision pass: diagnose stalled resident children and raise keyed
- * wedge decisions with cool-down and stale re-notification. Public for tests.
- * @param now - the pass's epoch-ms clock.
- */
-async runSupervision(now: number): Promise<void>
-
-/**
- * Mark one child's stream activity for wedge supervision (process-local).
- * @param childId - child Session whose stream activity changed.
- * @param active - whether a model stream is running for that child.
- */
-noteStream(childId: SessionId, active: boolean): void
 ```
 
 Types: [Agent](core.zh.md) · [ContentBlock](llm-streaming.zh.md) · [MessageId](llm-streaming.zh.md) · [ModelSelection](core.zh.md) · [SessionId](core.zh.md)

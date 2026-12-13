@@ -73,7 +73,7 @@ async function setup(options: { load?: boolean; config?: tool.Config } = {}) {
   await mountAgentLoopTestDependencies(ctx)
   const root = mkdtempSync(join(tmpdir(), 'dsh-tool-subagent-report-'))
   await ctx.plugin(JsonlSessionPersistence, { root })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(FsLocal)
   await ctx.plugin(WorkingDirectory)
   await ctx.plugin(SubagentRuntime)

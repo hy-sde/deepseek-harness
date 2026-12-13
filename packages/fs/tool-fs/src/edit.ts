@@ -13,7 +13,7 @@ import type { } from '@deepseek-ai/dsh-fs'
 import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { mutationResult } from './mutation-result.ts'
-import type { CallFileSelection } from './environment.ts'
+import type { CallFileSelection } from './exec-host.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
 /** Validated `edit` arguments after defaulting. */
@@ -121,7 +121,7 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController, select
           .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
       }),
     },
-    environment: 'bound',
+    host: 'bound',
     async execute(args: EditToolArgs, exec) {
       const input = parseEditArgs(args)
       // Resolve the per-call sandbox policy (approved mode > session override

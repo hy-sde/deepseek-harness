@@ -15,7 +15,7 @@ import { computeHunkDiffs, diffsFromMeta, pathFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { resolveContextOf } from './internal-routing.ts'
 import { mutationResult } from './mutation-result.ts'
-import type { CallFileSelection } from './environment.ts'
+import type { CallFileSelection } from './exec-host.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
 /**
@@ -114,7 +114,7 @@ export function applyWriteTool(
             .map(({ path, oldText, newText }) => ({ path, oldText, newText })),
       }),
     },
-    environment: 'bound',
+    host: 'bound',
     async execute(args: WriteToolArgs, exec) {
       const input = parseWriteArgs(args)
       // Internal-URL writes (e.g. `conflict://<N>` resolution) dispatch to the
