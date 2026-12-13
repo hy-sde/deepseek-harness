@@ -40,7 +40,7 @@ import {
 async function projectedContext(): Promise<Context> {
   const ctx = ownContext(new Context())
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, {})
+  await ctx.plugin(AgentLoop, { agents: [] })
   return ctx
 }
 
@@ -742,7 +742,7 @@ describe('dsh-tool-subagent local activation', () => {
     fixtures.push({ ctx, root })
     await mountAgentLoopTestDependencies(ctx)
     await ctx.plugin(JsonlSessionPersistence, { root })
-    await ctx.plugin(AgentLoop, {})
+    await ctx.plugin(AgentLoop, { agents: [] })
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })

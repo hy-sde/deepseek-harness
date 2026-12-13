@@ -101,7 +101,7 @@ async function setupWith(
       rmSync(persistedRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
   }
-  const loop = await ctx.plugin(AgentLoop, {})
+  const loop = await ctx.plugin(AgentLoop, { agents: [] })
   if (options.sessionQuery !== false) await ctx.plugin(TestSessionQuery)
   await mountWorkingDirectoryFixture(ctx)
   if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
@@ -833,7 +833,7 @@ describe('SubagentRuntime.startActivation', () => {
     // This context opened a second handle on the same root; register it so
     // afterEach closes it before removing the root (even on a failure path).
     cleanups.push(async () => { await freshPersistence.dispose() })
-    await fresh.plugin(AgentLoop, {})
+    await fresh.plugin(AgentLoop, { agents: [] })
     await fresh.plugin(TestSessionQuery)
     await mountWorkingDirectoryFixture(fresh)
     await fresh.plugin(SubagentRuntime)
@@ -4047,7 +4047,7 @@ describe('continuable errors', () => {
       await persistenceFiber.dispose()
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
-    await ctx.plugin(AgentLoop, {})
+    await ctx.plugin(AgentLoop, { agents: [] })
     await mountWorkingDirectoryFixture(ctx)
     if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
     const serviceFiber = await ctx.plugin(SubagentRuntime)

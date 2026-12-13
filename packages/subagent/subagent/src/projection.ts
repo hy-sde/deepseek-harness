@@ -24,8 +24,6 @@ export interface TimingState {
   descriptorSeen: boolean
   /** Whether the latest closed post-descriptor turn completed normally; absent while a turn is open or before one closes. */
   lastTurnCompleted?: boolean | undefined
-  /** Epoch ms when the latest closed post-descriptor turn ended; absent while a turn is open or before one closes. */
-  lastTurnEndedAt?: number | undefined
 }
 
 const activeIntervalSchema = z.object({
@@ -37,12 +35,10 @@ const projectionSchema: z.ZodType<SubagentTimingProjection> = z.object({
   settledMs: z.number().int().nonnegative(),
   active: activeIntervalSchema.optional(),
   lastTurnCompleted: z.boolean().optional(),
-  lastTurnEndedAt: z.number().int().nonnegative().optional(),
-}).strict().transform(({ settledMs, active, lastTurnCompleted, lastTurnEndedAt }) => ({
+}).strict().transform(({ settledMs, active, lastTurnCompleted }) => ({
   settledMs,
   ...active === undefined ? {} : { active },
   ...lastTurnCompleted === undefined ? {} : { lastTurnCompleted },
-  ...lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt },
 }))
 
 const timingStateSchema: z.ZodType<TimingState> = z.object({
@@ -51,13 +47,12 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
   pendingTurnStart: z.number().int().nonnegative().optional(),
   descriptorSeen: z.boolean(),
   lastTurnCompleted: z.boolean().optional(),
-  lastTurnEndedAt: z.number().int().nonnegative().optional(),
 }).strict()
 
 /**
  * Fold turn boundaries around the child's own durable descriptor.
  *
- * A fork seed may contain an ancestor descriptor and parent turns. Every
+ * A fork seed may contain an ancestor descriptor and completed turns. Every
  * descriptor therefore resets the accumulated state; the healthy catalog
  * admits only a child with exactly one descriptor in its own suffix, making
  * the final reset the child's authoritative timing origin.
@@ -68,7 +63,7 @@ export const subagentTimingProjectionDefinition = {
   init: () => ({ descriptorSeen: false, settledMs: 0 }),
   apply: (state, event) => {
     if (event.type === 'turn/start') {
-      const { lastTurnCompleted: _closed, lastTurnEndedAt: _endedAt, ...openState } = state
+      const { lastTurnCompleted: _closed, ...openState } = state
       return state.descriptorSeen
         ? { ...openState, active: { since: event.time, through: event.time } }
         : { ...openState, pendingTurnStart: event.time }
@@ -95,7 +90,6 @@ export const subagentTimingProjectionDefinition = {
         ...rest,
         settledMs: state.settledMs + Math.max(0, event.time - active.since),
         lastTurnCompleted: event.data.reason.kind === 'completed',
-        lastTurnEndedAt: event.time,
       }
     }
     if (state.active === undefined) return state
@@ -107,11 +101,8 @@ export const subagentTimingProjectionDefinition = {
       settledMs: state.settledMs,
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(state.lastTurnCompleted === undefined ? {} : { lastTurnCompleted: state.lastTurnCompleted }),
-      ...(state.lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt: state.lastTurnEndedAt }),
     }),
   },
-  // Keep stateVersion 3: `lastTurnEndedAt` is optional so pre-existing v3 cold
-  // caches keep serving `settledMs` and `lastTurnCompleted` without replay.
   stateVersion: 3,
 } satisfies ProjectionDefinition<'subagentTiming', TimingState>
 

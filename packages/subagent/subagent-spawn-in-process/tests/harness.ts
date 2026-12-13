@@ -31,7 +31,7 @@ export async function spawnHarness(workdir: string): Promise<Context> {
     workingDirectory: true,
     systemPrompt: { personaPrefix: 'You are a coding agent. Report only when the requested work is done.' },
   })
-  await ctx.plugin(AgentLoop, {})
+  await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(LlmDeepSeek)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(BashEnvPlugin)
