@@ -63,7 +63,7 @@ kind: "package-reference"
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-environment'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { z } from 'zod'
+import { z } from '@deepseek-ai/zod'
 
 export const inject = ['environments', 'tools']
 

@@ -293,6 +293,13 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
  * appear on more than one page.
  */
 export const LINK_MAP: Readonly<Record<string, string>> = {
+  ImMessage: 'im.md',
+  ImMessageEvent: 'im.md',
+  ImOutcome: 'im.md',
+  ImReactionEvent: 'im.md',
+  ImSelectEvent: 'im.md',
+  ImSessionRecord: 'im.md',
+  PtcRuntime: 'ptc-runtime.md',
   RemoteConnectionStatus: 'web-server.md',
   RemoteLoginId: 'web-server.md',
   RemoteLoginTicket: 'web-server.md',

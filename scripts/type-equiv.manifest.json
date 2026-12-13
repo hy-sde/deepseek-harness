@@ -608,12 +608,12 @@
     {
       "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionPreparationOptions",
-      "source": "packages/core/session/src/preparation.ts"
+      "source": "packages/core/session-store/src/preparation.ts"
     },
     {
       "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionPreparation",
-      "source": "packages/core/session/src/preparation.ts",
+      "source": "packages/core/session-store/src/preparation.ts",
       "projection": "public-api"
     },
     {
@@ -2335,28 +2335,18 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolModelInput",
-      "source": "packages/core/tools/src/executor.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
       "symbol": "ToolBatchInput",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolCallResult",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolBatchResult",
-      "source": "packages/core/tools/src/executor.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolExecutor",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/core.md",
