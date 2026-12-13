@@ -1134,20 +1134,11 @@
       "@deepseek-ai/dsh-chunked-list": [
         "./packages/util/chunked-list/src"
       ],
-      "@deepseek-ai/dsh-client-ui-connectors": [
-        "./packages/experimental/client-ui-connectors/src"
-      ],
       "@deepseek-ai/dsh-client-ui-environment": [
         "./packages/experimental/client-ui-environment/src"
       ],
-      "@deepseek-ai/dsh-client-ui-im-connector": [
-        "./packages/experimental/client-ui-im-connector/src"
-      ],
       "@deepseek-ai/dsh-client-ui-office-frame-forwarding": [
         "./packages/experimental/client-ui-office-frame-forwarding/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-read-aloud": [
-        "./packages/experimental/client-ui-read-aloud/lib/types"
       ],
       "@deepseek-ai/dsh-client-ui-sidechat": [
         "./packages/experimental/client-ui-sidechat/src"
@@ -1557,9 +1548,6 @@
       "@deepseek-ai/dsh-skill-plugin-use": [
         "./packages/skill/skill-plugin-use/src"
       ],
-      "@deepseek-ai/dsh-speech-to-text-deepseek": [
-        "./packages/experimental/speech-to-text-deepseek/src"
-      ],
       "@deepseek-ai/dsh-spill": [
         "./packages/spill/spill/src"
       ],
@@ -1607,9 +1595,6 @@
       ],
       "@deepseek-ai/dsh-text-to-speech": [
         "./packages/experimental/text-to-speech/src"
-      ],
-      "@deepseek-ai/dsh-text-to-speech-deepseek": [
-        "./packages/experimental/text-to-speech-deepseek/src"
       ],
       "@deepseek-ai/dsh-time-context": [
         "./packages/context/time-context/src"
@@ -1830,12 +1815,6 @@
       "@deepseek-ai/dsh-client-ui-connector-account/client": [
         "./packages/client/ui-connector-account/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-ui-connectors/client": [
-        "./packages/experimental/client-ui-connectors/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-connectors/types": [
-        "./packages/experimental/client-ui-connectors/src/types.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-deliverables/client": [
         "./packages/client/ui-deliverables/lib/types/client/index.d.ts"
       ],
@@ -1853,12 +1832,6 @@
       ],
       "@deepseek-ai/dsh-client-ui-goal/client": [
         "./packages/client/ui-goal/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-im-connector/client": [
-        "./packages/experimental/client-ui-im-connector/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-im-connector/types": [
-        "./packages/experimental/client-ui-im-connector/src/types.ts"
       ],
       "@deepseek-ai/dsh-client-ui-input-trigger/client": [
         "./packages/client/ui-input-trigger/lib/types/client/index.d.ts"
@@ -1883,9 +1856,6 @@
       ],
       "@deepseek-ai/dsh-client-ui-react/client": [
         "./packages/client/ui-react/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-read-aloud/client": [
-        "./packages/experimental/client-ui-read-aloud/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-reference/client": [
         "./packages/client/ui-reference/lib/types/client/index.d.ts"
@@ -2031,6 +2001,9 @@
       "@deepseek-ai/dsh-ptc-runtime-node/process": [
         "./packages/ptc-runtime/ptc-runtime-node/src/process-entry.ts"
       ],
+      "@deepseek-ai/dsh-read-aloud/types": [
+        "./packages/experimental/read-aloud/src/types.ts"
+      ],
       "@deepseek-ai/dsh-sandbox-windows-acl/runner": [
         "./packages/sandbox/sandbox-windows-acl/src/runner.ts"
       ],
@@ -2125,9 +2098,6 @@
       "path": "./packages/experimental/im-connector-qq"
     },
     {
-      "path": "./packages/experimental/client-ui-im-connector/tsconfig.host.json"
-    },
-    {
       "path": "./packages/experimental/im-session-commands"
     },
     {
@@ -2161,9 +2131,6 @@
       "path": "./vendor/fetch-file"
     },
     {
-      "path": "./packages/experimental/client-ui-connectors/tsconfig.host.json"
-    },
-    {
       "path": "./packages/experimental/client-ui-environment/tsconfig.host.json"
     },
     {
@@ -2179,13 +2146,7 @@
       "path": "./packages/telemetry/otel"
     },
     {
-      "path": "./packages/experimental/speech-to-text-deepseek"
-    },
-    {
       "path": "./packages/experimental/text-to-speech"
-    },
-    {
-      "path": "./packages/experimental/text-to-speech-deepseek"
     },
     {
       "path": "./packages/experimental/read-aloud"
