@@ -1,3 +1,4 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /**
  * Tests for the mcp-client connection supervisor: crash-driven reconnection
  * with bounded backoff, generation-safe tool re-registration, the failure

@@ -23,7 +23,7 @@ import { runLiveWritePathContract } from '../../session-persistence/tests/live-w
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
 import SessionStore from '@deepseek-ai/dsh-session-store'
-import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const statRace = vi.hoisted(() => ({
   path: undefined as string | undefined,
@@ -2916,6 +2916,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
     dirs.push(dir)
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none', ...config })
     return { ctx, root: dir }
   }
@@ -2924,7 +2925,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
     // A huge delay window with a 1-byte threshold: the byte threshold must
     // force a next-tick drain instead of waiting out the delay window.
     const { ctx } = await mountWith({ liveFlushMaxDelayMs: 60_000, liveFlushMaxBytes: 1 })
-    const session = ctx.sessions.create(SessionId('byte-threshold'))
+    const session = await createLiveSession(ctx, { id: SessionId('byte-threshold') })
     const handle = await ctx.sessionPersistence.create(session.header)
     vi.useFakeTimers()
     try {
@@ -2948,7 +2949,7 @@ describe('JsonlSessionPersistence: live batching policy', () => {
 
   it('waits out the delay window when under the byte threshold', async () => {
     const { ctx } = await mountWith({ liveFlushMaxDelayMs: 500, liveFlushMaxBytes: 1 << 20 })
-    const session = ctx.sessions.create(SessionId('delay-window'))
+    const session = await createLiveSession(ctx, { id: SessionId('delay-window') })
     const handle = await ctx.sessionPersistence.create(session.header)
     vi.useFakeTimers()
     try {

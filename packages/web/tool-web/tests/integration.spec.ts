@@ -1,3 +1,4 @@
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 /**
  * Integration: the real fetch backend (`dsh-web-fetch-http`) + a real search provider
  * (`dsh-web-search-public`) + the real seam (`dsh-web`) + the model tool (`dsh-tool-web`) + the
@@ -6,7 +7,7 @@
  * uses the real public provider against a deterministic engine HTML document.
  */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { projectToolSchema, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import {executeToolFixture} from '@deepseek-ai/dsh-tool-testkit'
 
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +21,7 @@ import { createScope } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as WebFetchLocal from '@deepseek-ai/dsh-web-fetch-http'
 import * as WebSearchPublic from '@deepseek-ai/dsh-web-search-public'
@@ -70,12 +72,14 @@ afterEach(async () => {
 
 let counter = 0
 async function call(name: string, args: unknown, on: Context = ctx): Promise<ToolExecutionResult> {
-  const toolSet = await on.tools.resolve({ agent, modelSelection: { provider: 'test', model: 'test' }, signal: testToolSignal })
-  try {
-    return await executeToolFixture(on, { agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>(`call-${++counter}`), name, arguments: args })
-  } finally {
-    toolSet.dispose()
-  }
+  return await executeToolFixture(on, {
+    agent,
+    toolStep: ToolStep.capture(on.tools, agent),
+    signal: testToolSignal,
+    callId: brandString<ToolCallId>(`call-${++counter}`),
+    name,
+    arguments: args,
+  })
 }
 
 describe('web_fetch integration over the real backend', () => {

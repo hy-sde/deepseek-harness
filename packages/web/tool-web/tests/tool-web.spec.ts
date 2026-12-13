@@ -1,5 +1,6 @@
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { projectToolSchema, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { ToolStep, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import TurndownService from 'turndown'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { type ResolvedToolSet, type ToolExecutionInput, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { type ToolExecutionInput, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import type { WebFetchProvider, WebSearchProvider, WebSearchRequest, WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
@@ -47,7 +48,7 @@ const testToolSignal = new AbortController().signal
 const available = true
 
 /** Step selection for execution fixtures; their web providers implement no readiness. */
-const TEST_MODEL_SELECTION: ModelSelection = { provider: 'test', model: 'test' }
+export const TEST_MODEL_SELECTION: ModelSelection = { provider: 'test', model: 'test' }
 
 /**
  * Execute one call inside a model step. `web_search` and `web_fetch` are conditional
@@ -57,15 +58,20 @@ const TEST_MODEL_SELECTION: ModelSelection = { provider: 'test', model: 'test' }
  * @param input - the call without agent or admission.
  * @returns the settled capability result.
  */
-async function executeInStep(
-  ctx: Context, agent: Agent, input: Omit<ToolExecutionInput, 'agent' | 'toolSet'>,
-): Promise<ToolExecutionResult> {
-  const toolSet = await ctx.tools.resolve({ agent, modelSelection: TEST_MODEL_SELECTION, signal: input.signal })
-  try {
-    return await executeToolFixture(ctx, { ...input, agent, toolSet })
-  } finally {
-    toolSet.dispose()
+/** The lookup a native root applies: the Agent's current tool, admitted only when the step declared it. */
+function stepSource(ctx: Context): ConstructorParameters<typeof ToolExecutionPipeline>[1] {
+  return {
+    get: (name, scope, toolStep) => {
+      const tool = ctx.tools.get(name, scope)
+      return tool !== undefined && (toolStep?.declares(tool) ?? true) ? tool : undefined
+    },
   }
+}
+
+async function executeInStep(
+  ctx: Context, agent: Agent, input: Omit<ToolExecutionInput, 'agent' | 'toolStep'>,
+): Promise<ToolExecutionResult> {
+  return await executeToolFixture(ctx, { ...input, agent, toolStep: ToolStep.capture(ctx.tools, agent) })
 }
 
 function searchProvider(result: WebSearchResult, isAvailable = available): WebSearchProvider {
@@ -562,10 +568,10 @@ describe('tool-web registration', () => {
     const names = ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)
     expect(names).toContain('web_search')
     expect(names).toContain('web_fetch')
-    const toolSet = await ctx.tools.resolve({ agent, modelSelection: TEST_MODEL_SELECTION, signal: testToolSignal })
-    expect(new ToolExecutionPipeline(ctx).executionMode({ agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>('search-safe'), name: 'web_search', arguments: { queries: ['q'] } }))
+    const toolStep = ToolStep.capture(ctx.tools, agent)
+    expect(new ToolExecutionPipeline(ctx, stepSource(ctx)).executionMode({ agent, toolStep, signal: testToolSignal, callId: brandString<ToolCallId>('search-safe'), name: 'web_search', arguments: { queries: ['q'] } }))
       .toEqual({ kind: 'parallel' })
-    expect(new ToolExecutionPipeline(ctx).executionMode({ agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>('fetch-safe'), name: 'web_fetch', arguments: { url: 'https://a.test' } }))
+    expect(new ToolExecutionPipeline(ctx, stepSource(ctx)).executionMode({ agent, toolStep, signal: testToolSignal, callId: brandString<ToolCallId>('fetch-safe'), name: 'web_fetch', arguments: { url: 'https://a.test' } }))
       .toEqual({ kind: 'parallel' })
     await fiber.dispose()
     expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).map(s => s.name)).not.toContain('web_search')
@@ -1549,11 +1555,11 @@ describe('web tool admission per model step', () => {
     const agent = agentOnRoute('web-search-admission')
     await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
     const selection: ModelSelection = { provider: setup.route ?? 'deepseek-official', model: 'deepseek-v4-flash' }
-    const step = async (): Promise<{ toolSet: ResolvedToolSet; tools: string[]; prompt: string }> => {
+    const step = async (): Promise<{ toolStep: ToolStep; tools: string[]; prompt: string }> => {
       const modelSelection = { ...selection }
-      const toolSet = await ctx.tools.resolve({ agent, modelSelection, signal: testToolSignal })
-      const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolSet })
-      return { toolSet, tools: assembly.tools.map(tool => tool.name), prompt: renderPrompt(assembly) }
+      const toolStep = ToolStep.capture(ctx.tools, agent)
+      const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolStep })
+      return { toolStep, tools: assembly.tools.map(tool => tool.name), prompt: renderPrompt(assembly) }
     }
     return { ctx, agent, selection, fiber, step }
   }
@@ -1597,9 +1603,9 @@ describe('web tool admission per model step', () => {
   it('refuses a web_search call in a step that withheld it', async () => {
     const searched: string[] = []
     const { ctx, agent, step } = await compose({ providers: [routeProvider('deepseek', ['deepseek-alt'], [], searched)] })
-    const { toolSet } = await step()
+    const { toolStep } = await step()
     const result = await executeToolFixture(ctx, {
-      agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>('withheld-search'), name: 'web_search', arguments: { queries: ['q'] },
+      agent, toolStep, signal: testToolSignal, callId: brandString<ToolCallId>('withheld-search'), name: 'web_search', arguments: { queries: ['q'] },
     })
     expect(result.error?.info?.code).toBe('UNKNOWN_TOOL')
     expect(searched).toEqual([])
@@ -1644,9 +1650,9 @@ describe('web tool admission per model step', () => {
     const { ctx, agent, step } = await compose({
       providers: [], fetchProviders: [fetchRouteProvider('deepseek-fetch', ['deepseek-alt'], [], fetched)],
     })
-    const { toolSet } = await step()
+    const { toolStep } = await step()
     const result = await executeToolFixture(ctx, {
-      agent, toolSet, signal: testToolSignal, callId: brandString<ToolCallId>('withheld-fetch'), name: 'web_fetch', arguments: { url: 'https://a.test' },
+      agent, toolStep, signal: testToolSignal, callId: brandString<ToolCallId>('withheld-fetch'), name: 'web_fetch', arguments: { url: 'https://a.test' },
     })
     expect(result.error?.info?.code).toBe('UNKNOWN_TOOL')
     expect(fetched).toEqual([])

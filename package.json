@@ -125,7 +125,6 @@
     "verify-client-react-imports": "tsx scripts/verify-client-react-imports.ts",
     "verify-client-route-resolution": "tsx scripts/verify-client-route-resolution.ts",
     "verify-client-ui-i18n": "tsx scripts/verify-client-ui-i18n.ts",
-    "verify-compiler-parity": "tsx scripts/verify-compiler-parity.ts",
     "verify-concrete-terms": "tsx scripts/verify-concrete-terms.ts",
     "verify-config-catalog": "tsx scripts/gen-config-catalog.ts --check",
     "verify-config-source-ownership": "tsx scripts/verify-config-source-ownership.ts",
@@ -184,7 +183,6 @@
     "verify-translation-prompt": "tsx scripts/verify-translation-prompt.ts",
     "verify-tsconfig-paths": "tsx scripts/gen-tsconfig-paths.ts --check",
     "verify-type-equiv": "tsx scripts/verify-type-equiv.ts",
-    "verify-typescript-compiler": "tsx scripts/verify-typescript-compiler.ts",
     "verify-upgrade-guides": "tsx scripts/verify-upgrade-guides.ts",
     "verify-v3-event-vocabulary": "tsx scripts/verify-v3-event-vocabulary.ts",
     "verify-workflow-guest": "tsx scripts/gen-workflow-guest.ts --check"

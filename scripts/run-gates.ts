@@ -428,7 +428,6 @@ function sharedHygieneGates(): Gate[] {
     pnpmScript('client-react-imports', 'verify-client-react-imports', { label: 'client React imports' }),
     pnpmScript('react-import-baseline', 'verify-react-import-baseline', { label: 'React import baseline' }),
     pnpmScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
-    pnpmScript('typescript-compiler', 'verify-typescript-compiler', { label: 'TypeScript compiler entry and versions' }),
     pnpmScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
     pnpmScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),
     pnpmScript('no-nested-ternary', 'verify-no-nested-ternary', { label: 'no new nested conditionals' }),
@@ -828,13 +827,11 @@ function coverageShardGates(): Gate[] {
   if (partitions === undefined) {
     throw new Error(`run-gates: ci-coverage-shard requires ${COVERAGE_PARTITIONS_ENV} or a coverage worker budget of at least 2.`)
   }
-  const electron = process.platform === 'win32' ? [electronInstallGate()] : []
   return [
     pnpmScript('native-system', 'build:native-system'),
-    ...electron,
     {
       ...partitionedCoverageGate(partitions),
-      needs: ['native-system', ...electron.map(gate => gate.id)],
+      needs: ['native-system'],
     },
     ...shard.index === 1 ? [coverageExemptHeavyGate(coverageWorkerArgs().exempt)] : [],
   ]

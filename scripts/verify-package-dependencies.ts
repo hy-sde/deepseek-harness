@@ -12,9 +12,6 @@ import { Worker } from 'node:worker_threads'
 import ts from 'typescript'
 import { WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
 import { PACKAGE_ASSET_EXPORT } from '../packages/client/modules/src/assets.ts'
-import { bundlePatchPaths } from '../packages/boot/app-boot/src/profile.ts'
-import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
-import { isAgentPresetEntry, isCordisGroupEntry, loadCordisYaml } from './cordis-yaml.ts'
 import { writeModuleGraph } from './gen-module-graph.ts'
 import {
   hasClientDeclaration,
@@ -40,7 +37,6 @@ import {
 
 const GATE = 'verify-package-dependencies'
 const CORDIS = '@deepseek-ai/cordis'
-const INCLUDE = '@deepseek-ai/cordis-plugin-include'
 /**
  * Type packages declared only in the root devDependencies. Each package-local pnpm link is one more
  * location that TypeScript scans when it computes module specifiers for every JSX file.
@@ -55,7 +51,6 @@ const WORKSPACE_MANIFEST_GLOBS = [
   'apps/*/package.json',
   'packages/*/*/package.json',
   'vendor/*/package.json',
-  'vendor/im/*/package.json',
 ]
 
 
@@ -77,7 +72,7 @@ export interface PackageDependencyManifest {
   optionalDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   peerDependenciesMeta?: Record<string, unknown>
-  dsh?: { client?: { inject?: string[] }; bundle?: DshBundleManifest }
+  dsh?: { client?: { inject?: string[] } }
 }
 
 /** One workspace package and its source location. */
@@ -99,10 +94,7 @@ export interface PackageDependencyFacts {
   readonly hostRuntimeExportUses: readonly HostRuntimeExportUse[]
   readonly peerRequiredHostDependencies: ReadonlySet<string>
   readonly configurationOnlyDevDependencies: ReadonlySet<string>
-  readonly bundledHostImports: ReadonlySet<string>
   readonly clientInject: ReadonlySet<string>
-  /** Packages other than this one whose plugin rows its `dsh.bundle.patch` files declare. */
-  readonly bundlePlugins: ReadonlySet<string>
 }
 
 /** One runtime export used by an authored or generated Host module. */
@@ -125,7 +117,7 @@ export interface PackageDependencyState {
 }
 
 export interface ExpectedPackageDependency {
-  readonly section: 'dependencies' | 'devDependencies' | 'optionalDependencies' | 'peer-dev'
+  readonly section: 'dependencies' | 'devDependencies' | 'peer-dev'
   readonly origins: readonly string[]
 }
 
@@ -330,15 +322,7 @@ export function collectRuntimeSourceExportUses(path: string, source: string): Ru
     || left.column - right.column)
 }
 
-/**
- * Resolve a relative module specifier to the source file it names: a specifier with an extension names that file, or
- * else its TypeScript source (`.js` to `.ts` or `.tsx`, `.mjs` to `.mts`, `.cjs` to `.cts`); an extensionless specifier
- * tries the TypeScript extensions and then the directory's `index.ts` or `index.tsx`.
- * @param importer - Absolute path of the importing file; the specifier resolves from its directory.
- * @param specifier - Relative module specifier.
- * @returns Absolute path of the first existing candidate, or undefined when none exists.
- */
-export function resolveLocal(importer: string, specifier: string): string | undefined {
+function resolveLocal(importer: string, specifier: string): string | undefined {
   const raw = resolve(dirname(importer), specifier)
   const candidates = extname(raw) === ''
     ? [`${raw}.ts`, `${raw}.tsx`, `${raw}.mts`, `${raw}.cts`, join(raw, 'index.ts'), join(raw, 'index.tsx')]
@@ -361,15 +345,11 @@ function hasGeneratedHostExport(pkg: WorkspacePackageManifest): boolean {
     && nodeExportTargets((exports as Record<string, unknown>)['./typert']).includes('./lib/typert.host.js')
 }
 
-/**
- * Generate Host modules in memory, without the build plugin's artifact writes. Like the build plugin, generation leaves
- * TypeScript diagnostics to `pnpm run typecheck`.
- */
+/** Generate Host modules in memory, without the build plugin's artifact writes. */
 function generatedHostSources(root: string, packages: readonly WorkspacePackageManifest[]): ReadonlyMap<string, string> {
   const selected = packages.filter(hasGeneratedHostExport)
   if (selected.length === 0) return new Map()
-  const artifacts = new WorkspaceTypertGenerator(root, { checkDiagnostics: false })
-    .generate(selected.map(pkg => pkg.name), ['host'])
+  const artifacts = new WorkspaceTypertGenerator(root).generate(selected.map(pkg => pkg.name), ['host'])
   const sources = new Map(artifacts.map(artifact => [artifact.package, artifact.js]))
   for (const pkg of selected) {
     if (!sources.has(pkg.name)) throw new Error(`${pkg.manifestPath}: declared Host Typert export has no generated module`)
@@ -382,9 +362,9 @@ function generatedHostSources(root: string, packages: readonly WorkspacePackageM
  * package-asset subpaths publish no Host code.
  */
 function hostSourceEntries(root: string, pkg: WorkspacePackageManifest): string[] {
-  const entry = resolveLocal(resolve(root, pkg.manifestPath), './src/index.js')
-  if (entry === undefined) {
-    throw new Error(`${pkg.manifestPath}: Host runtime entry ./src/index.js has no source module`)
+  const entry = resolve(root, pkg.dir, 'src/index.ts')
+  if (!existsSync(entry)) {
+    throw new Error(`${pkg.manifestPath}: Host runtime entry ${normalizePath(relative(root, entry))} does not exist`)
   }
   const entries = new Set([entry])
   const exports = pkg.manifest.exports
@@ -580,42 +560,8 @@ export async function readPackageDependencyFacts(
     configurationOnlyDevDependencies: new Set(
       policy.configurationOnlyDevDependencies[pkg.manifest.name ?? ''] ?? [],
     ),
-    bundledHostImports: new Set(policy.bundledHostImports[pkg.manifest.name ?? ''] ?? []),
     clientInject: new Set(inject.map(packageNameOf).filter(name => name !== undefined)),
-    bundlePlugins: readBundlePlugins(root, pkg),
   }
-}
-
-/**
- * Read the packages whose plugin rows one Bundle's patch files declare, as `verify-cordis-config` reads them. The
- * profile resolves each row from the Bundle package's `dependencies` or `optionalDependencies`.
- * @param root - Repository containing the package.
- * @param pkg - Package manifest and directory.
- * @returns package names of the declared rows, including rows nested in groups, Agent presets and Include patches,
- * without the Bundle package itself; empty for a package that declares no `dsh.bundle`.
- */
-function readBundlePlugins(root: string, pkg: WorkspacePackageManifest): Set<string> {
-  const names = new Set<string>()
-  const bundle = pkg.manifest.dsh?.bundle
-  if (bundle === undefined) return names
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (const item of value) walk(item)
-      return
-    }
-    if (typeof value !== 'object' || value === null) return
-    const entry = value as Record<string, unknown>
-    const name = typeof entry.name === 'string' ? packageNameOf(entry.name) : undefined
-    if (name !== undefined && name !== pkg.name) names.add(name)
-    walk(entry.insert)
-    if (isCordisGroupEntry(entry)) walk(entry.config)
-    if (isAgentPresetEntry(entry)) walk(entry.config.plugins)
-    if (entry.name === INCLUDE && typeof entry.config === 'object' && entry.config !== null) {
-      walk((entry.config as Record<string, unknown>).patches)
-    }
-  }
-  for (const file of bundlePatchPaths(resolve(root, pkg.dir), bundle)) walk(loadCordisYaml(readFileSync(file, 'utf8')))
-  return names
 }
 
 /** Validate reviewed Host export classifications against current source facts. */
@@ -827,18 +773,6 @@ export function sliceSizes(tasks: number, workers: number): number[] {
   return Array.from({ length: slices }, (_, index) => base + (index < remainder ? 1 : 0))
 }
 
-/** Required npm section for one Host runtime import: inlined by the build, a required service peer, or installed. */
-function hostImportSection(facts: PackageDependencyFacts, name: string): ExpectedPackageDependency['section'] {
-  if (facts.bundledHostImports.has(name)) return 'devDependencies'
-  if (facts.workspaceNames.has(name) && facts.peerRequiredHostDependencies.has(name)) return 'peer-dev'
-  return 'dependencies'
-}
-
-/** The section a package needs when several relationships name it: the higher value wins. */
-const SECTION_PRECEDENCE: Readonly<Record<ExpectedPackageDependency['section'], number>> = {
-  devDependencies: 0, optionalDependencies: 1, dependencies: 2, 'peer-dev': 3,
-}
-
 /** Derive the required npm section for each relationship owned by the policy. */
 export function expectedPackageDependencies(
   facts: PackageDependencyFacts,
@@ -847,9 +781,11 @@ export function expectedPackageDependencies(
   const add = (name: string, sectionName: ExpectedPackageDependency['section'], origin: string): void => {
     if (name === facts.manifest.name || name === CORDIS) return
     const current = expected.get(name)
-    const section = current === undefined || SECTION_PRECEDENCE[sectionName] > SECTION_PRECEDENCE[current.section]
-      ? sectionName
-      : current.section
+    const section = current?.section === 'peer-dev' || sectionName === 'peer-dev'
+      ? 'peer-dev'
+      : current?.section === 'dependencies' || sectionName === 'dependencies'
+        ? 'dependencies'
+        : 'devDependencies'
     expected.set(name, { section, origins: new Set([...(current?.origins ?? []), origin]) })
   }
 
@@ -867,10 +803,6 @@ export function expectedPackageDependencies(
   for (const name of facts.clientInject) {
     if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'dsh.client.inject')
   }
-  for (const name of facts.bundlePlugins) {
-    if (!facts.workspaceNames.has(name)) continue
-    add(name, facts.manifest.optionalDependencies?.[name] === undefined ? 'dependencies' : 'optionalDependencies', 'dsh.bundle.patch')
-  }
   for (const name of facts.configurationOnlyDevDependencies) {
     if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'configured development-only relationship')
   }
@@ -878,7 +810,9 @@ export function expectedPackageDependencies(
     if (name !== CORDIS) add(name, 'devDependencies', 'existing non-Cordis peer')
   }
   for (const [name, paths] of facts.hostRuntimeSourceUses) {
-    const expectedSection = hostImportSection(facts, name)
+    const expectedSection = facts.workspaceNames.has(name) && facts.peerRequiredHostDependencies.has(name)
+      ? 'peer-dev'
+      : 'dependencies'
     for (const path of paths) add(name, expectedSection, path)
   }
   for (const name of facts.peerRequiredHostDependencies) {
