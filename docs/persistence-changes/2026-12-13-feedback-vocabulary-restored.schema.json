@@ -1,0 +1,35 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:feedback/message-delete","kind":"event","event":"feedback/message-delete","surface":false,"digest":"3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796"},
+    {"key":"event:feedback/message-put","kind":"event","event":"feedback/message-put","surface":false,"digest":"b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf"},
+    {"key":"event:feedback/record","kind":"event","event":"feedback/record","surface":false,"digest":"b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8"}
+  ],
+  "types": [],
+  "nodes": {
+    "0341d4c3dfcd5325": {"kind":"literal","value":"product-interaction"},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "07eccc9ea2f9b543": {"kind":"literal","value":"security-privacy-permission"},
+    "3305a4bb6b6c29b4": {"kind":"union","types":["0341d4c3dfcd5325","07eccc9ea2f9b543","5bd310104cfe448e","7180844e1066230c","9d80129e13edfb6f","e4cac694f8b6e1d5","f05fb85e715af4ab"]},
+    "390eed1028aba027": {"kind":"union","types":["b1f62380f6746fed","df5d9709b7db2a72"]},
+    "3d7d07060a7be779": {"kind":"object","properties":[{"name":"category","type":"3305a4bb6b6c29b4","optional":true},{"name":"createdAt","type":"0657d3ca5ac4e7bf","optional":false},{"name":"messageId","type":"4cd48f3e5108bd6e","optional":false},{"name":"note","type":"4cd48f3e5108bd6e","optional":true},{"name":"rating","type":"390eed1028aba027","optional":false},{"name":"updatedAt","type":"0657d3ca5ac4e7bf","optional":false},{"name":"version","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "3ee93b06f3a12585": {"kind":"object","properties":[{"name":"data","type":"7c6129b6961cf4b2","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"44818000e56acb97","optional":false}],"indices":[]},
+    "44818000e56acb97": {"kind":"literal","value":"feedback/message-delete"},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "5bd310104cfe448e": {"kind":"literal","value":"resource-cost"},
+    "6cda0d6d3b4336d8": {"kind":"literal","value":"feedback/message-put"},
+    "7180844e1066230c": {"kind":"literal","value":"service-stability"},
+    "7c6129b6961cf4b2": {"kind":"object","properties":[{"name":"messageId","type":"4cd48f3e5108bd6e","optional":false},{"name":"sessionId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "7d54a5a5e629e2e7": {"kind":"object","properties":[{"name":"category","type":"3305a4bb6b6c29b4","optional":true},{"name":"text","type":"4cd48f3e5108bd6e","optional":true}],"indices":[]},
+    "9d80129e13edfb6f": {"kind":"literal","value":"other"},
+    "aa7bc2817014ca6c": {"kind":"object","properties":[{"name":"item","type":"3d7d07060a7be779","optional":false},{"name":"sessionId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "b1f62380f6746fed": {"kind":"literal","value":"negative"},
+    "b5086d249e8502e9": {"kind":"object","properties":[{"name":"data","type":"aa7bc2817014ca6c","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"6cda0d6d3b4336d8","optional":false}],"indices":[]},
+    "b54940ff095c17e8": {"kind":"object","properties":[{"name":"data","type":"7d54a5a5e629e2e7","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"c99e20441bf15341","optional":false}],"indices":[]},
+    "c99e20441bf15341": {"kind":"literal","value":"feedback/record"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "df5d9709b7db2a72": {"kind":"literal","value":"positive"},
+    "e4cac694f8b6e1d5": {"kind":"literal","value":"instruction-following"},
+    "f05fb85e715af4ab": {"kind":"literal","value":"task-result"}
+  }
+}
