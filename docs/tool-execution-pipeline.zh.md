@@ -29,7 +29,7 @@ flowchart TD
   toolResult["Session event: <code>tool/result</code><br/>single model-facing outcome"]
   allResults["Tool batch settled<br/>recorded tool/result events complete"]
   presentResult["UI completed card<br/>presentResult(args, result)"]
-  executor["<code>ctx.tools.execute()</code><br/>raw batch, Agent, ToolStep, optional logging step<br/>entries from the selected root"]
+  executor["Selected ToolExecutor.execute<br/>raw batch, Agent, optional logging step"]
   model --> executor --> toolCall
   toolCall --> presentCall
   toolCall --> pre
