@@ -5,6 +5,7 @@ import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { errorMessage } from '@deepseek-ai/dsh-error'
+import { errorKindOf } from '@deepseek-ai/dsh-hashline'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import { assertNever, deepFreeze, snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -839,10 +840,13 @@ function createExecutionToken(): ToolExecutionToken {
 
 function toolErrorResult(error: unknown, info = errorInfo(error)): ToolExecutionResult {
   const message = errorMessage(error)
+  // Edit rejections carry a machine-readable kind in a WeakMap tag; copy it onto
+  // the failure so callers read the kind without the throwing package.
+  const errorKind = errorKindOf(error)
   return {
     content: [{ type: 'text', text: `Error: ${message}` }],
     isError: true,
-    error: { message, ...info ? { info } : {} },
+    error: { message, ...info ? { info } : {}, ...errorKind === undefined ? {} : { errorKind } },
   }
 }
 

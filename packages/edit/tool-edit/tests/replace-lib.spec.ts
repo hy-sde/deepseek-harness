@@ -14,6 +14,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolEdit from '@deepseek-ai/dsh-tool-edit'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
@@ -43,6 +44,7 @@ async function setup() {
   roots.push(root)
   const ctx = new Context(); contexts.push(ctx)
   await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SessionProjectionRegistry); await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root }); await ctx.plugin(FsPolicy)
   await ctx.plugin(ToolEdit, {})
