@@ -10,33 +10,12 @@ import type { Readable, Writable } from 'node:stream'
 import { types } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { z } from '@deepseek-ai/zod'
+import { ENVIRONMENT_CAPABILITIES, ENVIRONMENT_PROTOCOL_VERSION } from './protocol-version.ts'
+import type { EnvironmentProtocolVersion } from './protocol-version.ts'
 import type { EnvironmentRemoteFailure } from './types.ts'
 
-/**
- * Identity of the execution protocol, which changes independently of the package version. `major` changes when an
- * existing message's meaning or mechanism changes or is removed, and both ends must share it; `minor` adds capabilities.
- */
-export interface EnvironmentProtocolVersion {
-  /** Protocol generation; the two ends of one connection require an equal major, and refuse each other otherwise. */
-  readonly major: number
-  /** Capability generation; a release with a higher minor adds names without changing existing behavior. */
-  readonly minor: number
-}
-
-/**
- * Protocol this release speaks, and the version its `auth` request names. In protocol 1.0 a peer sends a message larger
- * than `maxFrameBytes` as `part` frames, a run names by hash a definition its connection already holds, a daemon
- * applies the sandbox policy a run carries, and a daemon answers a run, including a cancelled one, only after every
- * process the run started through `exec` has ended.
- */
-export const ENVIRONMENT_PROTOCOL_VERSION: EnvironmentProtocolVersion = { major: 1, minor: 0 }
-
-/**
- * Names of the behavior the daemon of this release implements beyond protocol `major.0`, which its `auth` reply and its
- * artifact banner list. A later minor appends names and never reuses one, and a peer ignores a name it does not know.
- * Protocol 1.0 defines none.
- */
-export const ENVIRONMENT_CAPABILITIES: readonly string[] = []
+export { ENVIRONMENT_CAPABILITIES, ENVIRONMENT_PROTOCOL_VERSION }
+export type { EnvironmentProtocolVersion }
 
 /** Capability names this host requires of every daemon; either end refuses a handshake with a daemon that lacks one. */
 export const ENVIRONMENT_REQUIRED_CAPABILITIES: readonly string[] = []

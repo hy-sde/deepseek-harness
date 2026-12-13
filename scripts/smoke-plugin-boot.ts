@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { runProfile } from '../apps/cli/src/profile-boot.ts'
 
 /** The web-app bundle's host-plane tool-row disables, mirrored verbatim. */
@@ -63,7 +64,7 @@ async function main(): Promise<void> {
     if (tools === undefined) {
       failures.push('tools service missing')
     } else {
-      const schemas = tools.schemas() as unknown as { name: string }[]
+      const schemas = tools.getAll().map(definition => projectToolSchema(definition, true))
       for (const row of schemas) console.log(`tool: ${row.name}`)
       const found = schemas.some(schema => schema.name === expectedTool)
       console.log(found ? `${expectedTool}: registered ✓` : `${expectedTool}: NOT registered ✗`)

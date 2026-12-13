@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'tsdown'
-import { ENVIRONMENT_CAPABILITIES, ENVIRONMENT_PROTOCOL_VERSION } from './src/protocol.ts'
+import { ENVIRONMENT_CAPABILITIES, ENVIRONMENT_PROTOCOL_VERSION } from './src/protocol-version.ts'
 
 const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }
 const { engines } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { engines: { node: string } }

@@ -2,6 +2,7 @@
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { ENVIRONMENT_UNAVAILABLE, ENVIRONMENT_UNSUPPORTED, TOOL_CONTEXT_UNAVAILABLE } from './error-codes.ts'
 import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { EditErrorKind } from '@deepseek-ai/dsh-hashline'
 import type { ToolCallId, ContentBlock, ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { PromptSectionOrderName } from '@deepseek-ai/dsh-system-prompt'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -386,6 +387,11 @@ export interface ToolFailure {
   message: string
   /** Internal error class/code used by policy and durable diagnostics. */
   info?: ToolErrorInfo
+  /**
+   * Machine-readable edit rejection kind (oh-my-pi 3c2b968909) attached via
+   * the hashline WeakMap tag; present only on kind-tagged edit failures.
+   */
+  errorKind?: EditErrorKind
 }
 
 /**

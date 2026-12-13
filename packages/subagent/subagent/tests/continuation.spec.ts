@@ -1,4 +1,5 @@
-import { projectToolSchema, listChildren } from '../src/list-children.ts'
+import { listChildren } from '../src/list-children.ts'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'

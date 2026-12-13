@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq, buildSessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionId as SessionIdType } from '@deepseek-ai/dsh-session'
 import * as persistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness, prepareStoredSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { createSessionTestRemote } from './test-remote.ts'
 
@@ -68,10 +68,12 @@ it('publishes the identity requested from the creation factory', async () => {
 
 it('keeps cold read repairs in the child segment when the parent continues before creation', async () => {
   const { ctx, remote } = await fixture()
-  const parent = Session.create(SessionId('cold-parent'))
+  // The parent is written to the backend without becoming live in `ctx.sessions`, so the fork reads it cold.
+  const data = await ctx.sessionData.create(buildSessionHeader(SessionId('cold-parent')))
+  const parent = prepareStoredSession(ctx, data, { mode: 'create' })
   parent.append('turn/start', { turn: 1 })
-  const writer = await ctx.sessionPersistence.create(parent.header)
-  try { await writer.append(parent.snapshotEvents()) } finally { await writer.close() }
+  await data.flush()
+  await data.close()
   const create = ctx.sessionPersistence.create.bind(ctx.sessionPersistence)
   const creating = vi.spyOn(ctx.sessionPersistence, 'create').mockImplementation(async (header, options) => {
     expect(options?.parentSource).toMatchObject({ sessionId: parent.id, endSeq: 1 })
