@@ -1301,6 +1301,8 @@ describe('searchSummaryMaxChars is plugin config', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(WebRuntime, {})
     await expect(ctx.plugin(ToolWeb, { searchSummaryMaxChars: value }))
       .rejects.toThrow(/tool-web: searchSummaryMaxChars must be a positive integer/)
