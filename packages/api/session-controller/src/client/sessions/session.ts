@@ -427,6 +427,27 @@ export class Session implements SessionFace {
     return promise
   }
 
+  /**
+   * Rebuild the history window from scratch: the retry path after a failed or
+   * stale open. Discards any in-flight open, then re-runs the tail-page open.
+   * @returns completion once the new window is open; a retry failure lands in snapshot.openError.
+   */
+  async reopen(): Promise<void> {
+    const generation = ++this.openGeneration
+    this.clearOlderHistory()
+    const events = this.events
+    this.events = undefined
+    await events?.dispose()
+    // A disconnect during teardown ends this rebuild; the Session stays cold.
+    if (generation !== this.openGeneration) return
+    this.openPromise = null
+    this.openState = 'cold'
+    this.openError = null
+    this.baseSeq = SessionLogOffset(0)
+    this.notifier.markDirty()
+    await this.open()
+  }
+
   /** @inheritdoc */
   async loadOlder(options?: { deferConsumption?: boolean }): Promise<void> {
     const request = this.prepareOlder()

@@ -158,6 +158,12 @@ export interface ISession {
    */
   loadThrough(seq: SessionSeq): Promise<void>
   /**
+   * Rebuild the history window from scratch: the retry path after a failed or
+   * stale open. Discards any in-flight open, then re-runs the tail-page open.
+   * @returns completion once the new window is open; a retry failure lands in snapshot.openError.
+   */
+  reopen(): Promise<void>
+  /**
    * Execute one slash-command line against this session's agent — pure
    * admission semantics (the host executor durably logs the lifecycle).
    * @param line - the full command line, leading slash included.

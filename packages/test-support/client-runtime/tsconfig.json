@@ -70,9 +70,6 @@
       "path": "../../client/ui-renderer"
     },
     {
-      "path": "../../client/ui-responsive"
-    },
-    {
       "path": "../../client/ui-theme/tsconfig.client.json"
     },
     {

@@ -90,10 +90,10 @@
         "./vendor/fetch-file/src/*"
       ],
       "@deepseek-ai/dsh-client-ui-react": [
-        "./packages/client/ui-react/lib/types"
+        "./packages/client/ui-react/src"
       ],
       "@deepseek-ai/dsh-client-ui-responsive": [
-        "./packages/client/ui-responsive/lib/types"
+        "./packages/client/ui-responsive/src"
       ],
       "@deepseek-ai/dsh-util-bwrap": [
         "./packages/util/bwrap/src"
@@ -843,7 +843,7 @@
         "./packages/client/ui-conversation/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-tool": [
-        "./packages/client/ui-tool/src"
+        "./packages/client/ui-tool/lib/types"
       ],
       "@deepseek-ai/dsh-tool-present/types": [
         "./packages/deliverables/tool-present/src/types.ts"
@@ -927,7 +927,7 @@
         "./packages/client/ui-plan/lib/types"
       ],
       "@deepseek-ai/dsh-client-ui-user-questions": [
-        "./packages/client/ui-user-questions/src"
+        "./packages/client/ui-user-questions/lib/types"
       ],
       "@deepseek-ai/dsh-client-ui-trajectory": [
         "./packages/client/ui-trajectory/src"
@@ -1133,15 +1133,6 @@
       ],
       "@deepseek-ai/dsh-chunked-list": [
         "./packages/util/chunked-list/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-environment": [
-        "./packages/experimental/client-ui-environment/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-office-frame-forwarding": [
-        "./packages/experimental/client-ui-office-frame-forwarding/src"
-      ],
-      "@deepseek-ai/dsh-client-ui-sidechat": [
-        "./packages/experimental/client-ui-sidechat/src"
       ],
       "@deepseek-ai/dsh-cmdline": [
         "./packages/boot/cmdline/src"
@@ -1377,9 +1368,6 @@
       "@deepseek-ai/dsh-native-command": [
         "./packages/util/native-command/src"
       ],
-      "@deepseek-ai/dsh-office-frame-forwarding-bundle": [
-        "./packages/experimental/office-frame-forwarding-bundle/src"
-      ],
       "@deepseek-ai/dsh-office-kit": [
         "./packages/document/office-kit/src"
       ],
@@ -1448,9 +1436,6 @@
       ],
       "@deepseek-ai/dsh-session": [
         "./packages/core/session/src"
-      ],
-      "@deepseek-ai/dsh-session-auto-resume": [
-        "./packages/experimental/session-auto-resume/src"
       ],
       "@deepseek-ai/dsh-session-checkpoint-policy": [
         "./packages/session/session-checkpoint-policy/src"
@@ -1824,12 +1809,6 @@
       "@deepseek-ai/dsh-client-ui-directory-picker-native/client": [
         "./packages/client/ui-directory-picker-native/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-ui-environment/client": [
-        "./packages/experimental/client-ui-environment/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-environment/types": [
-        "./packages/experimental/client-ui-environment/src/types.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-goal/client": [
         "./packages/client/ui-goal/lib/types/client/index.d.ts"
       ],
@@ -1838,12 +1817,6 @@
       ],
       "@deepseek-ai/dsh-client-ui-model-selection/client": [
         "./packages/client/ui-model-selection/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-office-frame-forwarding/client": [
-        "./packages/experimental/client-ui-office-frame-forwarding/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-office-frame-forwarding/types": [
-        "./packages/experimental/client-ui-office-frame-forwarding/src/types.ts"
       ],
       "@deepseek-ai/dsh-client-ui-open-in-app/client": [
         "./packages/client/ui-open-in-app/lib/types/client/index.d.ts"
@@ -1854,14 +1827,8 @@
       "@deepseek-ai/dsh-client-ui-plan/client": [
         "./packages/client/ui-plan/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-ui-react/client": [
-        "./packages/client/ui-react/lib/types/client/index.d.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-reference/client": [
         "./packages/client/ui-reference/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-responsive/client": [
-        "./packages/client/ui-responsive/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-secret-mask/client": [
         "./packages/client/ui-secret-mask/lib/types/client/index.d.ts"
@@ -1889,12 +1856,6 @@
       ],
       "@deepseek-ai/dsh-client-ui-sidebar/client": [
         "./packages/client/ui-sidebar/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-sidechat/client": [
-        "./packages/experimental/client-ui-sidechat/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-ui-sidechat/types": [
-        "./packages/experimental/client-ui-sidechat/src/types.ts"
       ],
       "@deepseek-ai/dsh-client-ui-skill/client": [
         "./packages/client/ui-skill/lib/types/client/index.d.ts"
@@ -2006,12 +1967,6 @@
       ],
       "@deepseek-ai/dsh-sandbox-windows-acl/runner": [
         "./packages/sandbox/sandbox-windows-acl/src/runner.ts"
-      ],
-      "@deepseek-ai/dsh-session-auto-resume/client": [
-        "./packages/experimental/session-auto-resume/lib/types/client/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-session-auto-resume/types": [
-        "./packages/experimental/session-auto-resume/src/types.ts"
       ],
       "@deepseek-ai/dsh-session-url/handler": [
         "./packages/session-query/session-url/src/handler.ts"
@@ -2131,16 +2086,10 @@
       "path": "./vendor/fetch-file"
     },
     {
-      "path": "./packages/experimental/client-ui-environment/tsconfig.host.json"
-    },
-    {
       "path": "./packages/client/product-analytics/tsconfig.host.json"
     },
     {
       "path": "./packages/experimental/frame-forwarding/tsconfig.host.json"
-    },
-    {
-      "path": "./packages/experimental/client-ui-office-frame-forwarding/tsconfig.host.json"
     },
     {
       "path": "./packages/telemetry/otel"
@@ -2177,12 +2126,6 @@
     },
     {
       "path": "./packages/client/ui-settings-general/tsconfig.host.json"
-    },
-    {
-      "path": "./packages/client/ui-tool/tsconfig.host.json"
-    },
-    {
-      "path": "./packages/client/ui-user-questions/tsconfig.host.json"
     },
     {
       "path": "./packages/host/product-telemetry-otel"
@@ -2467,9 +2410,6 @@
       "path": "./packages/session-query/session-query-sqlite"
     },
     {
-      "path": "./packages/experimental/session-auto-resume/tsconfig.host.json"
-    },
-    {
       "path": "./packages/session-query/session-log-export/tsconfig.host.json"
     },
     {
@@ -2528,9 +2468,6 @@
     },
     {
       "path": "./packages/experimental/tool-environment"
-    },
-    {
-      "path": "./packages/experimental/client-ui-sidechat/tsconfig.host.json"
     },
     {
       "path": "./packages/session-query/tool-session-list"
@@ -2855,9 +2792,6 @@
     },
     {
       "path": "./packages/team/tool-agent-team"
-    },
-    {
-      "path": "./packages/experimental/office-frame-forwarding-bundle"
     },
     {
       "path": "./packages/workflow/workflow"

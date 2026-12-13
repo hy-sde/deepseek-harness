@@ -25,6 +25,7 @@ import { HistoryController } from './history/controller.ts'
 import { StateController } from './state/controller.ts'
 import { WebController } from './web/controller.ts'
 import { ApiSessionList } from './list.ts'
+import { buildModelCatalog } from './catalog.ts'
 import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
@@ -53,6 +54,7 @@ import type {
   SessionRenameValue,
   SessionSearchRequest,
   SessionSearchValue,
+  ModelCatalog,
   SessionSelectModelRequest,
   SessionSelectModelValue,
   SessionProjectionsRequest,
@@ -308,6 +310,15 @@ export class SessionController extends TypertRemoteService {
   @Remote('selectModel')
   selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
     return this.commands.selectModel(request)
+  }
+
+  /**
+   * Describe every currently routable model for Host-generation selectors.
+   * @returns provider-grouped models, the deployment default, and isolated provider failures.
+   */
+  @Remote('modelCatalog')
+  modelCatalog(): Promise<ModelCatalog> {
+    return buildModelCatalog(this.ctx)
   }
 
   /**
