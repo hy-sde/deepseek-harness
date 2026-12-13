@@ -16,7 +16,8 @@
  * @module @deepseek-ai/dsh-tool-fs/src/read-session
  */
 
-import { foldSurface, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { type SessionEvent } from '@deepseek-ai/dsh-session'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import { foldTurnOutline, type TurnOutlineState } from '@deepseek-ai/dsh-session-turn-outline'
 
 /**

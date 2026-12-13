@@ -1,7 +1,7 @@
 /** Real SDK negotiation, subscription, and cancellation through the connection supervisor. */
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { z } from '@deepseek-ai/zod'
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
