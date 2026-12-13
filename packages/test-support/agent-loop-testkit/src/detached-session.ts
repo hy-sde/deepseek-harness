@@ -20,7 +20,7 @@ import { SessionLogOffset } from '@deepseek-ai/dsh-session/types'
  * @returns a detached Session whose appends stay in memory.
  * @throws when the header, envelopes, sequence, or surface log fails validation.
  */
-export function createDetachedSession(
+export function createSyntheticSession(
   id: SessionId,
   seed: readonly SessionEvent[] = [],
   header: SessionHeader = buildSessionHeader(id),
