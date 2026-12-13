@@ -581,6 +581,7 @@
     { "path": "./packages/host/authentication-desktop" },
     { "path": "./packages/host/open-in-app" },
     { "path": "./packages/host/webserver" },
+    { "path": "./packages/host/device-hub/tsconfig.host.json" },
     { "path": "./packages/lsp/lsp" },
     { "path": "./packages/lsp/lsp-stdio" },
     { "path": "./packages/lsp/tool-lsp" },
