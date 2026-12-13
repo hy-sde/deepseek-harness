@@ -270,7 +270,17 @@
     "tests/tencent-docs-connection.e2e.ts",
     "tests/tencent-docs-oauth-fixture.ts",
     "tests/feishu-connection.e2e.ts",
-    "tests/environment-directory-browser.e2e.ts"
+    "tests/environment-directory-browser.e2e.ts",
+    "tests/browser-device-profiles.e2e.ts",
+    "tests/deepseek-chat-import-account.e2e.ts",
+    "tests/layout-widths.e2e.ts",
+    "tests/code-preview.e2e.ts",
+    "tests/new-file-preview-settings.e2e.ts",
+    "tests/source-preview.e2e.ts",
+    "tests/source-preview.perf.ts",
+    "tests/chat-preset.snapshot.ts",
+    "tests/sidechat-branch-reminder.snapshot.ts",
+    "tests/connectors-import.e2e.ts"
   ],
   "references": [
     { "path": "../../packages/client/store" },

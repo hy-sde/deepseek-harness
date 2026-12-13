@@ -262,8 +262,9 @@ export function apply(ctx: Context, config: Config): void {
   ctx.plugin(SystemPrompt, {
     includeHarnessIdentity: config.includeHarnessIdentity ?? true,
     includeRuntimeContext: config.includeRuntimeContext ?? true,
-    personaPrefix: config.personaPrefix ?? '',
-    personaSuffix: config.personaSuffix ?? '',
+    // The owner declares both persona fields volatile; the mounted config takes the current string.
+    personaPrefix: config.personaPrefix?.get() ?? '',
+    personaSuffix: config.personaSuffix?.get() ?? '',
     ...config.toolOrder !== undefined ? { toolOrder: config.toolOrder } : {},
   })
   ctx.plugin(ToolRuntime, config.tools ?? {})

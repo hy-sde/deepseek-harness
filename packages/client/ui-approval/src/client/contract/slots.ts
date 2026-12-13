@@ -225,6 +225,8 @@ export interface ApprovalCardInput {
   onAllow: () => Promise<void>
   /** Refuse this request. */
   onReject: () => Promise<void>
+  /** Explicit persistent choice; absent when the caller cannot save permission. */
+  onAlways?: () => Promise<void>
   /** Persistent choices paired with the remember checkbox; absent when the caller cannot save decisions. */
   remember?: {
     /** Grant persistently when the remember checkbox is checked. */

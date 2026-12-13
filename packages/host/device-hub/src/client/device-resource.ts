@@ -8,7 +8,7 @@ import { hubRetryDelay } from './retry.ts'
 
 export type { DeviceList } from '../types.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface ResourceProtocolMap {
     /** The Host identifier and read-only device directory for this connection. */
     'device-hub': DeviceList

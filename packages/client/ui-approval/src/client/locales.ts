@@ -8,7 +8,7 @@ export const zh = {
   reject: '拒绝',
   allow: '允许',
   allowOnce: '允许一次',
-  rememberChoice: '记住我的选择',
+  allowAlways: '始终允许',
   rememberChoiceForApp: '记住对此应用的选择',
 } satisfies Record<string, string>
 
@@ -23,7 +23,7 @@ export const en = {
   reject: 'Reject',
   allow: 'Allow',
   allowOnce: 'Allow once',
-  rememberChoice: 'Remember my choice',
+  allowAlways: 'Always allow',
   rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<ApprovalKey, string>
 
@@ -35,7 +35,7 @@ export const ja = {
   'reject': '拒否',
   'allow': '許可',
   'allowOnce': '1 回だけ許可',
-  'rememberChoice': '選択を記憶する',
+  'allowAlways': '常に許可',
   'rememberChoiceForApp': 'このアプリの選択を記憶する',
 } satisfies Record<keyof typeof en, string>
 
@@ -47,7 +47,7 @@ export const es = {
   reject: 'Rechazar',
   allow: 'Permitir',
   allowOnce: 'permitir una vez',
-  rememberChoice: 'Recordar mi elección',
+  allowAlways: 'Permitir siempre',
   rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
 
@@ -59,7 +59,7 @@ export const fr = {
   reject: 'Rejeter',
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
-  rememberChoice: 'Mémoriser mon choix',
+  allowAlways: 'Toujours autoriser',
   rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>
 
@@ -71,7 +71,7 @@ export const de = {
   reject: 'Ablehnen',
   allow: 'Erlauben',
   allowOnce: 'Einmal zulassen',
-  rememberChoice: 'Meine Auswahl merken',
+  allowAlways: 'Immer zulassen',
   rememberChoiceForApp: 'Meine Auswahl für diese App merken',
 } satisfies Record<keyof typeof en, string>
 
@@ -83,7 +83,7 @@ export const ru = {
   reject: 'Отклонить',
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
-  rememberChoice: 'Запомнить мой выбор',
+  allowAlways: 'Запомнить мой выбор',
   rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
 } satisfies Record<keyof typeof en, string>
 
@@ -95,6 +95,6 @@ export const pt = {
   reject: 'Rejeitar',
   allow: 'Permitir',
   allowOnce: 'Permitir uma vez',
-  rememberChoice: 'Lembrar minha escolha',
+  allowAlways: 'Permitir sempre',
   rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
 } satisfies Record<keyof typeof en, string>
