@@ -9,7 +9,7 @@ English | [中文](2026-11-13-trim-removed-bundle-payload-variants.zh.md)
 
 ## Summary
 
-Removes the payload union variants contributed by the deleted LiveShare share-viewer client and the deleted session-titles bundle: the optional `principal` on `user`-kind message sources narrows to drop the `share-viewer` object, and the `session/title-llm-request` message list loses the bundle's request variant.
+Records the trimmed payload unions — the LiveShare share-viewer principal and the session-titles request variant — together with the four roots this tree's chain carried no record for: the three feedback event roots the fork's feedback-backend removal took out, and the subagent decision event the harvested upstream range added.
 
 ## Table of Contents
 
@@ -27,36 +27,48 @@ id: 2026-11-13-trim-removed-bundle-payload-variants
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-11-19-cua-input-notices"
-    after: "c1ecbfc1068813339e4deee0968a96d40119739cd3b5f5c9fab1f798ab3baafc"
+    previous: "2026-11-24-session-auto-resume-source"
+    after: "963739ed27a9562e59dbac2250b5943da005ab94305dbf55495d9cc73b7a1d09"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-11-19-cua-input-notices"
-    after: "8ddb37e8477457f30b5affdda09e8c59b2334cfe3e07fb2879e9ba98b68b64eb"
+    previous: "2026-11-24-session-auto-resume-source"
+    after: "d2d3f7500681523831d4079b9b1f344bdb1b3763e7cd3103ec7e5114b15876a2"
+    decision: same-version
+  - root: "event:feedback/message-delete"
+    previous: "2026-09-11-initial"
+    after: null
+    decision: same-version
+  - root: "event:feedback/message-put"
+    previous: "2026-09-11-initial"
+    after: null
+    decision: same-version
+  - root: "event:feedback/record"
+    previous: "2026-09-11-initial"
+    after: null
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-11-19-cua-input-notices"
-    after: "3552c1cab1a1757af878994a0410dcba9df5c4dd4628332127017eb74c0a6d75"
+    previous: "2026-11-24-session-auto-resume-source"
+    after: "19792ba7f5391f4c1b5e8c442613df9e89e7fa4c00300417ea24bcd440392bdd"
+    decision: same-version
+  - root: "event:subagent/decision"
+    previous: null
+    after: "a9a2c36e52f30a77046d717349b884d55cae1e12406000c5a00956da6eeb4419"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-11-19-cua-input-notices"
-    after: "b796ac4cbe12c1c3078345af631804cfc04547c0771c97205c3736431b6b42cc"
+    previous: "2026-11-24-session-auto-resume-source"
+    after: "f47fedbe305b27f0a31713eb7ccf1017d344a00e425da91b68b52ad853cad2f9"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## Compatibility
 
-The change only narrows compile-time unions; runtime parsing of sources and title-llm message lists stays structural and does not enumerate principal kinds or message variants. A current reader of an older Session log that carries a `share-viewer` principal or the removed title-llm variant still loads the row unchanged: the source `kind` stays 'user' and the extra fields ride along as inert data. The only component that recognized the `share-viewer` principal (the deleted LiveShare client) and the only writer of the removed title-llm variant (the deleted session-titles bundle) are gone, so no current code path branches on the removed variants and no new log writes them. SESSION_FORMAT_VERSION does not change.
-
-<a id="verification"></a>
+The payload narrowing only touches compile-time unions; runtime parsing of sources and title-llm message lists stays structural and does not enumerate principal kinds or message variants. A current reader of an older Session log that carries a share-viewer principal or the removed title-llm variant still loads the row unchanged: the source kind stays 'user' and the extra fields ride along as inert data. The feedback backend is not shipped by this tree, so no current writer emits the three feedback events, and no component branches on them. The subagent decision event is additive and only new writers produce it. SESSION_FORMAT_VERSION does not change.
 
 <a id="verification"></a>
 ## Verification
 
-pnpm exec vitest run packages/session/session-format-v3-to-v4/tests packages/session/session-persistence/tests: 20 files, 405 tests passed, covering source and message round-tripping through the released format migrations. pnpm run persistence-changes --check confirms the four narrowed roots match this record and no other roots differ.
-
-<a id="dev-note"></a>
+pnpm run persistence-changes --check reports 67 roots matching 39 history records, with the single chain ending at this tree. pnpm exec vitest run packages/session/session-format-v3-to-v4/tests packages/session/session-persistence/tests covers source and message round-tripping through the released format migrations.
 
 <a id="dev-note"></a>
 ## Dev Note
