@@ -1568,11 +1568,21 @@ describe('web tool admission per model step', () => {
     for (const provider of setup.providers) ctx.web.registerSearchProvider(provider)
     for (const provider of setup.fetchProviders ?? []) ctx.web.registerFetchProvider(provider)
     const fiber = await ctx.plugin(ToolWeb, {})
-    const agent = agentOnRoute('web-search-admission')
-    await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
     const selection: ModelSelection = { provider: setup.route ?? 'deepseek-official', model: 'deepseek-v4-flash' }
+    // The real Agent reads its route from the Session's recorded selection; this stub
+    // reads the step's selection, so the admission check answers for that route.
+    let current: ModelSelection | undefined = selection
+    const agent = {
+      id: brandString<SessionId>('web-search-admission'),
+      session: { requestContext: () => current },
+      model: { current: () => current },
+    } as Agent
+    await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
     const step = async (): Promise<{ toolStep: ToolStep; tools: string[]; prompt: string }> => {
       const modelSelection = { ...selection }
+      current = modelSelection
+      // The check that decides whether a Web tool is admitted runs when the Agent is announced.
+      await agentEvents(ctx, agent).serial('agent/created', { source: 'startup' })
       const toolStep = ToolStep.capture(ctx.tools, agent)
       const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolStep })
       return { toolStep, tools: assembly.tools.map(tool => tool.name), prompt: renderPrompt(assembly) }
