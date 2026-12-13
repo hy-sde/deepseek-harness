@@ -12,6 +12,7 @@ import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionPro
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 
 export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
@@ -645,3 +646,21 @@ declare module '@deepseek-ai/cordis' {
 
 /** JSON-compatible projection value accepted by list consumers. */
 export type SessionProjectionValue = JsonValue
+
+/** Request to open or reveal one Host path on the Host desktop from a Session view. */
+export interface SessionOpenWorkspacePathRequest {
+  /** File-manager navigation when requested; omission uses the default application. */
+  readonly action?: 'reveal'
+  /** Registered application identifier; ignored for reveal. Omission preserves the operating system default. */
+  readonly application?: string
+  /** Path after best-effort Session workspace resolution, in Host filesystem syntax. */
+  readonly path: string
+}
+
+/** Confirmation that the Host handed a workspace path to its native opener. */
+export interface SessionOpenWorkspacePathValue {
+  readonly opened: true
+}
+
+/** One application that can open a workspace path on the serving desktop. */
+export type SessionWorkspacePathApplication = NativeFileApplication

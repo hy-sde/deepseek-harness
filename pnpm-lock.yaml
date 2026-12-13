@@ -1351,6 +1351,9 @@ importers:
 
   packages/api/session-controller:
     dependencies:
+      '@deepseek-ai/dsh-api-workspace-files':
+        specifier: workspace:*
+        version: link:../workspace-files
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand

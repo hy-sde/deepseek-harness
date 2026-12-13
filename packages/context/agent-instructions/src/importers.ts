@@ -27,7 +27,7 @@
 
 import { readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { FileSystem } from '@deepseek-ai/dsh-fs'
+import type { InstructionFileSystem } from './files.ts'
 
 /** One discovered foreign-format instruction file before content is read. */
 export interface ForeignRuleFile {
@@ -43,7 +43,7 @@ function isMissingPathError(error: unknown): boolean {
 
 type PathKind = 'file' | 'dir' | 'absent' | 'unavailable'
 
-async function statPath(path: string, fileSystem?: FileSystem, signal?: AbortSignal): Promise<PathKind> {
+async function statPath(path: string, fileSystem?: InstructionFileSystem, signal?: AbortSignal): Promise<PathKind> {
   if (fileSystem === undefined) {
     try {
       signal?.throwIfAborted()
@@ -72,7 +72,7 @@ async function statPath(path: string, fileSystem?: FileSystem, signal?: AbortSig
 
 async function listDirNames(
   dir: string,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<string[] | undefined> {
   if (fileSystem === undefined) {
@@ -112,7 +112,7 @@ async function listDirNames(
 export async function discoverForeignRuleFiles(
   dir: string,
   root: string,
-  fileSystem?: FileSystem,
+  fileSystem?: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<ForeignRuleFile[]> {
   const found: ForeignRuleFile[] = []

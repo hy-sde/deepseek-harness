@@ -7,8 +7,15 @@ import type { Context } from '@deepseek-ai/cordis'
 import { z as zod } from '@deepseek-ai/zod'
 import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { TodoItem } from './types.ts'
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'todo-reminder': { kind: 'todo-reminder' } & ContextFormed
+  }
+}
 
 /** Model-facing name of the Todo replacement tool. */
 export const TODO_WRITE_TOOL_NAME = 'todo_write'

@@ -31,7 +31,6 @@ import {
   instructionScopeKey,
   isUserGlobalDirectory,
   renderInstructionChanges,
-  USER_GLOBAL_DIRECTORY,
   USER_GLOBAL_DIRECTORIES,
   USER_GLOBAL_DIRECTORY,
   USER_GLOBAL_FILE,

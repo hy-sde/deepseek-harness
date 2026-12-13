@@ -7,10 +7,11 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { isAbsolute, resolve } from 'node:path'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentOptions, AgentSetupCommit, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions, AgentSetupCommit, CreateAgentOptions, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { type ReasoningEffortId, contentHasImage, createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
@@ -1463,6 +1464,156 @@ export class SubagentManager {
   }
 
   /** Serialize target restoration and inbox admission; closure is awaited outside the lock. */
+  /**
+   * Record a child's next selection without running it or changing user defaults.
+   * A cold child is restored for maintenance only: it holds no capacity slot,
+   * publishes no lifecycle events, admits no input, and closes before return.
+   * @param childId - durable continuable child Session id.
+   * @param selection - complete selection; omitted effort follows adapter defaults.
+   * @param authority - trusted user operation or exact live creation ancestor.
+   * @param signal - cancellation before selection is recorded.
+   * @returns the recorded selection after its durability barrier completes.
+   */
+  async selectModel(
+    childId: SessionId,
+    selection: Readonly<ModelSelection>,
+    authority: SubagentInterruptAuthority,
+    signal: AbortSignal,
+  ): Promise<ModelSelection> {
+    signal.throwIfAborted()
+    const selected = { ...selection }
+    const ancestry = this.resident.get(childId)
+    let root: Agent
+    let ancestors: readonly SessionId[]
+    if (ancestry !== undefined) {
+      ;({ root, ancestors } = ancestry)
+    } else {
+      using source = await this.observeContinuation(childId, signal)
+      ;({ root, ancestors } = await this.resolveCreationAncestry(source, signal))
+    }
+    this.authorizeSelection(childId, root, ancestors, authority)
+    return this.trackStartup(root, signal, async (signal) => {
+      while (true) {
+        const result = await this.locks.run(childId, async () => {
+          signal.throwIfAborted()
+          this.authorizeSelection(childId, root, ancestors, authority)
+          const activation = this.resident.get(childId)
+          if (activation === undefined) {
+            await this.validateModelSelection(this.ctx, selected, signal)
+            const restored = await this.restoreTarget(root, childId, signal, selected)
+            await this.selectWhileMaintained(restored, selected, root, authority)
+            return { selected }
+          }
+          if (activation.root !== root) throw new SubagentError('target belongs to another subagent tree', 'UNAUTHORIZED')
+          const { handle } = requireLocalActivation(activation)
+          await this.validateModelSelection(this.ctx, selected, signal)
+          signal.throwIfAborted()
+          this.authorizeSelection(childId, root, activation.ancestors, authority)
+          if (activation.closing !== undefined) return { closing: activation.closing }
+          await this.recordSelection(handle.agent, selected)
+          return { selected }
+        })
+        if ('selected' in result) return result.selected
+        await Promise.allSettled([result.closing])
+      }
+    })
+  }
+
+  /** Recheck exact caller identities after asynchronous validation and storage work. */
+  private authorizeSelection(
+    childId: SessionId, root: Agent, ancestors: readonly SessionId[], authority: SubagentInterruptAuthority,
+  ): void {
+    this.assertAdmitting(root)
+    if (authority.kind === 'user') return
+    const caller = authority.agent
+    if (caller.id === childId || this.rootOf(caller) !== root || !ancestors.includes(caller.id)) {
+      throw new SubagentError(`subagent "${childId}" is not a descendant of the selecting agent`, 'UNAUTHORIZED')
+    }
+    this.assertAdmitting(caller)
+  }
+
+  /** Validate a choice without persisting adapter-defaulted controls; LLM failures keep their class and code. */
+  private async validateModelSelection(ctx: Context, selection: ModelSelection, signal: AbortSignal): Promise<void> {
+    const llm = ctx.get('llm')
+    if (llm === undefined) {
+      throw new SubagentError('cannot validate the selected subagent model because the LLM service is unavailable', 'MODEL_UNAVAILABLE')
+    }
+    try {
+      await llm.resolveCallConfig(selection, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw error
+    }
+  }
+
+  /**
+   * Record a choice through a maintenance restoration and begin its release
+   * from the idle phase it owns. Input that reaches the Agent meanwhile cannot
+   * start a turn, and the release cancels it. A restored Agent that an
+   * `agent/created` listener already woke rejects the choice with
+   * `CONTINUATION_UNAVAILABLE`, and the release cancels the started turn.
+   */
+  private async selectWhileMaintained(
+    activation: Activation, selection: ModelSelection, root: Agent, authority: SubagentInterruptAuthority,
+  ): Promise<void> {
+    let closed: Promise<void> | undefined
+    const close = (): Promise<void> => closed ??= this.close(activation, () => this.finishDisposal(activation, false))
+    try {
+      const { agent } = requireLocalActivation(activation).handle
+      let maintained: Promise<void>
+      try {
+        maintained = agent.runMaintenance(async () => {
+          try {
+            this.authorizeSelection(activation.childId, root, activation.ancestors, authority)
+            await this.recordSelection(agent, selection)
+          } finally {
+            // Begin release while this task owns the idle phase; the outer finally observes its outcome.
+            void close().catch(() => undefined)
+          }
+        })
+      } catch (error: unknown) {
+        // Restoration ends its own maintenance first, so a wake requested during `agent/created` starts a turn.
+        throw new SubagentError(
+          `subagent "${activation.childId}" received input while restored for model selection; continue it before changing its model`,
+          'CONTINUATION_UNAVAILABLE',
+          { cause: error },
+        )
+      }
+      await maintained
+    } finally {
+      try {
+        await close()
+      } catch (error: unknown) {
+        // The selection outcome is already settled; release failure is reported separately.
+        this.reportTeardownFailure(activation, error)
+      }
+    }
+  }
+
+  /** Append a choice through the child's live Session and confirm it in the durable log. */
+  private async recordSelection(agent: Agent, selection: ModelSelection): Promise<void> {
+    const persistence = this.requirePersistence()
+    const session = agent.session
+    const before = session.seq
+    try {
+      agent.model.select(selection)
+      const appended = session.seq > before
+      const recordedSeq = appended ? before : session.seq - 1
+      if (!await agent.ctx.sessions.flush(session)) {
+        throw new Error('no Session durability listener participated')
+      }
+      await using stored = await persistence.open(agent.id, 'read')
+      const { events } = await stored.read(recordedSeq, 1)
+      const event = events[0]
+      if (!isDeepStrictEqual(stored.header, session.header) || event?.seq !== recordedSeq
+        || (appended && (event.type !== 'model/selection' || !isDeepStrictEqual(event.data, selection)))) {
+        throw new Error('the recorded selection is not present in the durable child log')
+      }
+    } catch (error: unknown) {
+      throw this.selectionPersistenceFailure(agent.id, error)
+    }
+  }
+
   private async deliverToMember(
     root: Agent, childId: SessionId, content: ContentBlock[], options: ChildDeliveryOptions,
   ): Promise<MessageId> {
@@ -1511,7 +1662,21 @@ export class SubagentManager {
   }
 
   /** Reconstruct only the target under its subagent tree root; the caller owns acceptance or rollback. */
-  private async restoreTarget(root: Agent, childId: SessionId, signal: AbortSignal): Promise<Activation> {
+  /** Preserve an uncertain durable outcome instead of reporting that no change occurred. */
+  private selectionPersistenceFailure(childId: SessionId, error: unknown): SubagentError {
+    return new SubagentError(
+      `model selection for subagent "${childId}" may have changed, but persistence could not be confirmed; reload its state before retrying`,
+      'PERSISTENCE_UNCONFIRMED',
+      { cause: error },
+    )
+  }
+
+  private async restoreTarget(
+    root: Agent,
+    childId: SessionId,
+    signal: AbortSignal,
+    selection?: Readonly<ModelSelection>,
+  ): Promise<Activation> {
     return this.trackStartup(root, signal, async (signal) => {
       using source = await this.observeContinuation(childId, signal)
       this.assertAdmitting(root)
@@ -1548,8 +1713,13 @@ export class SubagentManager {
           ancestors,
           path,
           agentOptions: {
-            ...descriptor.agentProvider !== undefined ? { provider: descriptor.agentProvider } : {},
-            ...descriptor.agentModel !== undefined ? { model: descriptor.agentModel } : {},
+            // A maintenance restore is opening the child only to record its next
+            // selection, so the choice being recorded supplies the route of a
+            // child that never recorded one.
+            ...descriptor.agentProvider !== undefined ? { provider: descriptor.agentProvider }
+              : selection !== undefined ? { provider: selection.provider } : {},
+            ...descriptor.agentModel !== undefined ? { model: descriptor.agentModel }
+              : selection !== undefined ? { model: selection.model } : {},
             ...descriptor.agentReasoningEffort !== undefined
               ? { reasoningEffort: brandString<ReasoningEffortId>(descriptor.agentReasoningEffort) }
               : {},

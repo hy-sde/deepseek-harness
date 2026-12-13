@@ -38,7 +38,7 @@ export interface MemoryExtractionSourceSnapshot {
   readonly provider?: string
   readonly model?: string
   /** Gate facts: subagent children are policy-denied from the automatic path. */
-  readonly origin?: 'subagent'
+  readonly origin?: 'subagent' | 'side'
   readonly delegationDepth?: number
 }
 

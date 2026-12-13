@@ -1,7 +1,9 @@
 /** Session Remote owner: cold reads, explicit Agent commands, and live control state. */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { hostname } from 'node:os'
 import { Context, Service } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import z from '@deepseek-ai/schemastery'
 import { errorChain, type MessageSource } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
@@ -27,6 +29,9 @@ import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
 import type {
+  SessionOpenWorkspacePathRequest,
+  SessionOpenWorkspacePathValue,
+  SessionWorkspacePathApplication,
   SessionAttachmentRequest,
   SessionAttachmentValue,
   SessionCancelRequest,
@@ -118,6 +123,60 @@ export class SessionController extends TypertRemoteService {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sessionController', { namespace: 'session' })
     this.listWorkSliceMs = SessionController.Config(config).listWorkSliceMs
+  }
+
+  /**
+   * Report whether this deployment can hand a Session workspace path to a native desktop.
+   * @returns true when the matching open operation is available.
+   */
+  @Remote('canOpenWorkspacePath')
+  canOpenWorkspacePath(): boolean {
+    return this.ctx.get('desktopFiles')?.canOpen() ?? false
+  }
+
+  /**
+   * Describe the serving desktop for authenticated file-action routes.
+   * @returns Host name, configured availability, and platform-specific file-manager behavior.
+   */
+  workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null } {
+    const desktop = this.ctx.get('desktopFiles')
+    if (desktop === undefined) return { name: hostname(), available: false, fileManager: null }
+    return desktop.hostDesktop()
+  }
+
+  /**
+   * Open or reveal one verified workspace path on the Host desktop.
+   * @param request - path after best-effort Session workspace resolution.
+   * @param signal - caller lifetime; abort terminates the native command.
+   * @returns confirmation after the native opener accepts the path.
+   * @throws RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.
+   */
+  @Remote('openWorkspacePath')
+  async openWorkspacePath(
+    request: SessionOpenWorkspacePathRequest,
+    signal: AbortSignal,
+  ): Promise<SessionOpenWorkspacePathValue> {
+    const desktop = this.ctx.get('desktopFiles')
+    if (desktop === undefined) {
+      throw new RemoteError('gateway/bad-request', 'This deployment cannot open a Host path', {})
+    }
+    return desktop.open(request, signal)
+  }
+
+  /**
+   * Query current file handlers on the serving desktop without activating an Agent.
+   * @param request - file path in Host filesystem syntax.
+   * @param signal - caller lifetime, propagated to filesystem and desktop queries.
+   * @returns OS application names, icons, and default selection; empty when desktop opening is unavailable.
+   * @throws RemoteError when the path is invalid, the query is cancelled, or native discovery fails.
+   */
+  @Remote('workspacePathApplications')
+  async workspacePathApplications(
+    request: { readonly path: string }, signal: AbortSignal,
+  ): Promise<readonly SessionWorkspacePathApplication[]> {
+    const desktop = this.ctx.get('desktopFiles')
+    if (desktop === undefined) return []
+    return desktop.applications(request, signal)
   }
 
   protected async [Service.init](): Promise<void> {

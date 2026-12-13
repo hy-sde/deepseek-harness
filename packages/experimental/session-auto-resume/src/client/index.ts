@@ -8,7 +8,7 @@ export { inject } from './mount.ts'
 export type { RecoveryCardProps, SessionAutoResumeInjected } from './RecoveryCard.tsx'
 export type { SessionAutoResumeKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Session recovery card copy. */
     sessionAutoResume: SessionAutoResumeKey
