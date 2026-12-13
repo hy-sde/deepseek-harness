@@ -510,6 +510,12 @@ export interface DefineToolOptions<S extends ParameterSchemaSpec, O extends Valu
   readonly timeoutMs?: number
   /** How `execute` relates to the machine a call runs on; see {@link ToolDefinition.host}. */
   readonly host?: ToolHostMode
+  /**
+   * The pre-rename name for {@link DefineToolOptions.host}; definitions written
+   * against the execution-environment seam still pass it, and a definition that
+   * names both must agree.
+   */
+  readonly environment?: ToolHostMode
   /** Existing prompt guidance; see {@link ToolDefinition.guidance}. */
   readonly guidance?: ToolGuidance
   /**
@@ -589,6 +595,10 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
   const parameters = parameterSchemaSpecToJsonSchema(options.parameters)
   const outputSchema = valueSchemaSpecToJsonSchema(options.output.schema)
   const validate = (args: unknown): string[] => validateJsonSchemaValue(parameters, args, '')
+  const hostMode = options.host ?? options.environment
+  if (options.host !== undefined && options.environment !== undefined && options.host !== options.environment) {
+    throw new Error(`defineTool(${options.name}): host and environment must agree`)
+  }
   const tool: ToolDefinition = {
     name: options.name,
     description: options.description,
@@ -607,7 +617,7 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
     ...(options.deferLoading === true ? { deferLoading: options.deferLoading } : {}),
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(options.guidance !== undefined ? { guidance: options.guidance } : {}),
-    ...(options.host !== undefined ? { host: options.host } : {}),
+    ...(hostMode !== undefined ? { host: hostMode, environment: hostMode } : {}),
     async execute(args: unknown, exec: ToolRunContext): Promise<JsonValue> {
       const violations = validate(args)
       if (violations.length > 0) throw new ToolArgsError(violations)

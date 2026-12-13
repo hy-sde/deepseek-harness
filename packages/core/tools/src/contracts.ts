@@ -122,6 +122,12 @@ export interface ToolDefinition extends ToolSchema {
    */
   readonly host?: ToolHostMode
   /**
+   * The pre-rename name for {@link ToolDefinition.host}, kept for definitions and
+   * callers written against the execution-environment seam; both always carry
+   * the same value.
+   */
+  readonly environment?: ToolHostMode
+  /**
    * The definition a host registry derived this entry from, such as
    * a copy it offers on an execution host. A consumer that recognizes
    * its own entry, such as a PTC root's prompt sections, follows this chain.
