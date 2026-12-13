@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This optional bundle adds a Read aloud control under assistant replies. It composes the [synthesis registry](../text-to-speech/README.md), the [DeepSeek cloud synthesizer](../text-to-speech-deepseek/README.md), the [read-aloud Remote](../read-aloud/README.md) and the [browser control](../client-ui-read-aloud/README.md). Reading uses DeepSeek cloud speech synthesis, which is billed per submitted character to the DeepSeek account or API key.
+This optional bundle adds a Read aloud control under assistant replies. It composes the [synthesis registry](../text-to-speech/README.md), the DeepSeek cloud synthesizer, the [read-aloud Remote](../read-aloud/README.md) and the browser control. Reading uses DeepSeek cloud speech synthesis, which is billed per submitted character to the DeepSeek account or API key.
 
 ## Table of Contents
 

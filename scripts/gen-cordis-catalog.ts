@@ -293,9 +293,14 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
  * appear on more than one page.
  */
 export const LINK_MAP: Readonly<Record<string, string>> = {
+  ImActivity: 'im.md',
+  ImActivityChange: 'im.md',
+  ImButtonEvent: 'im.md',
+  ImCheckEvent: 'im.md',
   ImMessage: 'im.md',
   ImMessageEvent: 'im.md',
   ImOutcome: 'im.md',
+  ImOutgoing: 'im.md',
   ImReactionEvent: 'im.md',
   ImSelectEvent: 'im.md',
   ImSessionRecord: 'im.md',

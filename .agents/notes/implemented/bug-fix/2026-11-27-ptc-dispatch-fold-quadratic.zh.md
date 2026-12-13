@@ -20,7 +20,7 @@ Trajectory 的树保留该 Definition 原有的索引：一个按调用 id 保�
 
 两个目标发布出的 Tool 调用块都持有自己的数组，绝不与分发树共享引用，下游代码保留不可变值语义。每个事件按逻辑 `seq` 顺序只折叠一次。
 
-[conversation-fold 基准](../../../../benchmarks/conversation-fold/conversation-fold.bench.client.ts)的用例 `conversation-fold/ptc-dispatch-fan-out` 运行其 [worker](../../../../benchmarks/conversation-fold/conversation-fold.worker.client.ts) 的 `ptc` 入口。worker 在 Chat Definitions 之外注册 Trajectory Tool Definition 和 Trajectory 视图，与默认 Web 组合一致。用例合成两个根调用，每个根调用有 10,000 个已结算的嵌套分发：每个子调用包含一个 start 事件和一个 settle 事件，共 40,004 个事件。它分别在激活 Chat 和激活 Trajectory 时各折叠窗口三次，各取最快样本。它断言每个目标的快照都包含 20,000 个子调用且全部为已结算 tool-result。两个目标共用一个 100 ms 的参考机预期，经 `ciTimeBudget(100)` 得到 250 ms 预算，即共享的 2× CI 时间倍率与 1.25× 余量。[前端性能预算](../testing/2026-09-06-frontend-performance-budgets.zh.md)记录将此用例列入 conversation-fold 基准。
+conversation-fold 基准的用例 `conversation-fold/ptc-dispatch-fan-out` 运行其 worker 的 `ptc` 入口。worker 在 Chat Definitions 之外注册 Trajectory Tool Definition 和 Trajectory 视图，与默认 Web 组合一致。用例合成两个根调用，每个根调用有 10,000 个已结算的嵌套分发：每个子调用包含一个 start 事件和一个 settle 事件，共 40,004 个事件。它分别在激活 Chat 和激活 Trajectory 时各折叠窗口三次，各取最快样本。它断言每个目标的快照都包含 20,000 个子调用且全部为已结算 tool-result。两个目标共用一个 100 ms 的参考机预期，经 `ciTimeBudget(100)` 得到 250 ms 预算，即共享的 2× CI 时间倍率与 1.25× 余量。[前端性能预算](../testing/2026-09-06-frontend-performance-budgets.zh.md)记录将此用例列入 conversation-fold 基准。
 
 ## 校准
 

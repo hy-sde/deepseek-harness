@@ -34,7 +34,7 @@ Status: implemented
 
 ### 仓库通过 `/client` 引用这些包
 
-仓库代码从 `<包名>/client` import 值和类型，也扩展 `<包名>/client`；[`verify-client-packages`](../../../../scripts/verify-client-packages.ts) 拒绝对这样一类工作区包的任何包根引用：包的根 `types` 等于它自己的 `./client` types，这个集合从 manifest 中读出。仓库里的包根解析到 Host 入口：Vite 和 Rolldown 会找到 `src/index.js`，所以从包根 import 值会读到 `undefined`；编译器在那里也找不到声明。要让仓库里的包根带上声明，就得另写一个文件，而 TypeScript 只有在先处理 `/client` 扩展时，才会把同一接口的包根扩展与 `/client` 扩展合并。全部改用 `/client` 后，每个扩展都直接落在声明接口的那个模块上。`/client` 路径在所有工具中都解析到 `src/client/index.ts`，所以 Vitest 各 lane 不需要别名，benchmark worker 也从源码打包声明了 `dsh.client` 的工作区包的 `/client` 子路径（[`benchmarks/tsdown.config.ts`](../../../../benchmarks/tsdown.config.ts)）。
+仓库代码从 `<包名>/client` import 值和类型，也扩展 `<包名>/client`；[`verify-client-packages`](../../../../scripts/verify-client-packages.ts) 拒绝对这样一类工作区包的任何包根引用：包的根 `types` 等于它自己的 `./client` types，这个集合从 manifest 中读出。仓库里的包根解析到 Host 入口：Vite 和 Rolldown 会找到 `src/index.js`，所以从包根 import 值会读到 `undefined`；编译器在那里也找不到声明。要让仓库里的包根带上声明，就得另写一个文件，而 TypeScript 只有在先处理 `/client` 扩展时，才会把同一接口的包根扩展与 `/client` 扩展合并。全部改用 `/client` 后，每个扩展都直接落在声明接口的那个模块上。`/client` 路径在所有工具中都解析到 `src/client/index.ts`，所以 Vitest 各 lane 不需要别名，benchmark worker 也从源码打包声明了 `dsh.client` 的工作区包的 `/client` 子路径（`benchmarks/tsdown.config.ts`）。
 
 `/client` 也是对所有使用方推荐的写法。
 

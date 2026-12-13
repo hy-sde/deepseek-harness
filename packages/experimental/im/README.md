@@ -72,7 +72,7 @@ The host configuration holds only limits:
 | `send.maxMediaBytes` / `send.operationTimeoutMs` | 10 MiB / 30 s | Size limit of the bytes inlined for a file of another execution world, and the per-send timeout |
 | `tools.readOnly` / `tools.maxReadBytes` / `tools.maxHistoryItems` / `tools.maxMembers` / `tools.maxMemberPages` / `tools.fileDir` | `false` / 64 KiB / 50 / 200 / 10 / `.dsh/im` | Whether to register only read tools, maximum tool output bytes, maximum `im_history` page size, maximum members and platform pages one `im_members` call reads, and the session-relative directory `im_read_file` stages a downloaded file in |
 
-Messages from chats that match no rule are neither stored nor emitted. See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-im) for the complete schema.
+Messages from chats that match no rule are neither stored nor emitted. See the generated [configuration catalog](../../../docs/config-catalog.md) for the complete schema.
 
 ### Durability and the message store
 

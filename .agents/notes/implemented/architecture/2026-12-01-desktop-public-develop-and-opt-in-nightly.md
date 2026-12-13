@@ -32,7 +32,7 @@ Keep retained-package publication independent of the package's embedded channel.
 
 The visible selector separates development releases from nightly experiments, at the cost of another feed and publication choice. The nightly confirmation warns about instability and session or local-data incompatibility. Switching channels still neither downgrades nor installs immediately.
 
-The settings and publication guides remain the operational reference: [Desktop settings](../../../../apps/desktop/README.md#local-desktop-settings) and the [upgrade guide](../../../../docs/upgrade-guide/v0.2.3-alpha.3/desktop-three-channels/guide.md). Existing settings, main-process, provider, publisher, and browser tests cover the channel and eligibility combinations and the website restriction.
+The settings and publication guides remain the operational reference: Desktop settings and the [upgrade guide](../../../../docs/upgrade-guide/v0.2.3-alpha.3/desktop-three-channels/guide.md). Existing settings, main-process, provider, publisher, and browser tests cover the channel and eligibility combinations and the website restriction.
 
 ## Deferred
 

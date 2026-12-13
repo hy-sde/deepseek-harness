@@ -10,13 +10,13 @@ Slots 是 Web Client 的类型化组合系统。[`dsh-client-ui-slots`](../../pa
 
 root 作用域的 list `sidebar.panellist.actions`、`conversation.session.header.views.actions` 和 `sidebar.right.tab.guide.actions` 提供面板行、View 标签和右侧栏引导卡片之后“更多”菜单的菜单行。区域只在其 list 有注册项时画“更多”按钮与菜单，并传入可自定义的入口及其 Pin 状态、`onOpen`、`onPinnedChange` 与 `onDismiss`。面板和 View 入口还通过可选的 `active` 状态标识当前选中项，该状态独立于 Pin 状态。root 作用域的 `sidebar.panel.icon` factory 拥有 `sidebar.panellist` list，按 `id`、`size` 与 `active` 为侧栏行和更多菜单入口渲染已注册图标。各区域在内存中维护已收起的入口 id；[`ui-entry-customization`](../../packages/client/ui-entry-customization/README.zh.md) 注册随产品提供的菜单行。
 
-[ui-workspace](../../packages/client/ui-workspace/README.zh.md#understand-the-implementation) 记录 Session 行的扩展位置、显示条件和键盘行为。
+[ui-workspace](../../packages/client/ui-workspace/README.zh.md) 记录 Session 行的扩展位置、显示条件和键盘行为。
 
-[ui-settings](../../packages/client/ui-settings/README.zh.md#filling-the-settings-slots) 记录设置页面与导航图标扩展点。
+[ui-settings](../../packages/client/ui-settings/README.zh.md) 记录设置页面与导航图标扩展点。
 
-[ui-session-panel](../../packages/client/ui-session-panel/README.zh.md#contribute-a-section) 记录会话面板的活动图标、分栏、标题控件与行扩展位置。
+[ui-session-panel](../../packages/client/ui-session-panel/README.zh.md) 记录会话面板的活动图标、分栏、标题控件与行扩展位置。
 
-通用设置声明 root 作用域的列表 `settings.general.group`；每个分组条目拥有其设置行子列表的声明。设置底座声明六个内置分组设置行 key，并以 `SettingsGeneralGroupItemSlot` 导出它们的联合类型；自定义分组通过声明合并把确切的 `settings.general.group.<id>.item` key 加入 `SlotMap`。默认「常规」分组拥有兼容的 `settings.general.item` 名称。[ui-settings-general](../../packages/client/ui-settings-general/README.zh.md#the-general-section) 记录分组标题、排序、共享卡片及注册示例。
+通用设置声明 root 作用域的列表 `settings.general.group`；每个分组条目拥有其设置行子列表的声明。设置底座声明六个内置分组设置行 key，并以 `SettingsGeneralGroupItemSlot` 导出它们的联合类型；自定义分组通过声明合并把确切的 `settings.general.group.<id>.item` key 加入 `SlotMap`。默认「常规」分组拥有兼容的 `settings.general.item` 名称。[ui-settings-general](../../packages/client/ui-settings-general/README.zh.md) 记录分组标题、排序、共享卡片及注册示例。
 
 ## 声明与生命周期
 
@@ -102,7 +102,7 @@ Slot 声明固定两个相互独立的维度。
 
 ### 当前位置渲染的内容由哪个包提供？
 
-`data-slot` 标记位置；`data-plugin` 标出内容由哪个包提供，与该包的 CSS 设置无关。对于[隔离样式](../../packages/client/ui-renderer/README.zh.md#package-style-isolation)，不同包名会截断外层包的作用域；里面再次出现同名包的根时，该包的样式可重新生效。提供方未知或框架显示错误时，使用 `data-plugin=""`。共享出口不带 `data-plugin`，不影响外层作用域。
+`data-slot` 标记位置；`data-plugin` 标出内容由哪个包提供，与该包的 CSS 设置无关。对于[隔离样式](../../packages/client/ui-renderer/README.zh.md)，不同包名会截断外层包的作用域；里面再次出现同名包的根时，该包的样式可重新生效。提供方未知或框架显示错误时，使用 `data-plugin=""`。共享出口不带 `data-plugin`，不影响外层作用域。
 
 | 位置 | 哪个已有元素 | `data-plugin` 写谁的包名？ |
 |---|---|---|
@@ -132,8 +132,7 @@ hoc entry 是以必填 `id` 和可选 `key` 寻址的一层。不带 `key` 的�
 
 外层 `[data-slot="key"]` 标记 slot `key` 的渲染位置。没有适用层时，owner 的内容在其中原样渲染，不产生 `children` 出口。某层渲染 `children` 时，渲染器就在该位置用一个 `[data-slot-children="key"]` 出口包住内层内容，即使内容为空也会生成该出口。多层转发 `children` 时，这些出口相互嵌套。某层省略 `children` 即替换其内部的全部内容：该层的 `children` 出口和内层内容都不会挂载。
 
-[右键菜单插件](../../packages/client/ui-context-menu/README.zh.md) 通过 `provideRoot` 贡献 `contextMenuPart` 能力；每个作用域接收同一个由插件拥有的触发器工厂，提供方卸载时一并失效。其根作用域 keyed Slot `contextMenu.icon` 根据操作元数据渲染业务方提供的图标。
-`data-slot-children` 的值是向该层提供这份 `children` 的 slot 名。即使该层把 `children` 交给另一个 slot 渲染，这个值也不变。同一 slot 的各层和各次渲染实例都使用同一个值；它不标识层、插件模块或分派用的 `entryKey`。
+[右键菜单插件](../../packages/client/ui-context-menu/README.zh.md) 通过 `provideRoot` 贡献 `contextMenuPart` 能力；每个作用域接收同一个由插件拥有的触发器工厂，提供方卸载时一并失效。其根作用域 keyed Slot `contextMenu.icon` 根据操作元数据渲染业务方提供的图标。`data-slot-children` 的值是向该层提供这份 `children` 的 slot 名。即使该层把 `children` 交给另一个 slot 渲染，这个值也不变。同一 slot 的各层和各次渲染实例都使用同一个值；它不标识层、插件模块或分派用的 `entryKey`。
 
 假设 owner 向 `outer.frame` 传入一个按钮。`outer.frame` 的层将自己的 `children` 和紧随其后的第二个按钮放在同一个 React Fragment 中，传给它声明的 hoc slot `inner.frame`。若 `inner.frame` 的层原样返回自己收到的 `children`，DOM 如下：
 ```text
@@ -171,8 +170,7 @@ hoc entry 是以必填 `id` 和可选 `key` 寻址的一层。不带 `key` 的�
 
 当 entry 声明 `session` 或 `session-maybe` child 时，`PropsRenderSlots` 还会提供 `SessionArea`。不传 `session` prop 时，它继承外围 binding；显式传入 `SessionReference` 时只覆盖该子树，没有 binding 解析成功时渲染 owner 的 `empty` 分支。严格 `session` entry 在 binding generation 改变时重新挂载。空白 `session-maybe` entry 接受首个 binding 时不重新挂载，后续 generation 变化或回到缺失状态时才重新挂载。
 
-组件绝不会收到 `ctx`。父组件在某次渲染时已经知道的值通过 `renderSlot` 的 owner 参数进入；共享视图状态使用声明的 store；service 与 model object 留在 `apply` closure 中，只向组件投影 callback 或 source Atom。
-<a id="framework-provided-hooks"></a>
+组件绝不会收到 `ctx`。父组件在某次渲染时已经知道的值通过 `renderSlot` 的 owner 参数进入；共享视图状态使用声明的 store；service 与 model object 留在 `apply` closure 中，只向组件投影 callback 或 source Atom。<a id="framework-provided-hooks"></a>
 
 ## 框架提供的 hooks
 
@@ -198,10 +196,10 @@ hoc entry 是以必填 `id` 和可选 `key` 寻址的一层。不带 `key` 的�
 | 所有 scope | `useWorkspaces`、`useWorkspaceAccess` | `ui-workspace` |
 | 所有 scope | `useRemoteAccess`（`global` 资源） | `api-remote-access` |
 | 所有作用域 | `usePanelInfo` | `ui-layout` |
-| 所有已挂载的作用域 | `useDocumentPortal`、`useDocumentViewport` | [ui-renderer](../../packages/client/ui-renderer/README.zh.md#use-this-package) |
+| 所有已挂载的作用域 | `useDocumentPortal`、`useDocumentViewport` | [ui-renderer](../../packages/client/ui-renderer/README.zh.md) |
 | 所有 scope | `useMediaQuery` | `ui-responsive` |
 | 所有 scope | `useMobile` | `ui-responsive` |
-| 所有 scope | `useTheme` | [ui-theme](../../packages/client/ui-theme/README.zh.md#use-this-package) |
+| 所有 scope | `useTheme` | [ui-theme](../../packages/client/ui-theme/README.zh.md) |
 | `session` | `sessionId`、`useSession`、`useProjection`、`useAccess`（所绑定 Session 的答案） | `ui-session` |
 | `session-maybe` | 结果可选的 `sessionId`、`useSession`、`useProjection`、`useAccess` | `ui-session` |
 | `session` | `useConversation`、`useInput`、`inputActions` | `ui-conversation` |
@@ -209,8 +207,7 @@ hoc entry 是以必填 `id` 和可选 `key` 寻址的一层。不带 `key` 的�
 | `session` | `useChat` | `ui-chat` |
 | `session` | `useTrajectory` | `ui-trajectory` |
 
-Renderer 还会根据声明的 store 提供 `store` Atom 与 `actions`，并根据声明的 locale namespace 提供 `t`。这些是由注册项推导的 props，不属于全局标准 props。
-`useMediaQuery(query)` 回答 CSS 媒体查询当前是否在页面窗口中匹配，结果变化时组件重新渲染；当结果决定渲染结构或行为时使用它，纯样式差异仍写在 CSS `@media` 规则中。`useMobile()` 回答页面是否运行在手机或平板上，在页面生命周期内固定不变；它只用于自动聚焦和软键盘行为，布局按宽度媒体查询选择。组件读取其中任一 prop 的插件要 inject `uiResponsive` 服务，这样它会在两个 props 都存在之后启动，并随它们一起卸载。`useTheme(selector)` 从当前主题快照中选取值；组件读取它的插件要 inject `theme` 服务。
+Renderer 还会根据声明的 store 提供 `store` Atom 与 `actions`，并根据声明的 locale namespace 提供 `t`。这些是由注册项推导的 props，不属于全局标准 props。`useMediaQuery(query)` 回答 CSS 媒体查询当前是否在页面窗口中匹配，结果变化时组件重新渲染；当结果决定渲染结构或行为时使用它，纯样式差异仍写在 CSS `@media` 规则中。`useMobile()` 回答页面是否运行在手机或平板上，在页面生命周期内固定不变；它只用于自动聚焦和软键盘行为，布局按宽度媒体查询选择。组件读取其中任一 prop 的插件要 inject `uiResponsive` 服务，这样它会在两个 props 都存在之后启动，并随它们一起卸载。`useTheme(selector)` 从当前主题快照中选取值；组件读取它的插件要 inject `theme` 服务。
 
 Renderer 还会根据声明的 store 创建 `useStore`，并根据声明的 locale namespace 创建 `t`。这些是由注册项推导的 props，不属于全局标准 props。
 
@@ -341,7 +338,7 @@ Factory: conversation.chat.reasoning.content [ReasoningContent / MarkdownText]
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctxmodelslots--modelslotsservice"></a>
 

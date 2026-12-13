@@ -39,7 +39,7 @@ kind: "package-reference"
     model: mock
 ```
 
-`reply` 是唯一的设置项；默认值为 `This is a mock model reply.`，且不得为空。模型选择器把该路由列为 **Mock**，模型为 **Mock model**，接受文本输入。[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-llm-mock)列出了可接受的字段。
+`reply` 是唯一的设置项；默认值为 `This is a mock model reply.`，且不得为空。模型选择器把该路由列为 **Mock**，模型为 **Mock model**，接受文本输入。[配置目录](../../../docs/config-catalog.zh.md)列出了可接受的字段。
 
 -----
 

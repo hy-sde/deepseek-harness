@@ -451,6 +451,17 @@
     },
     {
       "doc": "docs/subsystems/session.md",
+      "symbol": "Session",
+      "source": "packages/core/session/src/session.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "Session",
+      "source": "packages/core/session-store/src/index.ts",
+      "projection": "public-api"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
       "symbol": "UserMessage",
       "source": "packages/llm/llm/src/message.ts"
     },
@@ -560,12 +571,6 @@
       "source": "packages/core/session/src/surface.ts"
     },
     {
-      "doc": "docs/subsystems/session.md",
-      "symbol": "Session",
-      "source": "packages/core/session/src/index.ts",
-      "projection": "public-api"
-    },
-    {
       "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionHandleReadResult",
       "source": "packages/session/session-persistence/src/handle.ts"
@@ -582,27 +587,12 @@
     },
     {
       "doc": "docs/subsystems/persistence.md",
-      "symbol": "CreateSessionOptions",
-      "source": "packages/core/session/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionHeaderMeta",
       "source": "packages/core/session/src/types.ts"
     },
     {
       "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionSeedEventState",
-      "source": "packages/core/session/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/persistence.md",
-      "symbol": "RestoredSessionOptions",
-      "source": "packages/core/session/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/persistence.md",
-      "symbol": "PrepareSessionOptions",
       "source": "packages/core/session/src/types.ts"
     },
     {
@@ -874,21 +864,6 @@
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolRestriction",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolActivationContext",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolRegistrationOptions",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ResolvedToolSet",
       "source": "packages/core/tools/src/contracts.ts"
     },
     {
@@ -2407,6 +2382,71 @@
       "doc": "docs/subsystems/session.md",
       "symbol": "SessionEventInput",
       "source": "packages/core/session/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/filesystem.md",
+      "symbol": "FsWriteBytesOutcome",
+      "source": "packages/fs/fs/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/persistence.md",
+      "symbol": "SessionConstructionOptions",
+      "source": "packages/core/session/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "CheckSessionLogResult",
+      "source": "packages/core/session/src/validation.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ReadonlySessionData",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionData",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionDataCreateOptions",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionStateDefinition",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/subagent.md",
+      "symbol": "SubagentSelectModelRequest",
+      "source": "packages/subagent/subagent/src/control-types.ts"
+    },
+    {
+      "doc": "docs/subsystems/subagent.md",
+      "symbol": "SubagentSelectModelReceipt",
+      "source": "packages/subagent/subagent/src/control-types.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolEnvironmentMode",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolGuidance",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolCallParent",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolRegistry",
+      "source": "packages/core/tools/src/registry.ts"
     }
   ]
 }

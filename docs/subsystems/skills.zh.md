@@ -351,8 +351,7 @@ Holds what CLI app plugins register: for each plugin, the entry skill and the do
  */
 register(registration: UpstreamSkillsRegistration): UpstreamSkillsHandle
 ```
-Source: [`packages/connector/upstream-skills/src/index.ts`](../../packages/connector/upstream-skills/src/index.ts)
-<a id="skills-events"></a>
+Source: `packages/connector/upstream-skills/src/index.ts` <a id="skills-events"></a>
 
 ### `skills/*` events
 

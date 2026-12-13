@@ -37,8 +37,6 @@ interface WebBootEntry {
   external?: string[]
   /** Browser-synced values of the plugin's top-level volatile Config fields, secrets removed; omitted when it has none. */
   config?: SyncedConfigValues
-  /** Unstable isolation switch copied from the row's Loader entry; omitted when the package is not isolated. */
-  isolation?: ClientIsolation
 }
 ```
 
@@ -84,10 +82,7 @@ interface WebBootGraph {
    * unrelated and remains owned by fiber service waiting.
    */
   entries: WebBootEntry[]
-  /**
-   * Initial combo descriptors. Every entry whose isolation excludes `script` belongs to exactly one
-   * descriptor; a script-isolated entry belongs to none and loads from its own {@link WebBootEntry.url}.
-   */
+  /** Initial combo descriptors; every entry belongs to exactly one descriptor. */
   batches: WebBootBatch[]
 }
 ```

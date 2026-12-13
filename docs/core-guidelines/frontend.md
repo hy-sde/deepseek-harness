@@ -50,7 +50,7 @@ The component keeps only data and classes: it no longer measures, holds no size 
 - Virtualization, canvas, WebGL and native drawing.
 - Cases that must hand sizes to the Host, write them to persisted data, or use them for decisions unrelated to styling.
 - Imperative third-party controls that JS must drive, such as maps and editors.
-- useLayoutEffect: see its [separate constraint](../defensive-patterns/client-components.md#uselayouteffect-is-not-a-default) in the client component rules.
+- useLayoutEffect: see its [separate constraint](../defensive-patterns/client-components.md) in the client component rules.
 
 ### Note
 

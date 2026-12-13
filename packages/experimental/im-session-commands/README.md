@@ -48,7 +48,7 @@ Mount `@deepseek-ai/dsh-im-session-commands` alongside `@deepseek-ai/dsh-im`. Be
 | `locale` | `'zh'` | Reply language (`'zh'` or `'en'`) |
 | `retentionMs` | 7 days | Minimum age before recorded command receipts expire |
 
-See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-im-session-commands) for the complete schema.
+See the generated [configuration catalog](../../../docs/config-catalog.md) for the complete schema.
 
 ### Commands
 

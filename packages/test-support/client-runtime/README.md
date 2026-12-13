@@ -153,7 +153,7 @@ The bench copies no production logic: it mounts the production `SlotRegistry`, p
 | [`src/fixtures.ts`](src/fixtures.ts) | Plain fixture builders: conversation snapshots, workspace list state |
 | [`src/snapshot.ts`](src/snapshot.ts) | DOM snapshot serializer (class-hash folding, `<svg>` fingerprint) |
 | [`src/access.ts`](src/access.ts) | `allowAllAccess` props, `StaticRemoteAccess`, `staticAccessPlugin`, and `allowAllAccessPlugin`, the fixed-answer stand-ins for the remote-access Client row |
-| [`src/responsive.ts`](src/responsive.ts) | `responsiveHooks` and `StaticUiResponsive`, the fixed-answer stand-ins for the `ui-responsive` Client row |
+| `src/responsive.ts` | `responsiveHooks` and `StaticUiResponsive`, the fixed-answer stand-ins for the `ui-responsive` Client row |
 | [`src/remote.ts`](src/remote.ts) | `TestRemote` double for host RPC, `RemoteError` value re-export |
 | [`src/translate.ts`](src/translate.ts) + [`src/locale-env.ts`](src/locale-env.ts) | Translation and pinned-browser-language test helpers |
 | [`src/config-form.ts`](src/config-form.ts) | `stubConfigForm` with test-driven publications and write spies |
@@ -164,7 +164,7 @@ The bench copies no production logic: it mounts the production `SlotRegistry`, p
 | [`src/assembly/remote-default-responses.ts`](src/assembly/remote-default-responses.ts) | `remoteDefaultResponses`: default responses of the Remote endpoints the roster calls at boot |
 | [`src/assembly/remote-proxies.ts`](src/assembly/remote-proxies.ts) | Contract-free `remote.<ns>` proxies over the Connection: `remoteNamespacesOf`, `remoteProxiesPlugin` |
 | [`src/assembly/bundle-roster.ts`](src/assembly/bundle-roster.ts) | `bundleRoster` and `webApp`: the browser roster read from bundle patch files with the include plugin's own schema and patch application |
-| [`src/assembly/react-test-provider.ts`](src/assembly/react-test-provider.ts) | `mountReactTestProvider`: the test provider row that answers the React ids from the test process |
+| `src/assembly/react-test-provider.ts` | `mountReactTestProvider`: the test provider row that answers the React ids from the test process |
 
 ### Lifecycle
 
@@ -184,7 +184,7 @@ Read these pages when the package-level contract is not enough. They move from t
 - [UI renderer package](../../client/ui-renderer/README.md) — the renderer the bench installs.
 - [Testing policy](../../../docs/testing.md) — the coverage tiers and browser snapshot lane.
 - [Test-support group map](../README.md) — sibling harnesses and support packages.
-- [ui-react package](../../client/ui-react/README.md) — the product row whose ids the test provider stands in for.
+- ui-react package — the product row whose ids the test provider stands in for.
 
 -----
 

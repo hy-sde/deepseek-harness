@@ -7,7 +7,7 @@
   zh: ce2c69aa86875171
 /tool-schema-catalog:
   en: 473004e7670c8b24
-  zh: b34897aa4fbdf226
+  zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
   en: 083e9271eaf7c4ab
   zh: 729450cf48de36cf
@@ -39,8 +39,8 @@
   en: 8c8643ef46fd075f
   zh: 8c8643ef46fd075f
 /tool-schema-catalog/deepseek-ai-dsh-tool-executor-ptc/run-code:
-  en: 839345c3b7a0414d
-  zh: 906c029c30394562
+  en: 252965ddd10cba27
+  zh: 22c93b662892a035
 /tool-schema-catalog/deepseek-ai-dsh-plan-mode:
   en: b500b530845e26a9
   zh: b500b530845e26a9
@@ -57,14 +57,14 @@
   en: 8b0373f31520efe7
   zh: 8b0373f31520efe7
 /tool-schema-catalog/deepseek-ai-dsh-tool-office/office-convert:
-  en: e63dea0f631fbb15
-  zh: 169f12b2ee57b489
+  en: 8f058bdcc5370930
+  zh: dc44274b2c4fac85
 /tool-schema-catalog/deepseek-ai-dsh-tool-office/office-recalculate:
-  en: 27a0ac973b1b9387
-  zh: c63646ca1b6d30e2
+  en: 7e7dd67132ae8af1
+  zh: 9a1a3a487036a364
 /tool-schema-catalog/deepseek-ai-dsh-tool-office/office-render:
-  en: b5e52a86c0a3c122
-  zh: 501c04159f444f08
+  en: eb60448275a4ae10
+  zh: 9c392c75450990b3
 /tool-schema-catalog/deepseek-ai-dsh-tool-present:
   en: f656575e6df094f6
   zh: f656575e6df094f6

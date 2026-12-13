@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-挂载注册表和发现提供方。[环境 bundle](../client-ui-environment/README.zh.md) 会挂载这两者，并以默认设置读取 `~/.ssh/config`；profile patch 可在其 `environment-ssh-config` 行上修改这些设置。每个选中的目标都需要 SSH 服务端、POSIX shell 和 Node `^24.22.3 || >=26.13.1`。单 SSH 提供方默认在各远程用户的 `~/.cache/dsh/environment/daemon-<协议 major>.js` 安装缺失或较旧的守护进程，协议 1.0 对应 `daemon-1.js`。可通过 `ssh.daemonPath` 将其覆盖为共用绝对路径；校验和替换规则由单 SSH 提供方负责。
+挂载注册表和发现提供方。环境 bundle 会挂载这两者，并以默认设置读取 `~/.ssh/config`；profile patch 可在其 `environment-ssh-config` 行上修改这些设置。每个选中的目标都需要 SSH 服务端、POSIX shell 和 Node `^24.22.3 || >=26.13.1`。单 SSH 提供方默认在各远程用户的 `~/.cache/dsh/environment/daemon-<协议 major>.js` 安装缺失或较旧的守护进程，协议 1.0 对应 `daemon-1.js`。可通过 `ssh.daemonPath` 将其覆盖为共用绝对路径；校验和替换规则由单 SSH 提供方负责。
 
 ```yaml
 - name: '@deepseek-ai/dsh-environment'
@@ -45,7 +45,7 @@ kind: "package-reference"
 | `debounceMs` | `100` | 被监视的文件和目录连续这么多毫秒没有新的变化后，发现过程再次运行 |
 | `ssh` | `{}` | 单 SSH 提供方的共用设置，例如 ripgrep 下载所用的 `npmRegistry`；可选的 `daemonPath` 覆盖各远程用户的缓存路径 |
 
-别名 `build` 使用默认前缀时贡献 `{ handle: 'ssh-build', displayName: 'build' }`。发现过程会跳过任何提供方已经注册的 handle。请先注册显式 SSH 环境，再加载发现提供方；之后使用相同 handle 的注册仍会失败。`ssh` 内的 `host`、`handle`、`displayName` 和 `configFile` 会被拒绝，因为发现提供方负责确定这些值。其他设置沿用[单 SSH 提供方](../environment-ssh/README.zh.md#use-this-package)的默认值和校验规则。完整的字段参考以[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-environment-ssh-config)为准。
+别名 `build` 使用默认前缀时贡献 `{ handle: 'ssh-build', displayName: 'build' }`。发现过程会跳过任何提供方已经注册的 handle。请先注册显式 SSH 环境，再加载发现提供方；之后使用相同 handle 的注册仍会失败。`ssh` 内的 `host`、`handle`、`displayName` 和 `configFile` 会被拒绝，因为发现提供方负责确定这些值。其他设置沿用[单 SSH 提供方](../environment-ssh/README.zh.md#use-this-package)的默认值和校验规则。完整的字段参考以[配置目录](../../../docs/config-catalog.zh.md)为准。
 
 别名必须是具体的 `Host` 名称；通配模式和否定名称不会生成环境。发现过程会跟随顶层 `Include` 指令，以及条件恰为 `Host *` 的块中的 Include。其他带 Host 或 Match 条件的 Include 均被排除，以免发现这样的别名：选中它时，其所属条件并不适用。相对 Include 路径从用户的 `.ssh` 目录解析，与 OpenSSH 一致。Include 匹配项按排序后的顺序读取，重复别名会合并，Include 循环会导致失败。`~/.ssh/config` 不存在时不贡献任何别名，因为此时 OpenSSH 不读取任何用户配置；其他源文件缺失、请求的别名未声明或 SSH 设置无效时，加载会失败。
 

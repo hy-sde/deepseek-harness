@@ -224,7 +224,7 @@ export class ToolCalls {
 
 - 由一个对象的字段计算出的值：该对象的方法或 getter。
 - 由多个对象或普通数据计算出的值：以它们为参数的自由函数（[C++ Core Guidelines C.4](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rc-member)）。
-- React 组件渲染的值：在渲染期间计算，而不是放在 state 或 effect 中。依赖完整的 `useMemo` 属于「例外」一节中的缓存。由父层渲染的值，见 [effect 绝不把渲染期可派生的数据推给父层](../defensive-patterns/client-components.zh.md#effects-never-push-render-derived-data-to-a-parent)。
+- React 组件渲染的值：在渲染期间计算，而不是放在 state 或 effect 中。依赖完整的 `useMemo` 属于「例外」一节中的缓存。由父层渲染的值，见 [effect 绝不把渲染期可派生的数据推给父层](../defensive-patterns/client-components.zh.md)。
 - 太慢、无法在每次读取时重复执行的计算：满足「例外」一节条件的缓存。
 
 ### 例外

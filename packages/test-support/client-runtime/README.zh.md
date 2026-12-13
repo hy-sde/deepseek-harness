@@ -153,7 +153,7 @@ window.__DSH_BOOT__ = mountReactTestProvider(graph, window.__ModuleLoader__)
 | [`src/fixtures.ts`](src/fixtures.ts) | 普通 fixture 构造器：会话快照、workspace 列表状态 |
 | [`src/snapshot.ts`](src/snapshot.ts) | DOM 快照序列化器（类名哈希折叠、`<svg>` 指纹） |
 | [`src/access.ts`](src/access.ts) | `allowAllAccess` props、`StaticRemoteAccess`、`staticAccessPlugin` 与 `allowAllAccessPlugin`：remote-access Client 行的固定答案替身 |
-| [`src/responsive.ts`](src/responsive.ts) | `responsiveHooks` 与 `StaticUiResponsive`：`ui-responsive` Client 行的固定答案替身 |
+| `src/responsive.ts` | `responsiveHooks` 与 `StaticUiResponsive`：`ui-responsive` Client 行的固定答案替身 |
 | [`src/remote.ts`](src/remote.ts) | 用于 host RPC 的 `TestRemote` 替身、`RemoteError` 值转出 |
 | [`src/translate.ts`](src/translate.ts) + [`src/locale-env.ts`](src/locale-env.ts) | 翻译与固定浏览器语言测试辅助 |
 | [`src/config-form.ts`](src/config-form.ts) | 带测试驱动发布与写入 spy 的 `stubConfigForm` |
@@ -164,7 +164,7 @@ window.__DSH_BOOT__ = mountReactTestProvider(graph, window.__ModuleLoader__)
 | [`src/assembly/remote-default-responses.ts`](src/assembly/remote-default-responses.ts) | `remoteDefaultResponses`：roster 启动期 Remote 端点的默认响应 |
 | [`src/assembly/remote-proxies.ts`](src/assembly/remote-proxies.ts) | 经 Connection 的无契约 `remote.<ns>` 代理：`remoteNamespacesOf`、`remoteProxiesPlugin` |
 | [`src/assembly/bundle-roster.ts`](src/assembly/bundle-roster.ts) | `bundleRoster` 与 `webApp`：用 include 插件自己的 schema 与补丁应用从 bundle 补丁文件读出浏览器 roster |
-| [`src/assembly/react-test-provider.ts`](src/assembly/react-test-provider.ts) | `mountReactTestProvider`：由测试进程应答 React 各 id 的测试提供者 row |
+| `src/assembly/react-test-provider.ts` | `mountReactTestProvider`：由测试进程应答 React 各 id 的测试提供者 row |
 
 ### 生命周期
 
@@ -184,7 +184,7 @@ window.__DSH_BOOT__ = mountReactTestProvider(graph, window.__ModuleLoader__)
 - [UI renderer 包](../../client/ui-renderer/README.zh.md)——测试台安装的渲染器。
 - [测试策略](../../../docs/testing.zh.md)——覆盖层级与浏览器快照流水线。
 - [test-support 组地图](../README.zh.md)——兄弟 harness 与支持包。
-- [ui-react 包](../../client/ui-react/README.zh.md)——测试提供者所替代其 id 的产品 row。
+- ui-react 包——测试提供者所替代其 id 的产品 row。
 
 -----
 

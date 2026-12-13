@@ -6,11 +6,11 @@ Status: implemented
 
 ## 问题
 
-统计视图把每个 Session 窗口折叠成「每个 step 一个节点、每个 Code-Mode 根调用一个节点」。一次 PTC `run_code` 调用可能派发上万个嵌套子调用，而[折叠](../../../../packages/experimental/client-ui-stats/src/client/stats-fold.ts)对每个事件都浅拷贝两个随子调用数增长的对象：`tool/ptc-dispatch-start` 里的 `starts`，以及 `tool/ptc-dispatch` 里的 `calls`。于是单个根调用（n 个子调用）要做 O(n²) 次浅拷贝，仅折叠就要耗时数秒，面板迟迟无法渲染。
+统计视图把每个 Session 窗口折叠成「每个 step 一个节点、每个 Code-Mode 根调用一个节点」。一次 PTC `run_code` 调用可能派发上万个嵌套子调用，而折叠对每个事件都浅拷贝两个随子调用数增长的对象：`tool/ptc-dispatch-start` 里的 `starts`，以及 `tool/ptc-dispatch` 里的 `calls`。于是单个根调用（n 个子调用）要做 O(n²) 次浅拷贝，仅折叠就要耗时数秒，面板迟迟无法渲染。
 
 [Chat 与 Trajectory 的 Tool Definition](2026-11-27-ptc-dispatch-fold-quadratic.zh.md)已经把各自的调用树折叠线性化；本包折叠的是自己的 per-step 记录，那两处修复并不覆盖它。
 
-发布侧同样如此。[`codeModeDefinition.buildViewNode`](../../../../packages/experimental/client-ui-stats/src/client/stats-definition.ts) 在每个分发事件上都调用 `stepMetrics(state)`，把完整调用索引物化并排序，最终却只输出至多 `CALL_LIMIT`（12）行；该 Definition 又没有声明发布节奏，装配器于每个分发事件都 flush 一次并重建目标快照。
+发布侧同样如此。`codeModeDefinition.buildViewNode` 在每个分发事件上都调用 `stepMetrics(state)`，把完整调用索引物化并排序，最终却只输出至多 `CALL_LIMIT`（12）行；该 Definition 又没有声明发布节奏，装配器于每个分发事件都 flush 一次并重建目标快照。
 
 ## 决策
 
@@ -22,11 +22,11 @@ Code-Mode 节点改为通过 `innerCalls` 直接物化这段有界前缀，同�
 
 一个 Code-Mode Context 至多保留 `CALL_LIMIT` 条调用记录。结算事件只在「这条记录还进得了已发布前缀」时才写入：名字要能被 step 行展示（`!isCodeMode(name)`），且索引当前短于 `CALL_LIMIT`。已经保留的记录仍就地替换，所以重复结算照样更新自己那一行。分发分支自己维护的计数照旧覆盖每一次分发：`tools` 统计每个上报的工具名，`toolErrors` 记下每一次失败。调用路径上的 `toolPairs`、`toolMs`、`toolOpen`、`toolMissing` 由原生 `tool/call`、`tool/result` 分支更新，Code-Mode Context 根本收不到这些事件，所以保留上限影响不到它们。step Context 保留全部外层调用，因为它的 `tool/call`、`tool/result` 路径没有改动，保留上限只落在只有 Code-Mode Context（及其 `fallbackState` 重放）会走到的分发分支上。
 
-这个上限是安全的：Context 内部没有任何读者使用被丢弃的记录——发布出的 inner 贡献和 [stats-aggregate](../../../../packages/experimental/client-ui-stats/src/client/stats-aggregate.ts) 里的 step 合并，消费的都只是保留下来的前 `CALL_LIMIT` 条可展示分发。也正因为嵌 `run_code` 的分发不占这些槽位，派发了嵌套 runner 的运行会比以前多列出几条真实调用。代价是放弃了「展开查看全部嵌套调用」这类视图：将来要做，必须从 Session 事件里重新推导（或另建保留策略），不能指望从这份 State 里恢复。
+这个上限是安全的：Context 内部没有任何读者使用被丢弃的记录——发布出的 inner 贡献和 stats-aggregate 里的 step 合并，消费的都只是保留下来的前 `CALL_LIMIT` 条可展示分发。也正因为嵌 `run_code` 的分发不占这些槽位，派发了嵌套 runner 的运行会比以前多列出几条真实调用。代价是放弃了「展开查看全部嵌套调用」这类视图：将来要做，必须从 Session 事件里重新推导（或另建保留策略），不能指望从这份 State 里恢复。
 
 ## 校准
 
-表中所有数字都来自[包内诊断](../../../../packages/experimental/client-ui-stats/tests/ptc-dispatch-fold.perf.client.ts)，机器为 macOS arm64、Node 24.18.0，运行命令 `pnpm exec vitest run --config vitest.web.perf.config.ts packages/experimental/client-ui-stats/tests/ptc-dispatch-fold.perf.client.ts`。「改造前」的数值是把改造前的源码取回工作树后跑同一份诊断得到的，负载、harness 与断言完全一致。`fold` 指把同一批事件折叠进一个 Code-Mode State，`publish` 指构建一次节点，`republish` 指对同一 Context 再构建 50 次的平均耗时，`live` 指把每个事件逐个 append 进真实的 `ConversationNodeAssembler` 并激活统计目标。
+表中所有数字都来自包内诊断，机器为 macOS arm64、Node 24.18.0，运行命令 `pnpm exec vitest run --config vitest.web.perf.config.ts packages/experimental/client-ui-stats/tests/ptc-dispatch-fold.perf.client.ts`。「改造前」的数值是把改造前的源码取回工作树后跑同一份诊断得到的，负载、harness 与断言完全一致。`fold` 指把同一批事件折叠进一个 Code-Mode State，`publish` 指构建一次节点，`republish` 指对同一 Context 再构建 50 次的平均耗时，`live` 指把每个事件逐个 append 进真实的 `ConversationNodeAssembler` 并激活统计目标。
 
 | 子调用数 | 事件数 | 折叠前 | 折叠后 | 发布前 | 发布后 | 复发布前 | live 前 | live 后 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|

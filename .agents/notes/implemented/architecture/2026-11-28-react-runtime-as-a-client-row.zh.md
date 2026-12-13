@@ -16,7 +16,7 @@ Web 外壳打包 React、React DOM 和 TanStack Virtual，并预置它们的模�
 
 ### `ui-react` 提供五个模块 id
 
-[`@deepseek-ai/dsh-client-ui-react`](../../../../packages/client/ui-react/README.zh.md) 是带 `platform: 'web'` 和 `immediately: true` 的动态插件包，Host `apply` 为空，`/client` 入口只导出一个空的 `apply`。它的 row 向模块表提供 `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client` 和 `@tanstack/react-virtual`，[`packages/bundle/web-app/cordis.patch.yml`](../../../../packages/bundle/web-app/cordis.patch.yml) 列出了这一 row。组合把这一 row 替换为提供相同 id 的包，即可更换 React 运行时。
+`@deepseek-ai/dsh-client-ui-react` 是带 `platform: 'web'` 和 `immediately: true` 的动态插件包，Host `apply` 为空，`/client` 入口只导出一个空的 `apply`。它的 row 向模块表提供 `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client` 和 `@tanstack/react-virtual`，[`packages/bundle/web-app/cordis.patch.yml`](../../../../packages/bundle/web-app/cordis.patch.yml) 列出了这一 row。组合把这一 row 替换为提供相同 id 的包，即可更换 React 运行时。
 
 [`PLATFORM_MODULES`](../../../../packages/client/web/src/platform.ts) 不变：它仍是每个动态 bundle 留给模块表的说明符列表，变化的只是这五项的提供方。
 
@@ -72,6 +72,6 @@ load({ id: '<package>', deps, factory, provides: { 'react': require => require('
 - Web 组合必须列出一个提供这五个 id 的 row。没有这样的 row 时，每个 require 这些 id 的 bundle 都导入失败，启动页会列出它们。有两个时，模块系统拒绝第二个登记，并指出第一个提供方。
 - 外壳的 `index-*.js` 减少约 251 kB，gzip 后约 78 kB。`ui-react` 的 `client.js` 约 518 kB，gzip 后约 106 kB，因为 React 发布的生产文件未经压缩，预设也不缩短局部名称，所以首次加载的 gzip 传输量多约 28 kB。
 - 在已打开的页面中替换 `ui-react` 会留下两个 React 实例。页面加载重建后的脚本，该脚本重新提供这些 id，但已经 require 过 React 的 bundle 保留它拿到的实例，此后物化的 bundle 拿到重建后的实例。后者的组件调用的 hook 不受页面渲染器驱动，其 slot entry 以 `Cannot read properties of null (reading 'useState')` 失败，直到页面重新加载。HMR 驱动不会为这一 row 重新加载页面。
-- 需要测试进程自己那份 React 的进程内测试页面，会在本 row 的位置挂载客户端测试运行时的提供者 row（[`react-test-provider.ts`](../../../../packages/test-support/client-runtime/src/assembly/react-test-provider.ts)）；它的 `provides` 取代本 row 的这些 id 而不是与它们竞争，因此应用与 `@testing-library/react` 共用一个 React 实例。产品组合保留本 row。
+- 需要测试进程自己那份 React 的进程内测试页面，会在本 row 的位置挂载客户端测试运行时的提供者 row（`react-test-provider.ts`）；它的 `provides` 取代本 row 的这些 id 而不是与它们竞争，因此应用与 `@testing-library/react` 共用一个 React 实例。产品组合保留本 row。
 - 没有门禁检查组合是否有提供方；缺少提供方的组合在启动时因 id 缺失而失败。
-- 测试固定了模块系统（[`loader.client.spec.ts`](../../../../packages/client/modules/tests/loader.client.spec.ts)、[`entries.client.spec.ts`](../../../../packages/client/modules/tests/entries.client.spec.ts)）、预设选项及由同一预设构建的消费者（[`client-bundle-chunk-deps.client.spec.ts`](../../../../scripts/client-bundle-chunk-deps.client.spec.ts)）、构建出的 row（[`client-bundle.client.spec.ts`](../../../../packages/client/ui-react/tests/client-bundle.client.spec.ts)）、外壳预置（[`seed.client.spec.ts`](../../../../packages/client/web/tests/seed.client.spec.ts)）和外壳的 React 规则（[`reject-react.spec.ts`](../../../../apps/web/tests/reject-react.spec.ts)）。
+- 测试固定了模块系统（[`loader.client.spec.ts`](../../../../packages/client/modules/tests/loader.client.spec.ts)、[`entries.client.spec.ts`](../../../../packages/client/modules/tests/entries.client.spec.ts)）、预设选项及由同一预设构建的消费者（`client-bundle-chunk-deps.client.spec.ts`）、构建出的 row（`client-bundle.client.spec.ts`）、外壳预置（[`seed.client.spec.ts`](../../../../packages/client/web/tests/seed.client.spec.ts)）和外壳的 React 规则（[`reject-react.spec.ts`](../../../../apps/web/tests/reject-react.spec.ts)）。

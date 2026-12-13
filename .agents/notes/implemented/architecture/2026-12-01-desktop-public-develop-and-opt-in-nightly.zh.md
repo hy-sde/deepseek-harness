@@ -32,7 +32,7 @@ Status: implemented
 
 公开选择器将开发版本与 nightly 实验分开，代价是增加一份清单和一个发布选项。Nightly 确认提示不稳定性以及会话或本地数据不兼容风险。切换渠道仍不会降级或立即安装。
 
-设置与发布指南继续作为操作参考：[Desktop 设置](../../../../apps/desktop/README.zh.md#local-desktop-settings)和[升级指南](../../../../docs/upgrade-guide/v0.2.3-alpha.3/desktop-three-channels/guide.zh.md)。既有设置、主进程、provider、发布工具及浏览器测试覆盖渠道与资格组合以及官网限制。
+设置与发布指南继续作为操作参考：Desktop 设置和[升级指南](../../../../docs/upgrade-guide/v0.2.3-alpha.3/desktop-three-channels/guide.zh.md)。既有设置、主进程、provider、发布工具及浏览器测试覆盖渠道与资格组合以及官网限制。
 
 ## 后续推进项
 

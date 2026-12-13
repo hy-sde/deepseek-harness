@@ -81,7 +81,7 @@ ctx.effect(() => ctx.remoteConfig.subscribe(({ features }) => {
 
 - [存储 domain](../../storage/storage-domain/README.zh.md)——类型化数据持久化。
 - [应用启动](../app-boot/README.zh.md)——profile patch。
-- [Desktop](../../../apps/desktop/README.zh.md)——私有组合。
+- Desktop——私有组合。
 
 <a id="model-experience"></a>
 ## 模型体验

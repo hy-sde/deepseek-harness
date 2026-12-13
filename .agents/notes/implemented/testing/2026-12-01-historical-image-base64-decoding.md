@@ -14,7 +14,7 @@ When a user opens a Session whose history holds an image, the Web GUI reads each
 
 ### Performance gate
 
-[benchmarks/historical-image](../../../../benchmarks/historical-image/README.md) runs in the required benchmark lane.
+benchmarks/historical-image runs in the required benchmark lane.
 
 | Item | Content |
 |---|---|

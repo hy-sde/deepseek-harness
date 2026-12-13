@@ -188,7 +188,7 @@ Ordinary updates preserve earlier messages. Route changes, resume, explicit requ
 
 #### What the model sees
 
-For shipped tools, the model receives the entries the Agent's root registry declares for the step: under a native root, the per-agent-visible subset of the [generated tool schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-registry-ptc), ordered by configuration or lexicographically after restrictions and the tools providers add per Agent; under a [PTC root](../tool-registry-ptc/README.md), only `run_code`. Extensions can contribute additional definitions through the same registry. Sections and schema providers are separate assembly inputs. A tool's `guidance` section has the tool's scope and lifetime and renders only while the Agent can call the tool, so a restriction removes both the schema and that section.
+For shipped tools, the model receives the entries the Agent's root registry declares for the step: under a native root, the per-agent-visible subset of the [generated tool schemas](../../../docs/tool-catalog.md#tool-package-map), ordered by configuration or lexicographically after restrictions and the tools providers add per Agent; under a [PTC root](../tool-registry-ptc/README.md), only `run_code`. Extensions can contribute additional definitions through the same registry. Sections and schema providers are separate assembly inputs. A tool's `guidance` section has the tool's scope and lifetime and renders only while the Agent can call the tool, so a restriction removes both the schema and that section.
 
 #### Token effect
 

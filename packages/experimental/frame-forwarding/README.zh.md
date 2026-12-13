@@ -80,7 +80,7 @@ Host 的 [forwarder](src/host/forwarder.ts) 在一个共享预算下创建接收
 
 Client 半边从启动到销毁都消费 Client 的 `sharedTexture` 服务（由共享纹理 Client 插件从 Desktop preload 桥接提供，没有打开的通道时也是如此），按元数据中的 `rx` 把每个纹理路由到其接收通道并释放不带元数据的纹理，通过 `viewport` Remote 发送 viewport，并按序号应用通道状态，每份快照替换它已知的状态；新快照中缺失的通道报告为 `lost`，因为 renderer 无法得知它为何关闭。已关闭通道的状态保留到其消费者解除挂载；没有消费者的已关闭通道只保留最新的 64 个，以便迟到的消费者仍能得知其关闭。关闭接收通道时，Client 先移除它的帧与事件回调，再通知关闭监听器，因此监听器可以重新连接同一 `rx`。[接收通道](src/client/rx.ts)只持有正在绘制的帧和其后至多一帧最新的流帧，因此 Host 的每通道上限即可约束 renderer，无需自己的队列。
 
-Desktop 内部的共享纹理服务、Mach ingress 以及把句柄带进 Electron Main 的跳转归 [Desktop 应用](../../../apps/desktop/README.zh.md)所有；本包持有它们唯一的认领，[设计记录](../../../.agents/notes/implemented/architecture/2026-10-15-desktop-shared-texture-api.zh.md)持有归属的理由。
+Desktop 内部的共享纹理服务、Mach ingress 以及把句柄带进 Electron Main 的跳转归 Desktop 应用所有；本包持有它们唯一的认领，[设计记录](../../../.agents/notes/implemented/architecture/2026-10-15-desktop-shared-texture-api.zh.md)持有归属的理由。
 
 -----
 
@@ -115,6 +115,6 @@ Desktop 内部的共享纹理服务、Mach ingress 以及把句柄带进 Electro
 <details>
 <summary>维护者工作上下文</summary>
 
-[原生 e2e](tests/receiver-native.e2e.ts) 编译测试用 producer，并用复制的凭据连接独立的 producer 进程，在崩溃后待扣住的帧释放即接管，拒绝测试用的其他协议版本、不具备可转交通道或不具备 producer-local handles 的 producer，并把被收缩的 producer 的空闲分配交给共享其预算的另一个通道。[Desktop 桥 e2e](tests/desktop-bridge-native.e2e.ts) 挂载实现 Desktop sink ABI 的 fixture sink：可交付状态之外的帧和 metadata 非法的帧不提交、直接归还信用；提交的帧以其标识作为 metadata，sink 释放后归还信用；invalidated 结算先停止通道再释放；Desktop 拒绝单帧时 sink 保持挂载，sink 失去连接时被解除，之后的帧交给 JavaScript；receiver 关闭后到达的结算也是安全的；Desktop 的 addon 已构建时，帧经 Desktop 的 hop sink 送进 Desktop 的 ingress 并遵循 Main 的结算。[Kit 帧 e2e](tests/kit-frames-native.e2e.ts) 在已安装 Kit 的 LibreOffice 进程中打开一份两页演示文稿，把其帧转给进程内的 Desktop 并读取 IOSurface 像素：按请求渲染的帧以其标识符到达、释放后归还信用；Desktop 扣住全部放映帧时放映状态仍继续推进，随后释放一帧即送达最新的幻灯片；正常替换和崩溃后的替代引擎都只在前一个引擎的帧释放后连接，并以重放的 viewport 渲染；已安装 Kit 的协议版本与本接收器不同时跳过该 e2e。原生测试均在 macOS 上构建 Desktop 原生模块 后用 `pnpm exec vitest run --config vitest.e2e.config.ts packages/experimental/frame-forwarding` 运行；Desktop 桥 e2e 也在 Windows 上运行。
+原生 e2e 编译测试用 producer，并用复制的凭据连接独立的 producer 进程，在崩溃后待扣住的帧释放即接管，拒绝测试用的其他协议版本、不具备可转交通道或不具备 producer-local handles 的 producer，并把被收缩的 producer 的空闲分配交给共享其预算的另一个通道。Desktop 桥 e2e 挂载实现 Desktop sink ABI 的 fixture sink：可交付状态之外的帧和 metadata 非法的帧不提交、直接归还信用；提交的帧以其标识作为 metadata，sink 释放后归还信用；invalidated 结算先停止通道再释放；Desktop 拒绝单帧时 sink 保持挂载，sink 失去连接时被解除，之后的帧交给 JavaScript；receiver 关闭后到达的结算也是安全的；Desktop 的 addon 已构建时，帧经 Desktop 的 hop sink 送进 Desktop 的 ingress 并遵循 Main 的结算。Kit 帧 e2e 在已安装 Kit 的 LibreOffice 进程中打开一份两页演示文稿，把其帧转给进程内的 Desktop 并读取 IOSurface 像素：按请求渲染的帧以其标识符到达、释放后归还信用；Desktop 扣住全部放映帧时放映状态仍继续推进，随后释放一帧即送达最新的幻灯片；正常替换和崩溃后的替代引擎都只在前一个引擎的帧释放后连接，并以重放的 viewport 渲染；已安装 Kit 的协议版本与本接收器不同时跳过该 e2e。原生测试均在 macOS 上构建 Desktop 原生模块 后用 `pnpm exec vitest run --config vitest.e2e.config.ts packages/experimental/frame-forwarding` 运行；Desktop 桥 e2e 也在 Windows 上运行。
 
 </details>

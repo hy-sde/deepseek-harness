@@ -42,8 +42,8 @@
   en: 2dbf1890d8c38701
   zh: 9948971a092b3243
 /sessions/session-public-api/sessioneventinput-one-proposed-event:
-  en: 8175dbac6073fcfc
-  zh: 2b253aecea8a5722
+  en: 11b14e98e5af66f2
+  zh: 91fc5577ba50ee2d
 /sessions/derived-history-derivemessages-and-deriveeventmessage:
   en: 45d1a9ee6d610ac5
   zh: 79c061252fde4ceb
@@ -74,6 +74,3 @@
 /sessions/remote-catalog-and-workspace-opening:
   en: dd27307e0d7c893c
   zh: b77d2a749b7b641c
-/sessions/session-log-upload-exclusions:
-  en: c22b8cc87f8e3dc0
-  zh: 0bf28cf8310a7c3f

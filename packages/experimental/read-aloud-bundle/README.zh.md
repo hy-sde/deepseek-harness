@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-这个可选 Bundle 在助手回复下方添加朗读按钮。它组合了[合成注册表](../text-to-speech/README.zh.md)、[DeepSeek 云端合成](../text-to-speech-deepseek/README.zh.md)、[朗读 Remote](../read-aloud/README.zh.md) 和[浏览器按钮](../client-ui-read-aloud/README.zh.md)。朗读使用 DeepSeek 云端语音合成，按提交的字符向 DeepSeek 账号或 API Key 计费。
+这个可选 Bundle 在助手回复下方添加朗读按钮。它组合了[合成注册表](../text-to-speech/README.zh.md)、DeepSeek 云端合成、[朗读 Remote](../read-aloud/README.zh.md) 和浏览器按钮。朗读使用 DeepSeek 云端语音合成，按提交的字符向 DeepSeek 账号或 API Key 计费。
 
 ## 目录
 

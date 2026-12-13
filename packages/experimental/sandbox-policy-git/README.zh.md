@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-让在链接 Git 工作树中工作的 Session 能在 `workspace-write` 下运行写入仓库数据的 Git 命令，例如 `git add` 和 `git commit`。本插件把工作树与仓库共享的 Git 目录注册为该 Session 的额外可写目录，并在 Session 到别处工作时移除注册。[工作树服务](../worktree/README.zh.md)会挂载它。
+让在链接 Git 工作树中工作的 Session 能在 `workspace-write` 下运行写入仓库数据的 Git 命令，例如 `git add` 和 `git commit`。本插件把工作树与仓库共享的 Git 目录注册为该 Session 的额外可写目录，并在 Session 到别处工作时移除注册。工作树服务会挂载它。
 
 ## 目录
 
@@ -92,7 +92,7 @@ Session 目录中的文件可由该 Session 写入，因此仅凭其中的 `.git
 
 - [沙箱策略](../../sandbox/sandbox-policy/README.zh.md)——注册规则与模型可见的策略文本。
 - [工作目录](../../session/working-directory/README.zh.md)——Host 移动与 `working-directory/access` 流水线。
-- [工作树服务](../worktree/README.zh.md)——把 Session 移入和移出工作树的操作。
+- 工作树服务——把 Session 移入和移出工作树的操作。
 - [授权决策](../../../.agents/notes/implemented/architecture/2026-11-18-linked-worktree-git-directory-grant.zh.md)——为什么授权整个 Git 目录，以及为什么采用这些校验。
 
 -----

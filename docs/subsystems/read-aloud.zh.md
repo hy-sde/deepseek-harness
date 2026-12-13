@@ -2,7 +2,7 @@
 
 [English](read-aloud.md) | 中文
 
-实验性朗读把一条已完成的助手回复读出来。它包含三个角色：[服务定义](../../packages/experimental/text-to-speech/README.zh.md)把文本路由到具名的合成 Provider，[DeepSeek Provider](../../packages/experimental/text-to-speech-deepseek/README.zh.md)调用云端接口，[Remote 消费者](../../packages/experimental/read-aloud/README.zh.md)为浏览器规划并合成回复。[可选 Bundle](../../packages/experimental/read-aloud-bundle/README.zh.md)把它们与[消息按钮](../../packages/experimental/client-ui-read-aloud/README.zh.md)组合起来。
+实验性朗读把一条已完成的助手回复读出来。它包含三个角色：[服务定义](../../packages/experimental/text-to-speech/README.zh.md)把文本路由到具名的合成 Provider，DeepSeek Provider调用云端接口，[Remote 消费者](../../packages/experimental/read-aloud/README.zh.md)为浏览器规划并合成回复。[可选 Bundle](../../packages/experimental/read-aloud-bundle/README.zh.md)把它们与消息按钮组合起来。
 
 ## 合成 Provider
 

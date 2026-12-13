@@ -96,9 +96,9 @@ The Host face appends `{ kind: 'global', name: DIRECTORY_PICKER_BACKEND_KEY, val
 | [`src/resolve.ts`](src/resolve.ts) | `resolveDirectoryPickerBackend` — the pure boot-time decision |
 | [`src/probe.ts`](src/probe.ts) | Host probes: `hasLinuxChooserBinary`, `canExecute` |
 | [`src/types.ts`](src/types.ts) | `DirectoryPickerKind`, shared by both faces |
-| [`src/client/index.ts`](src/client/index.ts) | Browser plugin entry: reads the advertisement, selects the provider, registers the unified Factory and occupants |
-| [`src/client/flow.tsx`](src/client/flow.tsx) | `directory.browser` definition: the renderless router forwarding to the selected provider |
-| [`src/client/outlet.tsx`](src/client/outlet.tsx) | Ordinary occupant registered into each directory-flow hole |
+| `src/client/index.ts` | Browser plugin entry: reads the advertisement, selects the provider, registers the unified Factory and occupants |
+| `src/client/flow.tsx` | `directory.browser` definition: the renderless router forwarding to the selected provider |
+| `src/client/outlet.tsx` | Ordinary occupant registered into each directory-flow hole |
 
 </details>
 

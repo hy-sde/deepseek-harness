@@ -8,7 +8,6 @@ Source: [`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index
 
 ## `ToolDefinition` — a registered tool
 
-A `ToolSchema` (the model-facing fields) plus a mandatory canonical output declaration, the `execute` function, host-only scheduler metadata, an optional final-content callback, and optional UI presenters. The registry holds these; the loop dispatches calls through them. The registry's `schemas()` builds the model-facing `ToolSchema[]` by an explicit allowlist — `output`/`execute`/`finalizeContent`/`timeoutMs`/`isConcurrencySafe`/`presentCall`/`presentResult` must never leak into a model request.
 A `ToolSchema` (the model-facing fields) plus a mandatory canonical output declaration, the `execute` function, host-only scheduler metadata, an optional final-content callback, and optional UI presenters. The registry holds these; the loop dispatches calls through them. `projectToolSchema()` builds each model-facing `ToolSchema` by an explicit allowlist — `output`/`execute`/`projectContent`/`finalizeContent`/`timeoutMs`/`guidance`/`isConcurrencySafe`/`presentCall`/`presentResult` must never leak into a model request.
 
 ```ts type-equiv
@@ -794,7 +793,7 @@ Serves the New Session execution-environment option. The environments and the Se
 
 Types: [Session](session.md)
 
-Source: [`packages/experimental/client-ui-environment/src/index.ts`](../../packages/experimental/client-ui-environment/src/index.ts)
+Source: `packages/experimental/client-ui-environment/src/index.ts`
 
 <a id="ctxtoolenvironments--toolenvironmentservice"></a>
 

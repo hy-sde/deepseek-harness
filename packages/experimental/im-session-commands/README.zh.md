@@ -48,7 +48,7 @@ kind: "package-reference"
 | `locale` | `'zh'` | 命令回复语言（`'zh'` 或 `'en'`） |
 | `retentionMs` | 7 天 | 已记录命令回执的最短保留时间 |
 
-完整字段定义见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-im-session-commands)。
+完整字段定义见生成的[配置目录](../../../docs/config-catalog.zh.md)。
 
 ### 支持的命令
 

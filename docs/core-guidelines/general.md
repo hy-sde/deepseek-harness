@@ -224,7 +224,7 @@ export class ToolCalls {
 
 - A value computed from the fields of one object: a method or getter of that object.
 - A value computed from several objects or from plain data: a free function that takes them as parameters ([C++ Core Guidelines C.4](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rc-member)).
-- A value that a React component renders: compute it during render, not in state or an effect. `useMemo` with complete dependencies is a cache under Exception. For a value that a parent renders, see [client components](../defensive-patterns/client-components.md#effects-never-push-render-derived-data-to-a-parent).
+- A value that a React component renders: compute it during render, not in state or an effect. `useMemo` with complete dependencies is a cache under Exception. For a value that a parent renders, see [client components](../defensive-patterns/client-components.md).
 - A computation that is too slow to repeat on every read: a cache that meets the conditions in Exception.
 
 ### Exception

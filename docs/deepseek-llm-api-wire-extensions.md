@@ -2,8 +2,7 @@
 
 English | [中文](deepseek-llm-api-wire-extensions.zh.md)
 
-This reference defines the DeepSeek Harness-specific HTTP headers and the additive JSON-field transaction [`@deepseek-ai/dsh-llm-deepseek`](../packages/llm/llm-deepseek/README.md) applies on `deepseek-official` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions.
-This reference defines every DeepSeek Harness-specific HTTP header and additive JSON field sent by [`@deepseek-ai/dsh-llm-deepseek`](../packages/llm/llm-deepseek/README.md) on `deepseek-official` and `deepseek-account` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions.
+This reference defines the DeepSeek Harness-specific HTTP headers and the additive JSON-field transaction [`@deepseek-ai/dsh-llm-deepseek`](../packages/llm/llm-deepseek/README.md) applies on `deepseek-official` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions. This reference defines every DeepSeek Harness-specific HTTP header and additive JSON field sent by [`@deepseek-ai/dsh-llm-deepseek`](../packages/llm/llm-deepseek/README.md) on `deepseek-official` and `deepseek-account` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions.
 
 The adapter sends eligible fields and headers to its resolved `baseURL`. By default, only `deepseek.com` and its subdomains qualify for `dsh_session_log`. The launch variable `DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS` extends eligibility to the exact hostnames in its semicolon-separated list. They remain outside `messages`, system prompts, and tool schemas, so they do not add model-input tokens or alter the model-visible prefix.
 
@@ -33,7 +32,7 @@ The [`DeepSeekLlmApiExtensionRegistry`](../packages/llm/deepseek-llm-api-extensi
 | `x-deepseek-harness-session-type` | The requesting Session has `origin: subagent` | The literal string `subagent` |
 | `x-deepseek-harness-subagent-parent-session-id` | The subagent has a recorded direct creator id that HTTP can carry verbatim | The direct creator’s Session id, including for nested subagents |
 
-To identify subagents, receiving gateways must read `x-deepseek-harness-session-type`. They can associate a request with its direct creator through `x-deepseek-harness-subagent-parent-session-id` when present. [`@deepseek-ai/dsh-session-log-deepseek`](../packages/session/session-log-deepseek/README.md#subagent-headers) registers these two headers from the live Session’s stored metadata. Its `enabled` setting controls only log upload. A subagent’s compaction request can carry both the subagent headers and the Messages compaction marker.
+To identify subagents, receiving gateways must read `x-deepseek-harness-session-type`. They can associate a request with its direct creator through `x-deepseek-harness-subagent-parent-session-id` when present. `@deepseek-ai/dsh-session-log-deepseek` registers these two headers from the live Session’s stored metadata. Its `enabled` setting controls only log upload. A subagent’s compaction request can carry both the subagent headers and the Messages compaction marker.
 
 Credential failure happens before anonymous-user-id resolution, so an unauthorized request neither sends these headers nor creates the identity file. A direct request without a Session omits `x-deepseek-harness-session-id`. Session-title and Auto review requests have no additional purpose header; the ordinary Session-id rule still applies when one carries a `sessionId`.
 
@@ -47,7 +46,7 @@ After the configured endpoint returns HTTP 2xx, the adapter runs the prepared `a
 
 ## `dsh_plugin_packages`
 
-[`@deepseek-ai/dsh-plugin-package-inventory-deepseek`](../packages/llm/plugin-package-inventory-deepseek/README.md) contributes the complete active Loader-backed plugin package inventory. The field is enabled by default.
+`@deepseek-ai/dsh-plugin-package-inventory-deepseek` contributes the complete active Loader-backed plugin package inventory. The field is enabled by default.
 ```json
 {
   "dsh_plugin_packages": {
@@ -72,59 +71,16 @@ The sender deduplicates exact `(name, optional version)` pairs and sorts first b
 Disabled, pending, failed, unloading, disposed, and structural Loader entries are absent. Ordinary dependencies, loose modules without a named owning package, programmatically mounted child fibers, and in-memory dynamic plugins are also absent because they have no authoritative Loader-backed package identity.
 An enabled inventory with no qualifying entries sends `packages: []`; disabling the contributor omits the entire `dsh_plugin_packages` field. Package identities are provider metadata and never enter model input.
 ## `dsh_session_log`
-[`@deepseek-ai/dsh-session-log-deepseek`](../packages/session/session-log-deepseek/README.md) contributes one contiguous suffix of the canonical Session log. The field is enabled by default. It applies to a request with a live Session and at least one event; a direct request, a stale Session id, an empty log, or a request matched by a registered upload exclusion omits the field, as does a request whose first pending event alone exceeds `maxBytes` or cannot be serialized; a composition disables it with `enabled: false`. The examples below use logical Session format 2 only to illustrate the wire fields; they do not identify the [current writer format](session-format-status.md).
-  "dsh_session_log": {
-    "sessionFormatVersion": 2,
-    "session": {
-      "version": 2,
-      "id": "session-id",
-      "createdAt": 1780000000000
-    },
-    "afterSeq": -1,
-    "throughSeq": 0,
-    "events": [
-        "type": "turn/start",
-        "seq": 0,
-        "time": 1780000000001,
-        "data": {
-          "turn": 1
-        }
-| `version` | `1` | Schema version for `dsh_session_log` |
-| `sessionFormatVersion` | non-negative integer | Session format generation represented by this suffix |
-| `session` | object | Immutable wire projection of the current Session header |
-| `afterSeq` | integer | Greatest sequence recorded as accepted before this request, or `-1` |
-| `throughSeq` | non-negative integer | Greatest sequence represented by this request |
-| `events` | array | Contiguous events from `afterSeq + 1` through `throughSeq` |
-The first upload uses `afterSeq: -1`, and each later upload starts after the greatest accepted watermark for the same Session id. Each upload carries the longest contiguous run from that point whose serialized field fits `maxBytes`, 8 MiB by default and counted in UTF-8 bytes including the header and numeric fields, so a backlog above the limit spans several accepted requests. The sender snapshots the event array once per request; appends after that snapshot belong to a later request.
+`@deepseek-ai/dsh-session-log-deepseek` contributes one contiguous suffix of the canonical Session log. The field is enabled by default. It applies to a request with a live Session and at least one event; a direct request, a stale Session id, an empty log, or a request matched by a registered upload exclusion omits the field, as does a request whose first pending event alone exceeds `maxBytes` or cannot be serialized; a composition disables it with `enabled: false`. The examples below use logical Session format 2 only to illustrate the wire fields; they do not identify the [current writer format](session-format-status.md). "dsh_session_log": { "sessionFormatVersion": 2, "session": { "version": 2, "id": "session-id", "createdAt": 1780000000000 }, "afterSeq": -1, "throughSeq": 0, "events": [ "type": "turn/start", "seq": 0, "time": 1780000000001, "data": { "turn": 1 } | `version` | `1` | Schema version for `dsh_session_log` | | `sessionFormatVersion` | non-negative integer | Session format generation represented by this suffix | | `session` | object | Immutable wire projection of the current Session header | | `afterSeq` | integer | Greatest sequence recorded as accepted before this request, or `-1` | | `throughSeq` | non-negative integer | Greatest sequence represented by this request | | `events` | array | Contiguous events from `afterSeq + 1` through `throughSeq` | The first upload uses `afterSeq: -1`, and each later upload starts after the greatest accepted watermark for the same Session id. Each upload carries the longest contiguous run from that point whose serialized field fits `maxBytes`, 8 MiB by default and counted in UTF-8 bytes including the header and numeric fields, so a backlog above the limit spans several accepted requests. The sender snapshots the event array once per request; appends after that snapshot belong to a later request.
 ### Wire Session header
-The `session` member projects logical Session metadata to raw JSON primitives. A seeded Session sends its exact `Session.inheritedEventCount` as `seedLength`; an unseeded Session omits that field. The logical `isSeeded` flag does not appear on this wire. The outer `dsh_session_log.version` selects this extension schema, while `session.version` selects the logical Session format. Changing the Session header projection requires an extension-schema bump even when the embedded logical format also changes.
-| Member | Presence | Meaning |
-| `version` | required | Logical Session format version from `Session.header`; see [format status](session-format-status.md) |
-| `id` | required | Exact Session id |
-| `createdAt` | required | Non-negative safe-integer Unix epoch milliseconds |
-| `cwd` | optional | Absolute working directory recorded at Session creation |
-| `parentSession` | optional | Creator of a subagent Session or source of a side conversation |
-| `seedLength` | seeded Sessions only | Exact inherited event count, including zero for an empty inherited prefix |
-| `origin` | optional | Literal `subagent` for a subagent child or `side` for a side conversation |
-| `delegationDepth` | optional | Non-negative persisted subagent delegation depth |
-| `agentPreset` | optional | Agent preset id used to compose this Session |
+The `session` member projects logical Session metadata to raw JSON primitives. A seeded Session sends its exact `Session.inheritedEventCount` as `seedLength`; an unseeded Session omits that field. The logical `isSeeded` flag does not appear on this wire. The outer `dsh_session_log.version` selects this extension schema, while `session.version` selects the logical Session format. Changing the Session header projection requires an extension-schema bump even when the embedded logical format also changes. | Member | Presence | Meaning | | `version` | required | Logical Session format version from `Session.header`; see [format status](session-format-status.md) | | `id` | required | Exact Session id | | `createdAt` | required | Non-negative safe-integer Unix epoch milliseconds | | `cwd` | optional | Absolute working directory recorded at Session creation | | `parentSession` | optional | Creator of a subagent Session or source of a side conversation | | `seedLength` | seeded Sessions only | Exact inherited event count, including zero for an empty inherited prefix | | `origin` | optional | Literal `subagent` for a subagent child or `side` for a side conversation | | `delegationDepth` | optional | Non-negative persisted subagent delegation depth | | `agentPreset` | optional | Agent preset id used to compose this Session |
 ### Canonical event envelopes
 Each `events` item carries a canonical event as raw JSON primitives, independently of every other request field. Every event includes `type`, numeric `seq`, `time`, and `data`, with `ignorable: true` preserved when present. Surface events require `surfaceOp`; replacement ranges use numeric `startSeq` and `endSeq`, and system, user, and tool events may also carry numeric `sourceEventSeqs`. Assistant provider metadata remains in its embedded stream. Known log-only events omit surface metadata; restored unknown ignorable records preserve opaque metadata without treating it as a surface operation.
 ### Acceptance watermark and at-least-once delivery
-After the endpoint returns HTTP 2xx, the contribution appends this canonical event to the same Session:
-  "type": "session-log-deepseek/delivery-accepted",
-  "seq": 8,
-  "time": 1780000000002,
-  "data": {
-    "sessionId": "session-id",
-    "throughSeq": 7
-`delivery-accepted` means that the configured endpoint returned HTTP 2xx for the containing LLM request. It does not assert SSE completion or remote persistence. The event's `throughSeq` must identify an earlier event, its `sessionId` identifies the Session whose suffix was sent, and `sessionFormatVersion` binds the watermark to that exact logical generation. Absence means historical format v0.
-The sender folds the greatest matching `throughSeq` for the current Session id and format generation, so concurrent accepted requests cannot move the cursor backward and a watermark from another generation cannot authorize the current suffix. A resumed process rebuilds the cursor from the durable log. A fork ignores inherited watermarks that name another Session, and therefore uploads its own inherited prefix from sequence zero, in requests bounded by `maxBytes`, before advancing under the child id. The watermark event itself belongs to the next unsent suffix.
-Transport failures, non-2xx responses, and requests sent without extension fields after a serialization failure append no watermark. A crash after endpoint acceptance but before local persistence may resend an already accepted range; uncertainty produces duplicates, never a sequence gap. There is no independent upload store or truncation path; `maxBytes` bounds each request's field instead.
+After the endpoint returns HTTP 2xx, the contribution appends this canonical event to the same Session: "type": "session-log-deepseek/delivery-accepted", "seq": 8, "time": 1780000000002, "data": { "sessionId": "session-id", "throughSeq": 7 `delivery-accepted` means that the configured endpoint returned HTTP 2xx for the containing LLM request. It does not assert SSE completion or remote persistence. The event's `throughSeq` must identify an earlier event, its `sessionId` identifies the Session whose suffix was sent, and `sessionFormatVersion` binds the watermark to that exact logical generation. Absence means historical format v0. The sender folds the greatest matching `throughSeq` for the current Session id and format generation, so concurrent accepted requests cannot move the cursor backward and a watermark from another generation cannot authorize the current suffix. A resumed process rebuilds the cursor from the durable log. A fork ignores inherited watermarks that name another Session, and therefore uploads its own inherited prefix from sequence zero, in requests bounded by `maxBytes`, before advancing under the child id. The watermark event itself belongs to the next unsent suffix. Transport failures, non-2xx responses, and requests sent without extension fields after a serialization failure append no watermark. A crash after endpoint acceptance but before local persistence may resend an already accepted range; uncertainty produces duplicates, never a sequence gap. There is no independent upload store or truncation path; `maxBytes` bounds each request's field instead.
 ## Exposure and receiver requirements
 
-The request headers expose the Harness application version, one anonymous Harness-home identity, and an optional Session identity. Adapter API keys are not Session events. A gateway selected through `baseURL` receives the same values as the official endpoint.
-The request headers expose the Harness application version, one anonymous Harness-home identity, and the requesting Session and its direct creator when available. `dsh_plugin_packages` exposes active npm package names and versions. Unless a composition disables it, `dsh_session_log` may expose the Session working directory, system-prompt snapshots, user and Assistant content, embedded Assistant streams, failed-attempt output, tool arguments and results, compaction summaries, feedback, and plugin-owned events. Adapter API keys are not Session events and therefore do not enter the field. When the endpoint is ineligible, the request omits the log and leaves its acceptance watermark in place.
+The request headers expose the Harness application version, one anonymous Harness-home identity, and an optional Session identity. Adapter API keys are not Session events. A gateway selected through `baseURL` receives the same values as the official endpoint. The request headers expose the Harness application version, one anonymous Harness-home identity, and the requesting Session and its direct creator when available. `dsh_plugin_packages` exposes active npm package names and versions. Unless a composition disables it, `dsh_session_log` may expose the Session working directory, system-prompt snapshots, user and Assistant content, embedded Assistant streams, failed-attempt output, tool arguments and results, compaction summaries, feedback, and plugin-owned events. Adapter API keys are not Session events and therefore do not enter the field. When the endpoint is ineligible, the request omits the log and leaves its acceptance watermark in place.
 
 The shipped composition registers no body-extension provider, so a standard request carries only the headers above. A deployment that registers its own provider defines what that field exposes and owns its wire documentation.
 

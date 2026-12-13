@@ -296,7 +296,7 @@ Execute a TypeScript program against the available tools. Takes two required arg
 }
 ```
 
-Source: [`packages/core/tool-executor-ptc/src/ptc.ts`](../packages/core/tool-executor-ptc/src/ptc.ts)
+Source: `packages/core/tool-executor-ptc/src/ptc.ts`
 
 The PTC executor exposes only run_code to the model and declares other visible capabilities in a generated TypeScript SDK. Program bindings enter the shared guarded tool pipeline in submission order; concurrency-safe bodies overlap up to maxParallelSubCalls, and nested results remain linked to the outer program. The resolved timeout and maxSubCallsPerMinute set the total call allowance; exceeding it terminates the program.
 
@@ -414,7 +414,7 @@ Convert a document to another format. Return a temporary file to copy to its des
 }
 ```
 
-Source: [`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+Source: `index.ts`
 
 ### `office_recalculate`
 
@@ -444,7 +444,7 @@ Recalculate spreadsheet formulas. Return a temporary workbook to copy to its des
 }
 ```
 
-Source: [`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+Source: `index.ts`
 
 ### `office_render`
 
@@ -484,7 +484,7 @@ Render document pages, slides, or worksheet areas as images you can view.
 }
 ```
 
-Source: [`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+Source: `index.ts`
 
 Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service's unavailable error when LibreOffice Kit is not installed.
 

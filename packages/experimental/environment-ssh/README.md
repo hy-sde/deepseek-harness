@@ -54,7 +54,7 @@ Install `ssh` and `ssh-keygen` locally. The destination needs an SSH server, a P
 | `downloadStallTimeoutMs` | 5000 | Time one ripgrep tarball download may go without receiving bytes |
 | `ripgrepInstallTimeoutMs` | 20000 | Time the whole ripgrep installation may take, below the registry's `connectTimeoutMs` |
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-environment-ssh) owns the exhaustive field reference. Set a distinct handle when separate registrations would otherwise collide. Display names never select an environment.
+The [configuration catalog](../../../docs/config-catalog.md) owns the exhaustive field reference. Set a distinct handle when separate registrations would otherwise collide. Display names never select an environment.
 
 ### Host keys
 
@@ -113,7 +113,7 @@ The provider contributes metadata and a transport; it implements no function-exe
 - [Environment registry](../environment/README.md) — execution and lifecycle semantics.
 - [SSH configuration provider](../environment-ssh-config/README.md) — multiple aliases using this provider.
 - [Local provider](../environment-local/README.md) — managed local execution.
-- [SSH provider family](../../ssh/README.md) — Session-wide filesystem and subprocess services.
+- SSH provider family — Session-wide filesystem and subprocess services.
 
 -----
 

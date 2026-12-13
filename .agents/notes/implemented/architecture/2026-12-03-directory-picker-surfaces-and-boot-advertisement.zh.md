@@ -43,7 +43,7 @@ const advertisement = { kind: 'global', name: '__DSH_DIRECTORY_PICKER_BACKEND__'
 
 ### 浏览器半部在激活时选择，并通过一个统一 Factory 填坑
 
-`packages/host/directory-picker-auto/src/client/index.ts` 在 `slots` 与 `remoteAccess` 就绪后激活。它同步读取通告全局量，把 `browse → directory.browser.web`、`native → directory.browser.native`，并把全局量缺席或未知 kind 视为"没有可用交互"：什么都不注册，三个 slot 保持为空，工作区界面因此不显示添加入口。
+`index.ts` 在 `slots` 与 `remoteAccess` 就绪后激活。它同步读取通告全局量，把 `browse → directory.browser.web`、`native → directory.browser.native`，并把全局量缺席或未知 kind 视为"没有可用交互"：什么都不注册，三个 slot 保持为空，工作区界面因此不显示添加入口。
 
 当 kind 有映射时，浏览器半部在自己的 fiber 上安装两类 effect。browse 与它的 provider 定义一直以来的做法相同，无条件安装。native 只在 `ctx.remoteAccess.whenAccess('directoryPicker/pick', …)` 允许当前 Peer 使用拾取时（owner 恒为允许）安装，与它的 provider 定义遵循同一闸门：
 

@@ -81,7 +81,7 @@ The [logger bridge](src/logger.ts) accepts structured records and defaults to th
 
 - [Storage domains](../../storage/storage-domain/README.md) — persistent typed data.
 - [Application boot](../app-boot/README.md) — profile patches.
-- [Desktop](../../../apps/desktop/README.md) — private composition.
+- Desktop — private composition.
 
 <a id="model-experience"></a>
 ## Model Experience

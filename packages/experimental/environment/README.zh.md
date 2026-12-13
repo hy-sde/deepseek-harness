@@ -49,7 +49,7 @@ kind: "package-reference"
 | `killGraceMs` | 2000 | 对剩余执行进程组发送 SIGTERM 后，等待发送 SIGKILL 的时间 |
 | `connectTimeoutMs` | 30000 | 连接和握手的时限，不计人工信任确认耗时 |
 
-两个字节上限均不得小于 1024，且 `maxFrameBytes` 不得大于 `maxMessageBytes`。完整字段参考见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-environment)。
+两个字节上限均不得小于 1024，且 `maxFrameBytes` 不得大于 `maxMessageBytes`。完整字段参考见生成的[配置目录](../../../docs/config-catalog.zh.md)。
 
 ### 注册表与执行
 
@@ -168,7 +168,7 @@ export function apply(ctx: Context): void {
 - [SSH 提供方](../environment-ssh/README.zh.md) — 单个配置的目标机器。
 - [SSH 配置提供方](../environment-ssh-config/README.zh.md) — 具体的 OpenSSH 别名。
 - [本地提供方](../environment-local/README.zh.md) — 受管理的本地执行进程。
-- [SSH 文件系统与进程提供方](../../ssh/README.zh.md) — 替换整个 Session 的执行提供方。
+- SSH 文件系统与进程提供方 — 替换整个 Session 的执行提供方。
 
 -----
 

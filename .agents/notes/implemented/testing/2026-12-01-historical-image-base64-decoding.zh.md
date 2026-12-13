@@ -14,7 +14,7 @@ Status: implemented
 
 ### 性能门禁
 
-[benchmarks/historical-image](../../../../benchmarks/historical-image/README.zh.md) 在必需的基准测试流水线中运行。
+benchmarks/historical-image 在必需的基准测试流水线中运行。
 
 | 项 | 内容 |
 |---|---|

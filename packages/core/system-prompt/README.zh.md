@@ -188,7 +188,7 @@ You are an AI agent powered by DeepSeek Harness.
 
 #### 模型看到什么
 
-对于已交付工具，模型会收到 Agent 的根注册表为该步骤声明的条目：在原生根注册表下，是[生成工具 schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-registry-ptc)中对每个 agent 可见的子集，在应用限制并加入提供方按 Agent 添加的工具后，按配置或字典序排列；在 [PTC 根注册表](../tool-registry-ptc/README.zh.md)下，只有 `run_code`。扩展可以通过同一注册表贡献其他定义。段与 schema 提供方是独立的组装输入。工具的 `guidance` 段具有该工具的作用域和生命周期，并且只有当该 Agent 可以调用该工具时才渲染，因此限制会同时移除 schema 和该段。
+对于已交付工具，模型会收到 Agent 的根注册表为该步骤声明的条目：在原生根注册表下，是[生成工具 schema](../../../docs/tool-catalog.zh.md#tool-package-map)中对每个 agent 可见的子集，在应用限制并加入提供方按 Agent 添加的工具后，按配置或字典序排列；在 [PTC 根注册表](../tool-registry-ptc/README.zh.md)下，只有 `run_code`。扩展可以通过同一注册表贡献其他定义。段与 schema 提供方是独立的组装输入。工具的 `guidance` 段具有该工具的作用域和生命周期，并且只有当该 Agent 可以调用该工具时才渲染，因此限制会同时移除 schema 和该段。
 
 #### Token 影响
 

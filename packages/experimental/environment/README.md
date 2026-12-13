@@ -49,7 +49,7 @@ The dependency-free `lib/daemon.js` bundle is exported as `./daemon.js` and requ
 | `killGraceMs` | 2000 | Time between SIGTERM and SIGKILL for remaining execution-process groups |
 | `connectTimeoutMs` | 30000 | Connection and handshake deadline, excluding human trust confirmation |
 
-Both byte limits are at least 1024, and `maxFrameBytes` is at most `maxMessageBytes`. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-environment) owns the exhaustive field reference.
+Both byte limits are at least 1024, and `maxFrameBytes` is at most `maxMessageBytes`. The generated [configuration catalog](../../../docs/config-catalog.md) owns the exhaustive field reference.
 
 ### Registry and execution
 
@@ -168,7 +168,7 @@ Requests have per-peer identifiers and cancellation accounting. A request cancel
 - [SSH provider](../environment-ssh/README.md) — one configured destination.
 - [SSH config provider](../environment-ssh-config/README.md) — concrete OpenSSH aliases.
 - [Local provider](../environment-local/README.md) — a managed local execution process.
-- [SSH filesystem/process providers](../../ssh/README.md) — Session-wide execution-provider replacement.
+- SSH filesystem/process providers — Session-wide execution-provider replacement.
 
 -----
 

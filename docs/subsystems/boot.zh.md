@@ -79,11 +79,15 @@ view(session: Session): ActionCardView
  * @returns acceptance of background work, the decision in effect, or a refusal.
 @Remote act(agent: Agent, cardId: ActionCardId, verb: string, payload?: Record<string, JsonValue>): Promise<ActionCardResult>
 ```
+
 Types: [Agent](core.zh.md) · [Session](session.zh.md) · [SkillCandidate](skills.zh.md) · [SkillProvider](skills.zh.md) · [SkillProviderControl](skills.zh.md)
-Source: [`packages/interaction/action-cards/src/index.ts`](../../packages/interaction/action-cards/src/index.ts)
+
+Source: `packages/interaction/action-cards/src/index.ts`
+
 <a id="ctxcliaccounts--cliaccounts"></a>
 ### `ctx.cliAccounts` — `CliAccounts`
 Holds what CLI app plugins register: for each plugin, the CLI path the model reads in runtime context, the account operations that run one at a time, and the account the Plugins page shows.
+```ts cordis-catalog
  * Register the calling plugin's CLI and account: add the CLI's absolute path to required runtime context, run the
  * plugin's account operations one at a time, and show the account on the Plugins page while `connectorAccounts` is
  * loaded. With a `prepare` step, the path stays out of runtime context while the step reports that something is
@@ -94,7 +98,9 @@ Holds what CLI app plugins register: for each plugin, the CLI path the model rea
  * @returns the handle for the plugin's own reads and updates of the account.
  * @throws when the runtime-context name `<name>:cli` is already registered.
 register<Account, Kind extends string, Phase extends string, Command extends string, Key extends string>( registration: CliAccountRegistration<Account, Kind, Phase, Command, Key>, ): CliAccountHandle<Account, Kind, Phase, Command>
-Source: [`packages/connector/cli-account/src/index.ts`](../../packages/connector/cli-account/src/index.ts)
+
+Source: `packages/connector/cli-account/src/index.ts`
+
 <a id="ctxconfigeditor--configeditor"></a>
 
 ### `ctx.configEditor` — `ConfigEditor`
@@ -103,6 +109,7 @@ Persist complete raw configs and profile rows, and apply them through the normal
 
 ```ts cordis-catalog
 /** Addressable profile rows; nested Includes have independent configuration ownership.
+```ts cordis-catalog
  * @returns Active entries with unique profile patch ids.
  */
 entries(): Entry[]
@@ -260,7 +267,7 @@ Streams and changes the MCP server rows of the profile's composition for the Con
 @Remote setServerEnabled(id: string, enabled: boolean, revision: string): Promise<void>
 ```
 
-Source: [`packages/experimental/client-ui-connectors/src/index.ts`](../../packages/experimental/client-ui-connectors/src/index.ts)
+Source: `packages/experimental/client-ui-connectors/src/index.ts`
 
 <a id="ctxheadlessstartup--headlessstartupvalues"></a>
 
@@ -427,10 +434,13 @@ Manage profile files and apply their declared reload lifecycle.
  * @returns Removal diagnostics and the remaining profile state.
 @Remote removeBundle(name: string): Promise<ChangeResult>
 ```
-Source: [`packages/boot/plugin-manager/src/index.ts`](../../packages/boot/plugin-manager/src/index.ts)
+
+Source: `packages/boot/plugin-manager/src/index.ts`
+
 <a id="ctxpluginmarket--pluginmarket"></a>
 ### `ctx.pluginMarket` — `PluginMarket`
 Fetches, validates, and caches configured market indexes; annotates entries with the profile's installation facts.
+```ts cordis-catalog
  * List the configured index sources without fetching them.
  * @returns every source in order, with the title of its last successful read and, when the last read failed, its error.
 @Remote listIndexes(): MarketIndexSummary[]
@@ -471,7 +481,9 @@ async entry(url: string, name: string): Promise<MarketListingEntry | undefined>
  * @throws {RemoteError} the failures of `search`, `plugin-market/unknown-plugin` for an unlisted plugin or version,
  *   `plugin-market/invalid-query`, or `plugin-market/detail-unavailable`.
 @Remote async readEntryDetail( url: string, name: string, version: string, language: string, options?: { refresh?: boolean; npmFileSources?: NpmFileSource[] }, ): Promise<PluginDetail>
-Source: [`packages/boot/plugin-market/src/index.ts`](../../packages/boot/plugin-market/src/index.ts)
+
+Source: `packages/boot/plugin-market/src/index.ts`
+
 <a id="ctxpluginrecommendations--pluginrecommendations"></a>
 ### `ctx.pluginRecommendations` — `PluginRecommendations`
 Catalog lookups for card text and the enabling and connector installation behind the `enable_official_plugin` card.
@@ -482,8 +494,11 @@ Catalog lookups for card text and the enabling and connector installation behind
  * `installable` with the connector catalog's title and description, in every shipped language, of an official
  * connector the profile does not hold, or a refusal when the card names no available official plugin.
 @Remote async describe(agent: Agent, cardId: ActionCardId): Promise<RecommendationDetails>
-Types: [Agent](core.zh.md)
-Source: [`packages/extensions/plugin-recommendations/src/index.ts`](../../packages/extensions/plugin-recommendations/src/index.ts)
+
+Types: [Agent](core.md)
+
+Source: `packages/extensions/plugin-recommendations/src/index.ts`
+
 <a id="ctxpluginregistryprobe--pluginregistryprobe"></a>
 ### `ctx.pluginRegistryProbe` — `PluginRegistryProbe`
 Compares public registry responses on the Host; the Client owns the initial selection.
@@ -492,7 +507,9 @@ Compares public registry responses on the Host; the Client owns the initial sele
  * @returns the first registry with a successful response, or null when disabled or neither responds successfully; results are cached.
  * @throws rejects when the service has been unloaded.
 @Remote async fastest(): Promise<string | null>
-Source: [`packages/client/ui-plugin-manager/src/index.ts`](../../packages/client/ui-plugin-manager/src/index.ts)
+
+Source: `packages/client/ui-plugin-manager/src/index.ts`
+
 <a id="ctxprofilecontext--profilecontext"></a>
 
 ### `ctx.profileContext` — `ProfileContext`
@@ -509,6 +526,7 @@ Background retrieval backed by a versioned storage domain.
 
 ```ts cordis-catalog
 /**
+```ts cordis-catalog
  * Read without I/O. Later reads may return different values; existing snapshots remain immutable.
  * @see [Reading and subscribing](https://github.com/deepseek-ai/deepseek-harness/blob/HEAD/packages/boot/remote-config/README.md#reading-and-subscribing)
  * @returns Current immutable snapshot. For cached settings, the fetch time comes from the saved record.
@@ -582,4 +600,5 @@ Module replacements have finished loading.
 ```
 
 Source: [`packages/boot/hmr/src/index.ts`](../../packages/boot/hmr/src/index.ts)
+
 <!-- END GENERATED cordis-surface -->

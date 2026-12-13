@@ -359,7 +359,7 @@ Serves the IM bots page from `ctx.imConnector`.
 @Remote({ mode: 'stream' }) async* provision(request: ImProvisionStart, signal: AbortSignal): AsyncIterable<ImProvisionFrame>
 ```
 
-Source: [`packages/experimental/client-ui-im-connector/src/index.ts`](../../packages/experimental/client-ui-im-connector/src/index.ts)
+Source: `packages/experimental/client-ui-im-connector/src/index.ts`
 
 <a id="im-events"></a>
 

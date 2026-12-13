@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-插入环境注册表、至少一个环境提供方和本插件。[环境 bundle](../client-ui-environment/README.zh.md) 会插入这三者：它为用户 SSH 配置中的每个具体 `Host` 别名提供一个执行环境，并提供一个选择主机的新建会话选项，同时让 `allowHostSwitch` 保持关闭。插件用 `ctx.tools.setEnvironments()` 选择其作用域的环境注册表，该注册表提供该作用域或其子作用域（例如 preset）所选的任何根的条目；它的行可以位于作用域中的任意位置。根插件可以稍后加载或独立重新加载：没有加载根时，作用域的工具调用以 `TOOL_REGISTRY_UNAVAILABLE` 失败；根加载后，其工具在所选主机上运行。下面的 overlay 通过 `--patch` 传入，为基础 bundle 添加一台 SSH 主机：
+插入环境注册表、至少一个环境提供方和本插件。环境 bundle 会插入这三者：它为用户 SSH 配置中的每个具体 `Host` 别名提供一个执行环境，并提供一个选择主机的新建会话选项，同时让 `allowHostSwitch` 保持关闭。插件用 `ctx.tools.setEnvironments()` 选择其作用域的环境注册表，该注册表提供该作用域或其子作用域（例如 preset）所选的任何根的条目；它的行可以位于作用域中的任意位置。根插件可以稍后加载或独立重新加载：没有加载根时，作用域的工具调用以 `TOOL_REGISTRY_UNAVAILABLE` 失败；根加载后，其工具在所选主机上运行。下面的 overlay 通过 `--patch` 传入，为基础 bundle 添加一台 SSH 主机：
 
 ```yaml
 - insert:
@@ -51,7 +51,7 @@ kind: "package-reference"
 | `localAlias` | `local` | dsh 所在机器的主机名 |
 | `allowHostSwitch` | `false` | 向模型提供 `change_host`，让它自行切换主机 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-environment)是完整的字段参考。仅在启用 `allowHostSwitch` 时提供的 `change_host` 接受已注册的环境标识或 `localAlias`。可选的 `cwd` 选择该主机上解析相对路径的目录；相对的 `cwd` 基于该主机上次的目录解析。省略 `cwd` 时，重新选择本 Session 在该主机上次使用的目录，否则使用守护进程的工作目录。每次调用都针对一台主机和一个目录：`switch` 风格下是所选的主机和目录；`parameter` 和 `prefix` 风格下是指定的主机及其上次选中的目录，否则是该主机的默认目录。本地主机始终使用 Session 的工作目录。环境标识与 `localAlias` 相同时，每次 `change_host` 调用都以 `ENVIRONMENT_ALIAS_CONFLICT` 失败；`change_host` 的描述和 `prefix` 风格都不包含该环境。一旦 Session 的日志记录了 worktree 插件创建或进入 checkout，每次 `change_host` 调用都会在联系任何主机或更改选择之前以 `HOST_SWITCH_AFTER_WORKTREE` 失败，Session 离开该 checkout 或恢复之后、以及从 `run_code` 程序中调用时同样如此；仅安装 worktree 插件不会阻止切换。
+生成的[配置目录](../../../docs/config-catalog.zh.md)是完整的字段参考。仅在启用 `allowHostSwitch` 时提供的 `change_host` 接受已注册的环境标识或 `localAlias`。可选的 `cwd` 选择该主机上解析相对路径的目录；相对的 `cwd` 基于该主机上次的目录解析。省略 `cwd` 时，重新选择本 Session 在该主机上次使用的目录，否则使用守护进程的工作目录。每次调用都针对一台主机和一个目录：`switch` 风格下是所选的主机和目录；`parameter` 和 `prefix` 风格下是指定的主机及其上次选中的目录，否则是该主机的默认目录。本地主机始终使用 Session 的工作目录。环境标识与 `localAlias` 相同时，每次 `change_host` 调用都以 `ENVIRONMENT_ALIAS_CONFLICT` 失败；`change_host` 的描述和 `prefix` 风格都不包含该环境。一旦 Session 的日志记录了 worktree 插件创建或进入 checkout，每次 `change_host` 调用都会在联系任何主机或更改选择之前以 `HOST_SWITCH_AFTER_WORKTREE` 失败，Session 离开该 checkout 或恢复之后、以及从 `run_code` 程序中调用时同样如此；仅安装 worktree 插件不会阻止切换。
 
 -----
 
@@ -98,7 +98,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-在启用 `allowHostSwitch` 的 switch 风格下，模型看到 [`change_host` 工具 schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-environment)，带有必填的 `host` 和可选的 `cwd`；未启用时该工具及其 schema 都不存在。描述以可用主机列表结尾，例如 `Available hosts: "local" (Local machine), "build" (Build machine).`，结果说明选中的主机和目录。
+在启用 `allowHostSwitch` 的 switch 风格下，模型看到 [`change_host` 工具 schema](../../../docs/tool-catalog.zh.md#tool-package-map)，带有必填的 `host` 和可选的 `cwd`；未启用时该工具及其 schema 都不存在。描述以可用主机列表结尾，例如 `Available hosts: "local" (Local machine), "build" (Build machine).`，结果说明选中的主机和目录。
 
 ##### 描述的原文
 

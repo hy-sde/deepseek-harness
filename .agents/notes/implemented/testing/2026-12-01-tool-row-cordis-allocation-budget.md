@@ -6,11 +6,11 @@ English | [中文](2026-12-01-tool-row-cordis-allocation-budget.zh.md)
 
 ## Problem
 
-Opening a Session with many Tool results spent about a quarter of the browser main thread's busy time in Cordis (#9437). Every Tool row subscribed to the Host facts with its own `ctx.on('connection/reset')`, and every context property read through the Cordis proxy captured an `Error` stack before it knew whether the access would fail. The [long-session benchmark](../../../../benchmarks/long-session-browser/README.md) budgets open and paging wall time with only 40 Tool results, so neither cost reached a budget. Wall times on shared runners also vary too much to separate this change.
+Opening a Session with many Tool results spent about a quarter of the browser main thread's busy time in Cordis (#9437). Every Tool row subscribed to the Host facts with its own `ctx.on('connection/reset')`, and every context property read through the Cordis proxy captured an `Error` stack before it knew whether the access would fail. The long-session benchmark budgets open and paging wall time with only 40 Tool results, so neither cost reached a budget. Wall times on shared runners also vary too much to separate this change.
 
 ## Decision
 
-The [Tool history benchmark](../../../../benchmarks/tool-history-browser/README.md) joins the serial browser inventory. It opens a 120-turn Session with 1,920 Tool results and loads every older page, in two fresh scaffold worlds and browsers. Each sample may allocate at most 64 MiB of JavaScript heap in Cordis while opening and paging, counting objects that garbage collection freed before the profile stopped. The count does not depend on CPU speed: on a loaded machine, samples of one build varied by about 4% at most. The budget therefore needs no timing calibration.
+The Tool history benchmark joins the serial browser inventory. It opens a 120-turn Session with 1,920 Tool results and loads every older page, in two fresh scaffold worlds and browsers. Each sample may allocate at most 64 MiB of JavaScript heap in Cordis while opening and paging, counting objects that garbage collection freed before the profile stopped. The count does not depend on CPU speed: on a loaded machine, samples of one build varied by about 4% at most. The budget therefore needs no timing calibration.
 
 Bytes are attributed through the Web shell bundle's source map. Boot must attribute at least 1 MiB to Cordis, so a missing source map fails the case instead of passing the budget unmeasured. All 1,920 Tool rows must be rendered when paging ends, so a change that stops rendering them cannot pass the budget either.
 

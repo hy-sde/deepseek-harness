@@ -54,7 +54,7 @@ kind: "package-reference"
 | `downloadStallTimeoutMs` | 5000 | 一次 ripgrep tarball 下载允许连续收不到字节的时长 |
 | `ripgrepInstallTimeoutMs` | 20000 | 整个 ripgrep 安装允许的时长，须小于注册表的 `connectTimeoutMs` |
 
-[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-environment-ssh)提供完整字段参考。不同注册项可能冲突时，应设置不同的 handle。展示名称不用于选择环境。
+[配置目录](../../../docs/config-catalog.zh.md)提供完整字段参考。不同注册项可能冲突时，应设置不同的 handle。展示名称不用于选择环境。
 
 ### 主机密钥
 
@@ -113,7 +113,7 @@ kind: "package-reference"
 - [环境注册表](../environment/README.zh.md)——执行与生命周期语义。
 - [SSH 配置提供方](../environment-ssh-config/README.zh.md)——通过本提供方使用多个别名。
 - [本地提供方](../environment-local/README.zh.md)——受管理的本地执行。
-- [SSH 提供方系列](../../ssh/README.zh.md)——Session 范围的文件系统与子进程服务。
+- SSH 提供方系列——Session 范围的文件系统与子进程服务。
 
 -----
 

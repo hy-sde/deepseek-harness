@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-[权威反馈日志决策](2026-09-05-canonical-feedback-log.zh.md)把 Session 日志确立为消息反馈的唯一权威来源。它最初的写入路径还允许反馈服务直接修改已存储的 Session：冷写入持有持久化句柄、自行分配序号与时间戳、追加、flush，并广播 `feedback/committed`，让 [OTel 决策](2026-09-05-nonofficial-feedback-otel.zh.md)能从借用的日志前缀重建一个 detached Session。冷 `list` 则打开日志并用私有扫描再折叠一遍。
+权威反馈日志决策把 Session 日志确立为消息反馈的唯一权威来源。它最初的写入路径还允许反馈服务直接修改已存储的 Session：冷写入持有持久化句柄、自行分配序号与时间戳、追加、flush，并广播 `feedback/committed`，让 OTel 决策能从借用的日志前缀重建一个 detached Session。冷 `list` 则打开日志并用私有扫描再折叠一遍。
 
 这一设计让反馈无需唤醒 Agent 即可记录，也让 `list` 无需激活 Session 即可作答。但它同时在 `Session.append` 与 `sessions.flush` 之外造出第二套变更生命周期，在 Session 投影之外造出第二套折叠规则，并让 live 变更反复扫描完整日志。评审后期用读取投影缓存替代了冷扫描，但在此投影出现之前存储的 Session 没有对应的缓存行，因此这些 Session 的已有评分会在冷 `list` 中持续不可见，直到之后的检查点写入该 key。此时对不可见条目用 `ifVersion: null` 重新评分，即使投影里已有权威条目，也会得到 `version-conflict`。
 
@@ -19,7 +19,7 @@ Status: implemented
 - **版本与目标规则不变。** `ifVersion: null` 要求条目不存在；非 null 版本必须匹配当前条目；陈旧 token 一律冲突，即使请求值与当前值相等。同版本同值的无变更操作不追加事件，但仍等待持久化。可评分目标是由投影记录的被接受的 append-origin assistant 消息。
 - **`feedback/committed` 已移除。** 只有追加到活跃 Session 的、自身新的权威反馈事件才通过 `session/event` 授权 OTel 捕获。加载 `list` 或恢复 Session 不会上传任何内容。
 
-[权威日志决策](2026-09-05-canonical-feedback-log.zh.md)仍拥有日志权威性、事件身份、fork 隔离、投递与命令确认。[OTel 决策](2026-09-05-nonofficial-feedback-otel.zh.md)仍拥有仅显式反馈授权捕获的规则；其冷快照分支由本决策取代。
+权威日志决策仍拥有日志权威性、事件身份、fork 隔离、投递与命令确认。OTel 决策仍拥有仅显式反馈授权捕获的规则；其冷快照分支由本决策取代。
 
 ## 考虑过的替代方案
 
@@ -36,4 +36,4 @@ Status: implemented
 - 已存储的反馈保留在权威日志中；Session 一旦 live，`list` 就能看到它。首次列出或评分已存储 Session 时会执行这次恢复。只有在组合能够恢复 Session 的环境中才能离线查看与记录反馈，且每个被恢复的 Session 都会占用 Host 资源直到退出。
 - 持久化的可信性转移给 `session/flush` 监听器：正常返回却未实际持久化的监听器会被接受而不会被察觉。失败会被报告，包括没有监听器参与。
 - 遥测失去了从未经 live 追加的反馈的冷上传能力。`list` 或恢复不会回填历史反馈；只有新的显式反馈才授权日志前缀，而该前缀仍可能包含更早的权威上下文。需要历史遥测的部署必须另行导出。
-- [消息反馈测试](../../../../packages/feedback/message-feedback/tests/message-feedback.spec.ts)覆盖 live 与恢复后 Session 的读取、缺失查找、严格版本、fork 隔离与 flush 故障；[投影测试](../../../../packages/feedback/message-feedback/tests/projection.spec.ts)覆盖折叠；[OTel 测试](../../../../packages/session/session-telemetry-otel/tests/otel.spec.ts)覆盖仅 live 捕获。[升级指南](../../../../docs/upgrade-guide/v0.2.3-alpha.3/message-feedback-live-sessions/guide.zh.md)记录调用方可见的迁移。
+- 消息反馈测试覆盖 live 与恢复后 Session 的读取、缺失查找、严格版本、fork 隔离与 flush 故障；投影测试覆盖折叠；OTel 测试覆盖仅 live 捕获。[升级指南](../../../../docs/upgrade-guide/v0.2.3-alpha.3/message-feedback-live-sessions/guide.zh.md)记录调用方可见的迁移。

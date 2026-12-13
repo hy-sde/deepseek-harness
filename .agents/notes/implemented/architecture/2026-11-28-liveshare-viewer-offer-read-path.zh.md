@@ -14,7 +14,7 @@ Status: implemented
 
 ## 决定
 
-[`shareable-catalog.ts`](../../../../packages/experimental/liveshare/src/host/shareable-catalog.ts) 中目录的两个读取方都通过同一个 `PluginGroupingReader` 对 registry 分组，它依据插件管理器报告的 bundle 列表作答：
+`shareable-catalog.ts` 中目录的两个读取方都通过同一个 `PluginGroupingReader` 对 registry 分组，它依据插件管理器报告的 bundle 列表作答：
 
 - `shareableEndpointOffer` 只返回插件键和端点名。`share-viewer` 策略和属主的 `setCapabilities` 校验都通过 share host 的 `offeredEndpoints` 读取它，因此被接受的选择恰好就是判断能够开放的范围。
 - `shareableViewerCatalog` 为 `liveshareShares/capabilities` 返回同样的行，并附上包名、本地化标题和方法说明。它单独的元数据读取函数在每次调用中对每个行所属的包最多执行一次；没有 bundle 标题覆盖的组件在属主打开对话框时读取它自己的标题文件。
@@ -45,4 +45,4 @@ share host 通过 `ctx.inject(['pluginManager'])` 读取 bundle 列表，每当�
 
 ## 测试
 
-[`host-viewer-capabilities.spec.ts`](../../../../packages/experimental/liveshare/tests/host-viewer-capabilities.spec.ts) 在真实的 Typert registry 和 remote-access 服务上挂载 share host。它在 share 开放全部方法之后注册一个没有 bundle 标题覆盖的包的方法，使判断重建 offer，并观察到 `existsSync`、`readFileSync` 和 `statSync` 从未被调用。它跟随读者自己的访问快照，观察到方法注册、撤回，以及晚于主机启动的插件管理器报告 bundle 时快照都会重新计算；核心组件始终不进入 offer。其它用例覆盖替换插件管理器、插件管理器离开后才返回的列表，以及列表读取失败。[`shareable-catalog.spec.ts`](../../../../packages/experimental/liveshare/tests/shareable-catalog.spec.ts) 覆盖 offer 与目录的一致性、每个包只读一次元数据，以及缓存的复用与失效；[`viewer-access-policy.spec.ts`](../../../../packages/experimental/liveshare/tests/viewer-access-policy.spec.ts) 覆盖不开放任何插件方法的 share 不读取 offer。
+`host-viewer-capabilities.spec.ts` 在真实的 Typert registry 和 remote-access 服务上挂载 share host。它在 share 开放全部方法之后注册一个没有 bundle 标题覆盖的包的方法，使判断重建 offer，并观察到 `existsSync`、`readFileSync` 和 `statSync` 从未被调用。它跟随读者自己的访问快照，观察到方法注册、撤回，以及晚于主机启动的插件管理器报告 bundle 时快照都会重新计算；核心组件始终不进入 offer。其它用例覆盖替换插件管理器、插件管理器离开后才返回的列表，以及列表读取失败。`shareable-catalog.spec.ts` 覆盖 offer 与目录的一致性、每个包只读一次元数据，以及缓存的复用与失效；`viewer-access-policy.spec.ts` 覆盖不开放任何插件方法的 share 不读取 offer。

@@ -11,6 +11,7 @@
 
 范围：`packages/*/tool-*` 下已发布的产品工具，每个工具均使用其**默认**配置启动；但如果某个 Config 字段是**必填项**且没有默认值，生成器就必须作出选择，对应包的说明会记录本页展示的是哪个分支。注册的工具**名称**可以是加载时配置，例如 `tool-subagent` 的 `toolName`，因此部署可能以不同名称或额外名称提供某个包；如果存在随产品发布的别名，对应包的说明会予以记录。`examples/` 中的演示工具（例如 `echo`）不在范围内，这与 Cordis 目录仅涵盖包的范围一致。
 
+<a id="tool-package-map"></a>
 ## 工具包映射
 
 下表将模型可见的工具名称与其背后的插件包和服务 seam 对应起来。各包章节随后给出确切的 JSON Schema。
@@ -298,7 +299,7 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
 }
 ```
 
-来源：[`packages/core/tool-executor-ptc/src/ptc.ts`](../packages/core/tool-executor-ptc/src/ptc.ts)
+来源：`packages/core/tool-executor-ptc/src/ptc.ts`
 
 PTC 执行器只向模型公开 run_code，并在生成的 TypeScript SDK 中声明其他可见能力。程序绑定按提交顺序进入共享的受守卫工具流水线；并行安全的函数体最多重叠 maxParallelSubCalls 个，嵌套结果保持与外层程序关联。最终超时时间与 maxSubCallsPerMinute 决定调用总额度；超限会终止程序。
 
@@ -416,7 +417,7 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
 }
 ```
 
-来源：[`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+来源：`index.ts`
 
 ### `office_recalculate`
 
@@ -446,7 +447,7 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
 }
 ```
 
-来源：[`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+来源：`index.ts`
 
 ### `office_render`
 
@@ -486,7 +487,7 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
 }
 ```
 
-来源：[`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
+来源：`index.ts`
 
 从 Agent 成功加载某个 Office skill 之后的下一步起，此工具会声明给 Agent；只要前一个请求头声明了 Office 工具就会保留。未安装 LibreOffice Kit 时，被接受的调用会以 Office 服务的 unavailable 错误失败。
 

@@ -31,4 +31,4 @@ Status: implemented
 
 ## 测试
 
-[`conversation-registry.client.spec.ts`](../../../../packages/client/ui-conversation/tests/conversation-registry.client.spec.ts) 覆盖切分、标记加载前设置的折叠，以及未跟随时设置的折叠；[`chat-view.client.spec.tsx`](../../../../packages/client/ui-chat/tests/chat-view.client.spec.tsx) 覆盖被隐藏的历史控件和大纲；侧栏对话的测试覆盖打开时折叠和释放时解除；[`sidechat.e2e.ts`](../../../../apps/web/tests/sidechat.e2e.ts) 回放折叠的 tab 和重新加载。
+[`conversation-registry.client.spec.ts`](../../../../packages/client/ui-conversation/tests/conversation-registry.client.spec.ts) 覆盖切分、标记加载前设置的折叠，以及未跟随时设置的折叠；`chat-view.client.spec.tsx` 覆盖被隐藏的历史控件和大纲；侧栏对话的测试覆盖打开时折叠和释放时解除；`sidechat.e2e.ts` 回放折叠的 tab 和重新加载。

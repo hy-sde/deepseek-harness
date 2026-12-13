@@ -31,4 +31,4 @@ The fold is a property of the Conversation binding, declared by `ConversationBin
 
 ## Testing
 
-[`conversation-registry.client.spec.ts`](../../../../packages/client/ui-conversation/tests/conversation-registry.client.spec.ts) covers the cut, a fold set before the marker is loaded, and a fold set while not following; [`chat-view.client.spec.tsx`](../../../../packages/client/ui-chat/tests/chat-view.client.spec.tsx) covers the hidden history control and outline; the side conversation specs cover the fold on open and the unfold on release; [`sidechat.e2e.ts`](../../../../apps/web/tests/sidechat.e2e.ts) replays the folded tab and the reload.
+[`conversation-registry.client.spec.ts`](../../../../packages/client/ui-conversation/tests/conversation-registry.client.spec.ts) covers the cut, a fold set before the marker is loaded, and a fold set while not following; `chat-view.client.spec.tsx` covers the hidden history control and outline; the side conversation specs cover the fold on open and the unfold on release; `sidechat.e2e.ts` replays the folded tab and the reload.

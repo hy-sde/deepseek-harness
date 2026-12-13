@@ -20,7 +20,7 @@ Status: implemented
 
 ### 门禁
 
-[workspace-startup.bench.ts](../../../../benchmarks/session-corpus/workspace-startup.bench.ts) 在 760 个项目目录上写入 5,300 个只有 header 的 Zstandard Session，各目录的 Session 数按 1/rank 权重分配且至少为一个；随后通过一次注册表启动完成分组，再删除其中 30 个目录。各用一个新的已构建 worker 进程计时冷 `sessionPersistence.list()` 和在已初始化注册表上的注册表启动。worker 通过 `module.syncBuiltinESMExports()` 在 `node:fs/promises` 处统计持久化根目录下的 `readdir` 调用和项目目录下的 `realpath` 调用，这会作用于已构建包的实时绑定，无需生产代码钩子。门禁要求每个目录至多读取一次（6,061 次）、每个 cwd 至多一次 `realpath`（760 次），并且同时进行的 `realpath` 多于一个。计时和峰值 RSS 只记录，不设预算。
+workspace-startup.bench.ts 在 760 个项目目录上写入 5,300 个只有 header 的 Zstandard Session，各目录的 Session 数按 1/rank 权重分配且至少为一个；随后通过一次注册表启动完成分组，再删除其中 30 个目录。各用一个新的已构建 worker 进程计时冷 `sessionPersistence.list()` 和在已初始化注册表上的注册表启动。worker 通过 `module.syncBuiltinESMExports()` 在 `node:fs/promises` 处统计持久化根目录下的 `readdir` 调用和项目目录下的 `realpath` 调用，这会作用于已构建包的实时绑定，无需生产代码钩子。门禁要求每个目录至多读取一次（6,061 次）、每个 cwd 至多一次 `realpath`（760 次），并且同时进行的 `realpath` 多于一个。计时和峰值 RSS 只记录，不设预算。
 
 ## 考虑过的替代方案
 

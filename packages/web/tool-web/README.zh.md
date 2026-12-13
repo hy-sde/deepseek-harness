@@ -83,8 +83,7 @@ web_fetch({ url: 'https://example.com' })
 <a id="search-readiness"></a>
 ### 搜索与抓取就绪
 
-每个模型步骤只有在 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()` 对该步骤模型选择的对话路由回答 true 时，才会准入 `web_search` 与 `web_fetch`，即声明、描述并派发它们。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。随附的提供方都不需要凭据，因此选中它们时两个工具始终准入；声明自己无法通过鉴权的提供方会让对应工具不被准入。检查在每个步骤上执行，因此模型切换或新存储的密钥会在下一个步骤生效。未准入某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。
-本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，[`dsh-web-search-deepseek`](../web-search-deepseek/README.zh.md#authentication) 与 [`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#authentication) 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
+本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，`dsh-web-search-deepseek` 与 `dsh-web-deepseek-api` 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
 
 ### 失败与恢复
 
@@ -121,7 +120,6 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段、非�
 
 ### 搜索流程
 
-`web_search` 校验参数（非空数组、数量上限、非空白字符串、可选新近程度与逐调用上限），把完全相同的重复查询折叠为首现位置，然后通过 `ctx.web` 并发执行 1 至 `searchMaxQueries` 个不同搜索。每个搜索请求都在 `llmProvider` 中携带发起调用的 Session 最近一次模型请求（即调用该工具的请求）的提供方路由，因此 `ctx.web` 选中的就是该步骤就绪判断所询问的提供方。失败通过融合信号中止批次；调用会等待每个已启动搜索结算后才返回首次失败。每个搜索的结果先经过其查询解析出的约束：范围指令（`site:`、`inurl:` 与所有排除指令）剔除范围外来源并可能返回带通知的空结果，建议性指令在会移除全部来源时放宽并附带通知，而当有范围外来源被移除时，存活的提供方答案会带上提示。成功结果按排名轮询合并、按 URL 去重、保留带查询标签的提供方通知、在有效逐调用上限处截断，并格式化为面向模型的文本。
 `web_search` 校验参数（非空数组、数量上限、非空白字符串），把完全相同的重复查询折叠为首现位置，然后通过 `ctx.web` 并发执行 1 至 `searchMaxQueries` 个不同搜索。每个搜索请求都在 `llmProvider` 中携带发起调用的 Session 最近一次模型请求（即调用该工具的请求）的提供方路由，因此 `ctx.web` 选中的就是该 Agent 针对该路由的就绪检查所询问的提供方。失败通过融合信号中止批次；调用会等待每个已启动搜索结算后才返回首次失败。成功结果按排名轮询合并、按 URL 去重、在 `searchMaxResults` 处截断，并格式化为面向模型的文本。
 
 ### 就绪流程

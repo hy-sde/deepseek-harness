@@ -50,7 +50,7 @@ const tick = () => { x += 2; el.style.transform = `translateX(${x}px)`; requestA
 - 虚拟化、画布、WebGL 与原生绘制。
 - 必须把尺寸交给 Host、写入持久化数据，或用于非样式决策。
 - 必须由 JS 驱动的命令式第三方控件（地图、编辑器）。
-- useLayoutEffect 的单独约束见[客户端组件规则](../defensive-patterns/client-components.zh.md#uselayouteffect-is-not-a-default)。
+- useLayoutEffect 的单独约束见[客户端组件规则](../defensive-patterns/client-components.zh.md)。
 
 ### 注解
 

@@ -96,9 +96,9 @@ Host 面通过 `webserver/index-inject` 监听器追加 `{ kind: 'global', name:
 | [`src/resolve.ts`](src/resolve.ts) | `resolveDirectoryPickerBackend`——纯启动期决策 |
 | [`src/probe.ts`](src/probe.ts) | Host 探针：`hasLinuxChooserBinary`、`canExecute` |
 | [`src/types.ts`](src/types.ts) | 两个面共享的 `DirectoryPickerKind` |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器插件入口：读取通告、选择 provider、注册统一 Factory 与占用组件 |
-| [`src/client/flow.tsx`](src/client/flow.tsx) | `directory.browser` 定义：转发给被选中 provider 的无渲染路由器 |
-| [`src/client/outlet.tsx`](src/client/outlet.tsx) | 注册进每个 directory-flow slot 的普通占用组件 |
+| `src/client/index.ts` | 浏览器插件入口：读取通告、选择 provider、注册统一 Factory 与占用组件 |
+| `src/client/flow.tsx` | `directory.browser` 定义：转发给被选中 provider 的无渲染路由器 |
+| `src/client/outlet.tsx` | 注册进每个 directory-flow slot 的普通占用组件 |
 
 </details>
 

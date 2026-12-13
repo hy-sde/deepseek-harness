@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-[“连接器”标签](../../../../packages/experimental/client-ui-connectors/README.zh.md)列出 profile 组合中的 MCP 服务器行，并通过它的 Host 服务提供的 `connectors` Remote 修改它们。在标签中添加的服务器是 profile 补丁中的一行，和手工编辑写出的声明相同，所以标签没有自己的存储。该服务把每次保存、删除和开关作为一次操作执行，遇到第一个被拒绝的步骤即停止。它用[配置编辑器](../../../../packages/boot/config-editor/README.zh.md)的 `insert()`、`editRow()` 和 `remove()` 写入行，用[插件管理器](../../../../packages/boot/plugin-manager/README.zh.md)的 `setPluginEnabled` 开关行，profile 锁、更高组合层的优先级和对运行中组合的协调因此原样生效。
+“连接器”标签列出 profile 组合中的 MCP 服务器行，并通过它的 Host 服务提供的 `connectors` Remote 修改它们。在标签中添加的服务器是 profile 补丁中的一行，和手工编辑写出的声明相同，所以标签没有自己的存储。该服务把每次保存、删除和开关作为一次操作执行，遇到第一个被拒绝的步骤即停止。它用[配置编辑器](../../../../packages/boot/config-editor/README.zh.md)的 `insert()`、`editRow()` 和 `remove()` 写入行，用插件管理器的 `setPluginEnabled` 开关行，profile 锁、更高组合层的优先级和对运行中组合的协调因此原样生效。
 
 保存已开启的服务器之后，它的行必须在运行。行用保存的配置无法启动时，编辑器恢复 profile 补丁，保存报告这一行的失败原因，所以管理器在注册时拒绝的内容都会反映到表单上。关闭的服务器用行插件的 `Config` 校验，写入但不启动；只有管理器才会拒绝的内容，要到开启服务器时才显示。
 

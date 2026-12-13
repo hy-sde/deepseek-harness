@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Let Git commands that write repository data, such as `git add` and `git commit`, run under `workspace-write` in a Session that works in a linked Git worktree. The plugin registers the Git directory the worktree shares with its repository as an additional writable directory of that Session, and removes the registration when the Session works elsewhere. The [worktree service](../worktree/README.md) mounts it.
+Let Git commands that write repository data, such as `git add` and `git commit`, run under `workspace-write` in a Session that works in a linked Git worktree. The plugin registers the Git directory the worktree shares with its repository as an additional writable directory of that Session, and removes the registration when the Session works elsewhere. The worktree service mounts it.
 
 ## Table of Contents
 
@@ -92,7 +92,7 @@ No runtime invariant companion is published: the sandbox policy owns the registr
 
 - [Sandbox policy](../../sandbox/sandbox-policy/README.md) — registration rules and the model-visible policy text.
 - [Working directory](../../session/working-directory/README.md) — Host moves and the `working-directory/access` waterfall.
-- [Worktree service](../worktree/README.md) — the operations that move a Session into and out of a worktree.
+- Worktree service — the operations that move a Session into and out of a worktree.
 - [Grant decision](../../../.agents/notes/implemented/architecture/2026-11-18-linked-worktree-git-directory-grant.md) — why the whole Git directory is granted and why these checks.
 
 -----

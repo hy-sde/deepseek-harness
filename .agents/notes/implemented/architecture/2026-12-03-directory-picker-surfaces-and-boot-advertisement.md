@@ -43,7 +43,7 @@ The key and value type are owned by `packages/host/directory-picker-auto/src/adv
 
 ### The browser half selects at activation and fills the holes through one unified Factory
 
-`packages/host/directory-picker-auto/src/client/index.ts` activates only after `slots` and `remoteAccess` exist. It synchronously reads the advertisement global, maps `browse → directory.browser.web` and `native → directory.browser.native`, and treats an absent global or an unknown kind as "no usable interaction": nothing is registered and every hole stays empty, so the workspace surfaces show no add affordance.
+`index.ts` activates only after `slots` and `remoteAccess` exist. It synchronously reads the advertisement global, maps `browse → directory.browser.web` and `native → directory.browser.native`, and treats an absent global or an unknown kind as "no usable interaction": nothing is registered and every hole stays empty, so the workspace surfaces show no add affordance.
 
 When a kind maps, the browser half installs two kinds of effects on its own fiber. Browse installs them unconditionally, exactly as its provider definition always has. Native installs them only while `ctx.remoteAccess.whenAccess('directoryPicker/pick', …)` allows picker use for the current Peer (always true for the owner), the same gate its provider definition follows:
 

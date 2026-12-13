@@ -27,4 +27,4 @@ description: "第三方替换通用设置内置行时，必须改为注册到该
 2. 将组件的 `PropsRuntime` 类型更新为所选设置行 slot。例如，`developer-tools` 替换项使用 `PropsRuntime<'settings.general.group.display.item'>`。通过 slot 名称选择分组，不要添加 `groupId` 属性。
 3. 重新加载插件并打开通用设置。确认替换项在目标分组中只出现一次，且内置展示已被替换。禁用替换项，确认其所属功能可用时内置行会恢复。
 
-添加设置行或自定义分组时，请参考[通用设置注册示例](../../../../packages/client/ui-settings-general/README.zh.md#the-general-section)。自定义分组通过声明合并把确切的设置行子 key 加入 `SlotMap`，以 `id`、本地化 `label` 和 `order` 注册 `settings.general.group` 条目，并拥有子 slot 的运行时声明；页面提供标题和卡片。
+添加设置行或自定义分组时，请参考[通用设置注册示例](../../../../packages/client/ui-settings-general/README.zh.md)。自定义分组通过声明合并把确切的设置行子 key 加入 `SlotMap`，以 `id`、本地化 `label` 和 `order` 注册 `settings.general.group` 条目，并拥有子 slot 的运行时声明；页面提供标题和卡片。

@@ -170,15 +170,6 @@ interface SessionEventMap {
    * so tolerating concurrent writers needs a signal beyond the log.
    */
   'session/end-seed': { inherited?: true }
-  /**
-   * One recorded human remark about this session. Log-only and independent
-   * of its trigger; it never enters model context or derived history.
-   */
-  'feedback/record': FeedbackRecord
-  /** Log-only human feedback; never enters model history. */
-  'feedback/message-put': MessageFeedbackPut
-  /** Log-only deletion; earlier ratings and notes remain in the log. */
-  'feedback/message-delete': MessageFeedbackDelete
 }
 ```
 
@@ -691,7 +682,7 @@ interface Session {
 }
 ```
 
-`@deepseek-ai/dsh-session-store` declares the implementing class. The body-stripped declaration keeps the retained `Session.fromData` constructor and the data members synchronized with source, including the `readonlyView` member that `dsh-session-data` contributes through module augmentation. Store operations remain in the generated [`ctx.sessions` section](#ctxsessions--sessionstore).
+`@deepseek-ai/dsh-session-store` declares the implementing class. The body-stripped declaration keeps the retained `Session.fromData` constructor and the data members synchronized with source, including the `readonlyView` member that `dsh-session-data` contributes through module augmentation. Store operations remain in the generated [`ctx.sessions` section](session.md).
 
 ```ts public-api
 /**
@@ -1122,23 +1113,6 @@ The backends that consume this contract are on [persistence.md](persistence.md).
 
 The optional `application` selects a registered file handler without changing the system default; `workspacePathApplications({ path })` returns current handlers, names, icons, and default selection after Host path verification.
 
-## Session-log upload exclusions
-`ctx.sessionLogDeepSeek.registerExclusion()` registers a caller-owned predicate over `SessionLogUploadRequest`. Any match omits the log contribution and its acceptance callback before reading Session events. No match preserves normal upload eligibility. The [package README](../../packages/session/session-log-deepseek/README.md#upload-exclusions) defines failure and disposal behavior.
-```ts type-equiv
-/** Request identity inspected before preparing a Session-log contribution. */
-interface SessionLogUploadRequest {
-  /** Live Session whose canonical log would be contributed. */
-  readonly sessionId: SessionId
-  /** Auxiliary request classification; absent for ordinary conversation requests. */
-  readonly purpose?: string
-}
-```
-/**
- * Synchronous, side-effect-free upload exclusion owned by its registering plugin.
- * @param request - request identity; the predicate must not mutate it.
- * @returns `true` to omit the log field and acceptance callback, or `false` to keep checking eligibility.
- */
-type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -1172,7 +1146,7 @@ Host service behind the `sessionAutoResume` Remote namespace.
 @Remote decide(decision: SessionAutoResumeDecision): void
 ```
 
-Source: [`packages/experimental/session-auto-resume/src/index.ts`](../../packages/experimental/session-auto-resume/src/index.ts)
+Source: `packages/experimental/session-auto-resume/src/index.ts`
 
 <a id="ctxsessioncontroller--sessioncontroller"></a>
 
@@ -1410,8 +1384,11 @@ abstract open(id: SessionId, options: SessionDataWriteOptions): Promise<SessionD
  *   {@link SESSION_DATA_CORRUPT} when the stored log fails Session validation; other storage errors unchanged.
 abstract open(id: SessionId, options: SessionDataReadOptions): Promise<ReadonlySessionData>
 ```
+
 Types: [SessionHeader](persistence.md) · [SessionHeaderMeta](persistence.md) · [SessionId](core.md)
+
 Source: [`packages/core/session-data/src/data.ts`](../../packages/core/session-data/src/data.ts)
+
 <a id="ctxsessionlogdeepseek--sessionlogdeepseekservice"></a>
 ### `ctx.sessionLogDeepSeek` — `SessionLogDeepSeekService`
 Incremental Session-log contributor with caller-owned upload exclusions.
@@ -1420,9 +1397,12 @@ Incremental Session-log contributor with caller-owned upload exclusions.
  * no matching rules, normal upload eligibility applies. A throwing rule fails
  * this contribution; the request-extension registry omits it and reports the error.
  * @param exclude - synchronous, side-effect-free predicate; `true` skips this upload.
+```ts cordis-catalog
  * @returns effect disposer that removes this registration when called or when the caller unloads.
 registerExclusion(exclude: SessionLogUploadExclusion): () => Promise<void>
-Source: [`packages/session/session-log-deepseek/src/index.ts`](../../packages/session/session-log-deepseek/src/index.ts)
+
+Source: `packages/session/session-log-deepseek/src/index.ts`
+
 <a id="ctxsessions--sessionstore"></a>
 
 ### `ctx.sessions` — `SessionStore`
@@ -1535,7 +1515,7 @@ Register the `sideConversations` projection and record every side conversation o
 @Remote('fork') fork(request: SidechatForkRequest): Promise<SidechatForkValue>
 ```
 
-Source: [`packages/experimental/client-ui-sidechat/src/index.ts`](../../packages/experimental/client-ui-sidechat/src/index.ts)
+Source: `packages/experimental/client-ui-sidechat/src/index.ts`
 
 <a id="api-session-events"></a>
 
@@ -1744,6 +1724,7 @@ Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/i
 
 <a id="timeline-events"></a>
 ### `timeline/*` events
+
 <a id="timelineinstallation--emit"></a>
 #### `timeline/installation` — emit
 Collect the Timeline installations that can manage one Agent; the nearest one in the Agent's scope chain owns its planning tools. Each installation answers with its own record. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): an installation in a preset or Agent scope answers only for Agents in that scope.
@@ -1758,13 +1739,19 @@ Collect the Timeline installations that can manage one Agent; the nearest one in
  */
 'timeline/installation'(this: Scoped<Agent>, installations: TimelineInstallation[]): void
 ```
+
 Types: [Agent](core.md) · [Scoped](scope.md)
-Source: [`packages/experimental/timeline/src/delegation.ts`](../../packages/experimental/timeline/src/delegation.ts)
+
+Source: `packages/experimental/timeline/src/delegation.ts`
+
 <a id="timelinepriority--emit"></a>
 #### `timeline/priority` — emit
 A saved user edit entered or left P0. Model task patches do not emit it.
+```ts cordis-catalog
  * A saved user edit entered or left P0. Model task patches do not emit it.
  * @param session - the session that owns the task.
 'timeline/priority'(session: Session): void
-Source: [`packages/experimental/timeline/src/storage.ts`](../../packages/experimental/timeline/src/storage.ts)
+
+Source: `packages/experimental/timeline/src/storage.ts`
+
 <!-- END GENERATED cordis-surface -->

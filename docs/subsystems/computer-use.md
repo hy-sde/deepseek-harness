@@ -107,10 +107,13 @@ Browser controls for provider-owned native permission and application decisions.
  * @returns Completion after clearing refusals; no permission is granted and no action is replayed.
 @Remote async retryApproval(id: CuaApplicationId): Promise<void>
 ```
-Source: [`packages/experimental/cua/src/access.ts`](../../packages/experimental/cua/src/access.ts)
+
+Source: `packages/experimental/cua/src/access.ts`
+
 <a id="ctxcuaprograms--cuaprograms"></a>
 ### `ctx.cuaPrograms` — `CuaPrograms`
 Host control over the dedicated `cua_run_code` environments; registered as `ctx.cuaPrograms`.
+```ts cordis-catalog
  * Release one Agent's retained program environment with the dedicated runtime's owner release. The program
  * process exits, a program of that Agent that is still running fails as aborted, and the next `cua_run_code`
  * call starts a fresh process that re-creates the `cua` global. The Agent, its application grants and native
@@ -132,6 +135,9 @@ releaseInputs(agent: Agent): Promise<void>
  * @param image - Durable screenshot attachment from a `cua` result.
  * @returns The fixed target, or undefined when the Agent's model route selects the delivered version.
 screenshotRequestTarget(image: ImageAttachmentRef): ImageRequestTarget | undefined
+
 Types: [Agent](core.md) · [ImageAttachmentRef](attachment.md) · [ImageRequestTarget](attachment.md)
-Source: [`packages/experimental/cua/src/tool-registration.ts`](../../packages/experimental/cua/src/tool-registration.ts)
+
+Source: `packages/experimental/cua/src/tool-registration.ts`
+
 <!-- END GENERATED cordis-surface -->

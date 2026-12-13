@@ -12,8 +12,8 @@
   en: a15c7c13f167e5ac
   zh: a15c7c13f167e5ac
 /agent-note-the-react-runtime-as-a-replaceable-client-row/decision/ui-react-provides-five-module-ids:
-  en: 123f4dd7d2839d1a
-  zh: 0eb102300d53b1cc
+  en: e8c94bc3cd4c1faf
+  zh: 823e151de2177484
 /agent-note-the-react-runtime-as-a-replaceable-client-row/decision/the-shell-seeds-cordis-zod-and-client-store-and-rejects-react:
   en: 88d5c4c869713bcd
   zh: 63ae3834a722ed1c
@@ -30,5 +30,5 @@
   en: 7ad5226263fb993e
   zh: c837e982a305a266
 /agent-note-the-react-runtime-as-a-replaceable-client-row/consequences:
-  en: 1eee421e5e7d2f83
-  zh: 636e8d20d1133953
+  en: 987eed08f6ca1a8c
+  zh: b9f4456030b9d8b4
