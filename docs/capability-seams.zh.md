@@ -272,7 +272,6 @@ flowchart LR
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
-  pkg_workspace_files["workspace-files"]
   svc_desktopFiles["ctx.desktopFiles<br/>Host desktop file operations"]
   pkg_environment["environment"]
   svc_environments["ctx.environments<br/>Execution-environment registry"]
@@ -284,7 +283,6 @@ flowchart LR
   svc_im["ctx.im<br/>IM host service"]
   pkg_im_connector["im-connector"]
   svc_imConnector["ctx.imConnector<br/>Run-time IM bots"]
-  pkg_settings_controller["settings-controller"]
   svc_modelController["ctx.modelController<br/>Model selection controller"]
   svc_piAiProviders["ctx.piAiProviders<br/>pi-ai provider routes"]
   pkg_read_aloud["read-aloud"]
@@ -309,10 +307,12 @@ flowchart LR
   pkg_api_session_controller --> svc_sessionController
   pkg_api_session_controller --> svc_sessionSkillCatalog
   pkg_api_settings_controller --> svc_credentialsController
+  pkg_api_settings_controller --> svc_modelController
   pkg_api_settings_controller --> svc_settingsController
   pkg_api_terminal_controller --> svc_terminalController
   pkg_api_workspace_controller --> svc_directoryPickerController
   pkg_api_workspace_controller --> svc_workspaceController
+  pkg_api_workspace_files --> svc_desktopFiles
   pkg_api_workspace_files --> svc_workspaceFiles
   pkg_app_boot --> svc_profileContext
   pkg_attachment --> svc_attachments
@@ -412,7 +412,6 @@ flowchart LR
   pkg_session_title --> svc_sessionTitle
   pkg_session_title_first_prompt_llm --> svc_sessionTitle
   pkg_settings --> svc_settings
-  pkg_settings_controller --> svc_modelController
   pkg_shared_texture --> svc_sharedTexture
   pkg_shell --> svc_shell
   pkg_shell_env --> svc_shellEnv
@@ -452,7 +451,6 @@ flowchart LR
   pkg_working_directory --> svc_workingDirectory
   pkg_workspace --> svc_workspaceRegistry
   pkg_workspace_changes --> svc_workspaceChanges
-  pkg_workspace_files --> svc_desktopFiles
   svc_agentDefaultModel --> pkg_api_session_controller
   svc_agentDefaultModel --> pkg_headless
   svc_agentLoop --> pkg_base
@@ -689,11 +687,11 @@ flowchart LR
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 注册 Host inspect 提供方、镜像 Client 提供方 manifest，并通过动态 Cordis 传输路由 Client 查询。 |
-| `ctx.desktopFiles` | `service` | `workspace-files` | - | - | - | 经宿主桌面核验的打开、显示位置与文件关联查询，由 workspace-files API 提供给 Client。 |
+| `ctx.desktopFiles` | `service` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | 经宿主桌面核验的打开、显示位置与文件关联查询，由 workspace-files API 提供给 Client。 |
 | `ctx.environments` | `seam` | [`environment`](../packages/experimental/environment) | [`environment-local`](../packages/experimental/environment-local), [`environment-ssh`](../packages/experimental/environment-ssh), [`environment-ssh-config`](../packages/experimental/environment-ssh-config) | [`tool-environment`](../packages/experimental/tool-environment) | - | 环境注册与每个环境一条守护进程连接，首次调用时打开、关闭后下次调用重开；提供方贡献元数据与传输，全部共用一个执行协议。 |
 | `ctx.im` | `service` | [`im`](../packages/experimental/im) | - | - | - | 持久化 IM 接入、`im/message` waterfall、承载 Session、对外发布和输出渲染器。 |
 | `ctx.imConnector` | `service` | [`im-connector`](../packages/experimental/im-connector) | - | - | - | 由连接器定义注册的运行时 IM 机器人，其消息交给 IM 宿主。 |
-| `ctx.modelController` | `service` | `settings-controller` | - | - | - | 在 LLM 注册表与配置的 Agent 默认值之上提供全局模型选择 API。 |
+| `ctx.modelController` | `service` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 在 LLM 注册表与配置的 Agent 默认值之上提供全局模型选择 API。 |
 | `ctx.piAiProviders` | `seam` | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | - | - | 提供方行通过它将各自路由加入 pi-ai 适配器。 |
 | `ctx.readAloud` | `service` | [`read-aloud`](../packages/experimental/read-aloud) | - | - | - | 实验性朗读控制器：为一次朗读定节奏、按需请求音频帧，并向 Client 报告状态。 |
 | `ctx.remoteConfig` | `service` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 以版本化存储域为后端的后台获取。 |

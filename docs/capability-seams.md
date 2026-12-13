@@ -270,7 +270,6 @@ flowchart LR
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
-  pkg_workspace_files["workspace-files"]
   svc_desktopFiles["ctx.desktopFiles<br/>Host desktop file operations"]
   pkg_environment["environment"]
   svc_environments["ctx.environments<br/>Execution-environment registry"]
@@ -282,7 +281,6 @@ flowchart LR
   svc_im["ctx.im<br/>IM host service"]
   pkg_im_connector["im-connector"]
   svc_imConnector["ctx.imConnector<br/>Run-time IM bots"]
-  pkg_settings_controller["settings-controller"]
   svc_modelController["ctx.modelController<br/>Model selection controller"]
   svc_piAiProviders["ctx.piAiProviders<br/>pi-ai provider routes"]
   pkg_read_aloud["read-aloud"]
@@ -307,10 +305,12 @@ flowchart LR
   pkg_api_session_controller --> svc_sessionController
   pkg_api_session_controller --> svc_sessionSkillCatalog
   pkg_api_settings_controller --> svc_credentialsController
+  pkg_api_settings_controller --> svc_modelController
   pkg_api_settings_controller --> svc_settingsController
   pkg_api_terminal_controller --> svc_terminalController
   pkg_api_workspace_controller --> svc_directoryPickerController
   pkg_api_workspace_controller --> svc_workspaceController
+  pkg_api_workspace_files --> svc_desktopFiles
   pkg_api_workspace_files --> svc_workspaceFiles
   pkg_app_boot --> svc_profileContext
   pkg_attachment --> svc_attachments
@@ -410,7 +410,6 @@ flowchart LR
   pkg_session_title --> svc_sessionTitle
   pkg_session_title_first_prompt_llm --> svc_sessionTitle
   pkg_settings --> svc_settings
-  pkg_settings_controller --> svc_modelController
   pkg_shared_texture --> svc_sharedTexture
   pkg_shell --> svc_shell
   pkg_shell_env --> svc_shellEnv
@@ -450,7 +449,6 @@ flowchart LR
   pkg_working_directory --> svc_workingDirectory
   pkg_workspace --> svc_workspaceRegistry
   pkg_workspace_changes --> svc_workspaceChanges
-  pkg_workspace_files --> svc_desktopFiles
   svc_agentDefaultModel --> pkg_api_session_controller
   svc_agentDefaultModel --> pkg_headless
   svc_agentLoop --> pkg_base
@@ -687,11 +685,11 @@ flowchart LR
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
-| `ctx.desktopFiles` | `service` | `workspace-files` | - | - | - | Verified open, reveal, and file-association queries on the Host desktop, answered for the Client through the workspace-files API. |
+| `ctx.desktopFiles` | `service` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | Verified open, reveal, and file-association queries on the Host desktop, answered for the Client through the workspace-files API. |
 | `ctx.environments` | `seam` | [`environment`](../packages/experimental/environment) | [`environment-local`](../packages/experimental/environment-local), [`environment-ssh`](../packages/experimental/environment-ssh), [`environment-ssh-config`](../packages/experimental/environment-ssh-config) | [`tool-environment`](../packages/experimental/tool-environment) | - | Registrations and one daemon connection per environment, opened on first call and reopened on the next call after it closes; providers contribute metadata and transports over one shared execution protocol. |
 | `ctx.im` | `service` | [`im`](../packages/experimental/im) | - | - | - | Durable IM intake, the `im/message` waterfall, hosted sessions, outbound publication, and output renderers. |
 | `ctx.imConnector` | `service` | [`im-connector`](../packages/experimental/im-connector) | - | - | - | Run-time IM bots registered from a connector definition and delivered into the IM host. |
-| `ctx.modelController` | `service` | `settings-controller` | - | - | - | Global model selection API over the LLM registry and the configured Agent default. |
+| `ctx.modelController` | `service` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Global model selection API over the LLM registry and the configured Agent default. |
 | `ctx.piAiProviders` | `seam` | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | - | - | Service through which provider rows add their routes to the pi-ai adapter. |
 | `ctx.readAloud` | `service` | [`read-aloud`](../packages/experimental/read-aloud) | - | - | - | Experimental read-aloud controller: it paces one reading, requests the audio frames it needs, and reports status to the Client. |
 | `ctx.remoteConfig` | `service` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Background retrieval backed by a versioned storage domain. |

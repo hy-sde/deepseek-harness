@@ -910,7 +910,7 @@ const SERVICE_ROLES: ServiceRole[] = [
   },
   {
     key: 'desktopFiles',
-    pkg: 'workspace-files',
+    pkg: 'api-workspace-files',
     title: 'Host desktop file operations',
     mode: 'service',
     note: 'Verified open, reveal, and file-association queries on the Host desktop, answered for the Client through the workspace-files API.',
@@ -940,7 +940,7 @@ const SERVICE_ROLES: ServiceRole[] = [
   },
   {
     key: 'modelController',
-    pkg: 'settings-controller',
+    pkg: 'api-settings-controller',
     title: 'Model selection controller',
     mode: 'service',
     note: 'Global model selection API over the LLM registry and the configured Agent default.',
