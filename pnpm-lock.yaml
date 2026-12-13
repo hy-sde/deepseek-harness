@@ -15811,16 +15811,6 @@ importers:
         specifier: workspace:*
         version: link:../../core/tools
 
-  packages/telemetry/host-environment:
-    dependencies:
-      zod:
-        specifier: 4.6.6
-        version: 4.6.6
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-
   packages/telemetry/otel:
     dependencies:
       '@deepseek-ai/schemastery':

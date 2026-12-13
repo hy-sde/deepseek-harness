@@ -18,7 +18,6 @@ import type {} from '@deepseek-ai/dsh-web-app'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'
-import type {} from '@deepseek-ai/dsh-tool-exec-host'
 import type {} from '@deepseek-ai/dsh-working-directory'
 
 /** Stable Cordis plugin name. */

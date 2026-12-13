@@ -6,7 +6,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import type {} from '@deepseek-ai/dsh-tool-exec-host'
 import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 
 /** Cordis plugin name. */

@@ -39,8 +39,6 @@ import {
   parseSessionReferenceText,
   type ParsedSessionReferenceText,
 } from './uri.ts'
-||||||| da0d984253
-import { formatSessionReferenceMention, parseSessionReferenceText } from './uri.ts'
 
 export type * from './types.ts'
 export type { Config, SessionReferenceErrorCode } from './config.ts'

@@ -1182,17 +1182,8 @@
       "@deepseek-ai/dsh-deque": [
         "./packages/util/deque/src"
       ],
-      "@deepseek-ai/dsh-environment": [
-        "./packages/experimental/environment/src"
-      ],
-      "@deepseek-ai/dsh-environment-local": [
-        "./packages/experimental/environment-local/src"
-      ],
-      "@deepseek-ai/dsh-environment-ssh": [
-        "./packages/experimental/environment-ssh/src"
-      ],
-      "@deepseek-ai/dsh-environment-ssh-config": [
-        "./packages/experimental/environment-ssh-config/src"
+      "@deepseek-ai/dsh-exec-host": [
+        "./packages/experimental/exec-host/src"
       ],
       "@deepseek-ai/dsh-error": [
         "./packages/util/error/src"
@@ -1212,8 +1203,8 @@
       "@deepseek-ai/dsh-fs-archive": [
         "./packages/fs/fs-archive/src"
       ],
-      "@deepseek-ai/dsh-fs-env": [
-        "./packages/fs/fs-env/src"
+      "@deepseek-ai/dsh-fs-exec-host": [
+        "./packages/fs/fs-exec-host/src"
       ],
       "@deepseek-ai/dsh-fs-local": [
         "./packages/fs/fs-local/src"
@@ -1629,9 +1620,6 @@
       "@deepseek-ai/dsh-tool-edit": [
         "./packages/edit/tool-edit/src"
       ],
-      "@deepseek-ai/dsh-tool-environment": [
-        "./packages/experimental/tool-environment/src"
-      ],
       "@deepseek-ai/dsh-tool-fs": [
         "./packages/fs/tool-fs/src"
       ],
@@ -1884,8 +1872,8 @@
       "@deepseek-ai/dsh-client-ui-workspace/client": [
         "./packages/client/ui-workspace/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-environment/daemon.js": [
-        "./packages/experimental/environment/src/daemon.ts"
+      "@deepseek-ai/dsh-exec-host/daemon.js": [
+        "./packages/experimental/exec-host/src/daemon.ts"
       ],
       "@deepseek-ai/dsh-experimental-webworker-runtime/worker": [
         "./packages/experimental/webworker-runtime/src/worker.ts"
@@ -2452,21 +2440,6 @@
       "path": "./packages/experimental/sandbox-policy-git"
     },
     {
-      "path": "./packages/experimental/environment"
-    },
-    {
-      "path": "./packages/experimental/environment-local"
-    },
-    {
-      "path": "./packages/experimental/environment-ssh-config"
-    },
-    {
-      "path": "./packages/experimental/environment-ssh"
-    },
-    {
-      "path": "./packages/experimental/tool-environment"
-    },
-    {
       "path": "./packages/session-query/tool-session-list"
     },
     {
@@ -2657,9 +2630,6 @@
     },
     {
       "path": "./packages/fs/fs"
-    },
-    {
-      "path": "./packages/fs/fs-env"
     },
     {
       "path": "./packages/fs/fs-local"
