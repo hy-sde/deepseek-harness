@@ -8,9 +8,6 @@ The [document package family](../../packages/document/README.md) renders, conver
 
 | Owner | Responsibility |
 |---|---|
-| [office-kit](../../packages/document/office-kit/README.md) | `ctx.officeKit`: shared LibreOffice rendering, conversion, and recalculation, bounded admission, output caching, and the per-Session output store; resolution of the provider's own Kit entry, engine manifests from that installation, and native paths mapped to ASAR unpacked directories |
-| tool-office | The on-demand `office_render`, `office_convert`, and `office_recalculate` tools: rendered images in tool results and converted or recalculated files returned for a shell copy |
-| [Web bundle](../../packages/bundle/web-app/README.md) and SDK bundle | One configurable provider and `tool-office` shared by Host consumers |
 | [office-kit](../../packages/document/office-kit/README.md) | `ctx.officeKit`: shared LibreOffice rendering, conversion, and recalculation, Poppler PDF rendering, bounded admission, output caching, and the per-Session output store; resolution of the provider's own Kit entry, engine manifests from that installation, and native paths mapped to ASAR unpacked directories |
 | [tool-document](../../packages/document/tool-document/README.md) | The on-demand `document_render`, `document_convert`, and `document_recalculate` tools: rendered images in tool results and converted or recalculated files returned for a shell copy |
 | [Web bundle](../../packages/bundle/web-app/README.md) and SDK bundle | One configurable provider and `tool-document` shared by Host consumers |

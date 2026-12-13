@@ -374,7 +374,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@deepseek-ai/dsh-tool-document',
     dir: 'tool-document',
     source: 'packages/document/tool-document/src/index.ts',
-    requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.fs', 'ctx.agents', 'ctx.officeKit', 'ctx.attachments and ctx.llm for office_render'],
+    requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.fs', 'ctx.agents', 'ctx.officeKit', 'ctx.attachments and ctx.llm for document_render'],
     writes: ['tool/call', 'tool/result with rendered image attachments', 'temporary converted files in the Office kit output store'],
     async mount(ctx) {
       // Schema harvest never renders or converts a document.
