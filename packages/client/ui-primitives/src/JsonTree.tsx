@@ -3,6 +3,7 @@ import { Html, HtmlCommand } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconWrapLinesOutlineRegular } from './icons/index.ts'
 import { Menu, MenuPopup } from './Menu.tsx'
+import { ariaExpandedAttr } from './aria.ts'
 import { componentProps } from './props.ts'
 import css from './JsonTree.module.css'
 
@@ -260,14 +261,56 @@ function freshModel(props: JsonTreeProps): TreeModel {
   }
 }
 
+/** The copy button's label for the state it shows and the value it would copy. */
+function copyTitle(labels: JsonTreeProps['labels'], state: CopySnapshot['state'], object: boolean): string {
+  if (state === 'copied') return labels.copied
+  if (state === 'failed') return labels.copyFailed
+  return object ? labels.copyPrettyJson : labels.copyValue
+}
+
+/** The root when the top level is expanded: brackets around the rows a tree lists. */
+function expandedRoot(h: Html.H<Message>, scope: {
+  model: TreeModel
+  props: JsonTreeProps
+  entries: readonly Entry[]
+  rootTarget: RowTarget
+  copy: CopySnapshot | undefined
+  open: string
+  close: string
+  tabStopId: string | null
+}): View.Content<Message> {
+  const { model, props, entries, rootTarget, copy, open, close, tabStopId } = scope
+  return h.div.class(css.expandedTopLevel).children(
+    h.div.class(css.row, css.topLevelBracket).attr('data-json-root-row', '')
+      .attr('data-json-copy-active', copy?.id === '' ? '' : undefined)
+      .on('pointermove', () => Message.Hover({ target: rootTarget })).children(
+        props.copyable !== false && copyAction(h, model, props, rootTarget), h.span.class(css.punctuation).children(open)),
+    h.div.attr('aria-label', props.label).class(css.container, css.expandedTopLevelContainer).attr('role', 'tree').children(
+      ...entries.map(([key, value], index) => treeNode(h, model, props,
+        { path: [Array.isArray(props.data) ? index : key], value }, key, index === entries.length - 1, tabStopId))),
+    h.div.class(css.row, css.topLevelBracket).children(h.span.class(css.punctuation).children(close)),
+  )
+}
+
+/** The root when the top level is collapsed to its single row. */
+function collapsedRoot(h: Html.H<Message>, scope: {
+  model: TreeModel
+  props: JsonTreeProps
+  rootTarget: RowTarget
+  tabStopId: string | null
+}): View.Content<Message> {
+  const { model, props, rootTarget, tabStopId } = scope
+  return h.div.attr('aria-label', props.label).class(css.container).attr('role', 'tree').children(
+    treeNode(h, model, props, rootTarget, undefined, true, tabStopId))
+}
+
 function copyAction(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget, persistent = false) {
   const id = pathId(target.path)
   const snapshot = model.data === props.data && model.copy?.id === id ? model.copy : undefined
   const object = typeof target.value === 'object' && target.value !== null
   const state = snapshot?.state ?? 'idle'
-  const title = state === 'copied' ? props.labels.copied : state === 'failed' ? props.labels.copyFailed
-    : object ? props.labels.copyPrettyJson : props.labels.copyValue
-  return h.span.class(css.copySlot).children(...(persistent || snapshot !== undefined ? [h.button
+  const title = copyTitle(props.labels, state, object)
+  const button = h.button
     .attr('id', h.id('copy', id)).attr('type', 'button').class(css.actionButton)
     .attr('data-json-copy-button', '').attr('data-state', state).attr('aria-label', title)
     .attr('title', props.labels.copyButtonTitle(title))
@@ -276,7 +319,9 @@ function copyAction(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, 
     .on('contextmenu', Message.OpenMenu({ target }), { preventDefault: true })
     .children(state === 'copied'
       ? IconCheckOutlineRegular(h, { key: `check:${id}`, props: { size: 12 } })
-      : IconCopyOutlineRegular(h, { key: `copy:${id}`, props: { size: 12 } }))] : []))
+      : IconCopyOutlineRegular(h, { key: `copy:${id}`, props: { size: 12 } }))
+  // The slot stays mounted while the pointer is away so a copy state can play out.
+  return h.span.class(css.copySlot).children(...(persistent || snapshot !== undefined ? [button] : []))
 }
 
 function stringValue(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps, target: RowTarget,
@@ -332,11 +377,14 @@ function treeNode(h: Html.H<Message>, model: TreeModel, props: JsonTreeProps,
   const expandable = entries.length > 0
   const expanded = isExpanded(model, id)
   const toggle = Message.Expand({ id, expanded: !expanded })
-  const fieldNode = field === undefined ? undefined : h.span.class(css.label, expandable && css.clickableLabel)
-    .on('click', expandable ? toggle : () => undefined).children(`${fieldText(field)}:`)
+  const fieldClick = expandable ? toggle : (): undefined => undefined
+  const fieldNode = field === undefined
+    ? undefined
+    : h.span.class(css.label, expandable && css.clickableLabel)
+      .on('click', fieldClick).children(`${fieldText(field)}:`)
   const row = h.div.key(id).class(css.row).attr('role', 'treeitem')
     .attr('data-json-copy-active', model.data === props.data && model.copy?.id === id ? '' : undefined)
-    .attr('aria-expanded', expandable ? (expanded ? 'true' : 'false') : undefined)
+    .attr('aria-expanded', ariaExpandedAttr(expandable, expanded))
     .on('pointermove', () => Message.Hover({ target }))
   if (typeof value === 'string') return row.children(...stringValue(h, model, props, target, value, field, lastElement))
   const copy = props.copyable !== false && copyAction(h, model, props, target)
@@ -450,17 +498,9 @@ export const JsonTree = Html.component({
     return h.div.class(css.root, props.className ?? false)
       .style({ '--json-tree-collapsed-lines': String(props.collapsedStringLines ?? 3) })
       .on('pointermove', Message.ClearCopy()).on('pointerleave', Message.ClearCopy()).children(
-        props.expandTopLevel !== false ? h.div.class(css.expandedTopLevel).children(
-          h.div.class(css.row, css.topLevelBracket).attr('data-json-root-row', '')
-            .attr('data-json-copy-active', copy?.id === '' ? '' : undefined)
-            .on('pointermove', () => Message.Hover({ target: rootTarget })).children(
-              props.copyable !== false && copyAction(h, model, props, rootTarget), h.span.class(css.punctuation).children(open)),
-          h.div.attr('aria-label', props.label).class(css.container, css.expandedTopLevelContainer).attr('role', 'tree').children(
-            ...entries.map(([key, value], index) => treeNode(h, model, props,
-              { path: [Array.isArray(props.data) ? index : key], value }, key, index === entries.length - 1, tabStopId))),
-          h.div.class(css.row, css.topLevelBracket).children(h.span.class(css.punctuation).children(close)),
-        ) : h.div.attr('aria-label', props.label).class(css.container).attr('role', 'tree').children(
-          treeNode(h, model, props, rootTarget, undefined, true, tabStopId)),
+        props.expandTopLevel === false
+          ? collapsedRoot(h, { model, props, rootTarget, tabStopId })
+          : expandedRoot(h, { model, props, entries, rootTarget, copy, open, close, tabStopId }),
         copy?.menuOpen === true && Menu(h, {
           key: 'copy-menu',
           props: {

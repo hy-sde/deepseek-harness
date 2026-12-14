@@ -9,6 +9,7 @@ import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
 import { CommandText } from './CommandText.tsx'
+import { ariaBool } from './aria.ts'
 
 /** Output lines shown before the height cap collapses the middle. */
 export const DEFAULT_TERMINAL_MAX_LINES = 16
@@ -155,7 +156,6 @@ function runState(
   return { state: 'done', label: labels.done }
 }
 
-/** Render a shell command with native scoped copy and expansion state. */
 export const TerminalBlock = Html.component({
   name: 'TerminalBlock',
   props: componentProps<TerminalBlockProps>(),
@@ -193,6 +193,23 @@ export const TerminalBlock = Html.component({
     const rows = (values: AnsiLine[]) => values.map(line => h.div.class(css.line).children(
       ...line.map(span => span.style === undefined ? span.text : h.span.style(span.style).children(span.text)),
     ))
+    // Copying is offered whenever there is text to copy, or an ordinary finished run that reports nothing.
+    const copyable = copyText !== undefined || (!background && !running && !empty)
+    const copyLabel = copied ? copy.copied : copy.copy
+    const expandButton = h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', ariaBool(expanded))
+      .attr('aria-label', expanded ? copy.collapseAria : copy.expandAria(hidden)).on('click', { _tag: 'Toggle' })
+      .children(expanded ? copy.collapse : copy.expand(hidden))
+    // The body shows the capped rows with an expand control, the empty-output note, or nothing.
+    const outputBody = (() => {
+      if (!body) return undefined
+      if (empty) return h.div.class(css.empty).children(copy.noOutput)
+      return h.div.class(css.output).attr('data-terminal-output', '').children(
+        ...rows(capped ? lines.slice(0, headLines) : lines),
+        hidden > 0 ? expandButton : undefined,
+        ...rows(capped && tailLines > 0 ? lines.slice(lines.length - tailLines) : []),
+      )
+    })()
+
     return h.div.class(css.block, className ?? false).attr('data-terminal', '')
       .attr('data-running', running ? '' : undefined).attr('data-body', body ? '' : undefined).children(
         h.div.class(css.header).attr('data-terminal-banner', '').children(
@@ -205,17 +222,11 @@ export const TerminalBlock = Html.component({
             )),
           ),
           status !== undefined ? Pill(h, { className: css.status }).children(status) : undefined,
-          copyText !== undefined || (!background && !running && !empty)
-            ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copied ? copy.copied : copy.copy) : undefined,
+          copyable
+            ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copyLabel)
+            : undefined,
         ),
-        body ? empty ? h.div.class(css.empty).children(copy.noOutput)
-          : h.div.class(css.output).attr('data-terminal-output', '').children(
-            ...rows(capped ? lines.slice(0, headLines) : lines),
-            hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', expanded ? 'true' : 'false')
-              .attr('aria-label', expanded ? copy.collapseAria : copy.expandAria(hidden)).on('click', { _tag: 'Toggle' })
-              .children(expanded ? copy.collapse : copy.expand(hidden)) : undefined,
-            ...rows(capped && tailLines > 0 ? lines.slice(lines.length - tailLines) : []),
-          ) : undefined,
+        outputBody,
       )
   },
 })

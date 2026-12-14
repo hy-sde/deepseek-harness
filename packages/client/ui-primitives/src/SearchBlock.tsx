@@ -4,6 +4,7 @@ import { Schema } from 'effect'
 import { componentProps } from './props.ts'
 import { CopyOutput, ResetCopied } from './output-block-commands.ts'
 import { headTailCap } from './head-tail-cap.ts'
+import { ariaBool } from './aria.ts'
 import css from './SearchBlock.module.css'
 
 /**
@@ -223,16 +224,31 @@ export const SearchBlock = Html.component({
           h.span.class(css.filePath).children(row.path), h.span.class(css.fileCount).children(String(row.count)),
         )
     }
+    const copyLabel = copied ? labels.copied : labels.copy
+    const expandLabel = expanded ? labels.collapse : labels.expand(hidden)
+    const expandAriaLabel = expanded ? labels.collapseAria : labels.expandAria(hidden)
+    const expandButton = h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', ariaBool(expanded))
+      .attr('aria-label', expandAriaLabel).on('click', { _tag: 'Toggle' }).children(expandLabel)
+    const copyButton = rows.length > 0
+      ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copyLabel)
+      : undefined
+    if (rows.length === 0) {
+      return h.div.class(css.block, className ?? false).attr('data-search', props.kind).children(
+        h.div.class(css.header).children(
+          h.span.class(css.summary).children(summaryText(props, shown, truncated, total)),
+          copyButton,
+        ),
+        h.div.class(css.empty).children(labels.noResults),
+      )
+    }
     return h.div.class(css.block, className ?? false).attr('data-search', props.kind).children(
       h.div.class(css.header).children(
         h.span.class(css.summary).children(summaryText(props, shown, truncated, total)),
-        rows.length > 0 ? h.button.attr('type', 'button').class(css.copyButton).on('click', { _tag: 'Copy' }).children(copied ? labels.copied : labels.copy) : undefined,
+        copyButton,
       ),
-      rows.length === 0 ? h.div.class(css.empty).children(labels.noResults) : h.div.class(css.body).children(
+      h.div.class(css.body).children(
         ...head.map(row => h.div.key(rowKey(row)).children(renderRow(row))),
-        hidden > 0 ? h.button.attr('type', 'button').class(css.expand).attr('aria-expanded', expanded ? 'true' : 'false')
-          .attr('aria-label', expanded ? labels.collapseAria : labels.expandAria(hidden)).on('click', { _tag: 'Toggle' })
-          .children(expanded ? labels.collapse : labels.expand(hidden)) : undefined,
+        hidden > 0 ? expandButton : undefined,
         tailHeader !== undefined ? h.div.key(`tailHeader:${rowKey(tailHeader)}`).children(renderRow(tailHeader)) : undefined,
         ...tail.map(row => h.div.key(rowKey(row)).children(renderRow(row))),
       ),

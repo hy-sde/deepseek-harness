@@ -11,6 +11,26 @@ import { focusWithoutRing } from './focus.ts'
 import { touchModality } from './input-modality.ts'
 import { isBehindModal } from './useModalLayer.ts'
 
+/** Where a keyboard walk starts: the focused row, the remembered one, or none while a query narrows the list. */
+function walkStart(focusedIndex: number, filtering: boolean, remembered: number | null): number | null {
+  if (focusedIndex >= 0) return focusedIndex
+  return filtering ? null : remembered
+}
+
+/** The row a Home, End or arrow key walks to, wrapping around the list. */
+function nextWalkIndex(key: string, from: number | null, length: number): number {
+  if (key === 'Home') return 0
+  if (key === 'End') return length - 1
+  if (from === null) return key === 'ArrowDown' ? 0 : length - 1
+  return (from + (key === 'ArrowDown' ? 1 : -1) + length) % length
+}
+
+/** The element a mouse event landed on, when it landed on one. */
+function eventElement(event: MouseEvent): Element | null {
+  if (event.target instanceof Element) return event.target
+  return event.target instanceof Node ? event.target.parentElement : null
+}
+
 export function menuHoverAllowed(event: { pointerType: string }): boolean {
   return event.pointerType !== 'touch' && window.matchMedia('(any-hover: hover)').matches
 }
@@ -239,9 +259,8 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
     const rows = buttons(activeList())
     if (rows.length === 0) return
     const index = rows.indexOf(focused as HTMLButtonElement)
-    const from = index >= 0 ? index : inSearch || onClear ? null : walkIndex
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : from === null
-      ? event.key === 'ArrowDown' ? 0 : rows.length - 1 : (from + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+    const from = walkStart(index, inSearch || onClear, walkIndex)
+    const next = nextWalkIndex(event.key, from, rows.length)
     event.preventDefault(); walkIndex = next; rows[next]?.focus()
   }
   const onEscape = (): void => {
@@ -254,7 +273,7 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   }
   const onBlur = (): void => { if (document.activeElement instanceof HTMLIFrameElement) requestClose() }
   const onClick = (event: MouseEvent): void => {
-    const target = event.target instanceof Element ? event.target : event.target instanceof Node ? event.target.parentElement : null
+    const target = eventElement(event)
     const row = target?.closest<HTMLButtonElement>('button[role="menuitem"]')
     if (!row || row.getAttribute('aria-disabled') === 'true' || row.disabled || current.props.exiting !== undefined) return
     event.stopPropagation()
