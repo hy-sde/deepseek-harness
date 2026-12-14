@@ -1,11 +1,13 @@
 /**
  * Complete session log validation without constructing a Session.
- * @module @deepseek-ai/dsh-session-store/validation
+ * @module @deepseek-ai/dsh-session/log-validation
  */
 
-import { checkSessionLog, SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SessionHeader, SessionMessageProjection, SessionSeedEventState, SurfaceTransitionValidator } from '@deepseek-ai/dsh-session'
-import { SurfaceManager } from './surface.ts'
+import { SurfaceManager } from './surface-fold.ts'
+import { SessionLogOffset } from './types.ts'
+import type { SessionEvent, SessionHeader, SessionMessageProjection, SessionSeedEventState } from './types.ts'
+import { checkSessionLog } from './validation.ts'
+import type { SurfaceTransitionValidator } from './validation.ts'
 
 /**
  * Admit one validated event through the surface transition.

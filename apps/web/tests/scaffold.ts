@@ -80,7 +80,7 @@ import {
   type SessionHeader,
 } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { Session as StoreSession } from '@deepseek-ai/dsh-session-store'
+import { Session as StoreSession } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 // Empty type imports carry the webApp/agents Context merges.
 import type {} from '@deepseek-ai/dsh-web-app'

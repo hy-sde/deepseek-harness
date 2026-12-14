@@ -8,7 +8,7 @@ import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import { type SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { buildForkSeed } from '@deepseek-ai/dsh-session'
-import { foldSurface } from '../src/surface.ts'
+import { foldSurface } from '@deepseek-ai/dsh-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const first: ToolSchema = { name: 'search', description: 'First', parameters: { type: 'object' } }

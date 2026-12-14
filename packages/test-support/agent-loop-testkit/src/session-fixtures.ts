@@ -17,7 +17,7 @@ import type {
   SessionSeedEventState,
 } from '@deepseek-ai/dsh-session'
 import type { SessionData, SessionDataCreateOptions } from '@deepseek-ai/dsh-session-data'
-import { Session } from '@deepseek-ai/dsh-session-store'
+import { Session } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import { MemorySessionDataService } from './session-data.ts'
 
 /** Inputs for {@link createUnpublishedSession}. */

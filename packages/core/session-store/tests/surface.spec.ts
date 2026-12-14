@@ -13,8 +13,8 @@ import {
   isSurfaceEligibleType,
   isSurfaceEvent,
 } from '@deepseek-ai/dsh-session'
-import { Session, foldSurface } from '@deepseek-ai/dsh-session-store'
-import { SurfaceManager } from '../src/surface.ts'
+import { foldSurface, SurfaceManager } from '@deepseek-ai/dsh-session'
+import { Session } from '../src/session.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   type MessageId,

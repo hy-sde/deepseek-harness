@@ -11,7 +11,10 @@ import {
   SessionSeq,
 } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import SessionStore, { appendPluginRecord, pluginRecordOf, Session } from '@deepseek-ai/dsh-session-store'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { appendPluginRecord } from '../src/plugin-record.ts'
+import { Session } from '../src/session.ts'
 import type { PluginRequestFixture } from './plugin-records.type-test.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 

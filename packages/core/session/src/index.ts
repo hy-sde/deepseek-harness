@@ -30,6 +30,11 @@ export { deriveEventMessage, isAppendSurfaceEvent, isReplacementSurfaceEvent, is
 export { KNOWN_SESSION_EVENT_TYPES, MESSAGE_PROJECTION_EVENT_TYPES } from './known-event-types.ts'
 export { buildSessionHeader, checkSessionLog, needsInheritedSeedMarker } from './validation.ts'
 export type { CheckSessionLogResult, SessionSeedMode, SurfaceTransitionValidator } from './validation.ts'
+export { foldSurface, SurfaceManager } from './surface-fold.ts'
+export { replaySurfaceEvents, validateSessionLog } from './log-validation.ts'
+export { isPluginRecordType, pluginRecordOf } from './plugin-record.ts'
+export { SessionPreparation } from './preparation.ts'
+export type { SessionPreparationOptions } from './preparation.ts'
 // Retired producers stay declared so Sessions written before their removal
 // still decode; the payload types are additive on upstream's event map.
 export type {

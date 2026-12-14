@@ -8,7 +8,7 @@
 
 import { z } from '@deepseek-ai/zod'
 import { deriveEventMessage, isSurfaceEvent, SessionSeq } from '@deepseek-ai/dsh-session'
-import { canonicalHeader } from '@deepseek-ai/dsh-session-store'
+import { canonicalHeader } from '@deepseek-ai/dsh-session-store/src/request-header.ts'
 import type { SurfaceEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).

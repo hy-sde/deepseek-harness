@@ -29,7 +29,7 @@ kind: "package-library"
 
 ### 何时使用
 
-代码只需要类型、类型守卫、校验函数或下文的纯函数时，只依赖本包即可。Client 代码以及使用 `ctx.sessions` 的 Host 插件都属于这种情况：包根入口声明该服务的类型，提供方由组合加载。代码需要构造 `Session` 或 `SessionPreparation`、调用 `validateSessionLog` 或 `foldSurface`、规范化、比较或重建请求头，或者写入或读取插件记录时，再把 [`@deepseek-ai/dsh-session-store`](../session-store/README.zh.md) 加为依赖。
+代码只需要类型、类型守卫、校验函数或下文的纯函数时，只依赖本包即可。Client 代码以及使用 `ctx.sessions` 的 Host 插件都属于这种情况：包根入口声明该服务的类型，提供方由组合加载。本包还声明在完整日志上运行的折叠与读取函数：`foldSurface` 与 `SurfaceManager`、`validateSessionLog`、`pluginRecordOf` 以及 `SessionPreparation`。代码需要构造 `Session`、使用实时的 `ctx.sessions`、规范化、比较或重建请求头，或者写入插件记录时，才把 [`@deepseek-ai/dsh-session-store`](../session-store/README.zh.md) 加为依赖。
 
 <a id="entry-points"></a>
 
@@ -39,7 +39,7 @@ kind: "package-library"
 
 | 入口 | 导出 | 导入方 |
 |---|---|---|
-| `@deepseek-ai/dsh-session` | `/types` 导出的全部内容；`interface Session` 与 `interface SessionStore`；`Context.sessions`、四个 `session/*` 事件与 Typert `session` lookup 的声明；`adoptSessionEvent`、`snapshotSessionEvent`、`checkSessionLog`、`buildSessionHeader` 与 `needsInheritedSeedMarker`；`buildForkSeed` 与 `SessionForkError`；`interruptedTurnClosers`、`ToolCallRecovery`、`TOOL_NOT_STARTED` 与 `TOOL_OUTCOME_UNKNOWN`；`encodeSeqRanges` 与 `decodeSeqRanges`；`KNOWN_SESSION_EVENT_TYPES` 与 `MESSAGE_PROJECTION_EVENT_TYPES` | Host 代码 |
+| `@deepseek-ai/dsh-session` | `/types` 导出的全部内容；`interface Session` 与 `interface SessionStore`；`Context.sessions`、四个 `session/*` 事件与 Typert `session` lookup 的声明；`adoptSessionEvent`、`snapshotSessionEvent`、`checkSessionLog`、`buildSessionHeader` 与 `needsInheritedSeedMarker`；整日志读取函数 `foldSurface`、`SurfaceManager`、`validateSessionLog`、`replaySurfaceEvents`、`pluginRecordOf` 与 `SessionPreparation`；`buildForkSeed` 与 `SessionForkError`；`interruptedTurnClosers`、`ToolCallRecovery`、`TOOL_NOT_STARTED` 与 `TOOL_OUTCOME_UNKNOWN`；`encodeSeqRanges` 与 `decodeSeqRanges`；`KNOWN_SESSION_EVENT_TYPES` 与 `MESSAGE_PROJECTION_EVENT_TYPES` | Host 代码 |
 | `@deepseek-ai/dsh-session/types` | 事件、头部与 surface 类型；`SESSION_FORMAT_VERSION`；构造函数 `SessionId`、`SessionSeq` 与 `SessionLogOffset`；四个类型守卫；`deriveEventMessage`；`validateSessionEventData`、`validateSurfaceMetadata` 与 `assertSourceEventReferences` | Client 代码；只需要这些导出的 Host 文件 |
 
 包根入口以 Host 类型声明 `Context.sessions`，Client 则在 [session-controller](../../api/session-controller/src/client/index.ts) 中以自己的类型声明同一个属性。TypeScript 不允许同一个程序中对同一属性有两个类型不同的声明，因此 Client 代码从不导入包根入口。此外 `/types` 不加载任何 `node:` 模块，而包根入口为校验头部导入了 `node:path`。
@@ -119,7 +119,7 @@ surface 事件（`system/message`、`developer/message`、`user/message`、`assi
 
 追加、seed/restore 与事件 adoption/snapshot 会拒绝任何 `header.system` 及恰好为空的可选请求头字段（`tools: []`、`adapterDefaults: {}`），而不规范化输入。工具结果的 `data.error` 仅在一等消息的 `isError === true` 时允许存在；失败标识仍是可选的。Adoption 校验事件局部元数据，但不校验所引用的历史或替换端点是否属于 surface。
 
-`checkSessionLog` 只校验事件信封、序号与继承切点。surface 重放是独立步骤：Session 构造时把已接受的事件经 surface 校验器重放，Session 存储的 [`validateSessionLog`](../session-store/README.zh.md#validate-a-log) 则不构造 Session 就对完整日志运行这两项检查。
+`checkSessionLog` 只校验事件信封、序号与继承切点。surface 重放是独立步骤：Session 构造时把已接受的事件经 surface 校验器重放，本包的 `validateSessionLog(header, events?, inheritedEventCount?, eventState?, projections?)` 则不构造 Session 就对完整日志运行这两项检查。无 `eventState` 时，它检查在验证前复制的借入 seed；指定 `detached` 或 `shared-frozen` 时，它就地校验并深度冻结接纳的头部，事件不再复制。Session 身份取自 `header.id`，且不会追加内存继承标记。
 
 `buildSessionHeader(id, meta?)` 根据调用方提供的 `SessionHeaderMeta` 字段构建当前格式头部；`SessionDataService.create(id, meta)` 在内部调用它，直接调用方只在持久化写入、导入或需要完整显式头部时使用。`createdAt` 缺省为当前时间，`isSeeded` 缺省为 false；结果既不校验也不冻结。`needsInheritedSeedMarker(header, events, inheritedEventCount)` 报告带 seed 的日志在切点处是否缺少 `session/end-seed { inherited: true }`，这正是 Session 构造为借入 seed 追加该标记的条件；更早的祖先标记不算。
 
@@ -175,7 +175,7 @@ surface 事件（`system/message`、`developer/message`、`user/message`、`assi
 
 ### 请求头
 
-`request/header` 存储非历史请求封装的完整规范快照，原因为 `initial`、`resume`、`change` 或 `series`。显式消息序列起点、表层替换或插件拥有的消息变更会在请求封装不变时写入 `series` 快照；同时发生变化时使用 `startsSeries: true`。同一序列内的步骤、重试与普通后续轮次继承最新快照。`adapterDefaults` 区分由适配器解析的值与显式设置。这种自包含记录以每个消息序列增加存储为代价，支持局部窗口渲染与精确重建；细节由[可重建请求 Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.zh.md)负责。Session 存储根据这些事件[重建请求头](../session-store/README.zh.md#the-request-header)。
+`request/header` 存储非历史请求封装的完整规范快照，原因为 `initial`、`resume`、`change` 或 `series`。显式消息序列起点、表层替换或插件拥有的消息变更会在请求封装不变时写入 `series` 快照；同时发生变化时使用 `startsSeries: true`。同一序列内的步骤、重试与普通后续轮次继承最新快照。`adapterDefaults` 区分由适配器解析的值与显式设置。这种自包含记录以每个消息序列增加存储为代价，支持局部窗口渲染与精确重建；细节由[可重建请求 Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.zh.md)负责。Session 存储根据这些事件[重建请求头](../session-store/README.zh.md#the-request-header)，并在该重建旁声明 `canonicalHeader` 与 `headerEquals`。
 
 ### 源码地图
 
@@ -185,6 +185,10 @@ surface 事件（`system/message`、`developer/message`、`user/message`、`assi
 | [`src/types.ts`](src/types.ts) | `SessionEventMap`、`SessionEvent`、`UserMessage`、`SessionHeader`、`TurnEndReasonMap`；`/types` 入口 |
 | [`src/session.ts`](src/session.ts)、[`src/store.ts`](src/store.ts) | `interface Session` 与 `interface SessionStore` |
 | [`src/surface.ts`](src/surface.ts) | 类型守卫、`deriveEventMessage`、事件数据与 surface 元数据校验函数、surface 类型 |
+| [`src/surface-fold.ts`](src/surface-fold.ts) | surface 折叠：完整日志上的 `foldSurface`，实时 `session.surface` 背后的 `SurfaceManager` |
+| [`src/log-validation.ts`](src/log-validation.ts) | `validateSessionLog` 与 `replaySurfaceEvents`：不构造 Session 而执行 Session 构造时的检查 |
+| [`src/plugin-record.ts`](src/plugin-record.ts) | `pluginRecordOf` 与 `plugin:` 类型语法 |
+| [`src/preparation.ts`](src/preparation.ts) | `SessionPreparation`：对单个未发布 Session 的所有权 |
 | [`src/validation.ts`](src/validation.ts) | Session 构造与 `validateSessionLog` 共用的头部、事件信封、序号与继承切点校验；头部构建 |
 | [`src/fork.ts`](src/fork.ts)、[`src/fork-error.ts`](src/fork-error.ts) | `buildForkSeed`；`SessionForkError` 及其错误代码 |
 | [`src/repair.ts`](src/repair.ts) | 失败步骤、中断日志与 fork 种子共享的工具结果恢复 |

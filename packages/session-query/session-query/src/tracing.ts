@@ -8,7 +8,7 @@ import type {
   SessionSeq,
   SurfaceEvent,
 } from '@deepseek-ai/dsh-session'
-import { foldSurface } from '@deepseek-ai/dsh-session-store'
+import { foldSurface } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from './config.ts'
 import type {
   SessionEventRecord,
