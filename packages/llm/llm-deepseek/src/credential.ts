@@ -2,7 +2,26 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
-import { assertUsableApiKey } from '@deepseek-ai/dsh-llm'
+import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey, unusableApiKeyMessage } from '@deepseek-ai/dsh-llm/api-key'
+
+/**
+ * Accept one supplied credential, or refuse it as unusable.
+ *
+ * The check and its wording belong to `@deepseek-ai/dsh-llm/api-key`; the
+ * failure is raised here because an `LlmError` must come from the class the
+ * package entry exports, not from the separate copy its subpath module loads.
+ * A stored key arrives from the credentials seam, a `.env` line, or a shell
+ * export, all of which pick up surrounding whitespace, so trimming is silent.
+ * @param raw - the credential exactly as supplied.
+ * @param ref - the credential reference the value resolved through.
+ * @returns the trimmed, usable key.
+ */
+function usableApiKey(raw: string, ref: CredentialRef): string {
+  const checked = normalizeApiKey(raw)
+  if (checked.ok) return checked.value
+  throw new LlmError(unusableApiKeyMessage(checked, 'llm-deepseek', ref), INVALID_CREDENTIAL_CODE)
+}
 
 /**
  * Read and validate one API key. An installed credentials service is authoritative, including absence;
@@ -15,10 +34,10 @@ export async function resolveDeepSeekApiKey(ctx: Context, ref: CredentialRef): P
   const credentials = ctx.get('credentials')
   if (credentials !== undefined) {
     const hit = await credentials.resolve(ref)
-    return hit === undefined ? undefined : assertUsableApiKey(hit.value, 'llm-deepseek', ref)
+    return hit === undefined ? undefined : usableApiKey(hit.value, ref)
   }
   const ambient = launchEnvironmentOf(ctx).get(ref)
-  return ambient === undefined || ambient.value.length === 0 ? undefined : assertUsableApiKey(ambient.value, 'llm-deepseek', ref)
+  return ambient === undefined || ambient.value.length === 0 ? undefined : usableApiKey(ambient.value, ref)
 }
 
 /**

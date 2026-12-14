@@ -14,7 +14,6 @@ import type {
   RequestMessage,
   LlmConfigurableProvider,
   LlmDiscoveredModel,
-  LlmFailure,
   LlmImageRequestPricing,
   LlmModelContext,
   LlmModelDiscoveryRequest,
@@ -30,13 +29,10 @@ import type {
 import { freezeMessage } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
-import type { ProviderRequestId } from './brand.ts'
 import { callConfigEquals } from './call-config.ts'
 import type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
-import { HarnessError, INVALID_CREDENTIAL_CODE } from './error.ts'
-import type { BuiltinLlmFailureCode } from './error.ts'
+import { LlmError } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
-import { normalizeApiKey } from './api-key.ts'
 import {
   contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates,
 } from './content.ts'
@@ -46,7 +42,6 @@ export * from './attribution.ts'
 export * from './brand.ts'
 export * from './error.ts'
 export type * from './types.ts'
-export * from './api-key.ts'
 export * from './content.ts'
 export * from './assistant-stream.ts'
 export type * from './message.ts'
@@ -80,101 +75,6 @@ declare module '@deepseek-ai/cordis' {
     'llm/stream'(this: LlmRuntime, options: GenerateOptions, next: () => AsyncIterable<StreamChunk>): AsyncIterable<StreamChunk>
 
   }
-}
-
-/** Structured provider facts and cause accepted by {@link LlmError}. */
-export interface LlmErrorOptions extends ErrorOptions {
-  /** Valid HTTP status observed at the provider boundary. */
-  status?: number
-  /** Positive finite provider-requested delay in milliseconds. */
-  providerRetryAfterMs?: number
-  /** Non-empty opaque provider request id. */
-  requestId?: ProviderRequestId
-  /** Positive count of additional oldest retained image occurrences to offload; only with `IMAGE_OFFLOAD_REQUIRED`. */
-  offloadImages?: number
-}
-
-/**
- * Typed error for LLM-related failures. Extends {@link HarnessError}, so the
- * `code` string (e.g. `AUTH`, `RATE_LIMIT`, `NO_ADAPTER`) is shared taxonomy.
- * The constructor takes only a {@link BuiltinLlmFailureCode}; a failure from
- * another provider, whose code may be any string, is re-raised through
- * {@link LlmError.fromFailure}.
- */
-export class LlmError extends HarnessError {
-  /** Serializable facts retained beside this live Error. */
-  readonly failure: LlmFailure
-
-  /**
-   * @param message - non-empty human-readable failure summary.
-   * @param code - built-in stable provider-neutral machine code.
-   * @param options - optional cause and validated serializable provider facts.
-   */
-  constructor(message: string, code: BuiltinLlmFailureCode, options?: LlmErrorOptions) {
-    if (typeof message !== 'string' || message.length === 0) throw new Error('LlmError message must be a non-empty string')
-    if (typeof code !== 'string' || code.length === 0) throw new Error('LlmError code must be a non-empty string')
-    if (options?.status !== undefined
-      && (!Number.isInteger(options.status) || options.status < 100 || options.status > 599)) {
-      throw new Error('LlmError status must be an integer from 100 through 599')
-    }
-    if (options?.providerRetryAfterMs !== undefined
-      && (!Number.isFinite(options.providerRetryAfterMs) || options.providerRetryAfterMs <= 0)) {
-      throw new Error('LlmError providerRetryAfterMs must be a positive finite number')
-    }
-    if (options?.requestId !== undefined
-      && (typeof options.requestId !== 'string' || options.requestId.length === 0)) {
-      throw new Error('LlmError requestId must be a non-empty string')
-    }
-    super(message, code, options)
-    this.name = 'LlmError'
-    this.failure = Object.freeze({
-      message,
-      code,
-      ...options?.status === undefined ? {} : { status: options.status },
-      ...options?.providerRetryAfterMs === undefined ? {} : { providerRetryAfterMs: options.providerRetryAfterMs },
-      ...options?.requestId === undefined ? {} : { requestId: options.requestId },
-      ...options?.offloadImages === undefined ? {} : { offloadImages: options.offloadImages },
-    })
-  }
-
-  /**
-   * Raise an observed failure again with its own code, which any provider may have chosen.
-   * @param failure - the serializable failure, typically from a stream's terminal chunk.
-   * @param options - optional cause.
-   * @returns an error carrying the failure's message, code, and provider facts.
-   */
-  static fromFailure(failure: LlmFailure, options?: ErrorOptions): LlmError {
-    // The constructor validates the code at runtime; the built-in type constrains only codes raised here.
-    return new LlmError(failure.message, failure.code as BuiltinLlmFailureCode, { ...failure, ...options })
-  }
-}
-
-/**
- * Accept one supplied credential, or refuse it as unusable.
- *
- * A stored key arrives from the credentials seam, a `.env` line, or a shell
- * export, all of which pick up surrounding whitespace, so trimming is silent.
- * Anything else fails here rather than inside `fetch`, whose ByteString
- * refusal names a UTF-16 code point instead of the setting to change. The key
- * never enters the message: `ref` names where to fix it, and echoing any part
- * of a secret into a log or a UI is the failure this diagnosis avoids.
- *
- * @param raw - the credential exactly as supplied.
- * @param pkg - the refusing package name, prefixed to the diagnostic.
- * @param ref - the credential reference the value resolved through.
- * @returns the trimmed, usable key.
- */
-export function assertUsableApiKey(raw: string, pkg: string, ref: string): string {
-  const checked = normalizeApiKey(raw)
-  if (checked.ok) return checked.value
-  throw new LlmError(
-    checked.reason === 'empty'
-      ? `${pkg}: the API key resolved from ${ref} is blank; set ${ref} to the raw key`
-        + ' (the web Models page writes it) or export it in the launching environment'
-      : `${pkg}: the API key resolved from ${ref} contains characters no HTTP header can carry;`
-        + ` set ${ref} to the raw key alone (the web Models page writes it)`,
-    INVALID_CREDENTIAL_CODE,
-  )
 }
 
 /** One model call whose config and adapter registration were resolved together. */

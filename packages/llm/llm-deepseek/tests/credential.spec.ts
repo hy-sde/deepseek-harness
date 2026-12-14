@@ -44,6 +44,17 @@ describe('shared DeepSeek credentials', () => {
     } finally { await ctx.fiber.dispose() }
   })
 
+  it('names the reference and never echoes the refused key', async () => {
+    const ctx = context('sk-supersecret\u{1F600}')
+    try {
+      const error = await resolveDeepSeekApiKey(ctx, ref).then(() => undefined, (thrown: Error) => thrown)
+      expect(error?.message).toContain(
+        `llm-deepseek: the API key resolved from ${ref} contains characters no HTTP header can carry`,
+      )
+      expect(error?.message).not.toContain('supersecret')
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('validates and normalizes each stored key without caching it', async () => {
     const ctx = context('ambient-key')
     const resolve = vi.fn().mockResolvedValueOnce({ value: ' stored-key ' }).mockResolvedValueOnce({ value: 'bad key' })

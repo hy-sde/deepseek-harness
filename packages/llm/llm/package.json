@@ -26,6 +26,10 @@
       "types": "./lib/types/message.d.ts",
       "default": "./lib/types/message.js"
     },
+    "./api-key": {
+      "types": "./lib/types/api-key.d.ts",
+      "default": "./lib/types/api-key.js"
+    },
     "./assistant-stream": {
       "types": "./lib/types/assistant-stream.d.ts",
       "default": "./lib/types/assistant-stream.js"
