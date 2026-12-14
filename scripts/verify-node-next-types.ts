@@ -2,14 +2,22 @@
  * Verify that built package declarations are consumable by a standard external
  * TypeScript ESM project using NodeNext resolution.
  *
+ * The check owns the repository's own files. A dependency that publishes TypeScript
+ * sources (`@effect/ui` does) is type-checked despite `skipLibCheck`, because that
+ * option covers declarations only, so the diagnostics it raises describe its own
+ * sources rather than this repository's published surface. Those diagnostics are
+ * counted and reported, never silently dropped, and never fail the gate.
+ *
  * Run after `pnpm run build` has emitted declaration files under package
  * `lib/types` directories.
  */
 
-import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, resolve, sep } from 'node:path'
 import { consumerGateTscSpawn } from './tsc-compiler.ts'
+import { packageOfPath, readTscDiagnostics } from './tsc-diagnostics.ts'
+import type { TscDiagnostic } from './tsc-diagnostics.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -109,6 +117,34 @@ if (missingOutputs.length > 0) {
 const tmp = mkdtempSync(resolve(root, '.node-next-types-'))
 let failed = false
 
+/** File paths the check owns: the temporary project and every linked workspace package. */
+const ownedPaths = [realpathSync(tmp), ...packages.map(pkg => realpathSync(pkg.dir))]
+
+/**
+ * Decide whether a diagnostic describes a file this check owns.
+ * @param file - File the diagnostic was reported in, or undefined for one about the project itself.
+ * @returns True for the temporary project, a workspace package's own file, and project-level diagnostics.
+ */
+function isOwnFile(file: string | undefined): boolean {
+  if (file === undefined) return true
+  const actual = realpathSync(file)
+  return ownedPaths.some(owned => actual === owned || actual.startsWith(`${owned}${sep}`))
+}
+
+/**
+ * Name the dependencies that raised diagnostics, so the reader sees what the check left out.
+ * @param scoped - Diagnostics reported inside dependency sources.
+ * @returns One line naming the count and each dependency, or undefined when there were none.
+ */
+function scopedOutLine(scoped: readonly TscDiagnostic[]): string | undefined {
+  if (scoped.length === 0) return undefined
+  const sources = new Set<string>()
+  for (const diagnostic of scoped) {
+    if (diagnostic.file !== undefined) sources.add(packageOfPath(diagnostic.file) ?? diagnostic.file)
+  }
+  return `verify-node-next-types: skipped ${String(scoped.length)} diagnostic(s) raised inside ${[...sources].sort().join(', ')} sources, which this check does not own.`
+}
+
 try {
   const nodeModules = resolve(tmp, 'node_modules')
   mkdirSync(nodeModules, { recursive: true })
@@ -149,16 +185,25 @@ try {
   // which space-joins args UNESCAPED (DEP0190) — a hazard for the temp tsconfig path.
   // The gate compiler runs the JS entry via the current node, identically on every platform.
   const compiler = consumerGateTscSpawn(['-p', resolve(tmp, 'tsconfig.json'), '--pretty', 'false'])
-  execFileSync(compiler.command, [...compiler.args], {
-    cwd: root,
-    stdio: 'pipe',
-  })
-  console.log(`verify-node-next-types: ${packages.length} workspace package declaration API(s) compile under NodeNext.`)
+  const compiled = spawnSync(compiler.command, [...compiler.args], { cwd: root, encoding: 'utf8' })
+  if (compiled.error !== undefined) throw compiled.error
+
+  const diagnostics = readTscDiagnostics(`${compiled.stdout}${compiled.stderr}`, root)
+  const owned = diagnostics.filter(diagnostic => isOwnFile(diagnostic.file))
+  const scoped = diagnostics.filter(diagnostic => !isOwnFile(diagnostic.file))
+  const skipped = scopedOutLine(scoped)
+  if (owned.length > 0) {
+    failed = true
+    console.error('verify-node-next-types: NodeNext consumer typecheck failed.\n')
+    console.error(owned.map(diagnostic => diagnostic.text).join('\n'))
+    if (skipped !== undefined) console.error(skipped)
+  } else {
+    console.log(`verify-node-next-types: ${packages.length} workspace package declaration API(s) compile under NodeNext.`)
+    if (skipped !== undefined) console.log(skipped)
+  }
 } catch (error: unknown) {
   failed = true
-  const output = error as { stdout?: Buffer; stderr?: Buffer }
-  console.error('verify-node-next-types: NodeNext consumer typecheck failed.\n')
-  console.error(`${output.stdout?.toString() ?? ''}${output.stderr?.toString() ?? ''}`)
+  console.error(`verify-node-next-types: ${error instanceof Error ? error.message : String(error)}`)
 } finally {
   rmSync(tmp, { recursive: true, force: true })
 }
