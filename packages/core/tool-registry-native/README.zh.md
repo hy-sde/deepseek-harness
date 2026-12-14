@@ -31,7 +31,7 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-tool-registry-native'
 ```
 
-Agent 步骤使用 [agent-loop 并发配置](../agent-loop/README.zh.md)，循环在每个批次开始时读取一次上限；对于未设上限的批次，`ctx.tools.execute()` 按 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`（10）运行。上限必须是正整数；`1` 表示串行执行。本插件没有配置字段。自行安装原生根注册表的插件构造 `NativeToolRegistry`（其唯一参数是用于诊断信息的标签），再把它传给 `ctx.tools.setRoot()`，由后者把注册项交给它。根注册表不得引入 `ctx.tools`：这一引入会回读该根注册表自身，因此 `setRoot()` 以 `INVALID_TOOL_COMPOSITION` 拒绝这样的根注册表。
+Agent 步骤使用 [agent-loop 并发配置](../agent-loop/README.zh.md)，循环在每个批次开始时读取一次上限；对于未设上限的批次，`ctx.tools.execute()` 按 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`（10）运行。上限必须是正整数；`1` 表示串行执行。本插件没有配置字段。自行安装原生根注册表的插件从 [`dsh-tools/pipeline`](../tools/src/native-registry.ts) 构造 `NativeToolRegistry`（其唯一参数是用于诊断信息的标签），再把它传给 `ctx.tools.setRoot()`，由后者把注册项交给它。根注册表不得引入 `ctx.tools`：这一引入会回读该根注册表自身，因此 `setRoot()` 以 `INVALID_TOOL_COMPOSITION` 拒绝这样的根注册表。
 
 -----
 

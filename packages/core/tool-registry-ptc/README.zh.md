@@ -46,7 +46,7 @@ kind: "package-reference"
 
 共享分派事件与 `ptc-mode` 消息来源声明位于 `@deepseek-ai/dsh-tool-registry-ptc/types`；Client 代码通过 `@deepseek-ai/dsh-tool-registry-ptc/client` 导入同一组声明。两个入口都不引入 Host 服务声明。Host 策略扩展通过包主入口的 `import type` 获取 `PtcDispatchLog` 与 `tools/ptc-dispatch-log`，无需挂载该插件。
 
-要在 Agent 直接调用的工具旁提供一个具名程序工具，构造 `new PtcToolRegistry(ctx, { name, description?, runtime?, host?, config? })`，注册其程序调用的工具，再用 `ctx.tools.include()` 引入该注册表。它的唯一条目是名为 `name` 的程序工具。它的注册与引入就是其程序调用的绑定：即使 Agent 能调用其他工具，程序也只能调用这些绑定，而且这些绑定绝不会进入引入方作用域的工具。嵌套调用保留正常审批、guard、派发日志、截图、延后上下文和轮次结束行为。`config` 接受与本插件相同的调用额度与并发设置，由 `PtcToolRegistry.Config` 校验。`host` 是该条目的 `ToolDefinition.host`；本插件的 `run_code` 声明 `'bound'`，而绑定只作用于本主机的条目省略它。
+在本包内部，[`src/registry.ts`](src/registry.ts) 可在 Agent 直接调用的工具旁提供一个具名程序工具：构造 `new PtcToolRegistry(ctx, { name, description?, runtime?, host?, config? })`，注册其程序调用的工具，再用 `ctx.tools.include()` 引入该注册表。插件入口不导出该类，因此组合只能通过挂载插件获得 PTC 根注册表。它的唯一条目是名为 `name` 的程序工具。它的注册与引入就是其程序调用的绑定：即使 Agent 能调用其他工具，程序也只能调用这些绑定，而且这些绑定绝不会进入引入方作用域的工具。嵌套调用保留正常审批、guard、派发日志、截图、延后上下文和轮次结束行为。`config` 接受与本插件相同的调用额度与并发设置，由 `PtcToolRegistry.Config` 校验。`host` 是该条目的 `ToolDefinition.host`；本插件的 `run_code` 声明 `'bound'`，而绑定只作用于本主机的条目省略它。
 
 调用方拥有固定的 `runtime`，必须使其可用至注册表的上下文完成销毁；未提供 `runtime` 时，每个程序使用该上下文的 `ptcRuntime` 服务。对于保留状态或实施沙箱的运行时，销毁该上下文会取消活动的 Agent 程序并等待嵌套调用；Agent 销毁时释放其保留环境。环境初始化由传入[运行时的注册 API](../../ptc-runtime/ptc-runtime/README.zh.md#choose-a-backend)负责；应在引入程序工具前完成注册。`description` 替换运行时默认的条目描述，注册表再把运行时语法和执行说明追加到其后；其绑定的说明由调用方提供。
 
@@ -80,9 +80,10 @@ TypeScript 中的 `read_image` 与 CUA 截图操作返回 `Image`，其中包含
 
 当已挂载运行时支持覆盖时，`run_code` 接受 `timeoutMs`；其 schema 报告配置的默认值和上限以及运行时使用说明。Node 默认值为 120,000 ms，上限为 600,000 ms，包含嵌套工具和审批等待。更宽的 `sandbox_permissions` 模式要求非空 `justification`，并在程序启动前获得审批。schema 提示模型使用当前用户的语言撰写理由。授权仅用于该次完整执行；常驻 Session 策略与嵌套工具保留各自权限。程序不会自动重放：显式重试被拒程序前，应检查先前已发生的效果。 保留状态的 PTC 环境遵循会话文件策略。PTC 观察已提交的 Session 模式变化，并立即取消所有 Node 模式下受影响的调用。后续 PTC 调用等待这些调用的嵌套工具清理后，再解析最新策略。单次提权省略状态所有者，在临时环境中执行；普通调用仍可访问原环境的变量。
 
-通过 `mountRoot()` 挂载自有根注册表的自定义宿主集成保留该 `PtcToolRegistry` 实例，并调用 `reset(agent)` 清空该 Agent 的环境；重置不是模型工具或 SDK 绑定。该操作要求运行时保留状态，会取消活动调用、调用 `release(agent)`，并等待进程及已启动嵌套工具的清理，无需程序响应。运行时报告持久环境失效后，`agent/pre-step` 检查 Agent 当前能否直接或通过 SDK 绑定调用该程序。如果可以，该步骤会记录一条提醒，要求重新创建变量和对象句柄，并先检查已完成的外部操作再决定是否重做。即使提供方重新加载或步骤被取消，Agent 也会保留待投递的提醒，直到它写入 Session 历史。Agent 带历史启动时，新的状态所有者从空环境开始，模型首次能调用该程序时也会收到这条提醒。并发重置共享清理过程。运行时缺失或不受支持时，操作拒绝但不阻止后续准入。清理失败会抛出 `CodeResetFailedError`；后续程序报告带宿主重置指引的 `CodeRunFailedError`，直到显式重试成功。重置不会撤销已完成的工具操作。
+本包内部通过 `mountRoot()` 挂载自有根注册表的代码保留该 `PtcToolRegistry` 实例，并调用 `reset(agent)` 清空该 Agent 的环境；重置不是模型工具或 SDK 绑定。该操作要求运行时保留状态，会取消活动调用、调用 `release(agent)`，并等待进程及已启动嵌套工具的清理，无需程序响应。运行时报告持久环境失效后，`agent/pre-step` 检查 Agent 当前能否直接或通过 SDK 绑定调用该程序。如果可以，该步骤会记录一条提醒，要求重新创建变量和对象句柄，并先检查已完成的外部操作再决定是否重做。即使提供方重新加载或步骤被取消，Agent 也会保留待投递的提醒，直到它写入 Session 历史。Agent 带历史启动时，新的状态所有者从空环境开始，模型首次能调用该程序时也会收到这条提醒。并发重置共享清理过程。运行时缺失或不受支持时，操作拒绝但不阻止后续准入。清理失败会抛出 `CodeResetFailedError`；后续程序报告带宿主重置指引的 `CodeRunFailedError`，直到显式重试成功。重置不会撤销已完成的工具操作。
 
-- [`src/index.ts`](src/index.ts) — `PtcToolRegistry` 及其 `mountRoot()`、根注册表插件、按步骤固定的绑定与宿主环境重置。
+- [`src/index.ts`](src/index.ts) — 根注册表插件：它注入的服务及其安装的 `run_code` 根注册表。
+- [`src/registry.ts`](src/registry.ts) — `PtcToolRegistry` 及其 `mountRoot()`、按步骤固定的绑定与宿主环境重置。
 - [`src/ptc.ts`](src/ptc.ts) — 程序入口：schema 文本、运行时检查、嵌套绑定与结果投影。
 - [`src/ptc-calls.ts`](src/ptc-calls.ts) — 调用准入和取消；重置等待运行时释放及嵌套工具清理后，才接纳新调用。
 
@@ -165,7 +166,7 @@ Error: code run failed (abort): run_code exceeded its limit of 2048 tool calls (
 
 - **程序 Image 需要返回值引用**：read_image、CUA 截图以及其 `{ type: 'image', attachment }` 条目引用了每张结果图片的返回值会产生 `Image`；其他图片工具保留其声明的返回值，并将图片自动附加到模型的额外上下文。
 - **程序 Image 要求附件路径映射**：文件系统必须将宿主存储的附件映射为程序可读的路径。`fs-ssh` 没有这项映射，因此该组合中的 read_image 与 CUA 图片适配会拒绝，而返回值引用的图片保持原始 JSON，并作为额外上下文进入模型。
-- **没有内置重置控件**：自带的 Loader 插件不通过服务、GUI 控件或 SDK 端点暴露其注册表实例。需要重置的宿主必须构造 `PtcToolRegistry`、用 `mountRoot()` 挂载它，并在自己的组合中保留它，该集成负责失败后的重试。
+- **没有内置重置控件**：自带的 Loader 插件不通过服务、GUI 控件或 SDK 端点暴露其注册表实例，入口也不导出 `PtcToolRegistry`，因此只有本包内部自行挂载并保留注册表的代码才能使用重置控件。
 - **PTC mode 使用 TypeScript，且一个根注册表以同一种方式呈现所有工具**：PTC 执行要求 `ctx.ptcRuntime.language === 'typescript'`；根注册表要么直接提供 Agent 看到的每个工具，要么把它们全部作为 SDK 绑定提供，因此要在直接调用的工具旁提供仅供程序调用的工具，需要为它单独引入一个 PTC 注册表。
 - **PTC mode 中间值只存在于执行局部，且没有字节上限**：它们无法从会话回放重建，并可能耗尽进程或 worker 内存；只有外层 `run_code` 输出受 worker 可配置的硬上限约束。
 - **状态由运行时决定**：Node 的 `per-call` 执行每次重新开始；默认的 Node `persistent-in-memory` 执行和启用 `scriptPersistence: true` 的 Script 模式按存活 Agent 保留内存。Agent 销毁时等待环境释放。重启与执行失败可能清除内存；模型说明会指导重新创建缺失变量。程序与结果仍写入 Session 日志，不序列化运行中的对象。

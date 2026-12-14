@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/tool-registry-class-exports/guide.md
+/:
+  en: deb79d7e457e51d0
+  zh: c74a8be40e1b2750
+/import-nativetoolregistry-from-dsh-tools-pipeline-and-mount-the-ptc-plugin-for-a-program-root:
+  en: 7a50b1a84f1253ea
+  zh: 7e82ec0526ecff1a
+/import-nativetoolregistry-from-dsh-tools-pipeline-and-mount-the-ptc-plugin-for-a-program-root/change:
+  en: ae1393718409a6f4
+  zh: ab14d78819fb0e71
+/import-nativetoolregistry-from-dsh-tools-pipeline-and-mount-the-ptc-plugin-for-a-program-root/migration:
+  en: b063e36d08b9c8b9
+  zh: e799c81a3cf9c2b0
