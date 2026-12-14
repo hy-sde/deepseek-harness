@@ -1,5 +1,5 @@
 /** Scoped root registry selection and lifetime through the real Agent loop. */
-import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import * as NativeRootPlugin from '@deepseek-ai/dsh-tool-registry-native'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -14,7 +14,7 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import type { AssembleContext, PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import Tools, { defineTool, ToolsService } from '@deepseek-ai/dsh-tools'
-import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { NativeToolRegistry, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ToolRegistry, ToolBatchInput } from '@deepseek-ai/dsh-tools'
 import AgentLoop from '../src/index.ts'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
@@ -56,7 +56,7 @@ async function setup(adapter = new MockAdapter([]), maxParallelToolCalls?: numbe
   await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
-  await ctx.plugin(NativeToolRegistry)
+  await ctx.plugin(NativeRootPlugin)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentLoop, { agents: [], ...maxParallelToolCalls === undefined ? {} : { maxParallelToolCalls } })
   ctx.llm.registerAdapter(['mock'], adapter)
@@ -146,13 +146,13 @@ it('dispatches through the root selected at dispatch, which runs only entries th
   })
   const presetKey = { preset: 'first' }
   const preset = await scoped(ctx, presetKey)
-  const presetRoot = new NativeToolRegistry.NativeToolRegistry()
+  const presetRoot = new NativeToolRegistry()
   presetRoot.register(evaluator('preset'))
   preset.ctx.tools.setRoot(presetRoot)
   const agent = await ctx.agentLoop.create(brandString<SessionId>('changing'), { provider: 'mock', model: 'mock' })
   bindScopeParent(agent, presetKey)
   whileResponding.push(() => {
-    const nearer = new NativeToolRegistry.NativeToolRegistry()
+    const nearer = new NativeToolRegistry()
     nearer.register(evaluator('nearer'))
     const get = nearer.get.bind(nearer)
     nearer.get = (name, scope) => { trace.push(name); return get(name, scope) }
@@ -308,7 +308,7 @@ it('keeps the foundation usable for registration and requires an explicit root f
     calls: [{ type: 'tool-call', name: 'echo', id: brandString<ToolCallId>('unconfigured'), arguments: '{}' }], signal: new AbortController().signal,
   })).rejects.toMatchObject({ name: 'ToolRegistryUnavailableError', code: 'TOOL_REGISTRY_UNAVAILABLE' })
   // A root selected later receives the registrations made before it.
-  ctx.tools.setRoot(new NativeToolRegistry.NativeToolRegistry())
+  ctx.tools.setRoot(new NativeToolRegistry())
   expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(['echo'])
 })
 

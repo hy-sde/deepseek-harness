@@ -24,9 +24,9 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SqliteSessionQueryEngine from '@deepseek-ai/dsh-session-query-sqlite'
 import GoalService from '@deepseek-ai/dsh-goal'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { projectToolSchema, RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
-import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
-import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
+import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import * as PtcToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-ptc'
 import NodePtcRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
 import LocalSandboxProvider from '@deepseek-ai/dsh-sandbox-local'
 import LocalBashExecutor from '@deepseek-ai/dsh-bash-local'
@@ -1044,11 +1044,13 @@ export async function collectToolCatalog(packages: ToolPackage[] = TOOL_PACKAGES
       await ctx.plugin(LocalFileSystem)
       await ctx.plugin(WorkingDirectory)
       await ctx.plugin(ToolRuntime)
-      const root = entry.root === 'ptc' ? new PtcToolRegistry(ctx, { name: RUN_CODE_NAME }) : new NativeToolRegistry()
-      ctx.tools.setRoot(root)
+      // A PTC root is the plugin's own registry, which the plugin injects the runtime `mount` provides for.
+      const ptcRoot = entry.root === 'ptc'
+      if (!ptcRoot) ctx.tools.setRoot(new NativeToolRegistry())
       await entry.mount(ctx)
+      if (ptcRoot) await ctx.plugin(PtcToolRegistryPlugin)
       const scope = entry.scope?.(ctx)
-      const schemas = [...new Map([...ctx.tools.getAll(scope), ...root.getAll(scope)]
+      const schemas = [...new Map(ctx.tools.getAll(scope)
         .map(definition => projectToolSchema(definition, true))
         .map(schema => [schema.name, schema])).values()]
         .sort((a, b) => a.name.localeCompare(b.name))

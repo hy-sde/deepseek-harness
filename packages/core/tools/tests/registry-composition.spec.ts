@@ -4,7 +4,6 @@ import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeModelToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
-import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -15,7 +14,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt, { TOOL_ORDER_REST } from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { RUN_CODE_NAME, ToolCompositionError, ToolRegistryUnavailableError } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition, ToolExecutionResult, ToolRegistry } from '@deepseek-ai/dsh-tools'
-import { AgentToolRegistry, ToolEntries, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { AgentToolRegistry, NativeToolRegistry, ToolEntries, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 
 const signal = new AbortController().signal
 const contexts: Context[] = []

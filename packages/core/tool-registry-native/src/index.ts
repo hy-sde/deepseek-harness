@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 
-export { NativeToolRegistry }
+// Callers that build their own root import the class from '@deepseek-ai/dsh-tools/pipeline', the module that defines it.
 
 /** Cordis plugin name. */
 export const name = 'native-tool-registry'
