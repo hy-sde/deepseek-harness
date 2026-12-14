@@ -13,10 +13,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-deliverables/client'
  */
 export function renderFileActions<Msg>(h: Html.H<Msg>, _name: string, input: object): View.Content<Msg> | null {
   const props = input as SlotMap['deliverables.file.actions']['owner']
+  const disabled = props.pending ? '' : undefined
   return props.available ? h.button
     .attr('type', 'button')
     .attr('data-action-url', props.actionUrl)
-    .attr('disabled', props.pending ? '' : undefined)
+    .attr('disabled', disabled)
     .on('click', () => { void props.onAction('open'); return undefined })
     .children('Native file action') : null
 }

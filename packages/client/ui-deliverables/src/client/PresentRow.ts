@@ -26,6 +26,13 @@ function fileNames(raw: string): string {
   ).join(', ')
 }
 
+/** Whether a present row is still running, stopped, failed, or finished cleanly. */
+function presentState(block: ToolCallViewProps['block']): 'running' | 'stopped' | 'error' | 'ok' {
+  if (!('kind' in block)) return 'running'
+  if (block.error?.code === 'interrupted') return 'stopped'
+  return block.isError ? 'error' : 'ok'
+}
+
 /**
  * Render a present call using its recorded arguments and result.
  * @returns a status row with a result disclosure.
@@ -55,7 +62,7 @@ export const PresentRow = Html.component({
     }
     const block = props.block
     const settled = 'kind' in block
-    const state = !settled ? 'running' : block.error?.code === 'interrupted' ? 'stopped' : block.isError ? 'error' : 'ok'
+    const state = presentState(block)
     const args = (settled ? block.call?.argsRaw : block.argsRaw) ?? ''
     const output = settled ? block.content.map(item => item.type === 'text' ? item.text : JSON.stringify(item)).join('\n') : ''
     const details = output || (settled && block.error ? `${block.error.name}: ${block.error.code}` : '')

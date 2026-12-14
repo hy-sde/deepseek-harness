@@ -10,6 +10,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceChangedFile } from '@deepseek-ai/dsh-workspace-changes/types'
 import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
 import type { ChangesDiffState } from './changes-diff.ts'
 import { FileDiff } from './FileDiff.ts'
@@ -35,6 +36,19 @@ const TrackWidth = Mount.make('ChangedFiles.WidthAnchor', { args: { anchor: comp
   }))
 
 /** Added and deleted line counts in the card's colors. */
+/** One file's stat line: a binary or oversized note, else its added and deleted counts. */
+function fileStat<Msg>(
+  h: Html.H<Msg>,
+  file: WorkspaceChangedFile | undefined,
+  added: number,
+  deleted: number,
+  t: PropsLocale<typeof NS>['t'],
+) {
+  if (file?.binary === true) return t('changes.binary')
+  if (file?.oversized === true) return t('changes.oversized')
+  return Counts(h, added, deleted, t)
+}
+
 function Counts<Msg>(h: Html.H<Msg>, added: number, deleted: number, t: PropsLocale<typeof NS>['t']) {
   return [
     h.span.class(css.added).children(t('changes.added', { count: GROUPED.format(added) })),
@@ -115,6 +129,18 @@ export const ChangedFiles = Html.component({
     const foldable = changes.files.length > COLLAPSED_ROWS
     const rows = foldable && !expanded ? changes.files.slice(0, COLLAPSED_ROWS) : changes.files
     const descriptionId = h.id('changed-files-path')
+    const toggleCount = { count: String(changes.files.length) }
+    const toggleLabel = t(expanded ? 'changes.collapseAria' : 'changes.expandAria', toggleCount)
+    const toggleText = t(expanded ? 'changes.collapse' : 'changes.all', toggleCount)
+    const toggleIcon = expanded ? IconChevronUpOutlineRegular(h, {}) : IconChevronDownOutlineRegular(h, {})
+    const toggleControl = h.button
+      .class(css.toggle)
+      .attr('type', 'button')
+      .attr('aria-expanded', expanded ? 'true' as const : 'false' as const)
+      .attr('aria-label', toggleLabel)
+      .on('click', () => ({ _tag: 'Toggle' }) as const)
+      .children(h.span.children(toggleText), toggleIcon)
+    const toggleButton = foldable ? toggleControl : undefined
     const preview = (index: number, display: string) => ChangedFilePreview(h, {
       key: `${String(changes.seq)}:${String(index)}`,
       props: {
@@ -147,9 +173,7 @@ export const ChangedFiles = Html.component({
           ),
           h.span.class(css.stat).children(
             h.span.class(css.statCounts).children(
-              singleFile?.binary === true ? t('changes.binary')
-                : singleFile?.oversized === true ? t('changes.oversized')
-                  : Counts(h, changes.added, changes.deleted, t),
+              fileStat(h, singleFile, changes.added, changes.deleted, t),
             ),
             h.span.class(css.previewHint).children(t('presented.preview')),
           ),
@@ -192,9 +216,7 @@ export const ChangedFiles = Html.component({
                     .children(
                       h.span.class(css.path).children(file.display),
                       h.span.class(css.counts).children(
-                        file.binary === true ? t('changes.binary')
-                          : file.oversized === true ? t('changes.oversized')
-                            : Counts(h, file.added, file.deleted, t),
+                        fileStat(h, file, file.added, file.deleted, t),
                       ),
                     ),
                 ),
@@ -206,18 +228,8 @@ export const ChangedFiles = Html.component({
             h.span.id(`${descriptionId}-${String(index)}`).attr('hidden', '').children(resolveWorkspacePath(changes.cwd, file.path)),
           )))
           : undefined,
-        foldable
-          ? h.button
-            .class(css.toggle)
-            .attr('type', 'button')
-            .attr('aria-expanded', expanded ? 'true' : 'false')
-            .attr('aria-label', t(expanded ? 'changes.collapseAria' : 'changes.expandAria', { count: String(changes.files.length) }))
-            .on('click', () => ({ _tag: 'Toggle' }) as const)
-            .children(
-              h.span.children(t(expanded ? 'changes.collapse' : 'changes.all', { count: String(changes.files.length) })),
-              expanded ? IconChevronUpOutlineRegular(h, {}) : IconChevronDownOutlineRegular(h, {}),
-            )
-          : undefined,
+        toggleButton,
+
       )
   },
 })

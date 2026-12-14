@@ -185,7 +185,14 @@ function noteOf(diff: Extract<ChangesDiff, { kind: 'text' }>): 'diff.created' | 
 
 /** The kind a paired row carries: a deletion or addition on either side, otherwise context. */
 function splitRowKind(row: SplitRow): DiffRow['kind'] {
-  return row.left?.kind === 'del' ? 'del' : row.right?.kind === 'add' ? 'add' : 'context'
+  if (row.left?.kind === 'del') return 'del'
+  return row.right?.kind === 'add' ? 'add' : 'context'
+}
+
+/** The gutter sign a row kind draws: an addition, a deletion, or a context line. */
+function kindSign(kind: DiffRow['kind']): string {
+  if (kind === 'add') return '+'
+  return kind === 'del' ? '-' : ' '
 }
 
 function hunkHeader(hunk: WorkspaceDiffHunk): string {
@@ -218,7 +225,8 @@ function SplitColumns<Msg>(
         h.div.class(css.hunkHeader).attr('data-diff-hunk-header', '').children(hunk.header),
         hunk.rows.map((row, at) => {
           const cell = row[side]
-          const spans = cell === undefined ? undefined : highlights[position]?.[side === 'left' ? 'old' : 'new']?.get(cell.no)
+          const sideHighlights = highlights[position]?.[side === 'left' ? 'old' : 'new']
+          const spans = cell === undefined ? undefined : sideHighlights?.get(cell.no)
           return h.div
             .key(String(at))
             .class(css.sideLine, cell === undefined ? css.empty : css[cell.kind])
@@ -252,6 +260,7 @@ function TextDiff<Msg>(
   const { diff, split, wrap, t, columns } = props
   const note = noteOf(diff)
   const { hunks, truncated } = renderedHunks(diff.hunks)
+  const noteKind = hunks.length === 0 ? 'empty' : 'metadata'
   const highlighter = codeHighlighter(languageForPath(diff.path))
   const highlights = hunks.map(hunk => hunkHighlights(hunk, highlighter))
   return h.div
@@ -260,7 +269,7 @@ function TextDiff<Msg>(
     .attr('data-review-wrap', wrap ? '' : undefined)
     .children(
       note !== undefined
-        ? h.p.class(css.note).attr('data-diff-note', hunks.length === 0 ? 'empty' : 'metadata').children(t(note))
+        ? h.p.class(css.note).attr('data-diff-note', noteKind).children(t(note))
         : undefined,
       diff.coarse ? h.p.class(css.note).attr('data-diff-coarse', '').children(t('diff.coarse')) : undefined,
       truncated
@@ -294,7 +303,7 @@ function TextDiff<Msg>(
                 .children(
                   h.span.class(css.number).children(String(row.old ?? '')),
                   h.span.class(css.number).children(String(row.new ?? '')),
-                  h.span.class(css.sign).children(row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' '),
+                  h.span.class(css.sign).children(kindSign(row.kind)),
                   DiffText(
                     h,
                     row.text,
