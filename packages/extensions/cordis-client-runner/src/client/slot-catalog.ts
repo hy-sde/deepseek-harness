@@ -3040,7 +3040,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: conversation',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
       'client-ui-conversation ConversationPanel key \'conversation\'',
       'client-ui-schedule TaskManagerPage',
@@ -3115,7 +3115,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: '',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
       'client-ui-sidebar-right RightbarRoot as never',
     ],
@@ -3196,8 +3196,10 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'the runtime itself (built in; always present)',
-    occupants: [],
-    replaceRisk: 'none',
+    occupants: [
+      'client-ui-layout AppFrameEffect',
+    ],
+    replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'root\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'root\', () => ctx.slots.register(\n      { name: \'root\' },\n      Contribution,\n    ))\n  },\n}',
     source: 'packages/client/ui-renderer/src/client/registry.ts:47',
   },
@@ -3852,7 +3854,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: '',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'shell-bottom\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'shell.bottom\', () => ctx.slots.register(\n      { name: \'shell.bottom\' },\n      Contribution,\n    ))\n  },\n}',
@@ -3882,7 +3884,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: '',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
       'client-ui-sidebar HeaderLeadingControls',
     ],
@@ -3933,7 +3935,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: '',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
       'client-remote-connection LoginLinkToast id \'remote-connection-copy\'',
       'client-remote-connection PairingToast id \'remote-connection-pairing-notice\'',
@@ -4025,7 +4027,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     keyDomain: '',
     hookContext: '',
     slotInject: '',
-    declaredBy: 'the runtime itself (built in; always present)',
+    declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
       'client-ui-sidebar SidebarRoot',
     ],

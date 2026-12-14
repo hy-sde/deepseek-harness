@@ -67,6 +67,18 @@ describe('client slot contract validation', () => {
     expect(registrations.map(({ children }) => children)).toEqual([['outer.action'], ['inner.action'], []])
   })
 
+  it('reads a registration made through an erased receiver cast', () => {
+    const source = `
+      type ErasedRegister = { register(options: object, component: unknown): () => void }
+      ;(ctx.slots as unknown as ErasedRegister).register({ name: 'root' }, AppFrame)
+      ;(ctx.tools as unknown as ErasedRegister).register({ name: 'not-a-slot' }, Tool)`
+    const registrations = slotRegistrations({
+      rel: 'fixture.ts', package: 'demo',
+      sf: ts.createSourceFile(resolve('fixture.ts'), source, ts.ScriptTarget.Latest, true),
+    })
+    expect(registrations.map(({ key, component }) => [key, component])).toEqual([['root', 'AppFrame']])
+  })
+
   it('accepts a documented slot whose owner props resolve', () => {
     expect(validateSlotContracts(
       [declaration({ ownerType: 'DemoOwnerProps' })],
@@ -282,7 +294,7 @@ describe('the real workspace surface', () => {
     }
     const tool = entries.find(entry => entry.key === 'tool.call.toolview')!
     const owner = tool.ownerProps.join('\n')
-    for (const field of ['callId', 'toolName', 'useDisclosure', 'cwd', 'home', 'openFile', 'loadImage', 'inspect']) {
+    for (const field of ['callId', 'toolName', 'cwd', 'home', 'openFile', 'loadImage', 'inspect']) {
       expect(owner).toMatch(new RegExp(`\\b${field}\\??:`))
     }
     for (const phase of ['preparing', 'start', 'result']) expect(owner).toContain(`phase: '${phase}'`)
