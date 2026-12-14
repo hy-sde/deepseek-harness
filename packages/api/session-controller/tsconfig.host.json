@@ -60,6 +60,9 @@
       "path": "../../core/session-store"
     },
     {
+      "path": "../../credentials/credentials"
+    },
+    {
       "path": "../../fs/fs"
     },
     {
