@@ -25,8 +25,10 @@ export type SeatKeys = Expect<Equal<keyof GlobalStandardProps, 'rootSeat'>>
 export type Owner = Expect<Equal<OwnerOf<'consumer.root'>, { readonly label: string }>>
 
 declare const renderSlot: PropsRenderSlots<keyof SlotMap & string>['renderSlot']
-renderSlot('consumer.root', { label: 'root' })
+// The published signature takes the render function first; the stub only has to be the parameter's type.
+declare const h: Parameters<typeof renderSlot>[0]
+renderSlot(h, 'consumer.root', { label: 'root' })
 // @ts-expect-error -- the merged SlotMap declares no such slot
-renderSlot('consumer.absent', { label: 'absent' })
+renderSlot(h, 'consumer.absent', { label: 'absent' })
 
 export const label: string | undefined = resolveSlotLabel(() => 'root')
