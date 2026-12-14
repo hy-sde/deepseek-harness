@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import {
   bundleManifestPaths,
   bundlePluginDependencyErrors,
+  clientHalvesError,
   exclusivePlaneRowIds,
   metadataExpressionErrors,
   packageTestFixtureDependencyErrors,
@@ -41,6 +42,36 @@ describe('source-plane resolution of configured packages', () => {
   it('rejects another package and an unresolved specifier', () => {
     expect(resolvesToPackageSource(pkg, join(tmpdir(), 'packages', 'client', 'other', 'src', 'index.ts'))).toBe(false)
     expect(resolvesToPackageSource(pkg, undefined)).toBe(false)
+  })
+})
+
+describe('client halves declarations', () => {
+  const manifestPath = 'packages/client/ui-slots/package.json'
+  const root = {
+    types: './lib/types/index.d.ts',
+    default: './lib/index.js',
+  }
+
+  it('accepts a statically linked package whose ./client export aliases its root for external consumers', () => {
+    expect(clientHalvesError(manifestPath, {
+      exports: { '.': root, './client': { ...root } },
+    })).toBeUndefined()
+  })
+
+  it('reports a separate ./client export without dsh.client', () => {
+    expect(clientHalvesError(manifestPath, {
+      exports: {
+        '.': root,
+        './client': { types: './lib/types/client/index.d.ts', default: './lib/client.js' },
+      },
+    })).toBe(`${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`)
+  })
+
+  it('reports dsh.client without a ./client export', () => {
+    expect(clientHalvesError(manifestPath, {
+      exports: { '.': root },
+      dsh: { client: { platform: 'web' } },
+    })).toBe(`${manifestPath}: declares dsh.client but exports no "./client" entry to serve`)
   })
 })
 

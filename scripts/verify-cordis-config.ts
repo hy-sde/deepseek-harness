@@ -12,6 +12,7 @@
 
 import { globSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { Script } from 'node:vm'
 import ts from 'typescript'
 import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
@@ -104,21 +105,41 @@ if (import.meta.main) {
  * the composition file, so it is checked against the manifests instead. Only
  * this group is checked: a Host package's `./client` export is the typed wire
  * face its browser consumers import, not a plugin the roster serves.
- * @returns one violation per client package whose `./client` export and
- * `dsh.client` declaration disagree.
+ *
+ * A statically linked library has no browser half in the roster, and may
+ * expose its package root under `./client` too so external consumers can use
+ * either spelling. Equal `.` and `./client` entries are that alias, not a
+ * separately served half, so they need no `dsh.client` declaration.
+ * @param manifestPath - repository-relative manifest path for diagnostics.
+ * @param manifest - parsed manifest fields that decide the client entry.
+ * @returns the violation when the `./client` export and `dsh.client` declaration disagree.
  */
+export function clientHalvesError(
+  manifestPath: string,
+  manifest: {
+    exports?: Record<string, unknown>
+    dsh?: { client?: unknown }
+  },
+): string | undefined {
+  const exports = manifest.exports
+  const shipsClient = exports !== undefined && Object.hasOwn(exports, './client')
+  const declaresClient = manifest.dsh?.client !== undefined
+  const aliasesRoot = exports !== undefined && Object.hasOwn(exports, '.')
+    && isDeepStrictEqual(exports['.'], exports['./client'])
+  if (shipsClient && !declaresClient && aliasesRoot) return undefined
+  if (shipsClient === declaresClient) return undefined
+  return shipsClient
+    ? `${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`
+    : `${manifestPath}: declares dsh.client but exports no "./client" entry to serve`
+}
+
 function validateClientHalvesDeclared(): string[] {
   return globSync('packages/client/*/package.json', { cwd: root }).flatMap((manifestPath) => {
-    const manifest = readManifest(manifestPath) as PackageManifest & {
+    const error = clientHalvesError(manifestPath, readManifest(manifestPath) as {
       exports?: Record<string, unknown>
       dsh?: { client?: unknown }
-    }
-    const shipsClient = manifest.exports !== undefined && Object.hasOwn(manifest.exports, './client')
-    const declaresClient = manifest.dsh?.client !== undefined
-    if (shipsClient === declaresClient) return []
-    return [shipsClient
-      ? `${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`
-      : `${manifestPath}: declares dsh.client but exports no "./client" entry to serve`]
+    })
+    return error === undefined ? [] : [error]
   })
 }
 
