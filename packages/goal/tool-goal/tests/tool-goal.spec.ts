@@ -24,7 +24,6 @@ import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
 import SessionStore, { type Session } from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type { ProjectionCheckpoint } from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
@@ -146,9 +145,10 @@ async function harness(config: toolGoal.Config = {}) {
   return { ctx, fiber, root }
 }
 
-/** Whether the goal tools' open-turn projection participates in new Sessions' checkpoints. */
+/** Whether the goal tools' open-turn projection is registered for new Sessions. */
 async function hasTurnProjection(ctx: Context): Promise<boolean> {
-  return 'goalToolTurn' in ctx.sessionProjections.checkpoint(await createUnpublishedSession(ctx, { id: brandString<SessionId>(`probe-${Math.random()}`) }))
+  const probe = await createUnpublishedSession(ctx, { id: brandString<SessionId>(`probe-${Math.random()}`) })
+  return 'goalToolTurn' in ctx.sessionData.getStates(probe.readonlyView()).states
 }
 
 /** Whether the goal tools or their policy section are registered. */
@@ -207,7 +207,7 @@ describe('goal tool registration and presentation', () => {
     const { ctx, fiber } = await harness({ blockedAfterConsecutiveRounds: 5 })
     expect(['create_goal', 'get_goal', 'update_goal'].map(name => ctx.tools.get(name)?.name))
       .toEqual(['create_goal', 'get_goal', 'update_goal'])
-    expect(['create_goal', 'get_goal', 'update_goal'].map(name => ctx.tools.get(name)?.environment)).toEqual(['independent', 'independent', 'independent'])
+    expect(['create_goal', 'get_goal', 'update_goal'].map(name => ctx.tools.get(name)?.host)).toEqual(['independent', 'independent', 'independent'])
     const pipeline = new ToolExecutionPipeline(ctx, { get: (name, scope) => ctx.tools.get(name, scope) })
     for (const name of ['create_goal', 'get_goal', 'update_goal']) {
       expect(pipeline.executionMode({ signal: testToolSignal, callId: brandString<ToolCallId>(name), name, arguments: {} }))
@@ -521,8 +521,6 @@ describe('goal tool execution authority', () => {
     const created = ctx.goals.create(root.agent, { objective: 'restore me' })
     closeTurn(root, humanTurn)
     openTurn(root, { kind: 'goal', goalId: created.id, revision: created.revision, round: 1 })
-    const cut = SessionLogOffset(root.session.seq)
-    const rows = JSON.parse(JSON.stringify(ctx.sessionProjections.checkpoint(root.session))) as ProjectionCheckpoint
     root.session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'tool output arrived' }],
       source: { kind: 'test' },
@@ -532,9 +530,8 @@ describe('goal tool execution authority', () => {
 
     const coldId = brandString<SessionId>(`goal-tool-restored-${Math.random()}`)
     const cold = await createUnpublishedSession(ctx, { id: coldId, seed: events })
-    const reads = [vi.spyOn(cold, 'snapshotEvents'), vi.spyOn(cold, 'ownEvents')]
-    const eventAt = vi.spyOn(cold, 'eventAt')
-    ctx.sessionProjections.hydrate(cold, rows, events.slice(cut), cut)
+    // The projections of the rebuilt Session come from its own log.
+    expect('goalToolTurn' in ctx.sessionData.getStates(cold.readonlyView()).states).toBe(true)
     ctx.sessions.enter(cold)
     ctx.sessions.announce(cold)
     const restored = await stubAgent(coldId, cold, ctx)
@@ -544,8 +541,6 @@ describe('goal tool execution authority', () => {
     }, restored.agent)
     expect(resultGoal(complete)).toMatchObject({ phase: 'complete', roundsStarted: 1 })
     expect(complete.additionalContexts).toHaveLength(1)
-    for (const read of reads) expect(read).not.toHaveBeenCalled()
-    expect(eventAt.mock.calls.every(([seq]) => seq >= events.length)).toBe(true)
   })
 
   it('accepts direct human steering in a goal-sourced root turn', async () => {

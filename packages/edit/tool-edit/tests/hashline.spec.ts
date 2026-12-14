@@ -7,7 +7,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createDetachedSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createSyntheticSession, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { FsTargetKey } from '@deepseek-ai/dsh-fs'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
@@ -23,6 +23,7 @@ import { computeHashlineSectionDiff } from '../src/hashline/diff.ts'
 import { carriedSeenLines } from '../src/hashline/execute.ts'
 import type { FileReader } from '../src/session.ts'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const contexts: Context[] = []
 const roots: string[] = []
@@ -36,7 +37,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`tool-edit-hashline-${callNumber}`)
   const scope = ctx.plugin(() => { })
-  const session = createDetachedSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
+  const session = createSyntheticSession(id, [], { version: 4, id, createdAt: 0, cwd, isSeeded: false })
   const value: Agent = {
     id,
     options: {},
@@ -75,6 +76,7 @@ async function setup(config: ToolEdit.Config = {}, options: { lsp?: unknown } = 
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
@@ -236,6 +238,7 @@ describe('tool-edit (hashline) × tool-fs read × fs-observation-policy', () => 
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
@@ -317,6 +320,7 @@ describe('tool-edit (hashline mode) × edit-result seen-line registration', () =
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
@@ -407,6 +411,7 @@ describe('tool-edit (hashline mode) × carried seen lines across outside changes
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
@@ -529,6 +534,7 @@ describe('tool-edit (hashline mode) × default seen-line enforcement', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
@@ -708,6 +714,7 @@ describe('tool-edit (hashline mode) × column-cut wide lines (upstream #15649)',
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
@@ -882,6 +889,7 @@ describe('tool-edit (hashline mode) × carried read seen lines', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)

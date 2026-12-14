@@ -2,9 +2,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionLogOffset, type SessionEvent, type SessionEventMap, type SessionId } from '@deepseek-ai/dsh-session'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import type { SessionEvent, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
 import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { inboxProjectionDefinition as projection, type InboxProjectionState } from '../src/inbox.ts'
 
@@ -208,31 +206,5 @@ describe('inbox settlement replay', () => {
     expect(state).toEqual(fold(events))
     expect(state.claim).toEqual({ pending: [], interrupted: [message] })
     expect(projection.wire.view(state)).toBe(projection.wire.view(checkpoint))
-  })
-
-  it.each([1, 2])('rebuilds queues and claims from inbox checkpoint version %s', async (version) => {
-    const ctx = new Context()
-    onTestFinished(() => ctx.fiber.dispose())
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(MemorySessionDataService)
-    await ctx.plugin(SessionProjectionRegistry)
-    await ctx.sessionProjections.register(projection)
-    const { session, message } = await claimedInput(ctx)
-    session.append('turn/end', { turn: 1, reason: { kind: 'interrupted' } })
-    const returned = session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
-    const events = session.snapshotEvents()
-    const queues = { 'next-turn': [message], 'next-step': [] }
-    const oldRows = {
-      inbox: {
-        ver: version,
-        seq: events[0]!.seq,
-        val: version === 1 ? queues : { queues, settlement: { pending: [], dropped: null } },
-      },
-    }
-
-    expect(ctx.sessionProjections.restoreFloor(oldRows)).toBe(0)
-    const restored = ctx.sessionProjections.restore(oldRows, events, SessionLogOffset(0), session.header, SessionLogOffset(0))
-    expect(restored.checkpoint).toEqual({ inbox: { ver: 3, seq: returned.seq, val: fold(events) } })
-    expect(restored.snapshot.values).toEqual({ inbox: queues })
   })
 })

@@ -162,7 +162,6 @@
     "tests/workspace-new-session-folding.e2e.ts",
     "tests/workspace-management.e2e.ts",
     "tests/workspace-recency.e2e.ts",
-    "tests/sidechat-session-panel.e2e.ts",
     "tests/session-drag-scroll.e2e.ts",
     "tests/session-unarchive.e2e.ts",
     "tests/session-archive-active.e2e.ts",
@@ -236,7 +235,6 @@
     "tests/goal-bar.e2e.ts",
     "tests/goal-command-presentation.e2e.ts",
     "tests/subagent-conversation.e2e.ts",
-    "tests/sidechat.e2e.ts",
     "tests/subagent-fork-divider.e2e.ts",
     "tests/composer-paste-routing.e2e.ts",
     "tests/subagent-interrupt.e2e.ts",
@@ -270,7 +268,16 @@
     "tests/tencent-docs-connection.e2e.ts",
     "tests/tencent-docs-oauth-fixture.ts",
     "tests/feishu-connection.e2e.ts",
-    "tests/environment-directory-browser.e2e.ts"
+    "tests/environment-directory-browser.e2e.ts",
+    "tests/browser-device-profiles.e2e.ts",
+    "tests/deepseek-chat-import-account.e2e.ts",
+    "tests/layout-widths.e2e.ts",
+    "tests/code-preview.e2e.ts",
+    "tests/new-file-preview-settings.e2e.ts",
+    "tests/source-preview.e2e.ts",
+    "tests/source-preview.perf.ts",
+    "tests/chat-preset.snapshot.ts",
+    "tests/connectors-import.e2e.ts"
   ],
   "references": [
     { "path": "../../packages/client/store" },

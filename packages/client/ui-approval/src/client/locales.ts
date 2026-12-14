@@ -9,6 +9,7 @@ export const zh = {
   allow: '允许',
   allowOnce: '允许一次',
   allowAlways: '始终允许',
+  rememberChoiceForApp: '记住对此应用的选择',
 } satisfies Record<string, string>
 
 /** Approval dictionary key union. */
@@ -23,6 +24,7 @@ export const en = {
   allow: 'Allow',
   allowOnce: 'Allow once',
   allowAlways: 'Always allow',
+  rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<ApprovalKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -34,6 +36,7 @@ export const ja = {
   'allow': '許可',
   'allowOnce': '1 回だけ許可',
   'allowAlways': '常に許可',
+  'rememberChoiceForApp': 'このアプリの選択を記憶する',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -45,6 +48,7 @@ export const es = {
   allow: 'Permitir',
   allowOnce: 'permitir una vez',
   allowAlways: 'Permitir siempre',
+  rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -56,6 +60,7 @@ export const fr = {
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
   allowAlways: 'Toujours autoriser',
+  rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -67,6 +72,7 @@ export const de = {
   allow: 'Erlauben',
   allowOnce: 'Einmal zulassen',
   allowAlways: 'Immer zulassen',
+  rememberChoiceForApp: 'Meine Auswahl für diese App merken',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -77,7 +83,8 @@ export const ru = {
   reject: 'Отклонить',
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
-  allowAlways: 'Всегда разрешать',
+  allowAlways: 'Запомнить мой выбор',
+  rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -88,5 +95,6 @@ export const pt = {
   reject: 'Rejeitar',
   allow: 'Permitir',
   allowOnce: 'Permitir uma vez',
-  allowAlways: 'Sempre permitir',
+  allowAlways: 'Permitir sempre',
+  rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
 } satisfies Record<keyof typeof en, string>

@@ -8,7 +8,7 @@
 
 ## `ToolDefinition` — 一个已注册的工具
 
-由一个 `ToolSchema`（面向模型的字段）、必需的规范输出声明、`execute` 函数、仅供宿主使用的调度器元数据、可选的最终内容回调和可选 UI 展示函数组成。注册表持有这些定义，循环通过它们分派调用。注册表的 `schemas()` 通过显式允许列表构建面向模型的 `ToolSchema[]`；`output`/`execute`/`finalizeContent`/`timeoutMs`/`isConcurrencySafe`/`presentCall`/`presentResult` 绝不能泄漏到模型请求中。由一个 `ToolSchema`（面向模型的字段）、必需的规范输出声明、`execute` 函数、仅供宿主使用的调度器元数据、可选的最终内容回调和可选 UI 展示函数组成。注册表持有这些定义，循环通过它们分派调用。`projectToolSchema()` 通过显式允许列表构建每个面向模型的 `ToolSchema`；`output`/`execute`/`projectContent`/`finalizeContent`/`timeoutMs`/`guidance`/`isConcurrencySafe`/`presentCall`/`presentResult` 绝不能泄漏到模型请求中。
+由一个 `ToolSchema`（面向模型的字段）、必需的规范输出声明、`execute` 函数、仅供宿主使用的调度器元数据、可选的最终内容回调和可选 UI 展示函数组成。注册表持有这些定义，循环通过它们分派调用。`projectToolSchema()` 通过显式允许列表构建每个面向模型的 `ToolSchema`；`output`/`execute`/`projectContent`/`finalizeContent`/`timeoutMs`/`guidance`/`isConcurrencySafe`/`presentCall`/`presentResult` 绝不能泄漏到模型请求中。
 
 ```ts type-equiv
 /** Tool-owned canonical output contract used after the body returns a JSON value. */
@@ -77,37 +77,37 @@ interface ToolDefinition extends ToolSchema {
   readonly guidance?: ToolGuidance
   /**
    * How `execute` relates to the machine a call runs on. Omitted: the tool
-   * runs only in the local environment, and a call that targets another
-   * environment fails as `ENVIRONMENT_UNSUPPORTED` before policy. `'bound'`:
-   * the tool runs in the environment each call targets and reads it from
-   * `exec.environment`. `'explicit'`: the tool takes environments in its own
+   * runs only on the local host, and a call that targets another
+   * host fails as `HOST_UNSUPPORTED` before policy. `'bound'`:
+   * the tool runs on the host each call targets and reads it from
+   * `exec.host`. `'explicit'`: the tool takes hosts in its own
    * arguments. `'independent'`: a call takes no target machine, because the
    * tool's effect does not depend on one, such as a planning, question or web
    * tool, or because the tool finds the machine it reads on its own. Calls to
-   * `'explicit'` and `'independent'` tools never target an environment, so
-   * they run under any environment selection and their `resolveEnvironment`
+   * `'explicit'` and `'independent'` tools never target a host, so
+   * they run under any host selection and their `resolveHost`
    * is not called. The declaration describes `execute`, so a copy that
    * replaces `execute` declares the mode of its own body.
    */
-  readonly environment?: ToolEnvironmentMode
+  readonly host?: ToolHostMode
   /**
-   * The definition an environment registry derived this entry from, such as
-   * a copy it offers in an execution environment. A consumer that recognizes
+   * The definition a host registry derived this entry from, such as
+   * a copy it offers on an execution host. A consumer that recognizes
    * its own entry, such as a PTC root's prompt sections, follows this chain.
    */
   readonly origin?: ToolDefinition
   /**
-   * Return the execution target of one call: its environment and working
-   * directory there. Set by the environment registry that offers the entry,
+   * Return the execution target of one call: its host and working
+   * directory there. Set by the host registry that offers the entry,
    * not by the tool. Preparation calls it once for a root call, after the
    * arguments are snapshotted, and binds the returned target to the execution
    * before `tools/pre-execute`; a program call inherits its parent's target
    * instead. A throw refuses the call before policy.
    * @param args - snapshotted call arguments.
    * @param exec - the call's identity, Agent, and model step.
-   * @returns the target, or undefined for the local environment.
+   * @returns the target, or undefined for the local host.
    */
-  resolveEnvironment?(args: unknown, exec: Readonly<ToolExecutionInput>): ToolEnvironmentTarget | undefined
+  resolveHost?(args: unknown, exec: Readonly<ToolExecutionInput>): ToolHostTarget | undefined
   /**
    * Pure synchronous classifier for overlap with sibling tool calls. Only
    * `true` opts in; omission, exceptions, non-`true` returns, and invalid
@@ -144,8 +144,8 @@ interface ToolDefinition extends ToolSchema {
 ```
 
 ```ts type-equiv
-/** How a tool relates to the machine a call runs on; see {@link ToolDefinition.environment}. */
-type ToolEnvironmentMode = 'bound' | 'explicit' | 'independent'
+/** How a tool relates to the machine a call runs on; see {@link ToolDefinition.host}. */
+type ToolHostMode = 'bound' | 'explicit' | 'independent'
 ```
 
 ```ts type-equiv
@@ -376,14 +376,14 @@ type ToolExecutionToken = symbol & { readonly [toolExecutionTokenBrand]: true }
  * The program execution a nested call runs under, carried by its
  * {@link ToolExecutionInput.parent}: the token that identifies the enclosing
  * execution, and the target that execution was prepared with, which the nested
- * call inherits. Undefined `environment` means the enclosing call runs on this
+ * call inherits. Undefined `host` means the enclosing call runs on this
  * machine, so the nested call stays here.
  */
 interface ToolCallParent {
   /** Opaque identity of the enclosing execution, for correlation only. */
   readonly token: ToolExecutionToken
-  /** Target the enclosing execution was prepared with; undefined for the local environment. */
-  readonly environment: ToolEnvironmentTarget | undefined
+  /** Target the enclosing execution was prepared with; undefined for the local host. */
+  readonly host: ToolHostTarget | undefined
 }
 ```
 
@@ -520,11 +520,11 @@ interface ToolExecution extends ToolExecutionInput {
    */
   readonly definition?: ToolDefinition
   /**
-   * Target this call runs in; undefined for the local environment. Fixed
+   * Target this call runs on; undefined for the local host. Fixed
    * before `tools/pre-execute`, so policy, approval, the tool body, and result
    * observers read the same value.
    */
-  readonly environment?: ToolEnvironmentTarget
+  readonly host?: ToolHostTarget
 }
 ```
 
@@ -737,46 +737,6 @@ type ObjectJsonSchema = JsonSchemaNode & { type: 'object' }
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxtoolenvironments--toolenvironmentservice"></a>
-
-### `ctx.toolEnvironments` — `ToolEnvironmentService`
-
-Reads and records the host a Session's tool calls run on.
-
-```ts cordis-catalog
-/**
- * List the hosts a Session's tool calls can run on, as configured right now.
- * @returns the local host first, then the registered environments in registration order.
- * @throws EnvironmentAliasConflictError when a registered environment handle equals the local alias.
- */
-hosts(): readonly ToolEnvironmentHost[]
-
-/**
- * Read the host one Session's following tool calls run on.
- * @param session - Session whose selection is read.
- * @returns the selected host and directory, or undefined while the local host is selected.
- */
-selectionOf(session: Session): ToolEnvironmentSelection | undefined
-
-/**
- * Record the host one Session's following tool calls run on. The switch style reads it for every call prepared
- * afterwards, so a Host plugin can select a host for a new Session; the Session's local working directory is kept.
- * @param session - Session whose selection changes.
- * @param target - host and absolute directory in it, or undefined to select the local host.
- * @returns the committed selection, or undefined for the local host.
- * @throws WorktreeSessionError when the Session has used the worktree plugin, whose checkouts are local directories.
- * @throws ToolEnvironmentSelectionError when the host is the local one, the directory is not absolute, or the
- *   host reports no such directory.
- * @throws EnvironmentAliasConflictError when a registered environment handle equals the local alias.
- * @throws the caller's abort reason.
- */
-async set(session: Session, target: ToolEnvironmentSelection | undefined): Promise<ToolEnvironmentSelection | undefined>
-```
-
-Types: [Session](session.zh.md)
-
-Source: [`packages/experimental/tool-environment/src/service.ts`](../../packages/experimental/tool-environment/src/service.ts)
-
 <a id="ctxtools--toolsservice"></a>
 
 ### `ctx.tools` — `ToolsService`
@@ -871,20 +831,20 @@ getAll(scope?: ScopeKey): readonly ToolDefinition[]
 setRoot(registry: ToolRegistry): () => void
 
 /**
- * Select the environment registry for the calling scope and the scopes
+ * Select the execution host registry for the calling scope and the scopes
  * below it without their own. `ctx.tools` includes the root each viewing
  * scope selects in it, resolved at every query, so it stays above any root
  * the scope selects, including one that loads later or reloads; lookups,
  * declarations, and calls then go through it. It offers the root's entries
- * in execution environments, such as copies with `resolveEnvironment` whose
+ * on execution hosts, such as copies with `resolveHost` whose
  * `origin` names the root's definition, and must not read `ctx.tools`.
  * Selecting or removing it emits `tools/change`.
- * @param registry - the environment registry; its `include()` receives, once, a view of the root each scope selects.
+ * @param registry - the execution host registry; its `include()` receives, once, a view of the root each scope selects.
  * @returns the effect disposer that removes the registry and its inclusion.
- * @throws Error when the calling scope already has an environment registry.
+ * @throws Error when the calling scope already has a host registry.
  * @throws ToolCompositionError when the registry reads `ctx.tools` or offers conflicting entries for the calling scope's root.
  */
-setEnvironments(registry: ToolRegistry): () => void
+setHosts(registry: ToolRegistry): () => void
 
 /**
  * Execute a complete batch of calls to the entries of the root the Agent

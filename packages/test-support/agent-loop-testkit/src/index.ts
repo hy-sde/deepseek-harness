@@ -15,7 +15,6 @@ import type { SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-ses
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import type { Config as SystemPromptConfig } from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
@@ -27,9 +26,11 @@ export { unsupportedModel } from './model.ts'
 export { provideWorkingDirectoryFixture } from './working-directory-fixture.ts'
 export { MemorySessionDataService } from './session-data.ts'
 export type { DecodedSessionLog } from './session-data.ts'
-export { createDetachedSession } from './detached-session.ts'
-export { createLiveSession, createUnpublishedSession, prepareStoredSession, replaySessionFixture } from './session-fixtures.ts'
+export { createSyntheticSession } from './detached-session.ts'
+export { createDetachedSession, createLiveSession, createUnpublishedSession, prepareStoredSession, replaySessionFixture } from './session-fixtures.ts'
 export type { LiveSessionOptions, PrepareStoredSessionOptions, ReplaySessionFixtureOptions, UnpublishedSessionOptions } from './session-fixtures.ts'
+export { checkpointRowsOf, restoreCheckpoint } from './session-checkpoint.ts'
+export type { CheckpointRows, RestoredCheckpoint } from './session-checkpoint.ts'
 
 interface DriverInbox extends Inbox {
   claim(target: InboxTarget, turn: number): UserMessage[]
@@ -60,7 +61,7 @@ export interface AgentLoopTestDependenciesOptions {
   /** Mount the real directory owner and a local filesystem for directory-aware tests. */
   readonly workingDirectory?: boolean
   /** Configuration for the system-prompt registry. */
-  readonly systemPrompt?: SystemPromptConfig
+  readonly systemPrompt?: NonNullable<Parameters<typeof SystemPrompt.Config>[0]>
   /** Configuration for the tool registry. */
   readonly tools?: { mode?: 'native' | 'ptc'; maxParallelSubCalls?: number }
 }
@@ -105,7 +106,7 @@ export async function mountAgentLoopTestDependencies(
  * @returns a driver that creates production Agents and claims their real Inbox.
  */
 export async function mountAgentLoopTestHarness(ctx: Context): Promise<AgentLoopTestHarness> {
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   return {
     create: async (id, options = {}, meta = {}) => ctx.agentLoop.create(id, options, meta),
     claim: (agent, target, turn) => (agent.inbox as DriverInbox).claim(target, turn),

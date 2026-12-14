@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Install and compose experimental capabilities explicitly, without a product-support commitment. Package naming and publication follow the [experimental package policy](../../scripts/experimental-package-policy.ts). The [optional-bundle rule](../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md) determines which capabilities ship switched off with the installation for explicit selection in a profile's Cordis composition.
+Install and compose experimental capabilities explicitly, without a product-support commitment. Package naming and publication follow the [experimental package policy](../../scripts/experimental-package-policy.ts). The [optional-bundle rule](../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md) determines which capabilities ship switched off with the installation for explicit selection in the GUI plugin manager’s Official group; the Liveshare owner bundle and its shared protocol package are among them. The plugin manager page owns which bundles appear by default and how to enable hidden ones.
 
 ## Table of Contents
 
@@ -25,9 +25,9 @@ Install and compose experimental capabilities explicitly, without a product-supp
 
 **Experimental** means the complete public capability remains under evaluation and is not a product-support commitment. Its behavior or API may change, and the capability may be withdrawn; engineering, security, documentation, testing, and released-data obligations still apply. A package belongs here only when its entire public contract is experimental or internal-only; an experimental option inside a product package stays with that product role.
 
-**Optional** means a user explicitly selects the capability. **Official** means the project maintains and lists the package in the default composition. Neither describes maturity; publication, default installation, and GUI visibility do not determine maturity either. Product packages outside this group have maintained product roles, while their public APIs still follow the repository's pre-stable policy.
+**Optional** means a user explicitly selects the capability. **Official** means the project maintains and lists the package in the Plugins page. Neither describes maturity; publication, default installation, and GUI visibility do not determine maturity either. Product packages outside this group have maintained product roles, while their public APIs still follow the repository's pre-stable policy.
 
-Promotion requires a named product role, documented public behavior and limitations, current consumers, release contents, and test evidence. Move the package to its product group, apply that group's naming rules, and update affected consumers together. The [subtree rules](AGENTS.md) govern dependency isolation and publication.
+Promotion requires a named product role, documented public behavior and limitations, current consumers, release contents, and test evidence. Move the package to its product group and update affected consumers together. The [subtree rules](AGENTS.md) govern package naming, dependency isolation, and publication.
 
 -----
 
@@ -41,7 +41,6 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`frame-forwarding`](frame-forwarding/README.md) | Native frame forwarding for Host plugins through Desktop shared textures | `ctx.frameForwarding` |
 | `tool-session-query` | Workspace-authorized model session search, trace, and event reads | — |
 | `session-search` | Optional experimental global session search tools | — |
-| `deepseek-chat-import` | Optional upload of DeepSeek website chat exports as Sessions in a chosen Workspace | `ctx.deepseekChatImport` |
 | `session-auto-resume` | Optional resumption of the Sessions a Host restart interrupted, with a Web recovery card | `ctx.sessionAutoResume` |
 | `ralph-bundle` | Optional repeated delegation with an isolated workflow engine | — |
 | `terminal-bundle` | Optional global persistent terminal tools | — |
@@ -96,6 +95,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | `browser-use-runtime` | Session-owned browser resources shared by experimental providers | — |
 | `inspector` | Cross-realm CDP hub for Host debugging, Client Runtime inspection, network capture, and Cordis trees | `ctx.inspector` |
 | `session-inspector` | Sidebar tables for raw Session logs and Chat nodes | — |
+| `client-ui-slot-inspector` | Developer tools tab for the live Slot tree and page bound highlights | — |
 | `inspector-profile` | Optional Web bundle for Session log and Chat node inspection | — |
 | [`im`](im/README.md) | IM message admission, hosted sessions, the shared default session, and `im_*` tools | `ctx.im` |
 | [`im-session-commands`](im-session-commands/README.md) | IM chat slash commands | — |
@@ -110,10 +110,10 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |
 | `worktree` | Creates a named Git worktree and changes the calling Session directory | `ctx.worktrees` |
 | [`sandbox-policy-git`](sandbox-policy-git/README.md) | Grants a Session in a linked worktree write access to its repository's Git directory | — |
-| [`environment-local`](environment-local/README.md) | Contributes a managed local execution process | registers on `ctx.environments` |
-| [`environment-ssh-config`](environment-ssh-config/README.md) | Contributes concrete OpenSSH aliases through the SSH provider | registers on `ctx.environments` |
-| [`environment`](environment/README.md) | Runs tool-owned functions in a daemon on another machine, with calls back to host handlers | `ctx.environments` |
-| [`environment-ssh`](environment-ssh/README.md) | Reaches the execution environment daemon over OpenSSH with strict host-key checking | registers on `ctx.environments` |
+| `exec-host-local` | Contributes a managed local execution process | registers on `ctx.execHosts` |
+| `exec-host-ssh-config` | Contributes concrete OpenSSH aliases through the SSH provider | registers on `ctx.execHosts` |
+| [`exec-host`](exec-host/README.md) | Runs tool-owned functions in a daemon on another machine, with calls back to host handlers | `ctx.execHosts` |
+| `exec-host-ssh` | Reaches the execution host daemon over OpenSSH with strict host-key checking | registers on `ctx.execHosts` |
 | `forge` | Code host provider registry with shared change request polling | `ctx.forge` |
 | `forge-github` | GitHub provider that reads pull requests through the host GitHub CLI | registers a provider on `ctx.forge` |
 | `forge-gitlab` | GitLab provider that reads and writes merge requests through the host GitLab CLI | registers a provider on `ctx.forge` |
@@ -127,11 +127,13 @@ Promotion requires a named product role, documented public behavior and limitati
 ## Related documentation
 
 - [Experimental publication reference](../../scripts/experimental-package-policy.ts) — public defaults and private exceptions.
+- Worktrees — explicit branch and checkout creation.
+- Forges — change request providers, status polling, Session bindings, and the panel.
 - [Computer use](../../docs/subsystems/computer-use.md) — desktop provider choices.
 - [Browser use](../../docs/subsystems/browser-use.md) — browser provider choices and Session ownership.
 - [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — durable Team types and the `ctx.agentTeams` service API.
 - [Experimental subtree rules](AGENTS.md) — what experimental status does and does not relax.
-- [Execution environment subsystem](../../docs/subsystems/environment.md) — tool functions run in a remote daemon with host handler calls.
+- [Execution host subsystem](../../docs/subsystems/exec-host.md) — tool functions run in a remote daemon with host handler calls.
 
 -----
 

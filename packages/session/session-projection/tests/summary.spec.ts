@@ -1,22 +1,19 @@
 /**
  * Session-summary key set: `summaryKeys()` derives the keys a summary read may
  * carry from the live registrations (a registered wire key whose unit did not
- * declare `summary: false`), and the existing key-taking read faces serve
- * exactly that set. The complete faces stay complete: `viewCheckpoint` and
- * `cachedSnapshot` serve every wire key when called without a key subset.
+ * declare `summary: false`), and the key-taking read face serves exactly that
+ * set. The complete read stays complete: `getProjections` serves every wire key
+ * when called without a key subset.
  */
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { z } from '@deepseek-ai/zod'
-import { type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type {
-  ProjectionCheckpoint,
-  ProjectionDefinition,
-} from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -121,26 +118,23 @@ describe('session projection summary keys', () => {
     }
   })
 
-  it('serves a summary-shaped block through the key-taking checkpoint face', async () => {
+  it('serves a summary-shaped block through the key-taking read face', async () => {
     const { ctx, registry } = await mount()
     try {
       await registry.register(keptUnit())
       await registry.register(excludedUnit())
       await registry.register(excludedNullableUnit())
-      const checkpoint: ProjectionCheckpoint = {
-        'test/summary-kept': { ver: 1, seq: SessionSeq(3), val: { text: 'kept' } },
-        'test/summary-excluded': { ver: 1, seq: SessionSeq(4), val: 7 },
-        'test/summary-excluded-nullable': { ver: 1, seq: SessionSeq(5), val: ['a'] },
-      }
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>('summary-block'), meta: { cwd: '/workspace' } })
+      session.append('turn/start', { turn: 1 })
 
-      expect(registry.viewCheckpoint(checkpoint, registry.summaryKeys())).toEqual({
-        'test/summary-kept': { text: 'kept' },
+      expect(registry.getProjections(session, registry.summaryKeys()).values).toEqual({
+        'test/summary-kept': { text: 'turn-1' },
       })
       // Without the key subset the complete face still serves the marked keys.
-      expect(registry.viewCheckpoint(checkpoint)).toEqual({
-        'test/summary-kept': { text: 'kept' },
-        'test/summary-excluded': 7,
-        'test/summary-excluded-nullable': ['a'],
+      expect(registry.getProjections(session).values).toEqual({
+        'test/summary-kept': { text: 'turn-1' },
+        'test/summary-excluded': 1,
+        'test/summary-excluded-nullable': ['turn-1'],
       })
     } finally {
       await ctx.fiber.dispose()
@@ -156,12 +150,10 @@ describe('session projection summary keys', () => {
       session.append('turn/start', { turn: 1 })
 
       // The derived set is passed as a set: no key-list copy inside the read.
-      // oxlint-disable-next-line typescript/no-deprecated -- This case pins the deprecated cached face itself.
-      expect(registry.cachedSnapshot(session, registry.summaryKeys())?.values).toEqual({
+      expect(registry.getProjections(session, registry.summaryKeys()).values).toEqual({
         'test/summary-kept': { text: 'turn-1' },
       })
-      // oxlint-disable-next-line typescript/no-deprecated -- This case pins the deprecated cached face itself.
-      expect(registry.cachedSnapshot(session)?.values).toEqual({
+      expect(registry.getProjections(session).values).toEqual({
         'test/summary-kept': { text: 'turn-1' },
         'test/summary-excluded': 1,
       })
@@ -179,10 +171,8 @@ describe('session projection summary keys', () => {
       session.append('turn/start', { turn: 1 })
 
       expect([...registry.summaryKeys()]).toEqual([])
-      // oxlint-disable-next-line typescript/no-deprecated -- This case pins the deprecated cached face itself.
-      expect(registry.cachedSnapshot(session, [])).toBeUndefined()
-      // oxlint-disable-next-line typescript/no-deprecated -- This case pins the deprecated cached face itself.
-      expect(registry.cachedSnapshot(session)?.values).toEqual({
+      expect(registry.getProjections(session, []).values).toEqual({})
+      expect(registry.getProjections(session).values).toEqual({
         'test/summary-excluded': 1,
         'test/summary-excluded-nullable': ['turn-1'],
       })
@@ -202,19 +192,14 @@ describe('session projection summary keys', () => {
     }
   })
 
-  it('drops an unmaterialized cell and a version-mismatched checkpoint row', async () => {
+  it('serves an unmaterialized unit as its init state', async () => {
     const { ctx, registry } = await mount()
     try {
       await registry.register(keptUnit())
       const session = await createLiveSession(ctx, { id: brandString<SessionId>('summary-unmaterialized'), meta: { cwd: '/workspace' } })
-      // oxlint-disable-next-line typescript/no-deprecated -- This case pins the deprecated cached face itself.
-      expect(registry.cachedSnapshot(session, registry.summaryKeys())?.values).toEqual({
+      expect(registry.getProjections(session, registry.summaryKeys()).values).toEqual({
         'test/summary-kept': null,
       })
-      const checkpoint: ProjectionCheckpoint = {
-        'test/summary-kept': { ver: 2, seq: SessionSeq(1), val: { text: 'stale' } },
-      }
-      expect(registry.viewCheckpoint(checkpoint, registry.summaryKeys())).toEqual({})
     } finally {
       await ctx.fiber.dispose()
     }

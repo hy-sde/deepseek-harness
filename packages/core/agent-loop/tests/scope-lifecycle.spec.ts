@@ -1,11 +1,9 @@
-/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
-
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context, symbols, type EffectMeta, type Fiber } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import { type SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { type Session as SessionInterface, type SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -21,6 +19,16 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+
+/**
+ * The inbox unit's state cell `sessionData` holds for one Session, or
+ * `undefined` when no unit is registered for it. An omitted key selection
+ * serves a released generation's cell too, which is what keeps a Session's
+ * last inbox row readable after the owning plugin unloads.
+ */
+function inboxState(ctx: Context, session: SessionInterface): unknown {
+  return (ctx.sessionData.getStates(session.readonlyView()).states as Record<string, unknown>).inbox
+}
 
 async function harnessWithLoop(adapter: MockAdapter = new MockAdapter([textResponse('ok')])): Promise<{ ctx: Context; loopFiber: Fiber }> {
   const ctx = new Context()
@@ -308,21 +316,21 @@ describe('agent scope lifecycle', () => {
       })
     }, { inject: ['agents'] }))
 
-    expect(ctx.sessionProjections.checkpoint(first.agent.session).inbox?.val).toBeDefined()
+    expect(inboxState(ctx, first.agent.session)).toBeDefined()
     await firstOwner.dispose()
-    expect(ctx.sessionProjections.checkpoint(second.agent.session).inbox?.val).toBeDefined()
+    expect(inboxState(ctx, second.agent.session)).toBeDefined()
     await secondOwner.dispose()
-    expect(ctx.sessionProjections.checkpoint(second.agent.session).inbox?.val).toBeDefined()
+    expect(inboxState(ctx, second.agent.session)).toBeDefined()
 
     await Promise.all([first.dispose(), second.dispose()])
-    const row = ctx.sessionProjections.checkpoint(second.agent.session).inbox
-    const coldRow = ctx.sessionProjections.checkpoint(cold).inbox
+    const cell = inboxState(ctx, second.agent.session)
+    const coldCell = inboxState(ctx, cold)
     await loopFiber.dispose()
     cold.append('turn/start', { turn: 1 })
-    // The released unit keeps each Session's last row and folds no event after the unload.
-    expect(ctx.sessionProjections.checkpoint(second.agent.session)).toHaveProperty('inbox', row)
-    expect(ctx.sessionProjections.checkpoint(cold)).toHaveProperty('inbox', coldRow)
-    expect(ctx.sessionProjections.checkpoint(await createLiveSession(ctx, { id: brandString<SessionId>('projection-after-unload') }))).not.toHaveProperty('inbox')
+    // The released unit keeps each Session's last cell and folds no event after the unload.
+    expect(inboxState(ctx, second.agent.session)).toBe(cell)
+    expect(inboxState(ctx, cold)).toBe(coldCell)
+    expect(inboxState(ctx, await createLiveSession(ctx, { id: brandString<SessionId>('projection-after-unload') }))).toBeUndefined()
   })
 
   it('agent.ctx listeners hear only their own agent (scoped dispatch end to end)', async () => {

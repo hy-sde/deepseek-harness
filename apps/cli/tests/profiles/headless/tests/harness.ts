@@ -69,7 +69,7 @@ export async function codingHarness(workdir: string, options: CodingHarnessOptio
     workingDirectory: true,
     systemPrompt: { personaPrefix: options.personaPrefix ?? '' },
   })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(LlmDeepSeek, {
     ...options.modelContextWindow === undefined && options.modelMaxTokens === undefined ? {} : {
       models: [{

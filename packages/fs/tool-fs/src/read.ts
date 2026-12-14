@@ -16,7 +16,7 @@ import { tryReadNative } from './read-native.ts'
 import { tryReadZstd } from './read-zstd.ts'
 import { conflictNoticeForRead, tryReadInternal } from './internal-routing.ts'
 import { resolveRegularReadTarget } from './read-target.ts'
-import type { CallFileSelection } from './environment.ts'
+import type { CallFileSelection } from './exec-host.ts'
 
 /** Default and maximum number of lines returned by one `read` call (the `readLimit` config). */
 export const READ_LIMIT = 2000
@@ -186,7 +186,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallF
     },
     // Observation races fail closed because guarded mutations re-check the version in-lock.
     isConcurrencySafe: () => true,
-    environment: 'bound',
+    host: 'bound',
     async execute(args, exec) {
       const input = parseReadArgs(args, caps.limit, caps.maxLineLength)
       const files = await selection.files(exec)

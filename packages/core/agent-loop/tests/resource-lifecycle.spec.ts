@@ -8,7 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { createLiveSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session as SessionInterface, SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -17,6 +17,16 @@ import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
+
+/**
+ * The inbox unit's state cell `sessionData` holds for one Session, or
+ * `undefined` when no unit is registered for it. An omitted key selection
+ * serves a released generation's cell too, which is what keeps a Session's
+ * last inbox row readable after the owning plugin unloads.
+ */
+function inboxState(ctx: Context, session: SessionInterface): unknown {
+  return (ctx.sessionData.getStates(session.readonlyView()).states as Record<string, unknown>).inbox
+}
 
 it.each([0, 1, 2])('retains Agent resources until all work exits with %i failed teardowns', async (failures) => {
   const ctx = new Context()
@@ -54,7 +64,6 @@ it.each([0, 1, 2])('retains Agent resources until all work exits with %i failed 
     scopeDisposed = true
     scopeDisposedBeforeWorkExit = !workExited
   })
-  const projections = ctx.sessionProjections
   const work = agent.runMaintenance(async (signal) => {
     signal.addEventListener('abort', () => { aborted.resolve(undefined) }, { once: true })
     await release.promise
@@ -72,10 +81,10 @@ it.each([0, 1, 2])('retains Agent resources until all work exits with %i failed 
   expect(scopeDisposedBeforeWorkExit).toBe(false)
   expect(scopeDisposed).toBe(true)
   expect(abortHandled).toBe(1)
-  // The released inbox unit keeps this Session's last row; a Session created after the unload gets none.
-  expect(projections.checkpoint(agent.session)).toHaveProperty('inbox')
-  expect(projections.checkpoint(await createLiveSession(ctx, { id: brandString<SessionId>('resource-after-inbox-release') }))).not.toHaveProperty('inbox')
-  expect(projections.checkpoint(agent.session).turnBoundary).toBeDefined()
+  // The released inbox unit keeps this Session's last cell; a Session created after the unload gets none.
+  expect(inboxState(ctx, agent.session)).toBeDefined()
+  expect(inboxState(ctx, await createLiveSession(ctx, { id: brandString<SessionId>('resource-after-inbox-release') }))).toBeUndefined()
+  expect(ctx.sessionProjections.getProjections(agent.session).meta.turnBoundary?.registered).toBe(true)
   expect(ctx.agents.get(agent.id)).toBeUndefined()
   expect(ctx.sessions.get(agent.session.id)).toBeUndefined()
 })

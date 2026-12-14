@@ -168,6 +168,11 @@
     - id: tool-working-directory
       name: '@deepseek-ai/dsh-tool-working-directory'
 
+    # Required runtime context naming the Session's working directory.
+    - id: working-directory-context
+      name: '@deepseek-ai/dsh-working-directory-context'
+
+
     - id: session-projection
       name: '@deepseek-ai/dsh-session-projection'
 
@@ -550,12 +555,10 @@
       config:
         personaPrefix: ''
 
-    # Agents created at startup. The base stays empty; raw overlays may create
-    # agents, while Web creates sessions on client request.
+    # The loop creates no Agent at startup: raw overlays may create agents,
+    # while Web creates sessions on client request.
     - id: agent-loop
       name: '@deepseek-ai/dsh-agent-loop'
-      config:
-        agents: []
 
     # The sandboxed filesystem provider. `cwd` defaults to `process.cwd()`; an
     # overlay can pin another workspace.

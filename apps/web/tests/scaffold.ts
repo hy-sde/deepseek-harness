@@ -80,6 +80,7 @@ import {
   type SessionHeader,
 } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { Session as StoreSession } from '@deepseek-ai/dsh-session-store'
 import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 // Empty type imports carry the webApp/agents Context merges.
 import type {} from '@deepseek-ai/dsh-web-app'
@@ -1511,6 +1512,25 @@ async function persistSeedSession(
 }
 
 /**
+ * Fold one stored session's log into a projection-cache checkpoint through
+ * the same state the booted tree reads, so a scenario that appends to a
+ * recorded log finds the cached rows at the log's end rather than behind it.
+ * @param scaffold - the booted scaffold whose persistence holds the session.
+ * @param id - the stored session to checkpoint.
+ */
+export async function foldStoredSession(scaffold: WebScaffold, id: SessionId): Promise<void> {
+  const data = await scaffold.ctx.sessionData.open(id, { mode: 'write' })
+  try {
+    const session = StoreSession.fromData(data, { mode: 'restore' })
+    // Construction appended the resume marker in memory; store it so the checkpoint rows end with the stored log.
+    await data.flush()
+    await scaffold.ctx.sessionProjectionCache.write(session)
+  } finally {
+    await data.close()
+  }
+}
+
+/**
  * Read one stored session's physical event log through a throwaway read
  * handle. The physical log carries no synthetic closers: a resumed session
  * shows the closers the loop appended durably, and a never-resumed
@@ -1593,7 +1613,9 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
  * @param workspaceCwd - normalization input.
  * @param options - `normalizeAge` collapses relative-time buckets to `{{age}}`
  *   for a region whose rows are dated from live wall-clock state;
- *   `replacements` tokenizes scenario-owned values before generic normalization.
+ *   `replacements` tokenizes scenario-owned values before generic normalization;
+ *   `fixedTime` refuses the capture unless the page clock already reads that
+ *   instant, which keeps a scenario from recording a value it did not fix.
  * @returns the stable normalized snapshot.
  */
 export async function captureStableAria(
@@ -1603,8 +1625,15 @@ export async function captureStableAria(
   options: {
     normalizeAge?: boolean
     replacements?: readonly (readonly [value: string, token: string])[]
+    fixedTime?: number
   } = {},
 ): Promise<string> {
+  if (options.fixedTime !== undefined) {
+    const now = await page.evaluate(() => Date.now())
+    if (now !== options.fixedTime) {
+      throw new Error(`captureStableAria: the page clock reads ${String(now)}, not ${String(options.fixedTime)}; call page.clock.setFixedTime(${String(options.fixedTime)}) first`)
+    }
+  }
   const region = page.locator(selector).first()
   const age = options.normalizeAge === true
   const normalize = (snapshot: string): string => {

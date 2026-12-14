@@ -3,11 +3,8 @@
   - navigation:
     - button "通用设置"
     - button "模型"
-    - button "子智能体"
     - button "Agent 预设"
     - button "远程连接"
-    - button "Agent 循环"
-    - button "终端"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
@@ -20,13 +17,54 @@
   - tabpanel "第三方模型提供商":
     - text: 提供商
     - combobox "提供商":
+      - option "amazon-bedrock"
+      - option "ant-ling"
       - option "anthropic"
       - option "azure"
+      - option "baseten"
+      - option "cerebras"
+      - option "cloudflare-ai-gateway"
+      - option "cloudflare-workers-ai"
       - option "deepseek"
+      - option "fireworks"
+      - option "github-copilot"
+      - option "google"
+      - option "google-vertex"
+      - option "groq"
+      - option "huggingface"
+      - option "kimi-coding"
+      - option "meta"
+      - option "minimax"
+      - option "minimax-cn"
+      - option "mistral"
+      - option "moonshotai"
+      - option "moonshotai-cn"
+      - option "nvidia"
       - option "openai"
       - option "openai-codex" [selected]
-      - option "moonshotai"
+      - option "opencode"
       - option "opencode-go"
-    - group: 自定义设置
+      - option "openrouter"
+      - option "qwen-token-plan"
+      - option "qwen-token-plan-cn"
+      - option "qwen-token-plan-individual"
+      - option "qwen-token-plan-individual-cn"
+      - option "radius"
+      - option "together"
+      - option "vercel-ai-gateway"
+      - option "xai"
+      - option "xiaomi"
+      - option "xiaomi-token-plan-ams"
+      - option "xiaomi-token-plan-cn"
+      - option "xiaomi-token-plan-sgp"
+      - option "zai"
+      - option "zai-coding-cn"
+    - region "模型":
+      - button "模型" [expanded]
+      - button "获取可用模型"
+      - paragraph: 正在使用内置目录的全部模型；挑选或添加模型后，只提供列表中的模型
+      - button "添加模型"
+    - region "高级设置":
+      - button "高级设置"
     - button "取消"
     - button "保存"
