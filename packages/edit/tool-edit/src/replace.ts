@@ -105,11 +105,7 @@ export class EditMatchError extends Error {
     const { oldLine, newLine } = findFirstDifferentLine(searchLines, actualLines)
     const thresholdPercent = Number((options.threshold * 100).toFixed(2))
 
-    const hint = options.allowFuzzy
-      ? options.fuzzyMatches && options.fuzzyMatches > 1
-        ? `Found ${options.fuzzyMatches} high-confidence matches. Provide more context to make it unique.`
-        : `Closest match was below the ${thresholdPercent}% similarity threshold.`
-      : "Fuzzy matching is disabled. Enable 'Edit fuzzy match' in settings to accept high-confidence matches."
+    const hint = fuzzyHint(options, thresholdPercent)
 
     return [
       options.allowFuzzy
@@ -122,6 +118,15 @@ export class EditMatchError extends Error {
       hint,
     ].join('\n')
   }
+}
+
+/** How a rejected replace explains its nearest match and the way forward. */
+function fuzzyHint(options: { allowFuzzy: boolean; fuzzyMatches?: number }, thresholdPercent: number): string {
+  if (!options.allowFuzzy) return "Fuzzy matching is disabled. Enable 'Edit fuzzy match' in settings to accept high-confidence matches."
+  if (options.fuzzyMatches !== undefined && options.fuzzyMatches > 1) {
+    return `Found ${options.fuzzyMatches} high-confidence matches. Provide more context to make it unique.`
+  }
+  return `Closest match was below the ${thresholdPercent}% similarity threshold.`
 }
 
 function findFirstDifferentLine(oldLines: string[], newLines: string[]): { oldLine: string; newLine: string } {

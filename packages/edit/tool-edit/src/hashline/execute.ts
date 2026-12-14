@@ -189,17 +189,18 @@ const BLOCK_OP_LABELS: Record<BlockResolution['op'], string> = {
   paste_after: 'PUT >N*',
 }
 
+/** How a resolved block op explains where its body landed. */
+function blockSuffix(resolution: BlockResolution): string {
+  if (resolution.op === 'insert_after') return `; body lands after line ${resolution.end}`
+  return resolution.op === 'paste_after' ? `; clipboard lands after line ${resolution.end}` : ''
+}
+
 function formatBlockResolution(resolution: BlockResolution): string {
   const op = BLOCK_OP_LABELS[resolution.op].replace('N', String(resolution.anchorLine))
   const lines = resolution.end - resolution.start + 1
   const span =
     resolution.start === resolution.end ? `line ${resolution.start}` : `lines ${resolution.start}-${resolution.end}`
-  const suffix =
-    resolution.op === 'insert_after'
-      ? `; body lands after line ${resolution.end}`
-      : resolution.op === 'paste_after'
-        ? `; clipboard lands after line ${resolution.end}`
-        : ''
+  const suffix = blockSuffix(resolution)
   return `${op} → resolved ${span} (${lines} line${lines === 1 ? '' : 's'})${suffix}`
 }
 
