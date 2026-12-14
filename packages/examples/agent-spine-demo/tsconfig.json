@@ -91,6 +91,15 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../../session/session-data-persisted"
+    },
+    {
+      "path": "../../session/session-projection-cache"
+    },
+    {
+      "path": "../../core/session-store"
     }
   ]
 }
