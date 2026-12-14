@@ -79,11 +79,10 @@ export const InlineEditor = Html.component({
   events: UiSchema.TaggedEnum({ Changed: { value: Schema.String }, Saved: {}, Cancelled: {} }),
 }).make({
   init: () => ({}),
-  update: ($, message) => message._tag === 'Changed'
-    ? $.emit({ _tag: 'Changed', value: message.value })
-    : message._tag === 'Saved'
-      ? $.emit({ _tag: 'Saved' })
-      : $.emit({ _tag: 'Cancelled' }),
+  update: ($, message) => {
+    if (message._tag === 'Changed') return $.emit({ _tag: 'Changed', value: message.value })
+    return message._tag === 'Saved' ? $.emit({ _tag: 'Saved' }) : $.emit({ _tag: 'Cancelled' })
+  },
   view: h => h.textarea
     .attr('rows', '1')
     .attr('aria-label', h.props.label)

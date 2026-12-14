@@ -77,6 +77,22 @@ export function Modal<Msg>(h: Html.H<Msg>, options: ModalInvocation<Msg>) {
   if (!open) return h.div.attr('hidden', '')
   const body = options.slots?.body ?? null
   const footer = options.slots?.footer ?? null
+  const panel = [
+    h.div.class(css.content, contentClassName ?? false).children(
+      h.div.class(css.header).children(
+        h.h2.class(css.title).children(
+          tone === 'warning' ? IconWarningOutlineRegular(h, { props: { size: 18, className: css.warningIcon } }) : null,
+          title,
+        ),
+        closeLabel === undefined ? null : h.button.attr('type', 'button').class(css.close).attr('aria-label', closeLabel)
+          .on('click', close)
+          .children(IconCloseOutlineRegular(h, { props: { size: 14 } })),
+      ),
+      description !== undefined && description !== '' ? h.p.class(css.description).children(description) : null,
+      body === null ? null : h.div.class(css.body).children(body),
+    ),
+    footer === null ? null : h.div.class(css.footer).children(footer),
+  ]
   const root = h.div.class(css.root).popover('manual', true).attr('role', 'presentation')
     .key(options.key ?? '')
   return root
@@ -88,21 +104,6 @@ export function Modal<Msg>(h: Html.H<Msg>, options: ModalInvocation<Msg>) {
         .attr('tabindex', '-1').attr('data-shortcut-modal', shortcutModal === undefined ? undefined : String(shortcutModal))
         .attr('role', 'dialog').attr('aria-modal', 'true').attr('aria-label', title)
         .onMount(ModalLayer({ open: true }).pipe(Mount.map(() => closeEvent())))
-        .children(headless ? body : [
-          h.div.class(css.content, contentClassName ?? false).children(
-            h.div.class(css.header).children(
-              h.h2.class(css.title).children(
-                tone === 'warning' ? IconWarningOutlineRegular(h, { props: { size: 18, className: css.warningIcon } }) : null,
-                title,
-              ),
-              closeLabel === undefined ? null : h.button.attr('type', 'button').class(css.close).attr('aria-label', closeLabel)
-                .on('click', close)
-                .children(IconCloseOutlineRegular(h, { props: { size: 14 } })),
-            ),
-            description !== undefined && description !== '' ? h.p.class(css.description).children(description) : null,
-            body === null ? null : h.div.class(css.body).children(body),
-          ),
-          footer === null ? null : h.div.class(css.footer).children(footer),
-        ]),
+        .children(headless ? body : panel),
     )
 }

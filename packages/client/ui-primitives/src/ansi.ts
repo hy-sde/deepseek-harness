@@ -75,6 +75,12 @@ const STYLE_BY_DECORATION: Record<string, Html.Style | undefined> = {
 }
 
 /** OSC strings (window title, hyperlinks), with or without their terminator. */
+/** How many extra parameters an extended colour selector consumes: 256-colour takes two, truecolor four. */
+function extendedColorLength(selector: string): number {
+  if (selector === '2') return 4
+  return selector === '5' ? 2 : 0
+}
+
 const OSC_SEQUENCE = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/g
 
 /** Escape sequences other than CSI: charset selection, single-shift, reset. */
@@ -178,7 +184,7 @@ function foldSgr(state: SgrState, params: string): SgrState {
     // consume their own arguments, so they are taken whole.
     if (code === '38' || code === '48') {
       const kind = codes[index + 1] ?? ''
-      const span = kind === '2' ? 4 : kind === '5' ? 2 : 0
+      const span = extendedColorLength(kind)
       const value = codes.slice(index, index + span + 1).join(';')
       next = code === '38' ? { ...next, fg: value } : { ...next, bg: value }
       index += span

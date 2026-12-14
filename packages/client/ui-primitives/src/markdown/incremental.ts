@@ -119,7 +119,8 @@ function committableLinePrefixLength(text: string): number {
 
 /** Exact source terminator ending a non-empty committable prefix. */
 function trailingLineTerminator(text: string): '\n' | '\r' | '\r\n' {
-  return text.endsWith('\r\n') ? '\r\n' : text.endsWith('\r') ? '\r' : '\n'
+  if (text.endsWith('\r\n')) return '\r\n'
+  return text.endsWith('\r') ? '\r' : '\n'
 }
 
 /** Whether `text` contains a CommonMark closing fence on one of its logical lines. */

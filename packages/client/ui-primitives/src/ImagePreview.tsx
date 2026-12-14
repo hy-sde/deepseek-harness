@@ -30,20 +30,18 @@ export const ImagePreview = Html.component({
     Load: () => 'ready' as const,
     Fail: () => 'failed' as const,
   },
-  view: (h, state) => h.span.class(css.frame).children(
-    state !== 'failed'
-      ? h.img.attr('src', h.props.src).attr('alt', h.props.alt)
-        .attr('loading', 'lazy').attr('decoding', 'async')
-        .attr('referrerpolicy', 'no-referrer').class(css.image)
-        .attr('data-ready', state === 'ready' ? '' : undefined)
-        .on('load', () => ImagePreviewMessage.Load())
-        .on('error', () => ImagePreviewMessage.Fail())
-      : undefined,
-    state !== 'ready'
-      ? h.span.class(css.status).attr('role', 'status').children(
-        state === 'loading' ? IconLoadingOutlineRegular(h, { props: { size: 16 } }) : undefined,
-        h.span.children(state === 'loading' ? h.props.loadingLabel : h.props.failedLabel),
-      )
-      : undefined,
-  ),
+  view: (h, state) => {
+    const loading = state === 'loading'
+    const image = h.img.attr('src', h.props.src).attr('alt', h.props.alt)
+      .attr('loading', 'lazy').attr('decoding', 'async')
+      .attr('referrerpolicy', 'no-referrer').class(css.image)
+      .attr('data-ready', loading ? undefined : '')
+      .on('load', () => ImagePreviewMessage.Load())
+      .on('error', () => ImagePreviewMessage.Fail())
+    const progress = h.span.class(css.status).attr('role', 'status').children(
+      loading ? IconLoadingOutlineRegular(h, { props: { size: 16 } }) : undefined,
+      h.span.children(loading ? h.props.loadingLabel : h.props.failedLabel),
+    )
+    return h.span.class(css.frame).children(state === 'failed' ? undefined : image, state === 'ready' ? undefined : progress)
+  },
 })

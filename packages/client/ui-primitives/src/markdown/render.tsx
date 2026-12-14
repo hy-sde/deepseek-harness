@@ -572,6 +572,15 @@ function inlineCodeHttpUrl(value: string): string | undefined {
  * @param context - The render-pass context (delegate, path images, streaming).
  * @returns The image children for this node.
  */
+/** The context-menu handlers an image frame takes, taken from a trigger's props only where it supplies them. */
+function imageMenuProps(trigger: MarkdownTriggerProps): ImageFrameContextMenu {
+  return {
+    ...trigger.onContextMenu === undefined ? {} : { onContextMenu: trigger.onContextMenu },
+    ...trigger.onKeyDown === undefined ? {} : { onKeyDown: trigger.onKeyDown },
+    ...trigger.tabIndex === undefined ? {} : { tabIndex: trigger.tabIndex },
+  }
+}
+
 function renderImage<Msg>(
   h: Html.H<Msg>, url: string, alt: string, context: MarkdownRenderContext,
 ) {
@@ -582,9 +591,10 @@ function renderImage<Msg>(
   const src = resolved === undefined ? imageSource(url, context.pathImages, load) : freshImageUrl(resolved, load)
   if (src === undefined) return [h.span.class(css.imageAlt).children(alt)]
   const preview = context.inLink === true ? undefined : delegate?.fileImages
-  const contextMenuProps = delegate?.getTriggerProps?.(
+  const triggerProps = delegate?.getTriggerProps?.(
     { kind: 'image', url: src, ...(file === undefined ? {} : { path: file.path }) },
   )
+  const contextMenuProps = triggerProps === undefined ? undefined : imageMenuProps(triggerProps)
   const localFileName = file?.path.split(/[\\/]/u).at(-1)
   const urlFileName = url.split('/').at(-1)?.split(/[?#]/u)[0]
   const exportName = localFileName || urlFileName || 'image'
@@ -592,11 +602,7 @@ function renderImage<Msg>(
     key: src,
     props: {
       src, alt, destination: url, preview,
-      contextMenuProps: contextMenuProps === undefined ? undefined : {
-        ...(contextMenuProps.onContextMenu === undefined ? {} : { onContextMenu: contextMenuProps.onContextMenu }),
-        ...(contextMenuProps.onKeyDown === undefined ? {} : { onKeyDown: contextMenuProps.onKeyDown }),
-        ...(contextMenuProps.tabIndex === undefined ? {} : { tabIndex: contextMenuProps.tabIndex }),
-      },
+      contextMenuProps,
       resourceAddress: file === undefined || preview === undefined ? undefined : preview.resourceAddress?.(file.path),
       exportName,
     },

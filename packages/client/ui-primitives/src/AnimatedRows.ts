@@ -33,6 +33,13 @@ interface RowSnapshot {
   positions: Map<string, RowPosition>
 }
 
+/** The row element a removed key named, whether the caller handed back the row or a container holding it. */
+function removedRow(removed: unknown, key: string): HTMLElement | null {
+  if (removed instanceof HTMLElement && removed.dataset.rowKey === key) return removed
+  if (!(removed instanceof Element)) return null
+  return removed.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`)
+}
+
 function sameRows(previous: readonly string[], next: readonly string[]): boolean {
   return previous.length === next.length && previous.every((key, index) => key === next[index])
 }
@@ -161,11 +168,7 @@ const Track = Mount.make('AnimatedRows.Track', { args: Args }, (list: HTMLDivEle
           node instanceof HTMLElement && node.dataset.rowKey === key
           || (node instanceof Element && node.querySelector(`[data-row-key="${CSS.escape(key)}"]`) !== null)
         ))
-        const source = removed instanceof HTMLElement && removed.dataset.rowKey === key
-          ? removed
-          : removed instanceof Element
-            ? removed.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`)
-            : null
+        const source = removedRow(removed, key)
         if (source === null || source === undefined) continue
         removeExit(key)
         const clone = source.cloneNode(true) as HTMLElement

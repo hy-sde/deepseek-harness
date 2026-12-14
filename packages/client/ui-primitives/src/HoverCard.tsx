@@ -259,9 +259,10 @@ export const HoverCard = Html.component({
   reads: { group: { owner: HoverCardGroup, optional: true } },
 }).make({
   init: () => ({ phase: 'closed' as const, copied: false }),
-  update: ($, message) => message._tag === 'Phase'
-    ? { phase: message.phase, copied: message.phase === 'open' ? $.model.copied : false }
-    : { ...$.model, copied: message.copied },
+  update: ($, message) => {
+    if (message._tag !== 'Phase') return { ...$.model, copied: message.copied }
+    return { phase: message.phase, copied: message.phase === 'open' ? $.model.copied : false }
+  },
   parts: (p, model) => {
     const id = p.id('card')
     const args = { id, props: p.props, phase: model.phase, group: p.props.grouped ? p.reads.group : undefined }

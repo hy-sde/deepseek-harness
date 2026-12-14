@@ -37,22 +37,31 @@ export const ConfigField = Html.component({
   view: (h) => {
     const props = h.props
     const id = h.id('field')
+    const invalid = props.invalid ? 'true' : 'false'
+    let control
+    if (props.choices.length > 0) {
+      control = h.select.attr('id', id).value(props.value).prop('disabled', props.disabled)
+        .attr('aria-invalid', invalid).on('change', ({ value }) => ({ _tag: 'Change', value })).children(
+          h.option.attr('value', '').children(props.labels.inherited),
+          ...props.choices.map(choice => h.option.key(choice).attr('value', choice).children(choice)),
+        )
+    } else if (props.secret) {
+      control = h.input.attr('id', id).attr('type', 'password').attr('autocomplete', 'new-password')
+        .value(props.value).prop('disabled', props.disabled).attr('aria-invalid', invalid)
+        .on('input', ({ value }) => ({ _tag: 'Change', value }))
+    } else {
+      const rows = String(Math.min(8, Math.max(1, props.value.split('\n').length)))
+      control = h.textarea.attr('id', id).value(props.value).prop('disabled', props.disabled)
+        .attr('aria-invalid', invalid).attr('rows', rows)
+        .on('input', ({ value }) => ({ _tag: 'Change', value }))
+    }
     return h.div.class(css.field).children(
       h.div.class(css.head).children(
         h.label.attr('for', id).children(props.label),
         props.overridden ? h.button.attr('type', 'button').prop('disabled', props.disabled)
           .on('click', { _tag: 'Reset' }).children(props.labels.reset) : undefined,
       ),
-      props.choices.length > 0 ? h.select.attr('id', id).value(props.value).prop('disabled', props.disabled)
-        .attr('aria-invalid', props.invalid ? 'true' : 'false').on('change', ({ value }) => ({ _tag: 'Change', value })).children(
-          h.option.attr('value', '').children(props.labels.inherited),
-          ...props.choices.map(choice => h.option.key(choice).attr('value', choice).children(choice)),
-        ) : props.secret ? h.input.attr('id', id).attr('type', 'password').attr('autocomplete', 'new-password')
-        .value(props.value).prop('disabled', props.disabled).attr('aria-invalid', props.invalid ? 'true' : 'false')
-        .on('input', ({ value }) => ({ _tag: 'Change', value }))
-        : h.textarea.attr('id', id).value(props.value).prop('disabled', props.disabled)
-          .attr('aria-invalid', props.invalid ? 'true' : 'false').attr('rows', String(Math.min(8, Math.max(1, props.value.split('\n').length))))
-          .on('input', ({ value }) => ({ _tag: 'Change', value })),
+      control,
       props.invalid ? h.p.attr('role', 'status').children(props.labels.invalid) : undefined,
     )
   },

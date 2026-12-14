@@ -11,12 +11,17 @@ export function SubmenuPanel<Msg, R = never>(h: Html.H<Msg>, menu: MenuParts, co
   if (entry?.submenu === undefined) return null
   const props = menu.props
   const columns = menuIconColumns(entry.submenu, props.contextual === true)
+  // A submenu that has not decided whether it needs a page carries no layout yet.
+  const layout = ((): 'page' | 'side' | undefined => {
+    if (menu.expanded?.needsPage === null) return undefined
+    return menu.page ? 'page' : 'side'
+  })()
   return menu.child(menuSurface(h, {
     compact: props.compact === true ? true : undefined,
     className: [css.submenu, css.scrollable, props.dense ? css.denseList : '', props.compact ? css.compactList : ''].join(' '),
     style: { '--dsh-submenu-parent': menu.parentAnchor, visibility: menu.hidden ? 'hidden' : undefined },
   })).key(entry.id).popover('manual', true).attr('role', 'menu')
-    .attr('data-submenu-layout', menu.expanded?.needsPage === null ? undefined : menu.page ? 'page' : 'side')
+    .attr('data-submenu-layout', layout)
     .attr('data-contextual', props.contextual ? '' : undefined)
     .children(
       menu.page ? [
