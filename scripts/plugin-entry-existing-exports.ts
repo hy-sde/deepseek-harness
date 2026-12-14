@@ -50,7 +50,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'API_PATH', 'CONNECT_PATH', 'Peer', 'RpcId', 'clientRequestSchema', 'rpcErrorSchema', 'rpcIdSchema',
     'rpcMessageSchema', 'rpcResultSchema', 'serverResponseSchema', 'transportError',
   ],
-  '@deepseek-ai/dsh-client-hmr': ['EVENTS_ENDPOINT'],
   '@deepseek-ai/dsh-client-locale': ['LOCALE_IDS', 'LOCALE_PREFERENCE_FIELD', 'LOCALE_SETTINGS_NAMESPACE'],
   '@deepseek-ai/dsh-client-modules': ['bootInjections', 'orderByModuleGraph', 'stripClientSuffix'],
   '@deepseek-ai/dsh-client-ui-chat': [
@@ -81,16 +80,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'hasRootMarkers', 'isErrnoException', 'resolveAdapter', 'resolveLaunchOverrides',
     'selectAttachAdapter', 'selectLaunchAdapter', 'sleepMs',
   ],
-  '@deepseek-ai/dsh-experimental-ptc-runtime-python': [
-    'checkDoneValue', 'detachResidual', 'encodeJsonPlain', 'hasNonLosslessNumber',
-    'hasUnsafeIntegerToken', 'hostFrameParseCeiling', 'logTruncationMarker', 'readProcessStart',
-    'resolvePythonBin', 'validateChildFrame',
-  ],
-  '@deepseek-ai/dsh-file-reference-local': [
-    'DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES', 'DEFAULT_FILE_SEARCH_MAX_ENTRIES',
-    'DEFAULT_FILE_SEARCH_MAX_RESULTS', 'FILE_REFERENCE_PROMPT', 'WorkspaceFileSearch',
-    'activeAtToken', 'formatFileMention',
-  ],
   '@deepseek-ai/dsh-git': [
     'DEFAULT_MAX_STDOUT_BYTES', 'DEFAULT_TIMEOUT_MS', 'EXCLUDED_LOCK_FILES', 'GitWorktrees',
     'LOCK_FILE_MANIFESTS', 'WorktreeOwnerKey', 'assignLockFilesToPlan', 'computeDependencyOrder',
@@ -112,7 +101,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'buildSessionGraphProjection', 'createGraphHostServices', 'isContextOverflow',
   ],
   '@deepseek-ai/dsh-host-directory-picker-auto': [
-    'BACKEND_PACKAGES', 'SURFACE_PACKAGES', 'canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend',
+    'BACKEND_PACKAGES', 'canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend',
   ],
   '@deepseek-ai/dsh-host-directory-picker-browse': ['boundedInsert', 'fullyQualified', 'raceAbort'],
   '@deepseek-ai/dsh-host-directory-picker-native': ['pickNativeDirectory'],
