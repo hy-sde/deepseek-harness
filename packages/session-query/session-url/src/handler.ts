@@ -88,6 +88,11 @@ function indented(text: string, prefix: string): string {
   return `${prefix}${text.replaceAll('\n', `\n${prefix}`)}`
 }
 
+/** Plural suffix for a count, so a listing never reads "1 sessions". */
+function plural(count: number): string {
+  return count === 1 ? '' : 's'
+}
+
 /** Cap a name for display so one malicious cwd/title cannot break the layout. */
 function capLabel(value: string, maxChars: number): string {
   return value.length <= maxChars ? value : `${value.slice(0, maxChars)}…`
@@ -213,7 +218,7 @@ export class SessionProtocolHandler implements ProtocolHandler {
     const titles = await this.titlesOf(records.map(record => record.header.id))
     const lines = records.length === 0
       ? ['No prior sessions found.']
-      : [`Session URL listing (${records.length} session${records.length === 1 ? '' : 's'}, newest first):`]
+      : [`Session URL listing (${records.length} session${plural(records.length)}, newest first):`]
     for (const record of records) {
       const title = capLabel(titles.get(record.header.id) ?? '', 120)
       const cwd = record.header.cwd === undefined ? '' : ` | cwd ${capLabel(record.header.cwd, 120)}`
