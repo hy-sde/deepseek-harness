@@ -80,6 +80,10 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'hasRootMarkers', 'isErrnoException', 'resolveAdapter', 'resolveLaunchOverrides',
     'selectAttachAdapter', 'selectLaunchAdapter', 'sleepMs',
   ],
+  // Recorded on the domain owner's direction for the v0.3.0-rc.1 merge: the harvest introduced these three.
+  '@deepseek-ai/dsh-exec-host': [
+    'EXEC_HOST_DAEMON_UPGRADE_REQUIRED', 'SANDBOX_DENIED', 'SANDBOX_UNAVAILABLE',
+  ],
   '@deepseek-ai/dsh-git': [
     'DEFAULT_MAX_STDOUT_BYTES', 'DEFAULT_TIMEOUT_MS', 'EXCLUDED_LOCK_FILES', 'GitWorktrees',
     'LOCK_FILE_MANIFESTS', 'WorktreeOwnerKey', 'assignLockFilesToPlan', 'computeDependencyOrder',

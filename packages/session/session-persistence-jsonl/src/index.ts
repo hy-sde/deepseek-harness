@@ -285,7 +285,7 @@ function isENOENT(error: unknown): boolean {
  * @returns the validated integer in 1..22, clamped from the zstd spec.
  * @throws TypeError when the value is not an integer in 1..22.
  */
-export function validateCompressionLevel(value: unknown): number {
+function validateCompressionLevel(value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 22) {
     throw new TypeError(`compressionLevel must be an integer in 1..22, got ${String(value)}`)
   }

@@ -4,17 +4,14 @@ import { join, resolve } from 'node:path'
 import {
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,
-  formatCodeActions,
-  formatDiagnostics,
-  formatDocumentSymbols,
   formatHover,
   formatLocations,
-  formatRename,
   LSP_OPERATIONS,
   parseLspArgs,
   presentLspCall,
   renderUri,
 } from '@deepseek-ai/dsh-tool-lsp'
+import { formatCodeActions, formatDiagnostics, formatDocumentSymbols, formatRename } from '@deepseek-ai/dsh-tool-lsp/src/render.ts'
 import type { LspLocation } from '@deepseek-ai/dsh-lsp'
 
 const WS = resolve('/home/u/proj')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { diagnoseWedge, wedgeDecisionKey, WEDGE_DECISION_STATUS, wedgeDecisionSummary } from '@deepseek-ai/dsh-subagent'
+import { diagnoseWedge, wedgeDecisionKey, WEDGE_DECISION_STATUS, wedgeDecisionSummary } from '../src/supervision.ts'
 import type { SupervisionConfig, WedgeProbe } from '@deepseek-ai/dsh-subagent'
 
 const CONFIG: SupervisionConfig = {

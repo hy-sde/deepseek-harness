@@ -140,19 +140,7 @@ export {
 } from './child-agent.ts'
 export type { ChildComposition, DelegatedPolicyOverrides } from './child-agent.ts'
 export type { AgentMessageSource, SubagentSettledMessageSource } from './continuation-messages.ts'
-export {
-  diagnoseWedge,
-  isWedgeDecisionKey,
-  wedgeDecisionKey,
-  WEDGE_DECISION_STATUS,
-  wedgeDecisionSummary,
-} from './supervision.ts'
 export type { SupervisionConfig, WedgeProbe, WedgeVerdict } from './supervision.ts'
-export {
-  foldSubagentDecisions,
-  openDecisionLedgerKey,
-  SUBAGENT_DECISION_EVENT_TYPE,
-} from './decisions.ts'
 export type { SubagentDecisionEventData } from './decisions.ts'
 export type * from './control-types.ts'
 export type { SubagentDescendantListEntry, SubagentLiveCatalogEntry, SubagentLiveDescendantListEntry } from './list-children.ts'
