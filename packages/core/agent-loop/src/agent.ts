@@ -421,7 +421,7 @@ export class ReactLoopAgent implements Agent {
         : { kind: 'aborted', reason: cause }
       // A stopped turn keeps a claim whose prompt the failed pre-step already
       // made durable; anything else returns the claim for a later attempt.
-      if (this.claimPreserved && cause !== undefined) this.inbox.settleClaim()
+      if (this.claimPreserved) this.inbox.settleClaim()
       this.claimPreserved = false
       // Before `turn/end` settles the claim, the inbox returns it unless the queue was cleared.
       try {

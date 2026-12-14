@@ -133,10 +133,12 @@ describe('inbox settlement over the loop', () => {
     const events = agent.session.snapshotEvents()
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(events.some(event => event.type === 'step/start')).toBe(false)
-    // A listener that throws leaves the claim in the inbox and records nothing,
-    // so the whole batch, including the member it spliced out, still returns.
-    expect(events.some(event => event.type === 'user/message')).toBe(false)
-    expect(agent.inbox.nextTurn).toEqual([omitted, kept])
+    // Fork behaviour: the failed pre-step makes the claim durable, so the
+    // prompt the hook kept is recorded and the batch does not return to the
+    // inbox. The member the hook spliced out was never part of the claim's
+    // recorded remainder.
+    expect(events.filter(event => event.type === 'user/message').map(event => event.data)).toEqual([kept])
+    expect(agent.inbox.nextTurn).toEqual([])
   })
 
   it('settles the claim at step start even if request preparation fails', async () => {
@@ -162,13 +164,15 @@ describe('inbox settlement over the loop', () => {
     const stuck = message('stuck')
     const queued = message('while broken')
     const last = message('after fix')
+    // Fork behaviour: a failure records the prompt it claimed, so nothing
+    // returns to the inbox and no prompt is lost while the cause lasts.
     agent.followup(stuck)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([stuck])
+    expect(agent.inbox.nextTurn).toEqual([])
 
     agent.followup(queued)
     await agent.whenIdle()
-    expect(agent.inbox.nextTurn).toEqual([stuck, queued])
+    expect(agent.inbox.nextTurn).toEqual([])
 
     broken = false
     agent.followup(last)
