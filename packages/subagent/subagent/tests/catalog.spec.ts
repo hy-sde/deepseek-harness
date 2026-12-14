@@ -272,6 +272,7 @@ describe('named catalog membership', () => {
       ]
       // A version-6 row still decodes under the current state schema, so the
       // stored generation seeds the fold and only the suffix runs.
+      const empty = subagentCatalogProjectionDefinition.stateSchema.parse({ inheritedEventCount: 0 })
       const seeded = subagentCatalogProjectionDefinition.stateSchema.parse({
         inheritedEventCount: 0, head: { values: historical.map(event => event.data) },
       })
@@ -283,8 +284,12 @@ describe('named catalog membership', () => {
       expect(apply).not.toHaveBeenCalled()
       const restored = suffix.reduce((state, event) => apply(state, event), seeded)
       expect(apply.mock.calls.map(([, event]) => event)).toEqual(suffix)
-      expect(restored).toEqual([...historical, ...suffix].reduce(
-        (state, event) => subagentCatalogProjectionDefinition.apply(state, event), seeded))
+      // The seed already carries the historical facts, so the full log folds
+      // from an empty state and the two routes are compared as served rows.
+      const full = [...historical, ...suffix].reduce(
+        (state, event) => subagentCatalogProjectionDefinition.apply(state, event), empty)
+      expect(subagentCatalogProjectionDefinition.wire.view(restored))
+        .toEqual(subagentCatalogProjectionDefinition.wire.view(full))
       expect(subagentCatalogProjectionDefinition.wire.view(restored).map(entry => 'name' in entry ? entry.name : undefined))
         .toEqual([undefined, undefined, undefined, 'reviewer', 'auditor'])
     } finally {
