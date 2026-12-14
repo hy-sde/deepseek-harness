@@ -36,12 +36,8 @@ import type { LspToolArgs } from './render.ts'
 export {
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,
-  formatCodeActions,
-  formatDiagnostics,
-  formatDocumentSymbols,
   formatHover,
   formatLocations,
-  formatRename,
   LSP_OPERATIONS,
   parseLspArgs,
   presentLspCall,
