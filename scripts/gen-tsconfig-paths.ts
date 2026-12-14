@@ -418,42 +418,87 @@ function handWrittenSpecifiers(text: string): Set<string> {
   return keys
 }
 
-if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
-  const check = process.argv.includes('--check')
-  const current = readFileSync(CONFIG, 'utf8')
-  const subpathAliases = collectSubpathAliases()
-  const subpaths = subpathAliases.map(({ specifier }) => specifier)
-  const next = writeRegion(
-    current,
-    renderAliases([...collectPackageAliases(), ...subpathAliases], handWrittenSpecifiers(current)),
-  )
-  // Packages are judged against the config this run would write, because a
-  // package the generator cannot map needs a hand-written alias, not a rewrite.
-  const uncovered = uncoveredPackages(collectPackageNames(), mappedSpecifiers(next))
-  // Subpaths are judged against the committed config, because regeneration is
-  // exactly what repairs one and a plain drift report would not say which.
-  const uncoveredExportSubpaths = uncoveredSubpaths(subpaths, mappedSpecifiers(current))
+/** Everything one generator run judges. */
+export interface GeneratorRun {
+  /** Absolute path of the config to judge and, unless checking, rewrite. */
+  readonly config: string
+  /** Whether to report drift instead of writing it. */
+  readonly check: boolean
+  /** Every workspace package that needs an alias, generated or hand-written. */
+  readonly packages: readonly string[]
+  /** Specifiers of the export subpaths the run collected aliases for. */
+  readonly subpaths: readonly string[]
+  /** Aliases the run would write into the generated region. */
+  readonly aliases: readonly PackageAlias[]
+}
+
+/** What one generator run decided. */
+export interface GeneratorOutcome {
+  /** The single message the run reports. */
+  readonly message: string
+  /** Zero when the config is current or was written; 1 when the run reported a problem. */
+  readonly exitCode: number
+}
+
+/**
+ * Judge one config against the aliases a run collected, and repair it when the
+ * run may write.
+ *
+ * A package can still stop a run: its name does not match its directory, so no
+ * generated alias covers it and writing would not help. An export subpath
+ * cannot, because every specifier in `subpaths` was collected alongside the
+ * alias that maps it — a subpath the committed config leaves out is drift, and
+ * the write is what repairs it. `--check` therefore names the subpaths a
+ * regeneration would add, which plain drift output would not.
+ *
+ * @param run - config path, mode, and the packages and aliases to judge.
+ * @returns The message and exit code the run reports.
+ * @throws When the config is unreadable or lacks the generated-region markers.
+ */
+export function runGenerator(run: GeneratorRun): GeneratorOutcome {
+  const current = readFileSync(run.config, 'utf8')
+  const next = writeRegion(current, renderAliases(run.aliases, handWrittenSpecifiers(current)))
+  // Judged against the config this run would write, because a package the
+  // generator cannot map needs a hand-written alias, not a rewrite.
+  const uncovered = uncoveredPackages(run.packages, mappedSpecifiers(next))
   if (uncovered.length > 0) {
-    console.error(
-      'gen-tsconfig-paths: no alias maps '
-      + `${uncovered.join(', ')}; add a hand-written entry, because a package named after `
-      + 'something other than its directory cannot be generated.',
-    )
-    process.exitCode = 1
-  } else if (uncoveredExportSubpaths.length > 0) {
-    console.error(
-      'gen-tsconfig-paths: no alias maps the export subpaths '
-      + `${uncoveredExportSubpaths.join(', ')}; run \`pnpm run gen-tsconfig-paths\`, because a `
-      + 'subpath without one resolves to built output that a clean checkout does not have.',
-    )
-    process.exitCode = 1
-  } else if (current === next) {
-    console.log('gen-tsconfig-paths: tsconfig.base.json package aliases are current.')
-  } else if (check) {
-    console.error('gen-tsconfig-paths: tsconfig.base.json is stale; run `pnpm run gen-tsconfig-paths`.')
-    process.exitCode = 1
-  } else {
-    writeFileSync(CONFIG, next)
-    console.log('gen-tsconfig-paths: rewrote tsconfig.base.json package aliases.')
+    return {
+      exitCode: 1,
+      message: 'gen-tsconfig-paths: no alias maps '
+        + `${uncovered.join(', ')}; add a hand-written entry, because a package named after `
+        + 'something other than its directory cannot be generated.',
+    }
   }
+  if (current === next) {
+    return { exitCode: 0, message: 'gen-tsconfig-paths: tsconfig.base.json package aliases are current.' }
+  }
+  if (run.check) {
+    // Judged against the committed config, so the report names the subpaths a
+    // regeneration would add instead of only that something drifted.
+    const missingSubpaths = uncoveredSubpaths(run.subpaths, mappedSpecifiers(current))
+    return {
+      exitCode: 1,
+      message: missingSubpaths.length === 0
+        ? 'gen-tsconfig-paths: tsconfig.base.json is stale; run `pnpm run gen-tsconfig-paths`.'
+        : 'gen-tsconfig-paths: tsconfig.base.json is stale, and no alias maps the export subpaths '
+          + `${missingSubpaths.join(', ')}; run \`pnpm run gen-tsconfig-paths\`, because a subpath `
+          + 'without one resolves to built output that a clean checkout does not have.',
+    }
+  }
+  writeFileSync(run.config, next)
+  return { exitCode: 0, message: 'gen-tsconfig-paths: rewrote tsconfig.base.json package aliases.' }
+}
+
+if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
+  const subpathAliases = collectSubpathAliases()
+  const outcome = runGenerator({
+    config: CONFIG,
+    check: process.argv.includes('--check'),
+    packages: collectPackageNames(),
+    subpaths: subpathAliases.map(({ specifier }) => specifier),
+    aliases: [...collectPackageAliases(), ...subpathAliases],
+  })
+  if (outcome.exitCode === 0) console.log(outcome.message)
+  else console.error(outcome.message)
+  process.exitCode = outcome.exitCode
 }
