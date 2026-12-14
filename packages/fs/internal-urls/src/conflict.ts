@@ -37,6 +37,15 @@ export const CONFLICT_SCAN_MAX_BYTES = 10 * 1024 * 1024
 export const CONFLICT_BINARY_SAMPLE_BYTES = 8192
 
 /**
+ * Bytes a UTF-8 sequence starting with `lead` spans; an invalid lead byte spans one.
+ */
+function utf8SequenceLength(lead: number): number {
+  if (lead >= 0xf0) return 4
+  if (lead >= 0xe0) return 3
+  return lead >= 0xc0 ? 2 : 1
+}
+
+/**
  * Trim a byte prefix back to the last complete UTF-8 codepoint boundary: a
  * byte-capped read can cut a multi-byte sequence mid-way, and the strict
  * decoder (fatal: true) would reject the incomplete tail as invalid UTF-8
@@ -63,7 +72,7 @@ export function trimToCodepointBoundary(bytes: Uint8Array): Uint8Array {
   // Expected sequence length from the lead byte; a continuation byte here
   // (4+ continuations, already invalid) decodes expected 1 and stays put so
   // the fatal decoder reports it.
-  const expected = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1
+  const expected = utf8SequenceLength(lead)
   // Complete when the walked-back continuations fill the sequence (back
   // counts continuation bytes; the lead adds one), over-trim otherwise.
   if (back + 1 < expected) return bytes.subarray(0, end - 1)
@@ -885,15 +894,17 @@ export class ConflictProtocolHandler implements ProtocolHandler {
       // The wildcard summary claims live state: retire stale ids first.
       await reconcileRegisteredConflicts(history, this.deps.bridge, undefined, context?.signal)
       const entries = history.entries()
-      const content = entries.length === 0
+      const count = entries.length
+      const content = count === 0
         ? 'No conflicts registered in this session yet. Read the conflicted file first to register its conflicts.'
         : formatConflictSummary(entries, 'all files')
+      const registered = `${count} registered conflict${count === 1 ? '' : 's'}`
       return {
         url: url.href,
         content,
         contentType: 'text/plain',
         size: Buffer.byteLength(content, 'utf-8'),
-        notes: entries.length === 0 ? [] : [`${entries.length} registered conflict${entries.length === 1 ? '' : 's'}`],
+        notes: count === 0 ? [] : [registered],
       }
     }
     const entry = await this.requireEntry(history, parsed.id, context?.signal)
