@@ -245,6 +245,12 @@ export const FixedChatConversationView = Html.component({
   ),
 })
 
+/** The shell phase a child Session renders: settling while it opens, hero when it has no turns yet. */
+function phaseOf(settling: boolean, hero: boolean): 'settling' | 'hero' | 'active' {
+  if (settling) return 'settling'
+  return hero ? 'hero' : 'active'
+}
+
 /** Props supplied to the child-Session Conversation host. */
 export type ConversationSlotPanelProps =
   PropsRuntime<'sidebar.chat.conversation'> & PropsRenderSlots<never> & PropsRenderFactories
@@ -258,11 +264,11 @@ const ConversationFactsRead = UiAtom.family(propsFamily((props: ConversationSlot
   const active = conversation.activeTargets.size > 0
     || (!session.blank && !session.awaitingFirstTurn)
     || session.running
-  const shellPhase = active ? 'active' as const : session.promptAttempted ? 'engaging' as const : 'blank' as const
+  const unattended = session.promptAttempted ? 'engaging' as const : 'blank' as const
+  const shellPhase = active ? 'active' as const : unattended
   const settling = shellPhase === 'blank' && session.openState === 'loading' && summaryBlank !== true
   const hero = shellPhase === 'blank' && (session.openState === 'open' || summaryBlank === true)
-  const phase = settling ? 'settling' as const : hero ? 'hero' as const : 'active' as const
-  return { phase, hero }
+  return { phase: phaseOf(settling, hero), hero }
 })), { name: 'ui-subagent/conversation-facts' })
 
 /** Render the shared Conversation content for one explicitly provided child Session. */

@@ -13,7 +13,7 @@ import {
   componentProps, HoverCard, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PanelDetailsProps } from '@deepseek-ai/dsh-client-ui-session-panel/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from './locales.ts'
 import type {} from '@deepseek-ai/dsh-token-meter/client'
 import css from './SubagentCatalog.module.css'
@@ -23,6 +23,9 @@ export type SubagentCatalogSnapshot = Omit<SessionProjectionSnapshot, 'values' |
   state: 'idle' | 'loading' | 'ready' | 'migration-required' | 'error'
   entries: (SessionProjectionMap['subagentCatalog'][number] & { activity: 'running' | 'inactive' })[]
 }
+
+/** One entry of a catalog snapshot. */
+type CatalogEntry = SubagentCatalogSnapshot['entries'][number]
 
 /** Catalogs of every Session whose projections the Client holds. */
 export type Catalogs = Readonly<Record<SessionId, SubagentCatalogSnapshot>>
@@ -182,6 +185,42 @@ function completedEntry(
  * @param statuses - live Session statuses.
  * @returns catalogs keyed by parent Session.
  */
+/** The catalog state to report: an idle or migrated snapshot with a projection has one to show. */
+function catalogState(
+  state: SubagentCatalogSnapshot['state'],
+  hasProjection: boolean,
+): SubagentCatalogSnapshot['state'] {
+  if (state === 'idle') return hasProjection ? 'ready' : 'idle'
+  return state === 'migration-required' && hasProjection ? 'ready' : state
+}
+
+/** The mode note a row shows: external children have no mode of their own. */
+function modeLabel(
+  entry: { readonly mode: CatalogEntry['mode'] },
+  external: boolean,
+  t: PropsLocale<typeof NS>['t'],
+): string {
+  if (external) return t('mode.external')
+  if (entry.mode === 'unknown') return t('mode.unknown')
+  return entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
+}
+
+/** The activity note a row shows, or nothing at all for an external child. */
+function activityLabel(
+  activity: string,
+  completed: boolean,
+  t: PropsLocale<typeof NS>['t'],
+): string | undefined {
+  if (activity === 'running') return t('activity.running')
+  return completed ? t('activity.completed') : t('activity.inactive')
+}
+
+/** The state dot a row draws: a running child is ongoing, a finished one done, the rest idle. */
+function dotStateOf(activity: string, completed: boolean): 'ongoing' | 'done' | 'idle' {
+  if (activity === 'running') return 'ongoing'
+  return completed ? 'done' : 'idle'
+}
+
 export function deriveCatalogs(
   projections: SessionListState['projectionsBySession'],
   summaries: SessionListState['byId'],
@@ -189,9 +228,7 @@ export function deriveCatalogs(
 ): Catalogs {
   return Object.fromEntries(Object.entries(projections).map(([id, snapshot]) => {
     const projected = snapshot.values.subagentCatalog
-    const state = snapshot.state === 'idle'
-      ? projected === undefined ? 'idle' : 'ready'
-      : snapshot.state === 'migration-required' && projected !== undefined ? 'ready' : snapshot.state
+    const state = catalogState(snapshot.state, projected !== undefined)
     return [id, {
       state,
       error: snapshot.error,
@@ -331,12 +368,9 @@ function CatalogRow(
   const name = entryName(entry)
   const primaryLabel = description || name
   const secondaryLabel = description ? name : undefined
-  const mode = external ? t('mode.external') : entry.mode === 'unknown' ? t('mode.unknown')
-    : entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
+  const mode = modeLabel(entry, external, t)
   const completed = completedEntry(entry, summary)
-  const activity = external ? undefined : entry.activity === 'running'
-    ? t('activity.running')
-    : completed ? t('activity.completed') : t('activity.inactive')
+  const activity = external ? undefined : activityLabel(entry.activity, completed, t)
   const secondary = [secondaryLabel, mode, activity].filter(value => value !== undefined).join(' · ')
   const totalTokens = tokenTotal(summary?.projectionValues?.tokenUsage)
   const durationMs = activityDuration(summary, entry.activity, now)
@@ -346,7 +380,7 @@ function CatalogRow(
     exact: formatExactDuration(durationMs, t),
   }
   const metrics = [tokenMetric, durationMetric?.exact].filter(value => value !== undefined).join(' · ')
-  const dotState = entry.activity === 'running' ? 'ongoing' : completed ? 'done' : 'idle'
+  const dotState = dotStateOf(entry.activity, completed)
   const address: SubagentAddress = { parentSessionId: props.parentSessionId, childSessionId: entry.id, mode: entry.mode as SubagentAddress['mode'] }
   const open = (): void => {
     if (external) return
@@ -358,6 +392,48 @@ function CatalogRow(
     if (!isExpanded) props.prepareLevel(entry.id)
     return { _tag: 'ToggleBranch', id: entry.id }
   }
+  const asideSlot = Tooltip(h, {
+    key: `${entry.id}:aside`,
+    props: { label: t('open.sidebar'), delayMs: 500, side: 'bottom', align: 'end' },
+    view: tip => h.span.style({ display: 'contents' }).children(
+      tip.trigger(h.button
+        .class(css.sidebarButton)
+        .attr('type', 'button')
+        .attr('aria-label', t('open.sidebar.aria', { label: primaryLabel }))
+        .on('click', () => {
+          props.openChildAside(address)
+          props.onOpened()
+          return undefined
+        }, { preventDefault: true })
+        .on('keydown', () => undefined))
+        .children(IconChevronRightOutlineRegular(h, {})),
+      tip.open ? tip.popup(h.span) : null,
+    ),
+  })
+  const currentSlot = h.span.class(css.sidebarSpace, css.currentCheck).attr('aria-hidden', 'true')
+    .attr('data-subagent-current', '').children(IconCheckOutlineRegular(h, { props: { size: 16 } }))
+  const plainSpaceSlot = h.span.class(css.sidebarSpace)
+  const externalSlot = external ? plainSpaceSlot : asideSlot
+  const trailingSlot = isCurrent ? currentSlot : externalSlot
+  const tokenSlot = tokenMetric === undefined ? undefined : h.span.class(css.metricToken).children(tokenMetric)
+  const durationSlot = durationMetric === undefined ? undefined : h.span.class(css.metricDuration).children(durationMetric.compact)
+  const compactDuration = durationMetric === undefined ? undefined : h.span.class(css.duration).children(durationMetric.compact)
+  const fullMetricsSlot = metrics === '' ? undefined : h.span.class(css.metrics).children(tokenSlot, durationSlot)
+  const metricsSlot = dense ? compactDuration : fullMetricsSlot
+  const tokenFacts = tokenMetric === undefined ? [] : [{ kind: 'tokens' as const, label: tokenMetric }]
+  const durationFacts = durationMetric === undefined ? [] : [{ kind: 'duration' as const, label: durationMetric.exact }]
+  const expansionState = isExpanded ? 'true' as const : 'false' as const
+  const expandedAttr = canExpand ? expansionState : undefined
+  const disclosureButton = h.button
+    .class(css.disclosure, isExpanded && css.disclosureOpen)
+    .attr('type', 'button')
+    .attr('tabindex', '-1')
+    .attr('aria-label', t(isExpanded ? 'branch.collapse' : 'branch.expand', { label: primaryLabel }))
+    .on('click', () => toggle(), { preventDefault: true })
+    .children(IconChevronRightOutlineRegular(h, {}))
+  // Leaves show nothing, or a placeholder that keeps dense rows aligned with branches.
+  const reservedSpace = props.reserveDisclosure ? h.span.class(css.disclosureSpace) : undefined
+  const disclosureSlot = canExpand ? disclosureButton : reservedSpace
   const row = h.div
     .class(css.row)
     .attr('role', 'treeitem')
@@ -366,7 +442,7 @@ function CatalogRow(
     .attr('aria-level', String(level))
     .attr('aria-current', isCurrent ? 'true' : undefined)
     .attr('aria-label', [primaryLabel, secondary, metrics].filter(value => value !== '').join(' '))
-    .attr('aria-expanded', canExpand ? (isExpanded ? 'true' : 'false') : undefined)
+    .attr('aria-expanded', expandedAttr)
     .on('click', () => { open(); return undefined })
     .on('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -380,66 +456,37 @@ function CatalogRow(
       return undefined
     }, { preventDefault: true })
     .children(
-      !canExpand
-        ? props.reserveDisclosure ? h.span.class(css.disclosureSpace) : undefined
-        : h.button
-          .class(css.disclosure, isExpanded && css.disclosureOpen)
-          .attr('type', 'button')
-          .attr('tabindex', '-1')
-          .attr('aria-label', t(isExpanded ? 'branch.collapse' : 'branch.expand', { label: primaryLabel }))
-          .on('click', () => toggle(), { preventDefault: true })
-          .children(IconChevronRightOutlineRegular(h, {})),
+      disclosureSlot,
       h.div.class(css.clickarea).children(
         h.span.class(css.rowActivitySlot).children(StateDot(h, { key: `${entry.id}:dot`, props: { state: dotState } })),
         h.span.class(css.content).children(
           h.span.class(css.label, isCurrent && css.currentLabel).children(primaryLabel),
           !dense && secondaryLabel !== undefined ? h.span.class(css.secondaryLabel).children(secondaryLabel) : undefined,
         ),
-        dense
-          ? durationMetric !== undefined ? h.span.class(css.duration).children(durationMetric.compact) : undefined
-          : metrics !== ''
-            ? h.span.class(css.metrics).children(
-              tokenMetric !== undefined ? h.span.class(css.metricToken).children(tokenMetric) : undefined,
-              durationMetric !== undefined ? h.span.class(css.metricDuration).children(durationMetric.compact) : undefined,
-            )
-            : undefined,
-        isCurrent
-          ? h.span.class(css.sidebarSpace, css.currentCheck).attr('aria-hidden', 'true').attr('data-subagent-current', '').children(
-            IconCheckOutlineRegular(h, { props: { size: 16 } }),
-          )
-          : external
-            ? h.span.class(css.sidebarSpace)
-            : Tooltip(h, {
-              key: `${entry.id}:aside`,
-              props: { label: t('open.sidebar'), delayMs: 500, side: 'bottom', align: 'end' },
-              view: tip => h.span.style({ display: 'contents' }).children(
-                tip.trigger(h.button
-                  .class(css.sidebarButton)
-                  .attr('type', 'button')
-                  .attr('aria-label', t('open.sidebar.aria', { label: primaryLabel }))
-                  .on('click', () => {
-                    props.openChildAside(address)
-                    props.onOpened()
-                    return undefined
-                  }, { preventDefault: true })
-                  .on('keydown', () => undefined))
-                  .children(IconChevronRightOutlineRegular(h, {})),
-                tip.open ? tip.popup(h.span) : null,
-              ),
-            }),
+        metricsSlot,
+        trailingSlot,
       ),
     )
-  const details = props.panelDetails === undefined
-    ? undefined
-    : props.panelDetails({
-      title: primaryLabel,
-      lines: secondaryLabel === undefined ? [] : [t('hover.owner', { name: secondaryLabel })],
-      status: { state: dotState, label: [activity, mode].filter(value => value !== undefined).join(' · ') },
-      facts: [
-        ...tokenMetric === undefined ? [] : [{ kind: 'tokens' as const, label: tokenMetric }],
-        ...durationMetric === undefined ? [] : [{ kind: 'duration' as const, label: durationMetric.exact }],
-      ],
-    })
+  const status = [activity, mode].filter(value => value !== undefined).join(' · ')
+  const ownerLine = secondaryLabel === undefined ? [] : [t('hover.owner', { name: secondaryLabel })]
+  const details = props.panelDetails === undefined ? undefined : props.panelDetails({
+    title: primaryLabel,
+    lines: ownerLine,
+    status: { state: dotState, label: status },
+    facts: [...tokenFacts, ...durationFacts],
+  })
+  const childList = childCatalog === undefined || childCatalog.entries.length === 0
+    ? h.div.class(css.notice).children(t('load.idle'))
+    : childCatalog.entries.map(child => CatalogRow(h, {
+      ...props,
+      parentSessionId: entry.id,
+      entry: child,
+      catalog: childCatalog,
+      level: level + 1,
+    }))
+  const childGroup = childCatalog !== undefined && isExpanded
+    ? h.div.attr('role', 'group').class(css.children).children(childList)
+    : undefined
   const rowNode = dense && details !== undefined
     ? HoverCard(h, {
       key: entry.id,
@@ -462,19 +509,7 @@ function CatalogRow(
           .children(IconRefreshOutlineRegular(h, { props: { size: 14 } }), t('retry')),
       )
       : undefined,
-    childCatalog !== undefined && isExpanded
-      ? h.div.attr('role', 'group').class(css.children).children(
-        childCatalog.entries.length === 0
-          ? h.div.class(css.notice).children(t('load.idle'))
-          : childCatalog.entries.map(child => CatalogRow(h, {
-            ...props,
-            parentSessionId: entry.id,
-            entry: child,
-            catalog: childCatalog,
-            level: level + 1,
-          })),
-      )
-      : undefined,
+    childGroup,
   )
 }
 
