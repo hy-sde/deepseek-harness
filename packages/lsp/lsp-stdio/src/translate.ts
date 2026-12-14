@@ -345,10 +345,16 @@ export function normalizeCodeActions(payload: unknown): LspCodeAction[] {
  * @returns the merged raw payload for normalization; `null` contributes nothing, and a non-array
  *   response is returned as-is so normalization reports the malformed payload.
  */
+/** The code-action list a payload names: empty for null, the array itself, or undefined when it is neither. */
+function codeActionsOf(value: unknown): readonly unknown[] | undefined {
+  if (value === null) return []
+  return Array.isArray(value) ? value : undefined
+}
+
 export function mergeCodeActions(base: unknown, extra: unknown): unknown {
-  const baseActions: readonly unknown[] | undefined = base === null ? [] : Array.isArray(base) ? base : undefined
+  const baseActions = codeActionsOf(base)
   if (baseActions === undefined) return base
-  const extraActions: readonly unknown[] | undefined = extra === null ? [] : Array.isArray(extra) ? extra : undefined
+  const extraActions = codeActionsOf(extra)
   if (extraActions === undefined) return extra
   const seen = new Set(baseActions.map(action => JSON.stringify(action)))
   return [...baseActions, ...extraActions.filter(action => !seen.has(JSON.stringify(action)))]
