@@ -342,6 +342,12 @@ function buildSummary(session: DapSession): DapSessionSummary {
  * session at a time; launch/attach, breakpoints, stepping, inspection, and
  * teardown all funnel through here.
  */
+/** The reported execution state of one resolved session. */
+function sessionStateOf(status: DapSessionStatus): 'stopped' | 'terminated' | 'running' {
+  if (status === 'stopped') return 'stopped'
+  return status === 'terminated' ? 'terminated' : 'running'
+}
+
 export class DapSessionManager {
   #sessions = new Map<string, DapSession>()
   #activeSessionId: string | null = null
@@ -2022,12 +2028,7 @@ export class DapSessionManager {
       if (resultSession.status === 'stopped') {
         await this.#fetchTopFrame(resultSession, signal, Math.min(timeoutMs, 5_000))
       }
-      const state =
-        resultSession.status === 'stopped'
-          ? 'stopped'
-          : resultSession.status === 'terminated'
-            ? 'terminated'
-            : 'running'
+      const state = sessionStateOf(resultSession.status)
       return { snapshot: buildSummary(resultSession), state, timedOut: false }
     } catch (error) {
       if (signal?.aborted) throw error
