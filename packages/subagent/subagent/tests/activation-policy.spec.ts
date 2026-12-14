@@ -92,10 +92,14 @@ describe('in-process policy inheritance', () => {
       try {
         await run.result
         const child = run.localAgent
-        expect(child.session.snapshotEvents().slice(2, 5)).toMatchObject([
-          { type: 'sandbox/mode', seq: 2, data: { mode: 'danger-full-access', source: 'delegation' } },
-          { type: 'approval/policy', seq: 3, data: { policy: 'never', source: 'delegation' } },
-          { type: 'permission/preset', seq: 4, data: { preset } },
+        // The child's log opens with its own descriptor, so the policy appended
+        // at delegation follows that record rather than a fixed index.
+        const events = child.session.snapshotEvents()
+        const recorded = events.slice(events.findIndex(event => event.type === 'subagent/descriptor') + 1)
+        expect(recorded.slice(0, 3)).toMatchObject([
+          { type: 'sandbox/mode', data: { mode: 'danger-full-access', source: 'delegation' } },
+          { type: 'approval/policy', data: { policy: 'never', source: 'delegation' } },
+          { type: 'permission/preset', data: { preset } },
         ])
       } finally {
         await run.dispose()
@@ -154,9 +158,11 @@ describe('in-process policy inheritance', () => {
       await expect(readFile(blocked, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
       expect(toolResultTexts(child).join('\n')).toContain(READ_ONLY_DENIAL)
       expect(result.stopReason).toBe('completed')
-      expect(child.session.snapshotEvents().slice(2, 4)).toMatchObject([
-        { type: 'sandbox/mode', seq: 2, data: { mode: 'read-only', source: 'delegation' } },
-        { type: 'approval/policy', seq: 3, data: { policy: 'never', source: 'delegation' } },
+      const policyEvents = child.session.snapshotEvents()
+        .filter(event => event.type === 'sandbox/mode' || event.type === 'approval/policy')
+      expect(policyEvents.map(event => event.data)).toMatchObject([
+        { mode: 'read-only', source: 'delegation' },
+        { policy: 'never', source: 'delegation' },
       ])
       expect(child.session.firstLiveSeq).toBe(0)
       expect(child.session.header.isSeeded).toBe(false)
@@ -224,10 +230,13 @@ describe('in-process policy inheritance', () => {
       // seq 1 is the inherited end-seed marker, which the Session data service writes into the child log at creation.
       expect(child.session.snapshotEvents()[seed.length]).toMatchObject({ type: 'session/end-seed', data: { inherited: true } })
       expect(child.session.firstLiveSeq).toBe(seed.length + 1)
-      expect(child.session.snapshotEvents().filter(event => event.type === 'sandbox/mode')).toMatchObject([
-        { seq: 0, data: { mode: 'workspace-write' } },
-        { seq: 4, data: { mode: 'read-only', source: 'delegation' } },
+      const modes = child.session.snapshotEvents().filter(event => event.type === 'sandbox/mode')
+      expect(modes.map(event => event.data)).toMatchObject([
+        { mode: 'workspace-write' },
+        { mode: 'read-only', source: 'delegation' },
       ])
+      // Fresh policy has to land after the inherited prefix, not replace it.
+      expect(modes[1]!.seq).toBeGreaterThan(seed.length)
       await expect(readFile(blocked, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
       expect(ctx.sandboxPolicy.overrideOf(child.session)).toBe('read-only')
 
@@ -271,9 +280,9 @@ describe('in-process policy inheritance', () => {
       const child = run.localAgent
       expect(await readFile(allowed, 'utf8')).toBe('fine')
       expect(child.session.snapshotEvents().some(event => event.type === 'sandbox/mode')).toBe(false)
-      expect(child.session.snapshotEvents().filter(event => event.type === 'approval/policy')).toMatchObject([
-        { seq: 2, data: { policy: 'never', source: 'delegation' } },
-      ])
+      expect(child.session.snapshotEvents()
+        .filter(event => event.type === 'approval/policy')
+        .map(event => event.data)).toMatchObject([{ policy: 'never', source: 'delegation' }])
       expect(child.session.firstLiveSeq).toBe(0)
     } finally {
       await run.dispose()
