@@ -46,7 +46,8 @@ export function reviewGateOf(ctx: Context): import('@deepseek-ai/dsh-orchestrati
 export function resolveCwd(exec: ToolExecution, cwdArg: string | undefined): string {
   const base = exec.agent?.session.header.cwd
   if (typeof base === 'string' && base.length > 0) {
-    return cwdArg === undefined ? base : (cwdArg.startsWith('/') ? cwdArg : joinPath(base, cwdArg))
+    if (cwdArg === undefined) return base
+    return cwdArg.startsWith('/') ? cwdArg : joinPath(base, cwdArg)
   }
   return cwdArg ?? process.cwd()
 }

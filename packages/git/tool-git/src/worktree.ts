@@ -454,6 +454,7 @@ function renderWorktreeValue(value: WorktreeToolValue): string {
         // dirty/merged booleans carry no live meaning — only parked/damaged
         // slots reflect recorded state.
         const probed = item.status !== 'leased'
+        const mergeState = item.merged ? 'merged' : 'unmerged'
         const detail = [
           `#${item.name}`,
           item.status,
@@ -461,7 +462,7 @@ function renderWorktreeValue(value: WorktreeToolValue): string {
           item.leaseHolder !== undefined ? `holder=${item.leaseHolder}` : undefined,
           item.branch !== undefined ? `branch=${item.branch}` : 'detached',
           probed && item.dirty ? 'DIRTY' : undefined,
-          probed ? (item.merged ? 'merged' : 'unmerged') : undefined,
+          probed ? mergeState : undefined,
         ].filter(part => part !== undefined).join(' ')
         lines.push(`  ${detail}`)
       }

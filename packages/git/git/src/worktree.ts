@@ -381,6 +381,41 @@ function fail(code: WorktreeErrorCode, message: string, path?: string): never {
   throw new WorktreeError(code, message, path)
 }
 
+/** Why a present, unleased slot fails the park invariant, in damage-record precedence. */
+function damageCause(present: boolean, clean: boolean): WorktreeDamageCause {
+  if (!present) return 'missing'
+  return clean ? 'unmerged' : 'dirty'
+}
+
+/** Status a recorded slot reports: a missing directory outranks the phase it was recorded with. */
+function slotStatus(present: boolean, phase: WorktreePhase): WorktreeStatus['status'] {
+  if (!present || phase === 'damaged') return 'damaged'
+  return phase === 'leased' ? 'leased' : 'idle'
+}
+
+/** The recorded slot the options target, by path first and then by name. */
+function targetedEntry(
+  state: WorktreeState,
+  path: string | undefined,
+  name: string | undefined,
+): WorktreeStateEntry | undefined {
+  if (path !== undefined) return state.worktrees.find(item => item.path === path)
+  if (name !== undefined) return state.worktrees.find(item => item.name === name)
+  return undefined
+}
+
+/** Replace one slot file through the compaction session; a dry run never reaches here. */
+function replaceSlotFile(
+  session: DarwinCompactSession | undefined,
+  donorFile: string,
+  slotFile: string,
+  slotPath: string,
+  signal: AbortSignal | undefined,
+): Promise<number | null> {
+  if (session === undefined) fail('GitFailed', 'native compaction session was not initialized', slotPath)
+  return session.replace(donorFile, slotFile, signal)
+}
+
 /** Never throw for a missing file; returns undefined. */
 async function readOptional(path: string): Promise<string | undefined> {
   try {
@@ -903,7 +938,7 @@ async function acquireWorktree(
           } else {
             // The parked slot no longer satisfies the park invariant (external
             // mutation): record the damage so status reflects it, then cut fresh.
-            const cause: WorktreeDamageCause = !present ? 'missing' : !clean ? 'dirty' : 'unmerged'
+            const cause = damageCause(present, clean)
             state.worktrees = state.worktrees.map(item => item.path === reusable.path ? damageEntry(item, cause) : item)
             await writeFileAtomic(stateFilePath(poolRoot), serializeState(state), { mode: 0o600 })
             entry = await cutNew()
@@ -1166,13 +1201,7 @@ async function listWorktrees(
   const result: WorktreeStatus[] = []
   for (const entry of entries) {
     const present = await exists(entry.path)
-    const status: WorktreeStatus['status'] = !present
-      ? 'damaged'
-      : entry.phase === 'leased'
-        ? 'leased'
-        : entry.phase === 'damaged'
-          ? 'damaged'
-          : 'idle'
+    const status: WorktreeStatus['status'] = slotStatus(present, entry.phase)
     result.push({
       name: entry.name,
       path: entry.path,
@@ -1236,9 +1265,10 @@ async function verifyWorktrees(
         const merged = present && target.length > 0
           ? await isMergedInto(git, entry.path, target, options.signal)
           : false
+        const parkedAt = entry.phase === 'parked' ? entry.parkedAt : undefined
         const next = present && clean && merged
-          ? parkEntry(entry, entry.phase === 'parked' ? entry.parkedAt : undefined)
-          : damageEntry(entry, !present ? 'missing' : !clean ? 'dirty' : 'unmerged')
+          ? parkEntry(entry, parkedAt)
+          : damageEntry(entry, damageCause(present, clean))
         if (next.phase !== entry.phase || next.cause !== entry.cause) mutated = true
         refreshed.push(next)
       }
@@ -1418,7 +1448,7 @@ async function sweepPoolEntries(
     if (!present || !clean || !merged) {
       // The park invariant broke (external mutation): record damage instead of
       // removing — the same precedence as the verify/acquire probes.
-      const cause: WorktreeDamageCause = !present ? 'missing' : !clean ? 'dirty' : 'unmerged'
+      const cause = damageCause(present, clean)
       skipped.push({ name: entry.name, path: entry.path, reason: cause })
       remaining.push(damageEntry(entry, cause))
       mutated = true
@@ -1536,11 +1566,7 @@ async function destroyWorktree(
   const repoRoot = await primaryRepoRoot(git, cwd, options.signal)
   const poolRoot = resolveWorktreePoolRoot(options.settings ?? {}, repoRoot)
   const { state } = await loadState(git, repoRoot, poolRoot, options.signal)
-  const entry = options.path !== undefined
-    ? state.worktrees.find(item => item.path === options.path)
-    : options.name !== undefined
-      ? state.worktrees.find(item => item.name === options.name)
-      : undefined
+  const entry = targetedEntry(state, options.path, options.name)
   if (entry === undefined) fail('UnknownWorktree', `no pooled worktree named ${String(options.name ?? options.path)}`, options.path)
   if (entry.phase === 'leased' && options.includeLeased !== true) {
     fail('LeasedWorktree', `worktree ${entry.path} is leased (${entry.leaseId ?? 'unverified'}); pass includeLeased to destroy`, entry.path)
@@ -1767,11 +1793,9 @@ async function compactSlot(
     abortGuard(signal)
     const slotFile = join(entry.path, file)
     const donorFile = join(template, file)
-    const verdict = dryRun
-      ? await verifyCandidate(slotFile, donorFile, signal)
-      : session === undefined
-        ? fail('GitFailed', 'native compaction session was not initialized', entry.path)
-        : await session.replace(donorFile, slotFile, signal)
+    const verdict = await (dryRun
+      ? verifyCandidate(slotFile, donorFile, signal)
+      : replaceSlotFile(session, donorFile, slotFile, entry.path, signal))
     if (verdict !== null) {
       files += 1
       bytes += verdict
