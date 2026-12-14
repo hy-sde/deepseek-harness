@@ -36,21 +36,21 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'codebase_get_code_snippet', 'codebase_get_graph_schema', 'codebase_index_repository', 'codebase_index_status', 'codebase_ingest_traces',
       'codebase_list_projects', 'codebase_manage_adr', 'codebase_query_graph', 'codebase_search_code', 'codebase_search_graph',
       'codebase_trace_path', 'commit', 'commit_apply', 'cordis_inspect', 'create_goal',
-      'debug', 'edit', 'edit', 'exit_plan_mode', 'get_goal',
-      'glob', 'grep', 'interrupt_agent', 'job_kill', 'job_list',
-      'job_output', 'learn', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
-      'list_session', 'list_subagent_models', 'list_workspace', 'load_workspace_dependencies', 'logseq_graph',
-      'logseq_list', 'logseq_query', 'logseq_remove', 'logseq_search', 'logseq_server',
-      'logseq_show', 'logseq_upsert', 'lsp', 'memory_edit', 'mine_sessions',
-      'office_convert', 'office_recalculate', 'office_render',
-      'present', 'pwsh', 'pwsh', 'read', 'read_image',
-      'read_mcp_resource', 'recall', 'reflect', 'report', 'retain',
-      'review', 'run_code', 'run_kernel_code', 'schedule_create', 'schedule_edit',
-      'schedule_list', 'schedule_view', 'send_message', 'session_send_message', 'skill',
-      'str_replace_editor', 'subagent', 'team_task_create', 'team_task_get', 'team_task_list',
-      'team_task_update', 'todo_write', 'update_agent_graph', 'update_goal', 'view_agent_graph',
-      'wait_agent', 'web_fetch', 'web_search', 'workflow', 'working_directory',
-      'worktree', 'write', 'yield_agent_graph',
+      'debug', 'document_convert', 'document_recalculate', 'document_render', 'edit',
+      'edit', 'exit_plan_mode', 'get_goal', 'glob', 'grep',
+      'interrupt_agent', 'job_kill', 'job_list', 'job_output', 'learn',
+      'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources', 'list_session', 'list_subagent_models',
+      'list_workspace', 'load_workspace_dependencies', 'logseq_graph', 'logseq_list', 'logseq_query',
+      'logseq_remove', 'logseq_search', 'logseq_server', 'logseq_show', 'logseq_upsert',
+      'lsp', 'memory_edit', 'mine_sessions', 'present', 'pwsh',
+      'pwsh', 'read', 'read_image', 'read_mcp_resource', 'recall',
+      'reflect', 'report', 'retain', 'review', 'run_code',
+      'run_kernel_code', 'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
+      'send_message', 'session_send_message', 'skill', 'str_replace_editor', 'subagent',
+      'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'todo_write',
+      'update_agent_graph', 'update_goal', 'view_agent_graph', 'wait_agent', 'web_fetch',
+      'web_search', 'workflow', 'working_directory', 'worktree', 'write',
+      'yield_agent_graph',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {
@@ -78,8 +78,8 @@ describe('gen-tool-catalog collectToolCatalog', () => {
 
   it('attributes each harvested tool with its registering plugin source', async () => {
     const catalog = await collectToolCatalog()
-    const ptc = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-executor-ptc')
-    expect(ptc?.sources.run_code).toBe('packages/core/tool-executor-ptc/src/ptc.ts')
+    const ptc = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-registry-ptc')
+    expect(ptc?.sources.run_code).toBe('packages/core/tool-registry-ptc/src/ptc.ts')
     const bash = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-bash')
     expect(bash?.sources.bash).toBe('packages/shell/tool-bash/src/index.ts')
     const control = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-subagent-control')
