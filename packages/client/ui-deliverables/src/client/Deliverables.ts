@@ -131,6 +131,32 @@ export const DeliverablesTail = Html.component({
     const cwd = selectSessionDirectory(h.reads.sessions, sessionId)
     const expanded = model.expanded === true
     const collapsible = matched.presented.length > COLLAPSED_PRESENTED_COUNT
+    const toggleCount = { count: matched.presented.length }
+    const toggleLabel = t(expanded ? 'presented.collapseAria' : 'presented.expandAria', toggleCount)
+    const toggleText = t(expanded ? 'presented.collapse' : 'presented.all', toggleCount)
+    const toggleIcon = expanded ? IconChevronUpOutlineRegular(h, {}) : IconChevronDownOutlineRegular(h, {})
+    // The card appears only when something was presented for this turn.
+    const presentedBlock = matched.presented.length > 0 ? matched.presented : undefined
+    const afterChanges = changes !== null ? '' : undefined
+    const singlePresented = matched.presented.length === 1 ? 'true' : undefined
+    const cardHost = host === 'error' ? null : host
+    const hostErrorNote = host === 'error'
+      ? h.div.class(css.hostStatus).children(
+        h.span.children(t('presented.hostError')),
+        Button(h, { size: 'sm' }).on('click', () => { void h.props.reloadPresentedHost(); return undefined }).children(t('presented.retry')),
+      )
+      : undefined
+    const hostUnavailableNote = host !== null && host !== 'error' && !host.available
+      ? h.span.class(css.hostStatus).children(t('presented.unavailable'))
+      : undefined
+    const toggleButton = h.button
+      .class(css.toggle)
+      .attr('type', 'button')
+      .attr('aria-expanded', expanded ? 'true' : 'false')
+      .attr('aria-label', toggleLabel)
+      .on('click', () => ({ _tag: 'ToggleExpanded' }) as const)
+      .children(h.span.children(toggleText), toggleIcon)
+    const collapsibleToggle = collapsible ? toggleButton : undefined
     const presented = collapsible && !expanded
       ? matched.presented.slice(0, COLLAPSED_PRESENTED_COUNT)
       : matched.presented
@@ -156,21 +182,14 @@ export const DeliverablesTail = Html.component({
           },
         })
         : undefined,
-      matched.presented.length > 0
-        ? h.div.class(css.root).attr('data-after-changes', changes !== null ? '' : undefined).children(
-          host === 'error'
-            ? h.div.class(css.hostStatus).children(
-              h.span.children(t('presented.hostError')),
-              Button(h, { size: 'sm' }).on('click', () => { void h.props.reloadPresentedHost(); return undefined }).children(t('presented.retry')),
-            )
-            : undefined,
-          host !== null && host !== 'error' && !host.available
-            ? h.span.class(css.hostStatus).children(t('presented.unavailable'))
-            : undefined,
+      presentedBlock !== undefined
+        ? h.div.class(css.root).attr('data-after-changes', afterChanges).children(
+          hostErrorNote,
+          hostUnavailableNote,
           h.div
             .class(css.presented)
             .attr('data-presented-files-row', '')
-            .attr('data-single', matched.presented.length === 1 ? 'true' : undefined)
+            .attr('data-single', singlePresented)
             .children(presented.map((file) => {
               const url = presentedFileUrl(sessionId, file.seq, file.index)
               const phase = states[url]
@@ -178,7 +197,7 @@ export const DeliverablesTail = Html.component({
                 file,
                 cwd,
                 phase,
-                host: host === 'error' ? null : host,
+                host: cardHost,
                 t,
                 onPreview: () => { openFile(file.path) },
                 menuTarget: { kind: 'file', value: { sessionId, path: file.path } },
@@ -191,18 +210,7 @@ export const DeliverablesTail = Html.component({
                 }),
               }))
             })),
-          collapsible
-            ? h.button
-              .class(css.toggle)
-              .attr('type', 'button')
-              .attr('aria-expanded', expanded ? 'true' : 'false')
-              .attr('aria-label', t(expanded ? 'presented.collapseAria' : 'presented.expandAria', { count: matched.presented.length }))
-              .on('click', () => ({ _tag: 'ToggleExpanded' }) as const)
-              .children(
-                h.span.children(t(expanded ? 'presented.collapse' : 'presented.all', { count: matched.presented.length })),
-                expanded ? IconChevronUpOutlineRegular(h, {}) : IconChevronDownOutlineRegular(h, {}),
-              )
-            : undefined,
+          collapsibleToggle,
         )
         : undefined,
     ])

@@ -13,7 +13,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   ShortcutCatalogEntry, ShortcutFixedCatalogEntry, ShortcutPlatform, Shortcuts,
 } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { ShortcutConfigSnapshot, ShortcutRevision, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+import type { ShortcutConfigSnapshot, ShortcutRevision, ShortcutRuntime, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { ShortcutEditor, type ShortcutEditorTarget } from './Editor.ts'
 import { ShortcutIcon } from './Icons.ts'
 import { shortcutFailure, shortcutReadFailure } from './feedback.ts'
@@ -147,11 +147,7 @@ const FocusDialog = Mount.makeStream('ShortcutReference.focusDialog', {
     }
     if (current.confirming && !next.confirming && next.open) {
       const resetAll = node.querySelector<HTMLButtonElement>('[data-shortcut-reset-all]')
-      const target = invoking?.isConnected === true && !(invoking as HTMLButtonElement).disabled
-        ? invoking
-        : resetAll !== null && !resetAll.disabled
-          ? resetAll
-          : node.querySelector<HTMLElement>('input[type="search"]')
+      const target = restoreFocusTarget(node, invoking, resetAll)
       // The controls re-render with the confirmation, so their disabled state settles a microtask later.
       if (target !== null) queueMicrotask(() => { if (target.isConnected) focusWithoutRing(target, { preventScroll: true }) })
       invoking = null
@@ -159,6 +155,29 @@ const FocusDialog = Mount.makeStream('ShortcutReference.focusDialog', {
     current = next
   }))
 }))))
+
+/** The element to focus when a reset confirmation closes: the control that opened it, else the reset button or the search box. */
+function restoreFocusTarget(
+  node: HTMLElement,
+  invoking: HTMLElement | null,
+  resetAll: HTMLButtonElement | null,
+): HTMLElement | null {
+  if (invoking?.isConnected === true && !(invoking as HTMLButtonElement).disabled) return invoking
+  if (resetAll !== null && !resetAll.disabled) return resetAll
+  return node.querySelector<HTMLElement>('input[type="search"]')
+}
+
+/** The message a settled reset reports, naming the failure when the write did not land. */
+function resetOutcomeText(
+  result: ShortcutSaveResult,
+  catalog: Parameters<typeof shortcutFailure>[1],
+  t: Parameters<typeof shortcutFailure>[2],
+  runtime: ShortcutRuntime,
+): string {
+  if (result.status === 'saved') return t('reset-saved')
+  if (result.status === 'write-failed') return t('reset-failed')
+  return shortcutFailure(result, catalog, t, runtime)
+}
 
 /**
  * Render the General Settings action that opens the shortcut reference.
@@ -285,9 +304,7 @@ export const ShortcutReference = Html.component({
     // ResetSettled
     const result = message.result
     const closed = result.status === 'saved' || result.status === 'stale'
-    const text = result.status === 'saved' ? t('reset-saved')
-      : result.status === 'write-failed' ? t('reset-failed')
-        : shortcutFailure(result, $.reads.catalog, t, $.props.runtime)
+    const text = resetOutcomeText(result, $.reads.catalog, t, $.props.runtime)
     const toast = notify(text, result.status !== 'saved')
     return $.evolve({
       busy: false,
@@ -367,49 +384,53 @@ export const ShortcutReference = Html.component({
                   group !== 'application' && h.h3.class(css.group).children(t(group)),
                   h.ul.class(css.rows).children(rows.map((row) => {
                     const editable = 'modified' in row
+                    const editorSlot = (() => {
+                      if (model.targetId !== row.id || targetRow === undefined || !('modified' in targetRow)) {
+                        return h.span.children(
+                          h.span.class(css.rowActions).children(ShortcutIcon(h, { kind: 'edit' })),
+                          row.keys.length === 0
+                            ? h.span.class(css.unbound).children(t('unbound'))
+                            : ShortcutKeys(h, { keys: row.keys, className: css.keyBadge }),
+                        )
+                      }
+                      return ShortcutEditor(h, {
+                        key: row.id,
+                        props: {
+                          target: {
+                            id: targetRow.id,
+                            label: targetRow.label,
+                            binding: targetRow.binding,
+                            keys: targetRow.keys,
+                          } satisfies ShortcutEditorTarget,
+                          catalog,
+                          fixed,
+                          config,
+                          runtime: h.props.runtime,
+                          platform: h.props.platform,
+                          edit: h.props.edit,
+                          recording: h.props.recording,
+                          describeBinding: h.props.describeBinding,
+                          t: (key, params) => t(key as never, params),
+                        },
+                        onEmit: {
+                          Close: () => ReferenceMessage.EditorClose(),
+                          Saved: () => ReferenceMessage.EditorSaved(),
+                          Error: ({ message }) => ReferenceMessage.EditorError({ message }),
+                          Busy: ({ busy }) => ReferenceMessage.Busy({ busy }),
+                        },
+                      })
+                    })()
+                    // A fixed row shows its keys; an editable one shows the editor or the edit affordance.
+                    const bindingSlot = editable
+                      ? editorSlot
+                      : ShortcutKeys(h, { keys: row.keys, className: css.fixedKeyBadge })
                     return h.li.key(row.id).class(css.row).children(
                       editable && model.targetId !== row.id && h.button.attr('type', 'button').class(css.rowButton)
                         .attr('aria-label', t('edit-label', { command: row.label }))
                         .prop('disabled', model.busy || config.status !== 'ready')
                         .on('click', ReferenceMessage.SetTarget({ id: row.id })),
                       h.span.class(css.commandLabel).children(row.label),
-                      h.span.class(css.binding).children(
-                        editable
-                          ? model.targetId === row.id && targetRow !== undefined && 'modified' in targetRow
-                            ? ShortcutEditor(h, {
-                              key: row.id,
-                              props: {
-                                target: {
-                                  id: targetRow.id,
-                                  label: targetRow.label,
-                                  binding: targetRow.binding,
-                                  keys: targetRow.keys,
-                                } satisfies ShortcutEditorTarget,
-                                catalog,
-                                fixed,
-                                config,
-                                runtime: h.props.runtime,
-                                platform: h.props.platform,
-                                edit: h.props.edit,
-                                recording: h.props.recording,
-                                describeBinding: h.props.describeBinding,
-                                t: (key, params) => t(key as never, params),
-                              },
-                              onEmit: {
-                                Close: () => ReferenceMessage.EditorClose(),
-                                Saved: () => ReferenceMessage.EditorSaved(),
-                                Error: ({ message }) => ReferenceMessage.EditorError({ message }),
-                                Busy: ({ busy }) => ReferenceMessage.Busy({ busy }),
-                              },
-                            })
-                            : h.span.children(
-                              h.span.class(css.rowActions).children(ShortcutIcon(h, { kind: 'edit' })),
-                              row.keys.length === 0
-                                ? h.span.class(css.unbound).children(t('unbound'))
-                                : ShortcutKeys(h, { keys: row.keys, className: css.keyBadge }),
-                            )
-                          : ShortcutKeys(h, { keys: row.keys, className: css.fixedKeyBadge }),
-                      ),
+                      h.span.class(css.binding).children(bindingSlot),
                     )
                   })),
                 )

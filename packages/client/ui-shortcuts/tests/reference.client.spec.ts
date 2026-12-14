@@ -30,16 +30,25 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+/** The recovery action the unreadable-document alert names for the error and locale. */
+function expectedRecovery(error: 'invalid' | 'future', dictionary: typeof en): string {
+  if (error === 'future') return dictionary === en ? 'Upgrade Harness' : '升级 Harness'
+  return dictionary === en ? 'Back up and repair' : '先备份并修复'
+}
+
 /** Elements the renderer gives each role the reference reports. */
-const roleSelector = (role: string): string => role === 'searchbox' ? 'input[type="search"]'
-  : role === 'listitem' ? 'li'
-    : role === 'heading' ? 'h2, h3'
-      : role === 'region' ? 'section'
-        : role === 'tooltip' ? '[role="tooltip"]'
-          : role === 'alert' ? '[role="alert"]'
-            : role === 'status' ? '[role="status"]'
-              : role === 'group' ? '[role="group"]'
-                : `[role="${role}"], ${role}`
+const roleSelectors: Readonly<Record<string, string>> = {
+  searchbox: 'input[type="search"]',
+  listitem: 'li',
+  heading: 'h2, h3',
+  region: 'section',
+  tooltip: '[role="tooltip"]',
+  alert: '[role="alert"]',
+  status: '[role="status"]',
+  group: '[role="group"]',
+}
+
+const roleSelector = (role: string): string => roleSelectors[role] ?? `[role="${role}"], ${role}`
 
 const normalize = (value: string | null): string => (value ?? '').replace(/\s+/g, ' ').trim()
 
@@ -415,9 +424,7 @@ it.each((['web', 'desktop'] as const).flatMap(runtime => (['invalid', 'future'] 
   await settle()
   const text = getRole(f.container, 'alert').textContent
   expect(text).toContain(runtime === 'web' ? 'dsh.keybindings.v1' : 'userData/keybindings.json')
-  expect(text).toContain(error === 'future'
-    ? dictionary === en ? 'Upgrade Harness' : '升级 Harness'
-    : dictionary === en ? 'Back up and repair' : '先备份并修复')
+  expect(text).toContain(expectedRecovery(error, dictionary))
   expect(text).toContain(dictionary['using-accepted'])
   const reset = getRole(f.container, 'button', dictionary['reset-all'])
   expect(reset.hasAttribute('disabled')).toBe(true)

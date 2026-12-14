@@ -36,6 +36,13 @@ export interface ShortcutEditorProps {
   readonly t: Translate
 }
 
+/** The help line a platform needs: web tells a browser user which shortcuts still work, desktop explains recording. */
+function helpKey(props: ShortcutEditorProps): 'windows-web-help' | 'macos-web-help' | 'web-help' | 'record-help' {
+  if (props.runtime !== 'web') return 'record-help'
+  if (props.platform === 'windows') return 'windows-web-help'
+  return props.platform === 'macos' ? 'macos-web-help' : 'web-help'
+}
+
 /** What the editor reports to its owning reference. */
 export const ShortcutEditorEvents = UiSchema.TaggedEnum({
   Close: {},
@@ -255,8 +262,13 @@ export const ShortcutEditor = Html.component({
     const config = props.config
     const stale = model.revision !== config.revision
     const desktopChords = props.runtime === 'desktop' && (props.platform === 'macos' || props.platform === 'windows')
+    const candidateKeys = model.candidate === null ? [] : props.describeBinding(model.candidate).keys
     const readonly = model.busy || stale || config.status !== 'ready'
     const descriptionId = `shortcut-editor-${props.target.id}`
+    const recordedSlot = model.captured && model.message === ''
+      ? ShortcutKeys(h, { keys: candidateKeys, className: css.recorded })
+      : t('record')
+    const description = model.message || (desktopChords ? '' : t(helpKey(props)))
     return h.div.class(css.inlineEditor).attr('role', 'group').attr('aria-label', props.target.label)
       .attr('data-shortcut-modal', 'shortcut-edit').attr('aria-busy', model.busy ? 'true' as const : 'false' as const).children(
         h.div.class(css.inlineControls).children(
@@ -281,16 +293,9 @@ export const ShortcutEditor = Html.component({
               recording: props.recording,
               describeBinding: props.describeBinding,
             }))
-            .children(model.captured && model.message === ''
-              ? ShortcutKeys(h, { keys: model.candidate === null ? [] : props.describeBinding(model.candidate).keys,
-                className: css.recorded })
-              : t('record')),
+            .children(recordedSlot),
         ),
-        h.span.attr('id', descriptionId).class(css.srOnly).children(model.message || (desktopChords ? '' : t(
-          props.runtime === 'web'
-            ? props.platform === 'windows' ? 'windows-web-help' : props.platform === 'macos' ? 'macos-web-help' : 'web-help'
-            : 'record-help',
-        ))),
+        h.span.attr('id', descriptionId).class(css.srOnly).children(description),
         stale && h.div.class(css.review).children(
           h.span.children(t('stale')),
           h.button.attr('type', 'button').class(css.inlineAction).prop('disabled', model.busy)

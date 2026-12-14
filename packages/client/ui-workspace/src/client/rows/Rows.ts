@@ -243,21 +243,28 @@ interface SessionStatus {
  * Session status presentation; pending interaction is primary and live activity
  * outranks completion reminders.
  */
+/** The status line naming how many subagents run for a Session. */
+function subagentStatusLabel(count: number, t: RowTranslate): string {
+  return t(count === 1 ? 'status.subagentsRunning.one' : 'status.subagentsRunning.other', { n: count })
+}
+
+/** The shortcut props a new-session tooltip shows, or nothing when the target has no shortcut. */
+function newShortcutProps(shortcut: { readonly keys: readonly string[] } | undefined): { shortcutKeys?: readonly string[] } {
+  return shortcut?.keys === undefined ? {} : { shortcutKeys: shortcut.keys }
+}
+
+/** A path abbreviated against the home directory, or nothing when the target has no path. */
+function homePath(path: string | undefined, home?: string): string | undefined {
+  return path === undefined ? undefined : abbreviateHomePath(path, home)
+}
+
 function sessionStatuses(
   node: Pick<SessionNode, 'pendingInteraction' | 'running' | 'runningSubagentCount' | 'completed' | 'failed'>,
   t: RowTranslate,
 ): readonly [SessionStatus, ...SessionStatus[]] {
   const subagents: SessionStatus | undefined = node.runningSubagentCount === 0
     ? undefined
-    : {
-      state: 'ongoing',
-      label: t(
-        node.runningSubagentCount === 1
-          ? 'status.subagentsRunning.one'
-          : 'status.subagentsRunning.other',
-        { n: node.runningSubagentCount },
-      ),
-    }
+    : { state: 'ongoing', label: subagentStatusLabel(node.runningSubagentCount, t) }
   let pending: SessionStatus | undefined
   switch (node.pendingInteraction) {
     case 'approval':
@@ -411,7 +418,7 @@ export const ProjectRowItem = Html.component({
           create === undefined ? null : Tooltip(h, { key: 'tooltip-Rows-1',
             props: {
               label: h.props.t('actions.newSession'),
-              ...h.props.newShortcut?.keys === undefined ? {} : { shortcutKeys: h.props.newShortcut.keys },
+              ...newShortcutProps(h.props.newShortcut),
               side: 'bottom', align: 'end', delayMs: 500, portal: true,
             },
             view: tip => h.span.style({ display: 'contents' }).children(
@@ -447,7 +454,7 @@ export const ProjectRowItem = Html.component({
         card.trigger(ownRow),
         card.open ? card.popup(h.div).children(workspaceHoverContent(h, {
           label: row.label,
-          cwd: row.cwd === undefined ? undefined : abbreviateHomePath(row.cwd, h.props.home),
+          cwd: homePath(row.cwd, h.props.home),
           createdAt: row.createdAt as number,
           t: h.props.t,
         })) : null,
@@ -531,7 +538,38 @@ export const SessionNodeItem = Html.component({
       kind: 'session' as const,
       value: { sessionId: row.id, displayTitle: row.title },
     }
+    const restingTime = primaryStatus.trailingLabel === undefined
+    const pinned = row.pinned && !row.archived ? pinnedIndicator(h, t) : null
     const buildRow = (titleElement: View.Content<never>) => {
+      const restingHidden = restingTime ? undefined : 'true'
+      const restingSpan = row.blank ? null : h.span.class(css.rowResting).children(
+        h.span
+          .class(css.time, restingTime && css.timestamp)
+          .attr('aria-hidden', restingHidden)
+          .children(primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, h.props.now, t)),
+        h.props.renderSlot(h, 'sidebar.session.row.trailing', { sessionId: row.id }),
+        pinned,
+      )
+      // The strip's clicks stay in the strip: the trigger and every row.action entry act without
+      // also opening the row, so an entry's button needs no propagation handling of its own.
+      const menuButton = menuTarget === undefined ? null : h.props.renderFactorySlot(h, 'contextMenu.button', {
+        target: menuTarget,
+        label: t('actions.session.aria', { name: title }),
+        className: css.iconButton,
+      })
+      const actionsSpan = row.blank ? null : h.span.class(css.rowActions).on('click', () => undefined).children(
+        menuButton,
+        h.span.class(css.rowQuickActions).children(
+          h.props.renderSlot(h, 'sidebar.workspaces.session.row.action', {
+            sessionId: row.id, displayTitle: row.title,
+          }),
+        ),
+      )
+      const slotContent = showStatus
+        ? sessionStatusDots(h, statuses)
+        : h.props.renderSlot(h, 'sidebar.session.row.leading', { sessionId: row.id })
+      // Archived and blank rows show no leading status or slot.
+      const leadingSlot = row.archived || row.blank ? false : slotContent
       const rowBuilder = h.div
         .attr('data-row-key', `session:${row.id}`)
         .class(
@@ -552,37 +590,10 @@ export const SessionNodeItem = Html.component({
           // and clears after the visible content is acknowledged. Archived rows keep the slot
           // blank — the grayed row carries the archived look — and their live
           // status stays on the hover card only.
-          h.span.class(css.slot).children(
-            !row.archived && !row.blank && (showStatus
-              ? sessionStatusDots(h, statuses)
-              : h.props.renderSlot(h, 'sidebar.session.row.leading', { sessionId: row.id })),
-          ),
+          h.span.class(css.slot).children(leadingSlot),
           titleElement,
-          // Blank rows have no first prompt, so neither trailing details nor
-          // actions for existing content are available.
-          !row.blank ? h.span.class(css.rowResting).children(
-            h.span
-              .class(css.time, primaryStatus.trailingLabel === undefined && css.timestamp)
-              .attr('aria-hidden', primaryStatus.trailingLabel === undefined ? undefined : 'true')
-              .children(primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, h.props.now, t)),
-            h.props.renderSlot(h, 'sidebar.session.row.trailing', { sessionId: row.id }),
-            row.pinned && !row.archived ? pinnedIndicator(h, t) : null,
-          ) : null,
-          // The strip's clicks stay in the strip: the trigger and every
-          // row.action entry act without also opening the row, so an entry's
-          // button needs no propagation handling of its own.
-          !row.blank ? h.span.class(css.rowActions).on('click', () => undefined).children(
-            menuTarget === undefined ? null : h.props.renderFactorySlot(h, 'contextMenu.button', {
-              target: menuTarget,
-              label: t('actions.session.aria', { name: title }),
-              className: css.iconButton,
-            }),
-            h.span.class(css.rowQuickActions).children(
-              h.props.renderSlot(h, 'sidebar.workspaces.session.row.action', {
-                sessionId: row.id, displayTitle: row.title,
-              }),
-            ),
-          ) : null,
+          restingSpan,
+          actionsSpan,
         )
       let decorated: typeof rowBuilder = rowBuilder
       if (menuTarget !== undefined) {
@@ -619,7 +630,7 @@ export const SessionNodeItem = Html.component({
         card.trigger(anchor as never),
         card.open ? card.popup(h.div).children(sessionHoverContent(h, {
           node: row,
-          cwd: row.cwd === undefined ? undefined : abbreviateHomePath(row.cwd, h.props.home),
+          cwd: homePath(row.cwd, h.props.home),
           now: h.props.now,
           renderSlot: h.props.renderSlot,
           t,

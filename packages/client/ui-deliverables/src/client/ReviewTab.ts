@@ -101,6 +101,9 @@ const ReviewRead = UiAtom.family(propsFamily((props: ReviewTabProps) => Atom.rea
     ? undefined
     : get(props.sources.changesDiff)[changesDiffUrl(props.sessionId, coordinates.seq, index)]
   const cwd = selectSessionDirectory(get(props.sources.sessions), props.sessionId)
+  let summaryState: 'loading' | 'missing' | 'ready' = 'ready'
+  if (summary === undefined || summary === 'loading') summaryState = 'loading'
+  else if (summary === 'missing') summaryState = 'missing'
   return {
     info,
     coordinates,
@@ -117,7 +120,7 @@ const ReviewRead = UiAtom.family(propsFamily((props: ReviewTabProps) => Atom.rea
     split: state?.split === true,
     wrap: state?.wrap === true,
     native: host !== null && host !== 'error' && host.available && phase !== 'nativeUnavailable',
-    summaryState: summary === undefined || summary === 'loading' ? 'loading' as const : summary === 'missing' ? 'missing' as const : 'ready' as const,
+    summaryState,
   } satisfies ReviewView
 })), { name: 'ui-deliverables/review' })
 

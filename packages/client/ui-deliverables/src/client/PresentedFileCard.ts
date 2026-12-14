@@ -11,13 +11,6 @@ import { basename, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
 import css from './Deliverables.module.css'
 
-/**
- * Choose the card's second line: the delivered description with its size
- * parenthetical removed, or the file type.
- * @param description - model-authored description.
- * @param fallback - localized file type.
- * @returns the line to show.
- */
 function cardDescription(description: string | undefined, fallback: string): string {
   const trimmed = description?.replace(/\s*(?:\([^()]*\)|（[^（）]*）)\s*$/u, '').trim()
   return trimmed === undefined || trimmed === '' ? fallback : trimmed
@@ -47,10 +40,11 @@ export function PresentedFileCard<Msg>(h: Html.H<Msg>, props: PresentedFileCardP
   const reveal = host?.fileManager ?? 'directory'
   const name = basename(file.path)
   const metadata = fileExtension(name).toUpperCase() || t('presented.file')
-  const status = phase === undefined
-    ? cardDescription(file.description, metadata)
-    : t(reveal === 'directory' && phase === 'revealing' ? 'presented.directoryOpening'
-      : reveal === 'directory' && phase === 'revealError' ? 'presented.directoryError' : `presented.${phase}`)
+  let status: string
+  if (phase === undefined) status = cardDescription(file.description, metadata)
+  else if (reveal === 'directory' && phase === 'revealing') status = t('presented.directoryOpening')
+  else if (reveal === 'directory' && phase === 'revealError') status = t('presented.directoryError')
+  else status = t(`presented.${phase}`)
   const previewButton = h.button
     .class(css.cardPreview)
     .attr('type', 'button')

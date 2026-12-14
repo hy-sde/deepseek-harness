@@ -214,10 +214,12 @@ async function mount(options: {
   const platform = options.platform ?? 'macos'
   const runtime = options.runtime ?? 'desktop'
   const registry = new ShortcutRegistry(runtime, platform)
+  const fallbackModifiers = runtime === 'desktop' ? ['primary'] : ['primary', 'alt']
+  const defaultBinding = platform === 'linux' && runtime === 'web'
+    ? { code: 'Slash', modifiers: ['primary'] }
+    : { code: 'KeyB', modifiers: fallbackModifiers }
   registry.register({ id, label: () => 'Toggle sidebar', aliases: [], defaults: {
-    [`${runtime}:${platform}`]: platform === 'linux' && runtime === 'web'
-      ? { code: 'Slash', modifiers: ['primary'] }
-      : { code: 'KeyB', modifiers: runtime === 'desktop' ? ['primary'] : ['primary', 'alt'] },
+    [`${runtime}:${platform}`]: defaultBinding,
   },
   regions: ['page'], modals: [], resolve: () => ({ status: 'handled', run() {} }) })
   const describeBinding: ShortcutEditorProps['describeBinding'] = (binding) => {

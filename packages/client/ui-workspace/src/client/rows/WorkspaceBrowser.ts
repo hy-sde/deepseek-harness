@@ -503,6 +503,45 @@ const ViewOptionsMenu = Html.component({
  * @param props - composed slot props (shell owner share + store + injected actions).
  * @returns the region element tree.
  */
+/** Which half of a row the dragged Session hovers, or nothing when the drag is over another row. */
+function dragMarker(
+  drag: { readonly over: { readonly id: SessionId; readonly half: RowHalf } | null } | null,
+  nodeId: SessionId,
+): RowHalf | null {
+  return drag?.over?.id === nodeId ? drag.over.half : null
+}
+
+/** The shortcut keys a tooltip shows, or nothing when the command has no binding. */
+function shortcutKeysProp(shortcut: { readonly keys: readonly string[] } | undefined): { shortcutKeys?: readonly string[] } {
+  return shortcut?.keys === undefined ? {} : { shortcutKeys: shortcut.keys }
+}
+
+/** `aria-expanded` text for a boolean disclosure state. */
+function expandedText(expanded: boolean): 'true' | 'false' {
+  return expanded ? 'true' : 'false'
+}
+
+/** Which skeleton rows a pending search shows: two before the first result arrives, one after. */
+function skeletonIndexes(resultCount: number): readonly number[] {
+  return resultCount === 0 ? [0, 1] : [0]
+}
+
+/** The remote search state a result message settles into, which is empty when the search failed. */
+function remoteSearchResult(message: {
+  readonly query: string
+  readonly failed: boolean
+  readonly items: readonly SessionSearchResultItem[]
+  readonly hasMore: boolean
+}): { query: string; status: 'error' | 'ready'; items: readonly SessionSearchResultItem[]; hasMore: boolean } {
+  if (message.failed) return { query: message.query, status: 'error', items: [], hasMore: false }
+  return { query: message.query, status: 'ready', items: message.items, hasMore: message.hasMore }
+}
+
+/** The pending order a drag message carries, or nothing while the pointer sits between rows. */
+function pendingOrder(order: readonly string[] | null): { readonly order: readonly string[] } | null {
+  return order === null ? null : { order }
+}
+
 export const WorkspaceBrowser = Html.component({
   name: 'WorkspaceBrowser',
   props: componentProps<WorkspaceBrowserProps>(),
@@ -576,17 +615,11 @@ export const WorkspaceBrowser = Html.component({
       case 'SearchDismissed':
         return { ...model, searchExpanded: false, searchSpacingMotion: true }
       case 'RemoteSearch':
-        return sanitizeSearchQuery(model.query).trim() === message.query
-          ? {
-            ...model,
-            remoteSearch: {
-              query: message.query,
-              status: message.failed ? 'error' : 'ready',
-              items: message.failed ? [] : message.items,
-              hasMore: message.failed ? false : message.hasMore,
-            },
-          }
-          : model
+        if (sanitizeSearchQuery(model.query).trim() !== message.query) return model
+        return {
+          ...model,
+          remoteSearch: remoteSearchResult(message),
+        }
       case 'ToggleGroup': {
         const props2 = props
         if (!message.expanded) {
@@ -644,7 +677,7 @@ export const WorkspaceBrowser = Html.component({
           drag: {
             ...model.drag,
             over: { id: message.overId as SessionId, half: message.half },
-            pending: message.order === null ? null : { order: message.order },
+            pending: pendingOrder(message.order),
           },
         }
       case 'SessionDrop': {
@@ -767,11 +800,12 @@ export const WorkspaceBrowser = Html.component({
     const currentGroup = currentId === undefined || !workspaceReady
       ? undefined
       : owningGroupKey(workspaces, currentId)
+    const remoteItems = model.remoteSearch.query === normalizedQuery ? model.remoteSearch.items : []
     const searched = normalizedQuery === ''
       ? { items: [] as SearchResultNode[], hasMore: false }
       : deriveSearchResults(
         list, workspaces, normalizedQuery, snapshot.archivedSessionIds, archivedFilter, statuses,
-        { items: model.remoteSearch.query === normalizedQuery ? model.remoteSearch.items : [], hasMore: model.remoteSearch.hasMore },
+        { items: remoteItems, hasMore: model.remoteSearch.hasMore },
         props.searchResultLimit,
         sessionSearchIndex(list, workspaces, snapshot.archivedSessionIds, archivedFilter),
       )
@@ -799,9 +833,10 @@ export const WorkspaceBrowser = Html.component({
         active: opts.active,
         marker: opts.marker,
       }
+      const dropHalf = (half: RowHalf): RowHalf => (node.blank ? 'after' : half)
       const order = (half: RowHalf): string[] | null => model.drag === null
         ? null
-        : sessionDragOrder(opts.order, opts.rows, model.drag, { id: node.id, half: node.blank ? 'after' : half }) ?? null
+        : sessionDragOrder(opts.order, opts.rows, model.drag, { id: node.id, half: dropHalf(half) }) ?? null
       return SessionNodeItem(h, {
         key: node.id,
         props: {
@@ -892,6 +927,17 @@ export const WorkspaceBrowser = Html.component({
         const childRows = group.expanded ? childGroups.map(child => renderGroup(child, depth + 1)) : []
         for (const node of visible.rows) rowKeys.push(`session:${node.id}`)
         if (collapsed.hiddenCount > 0) rowKeys.push(`overflow:${group.key}`)
+        const overflowLabel = sessionsExpanded
+          ? props.t('sessions.collapse')
+          : props.t('sessions.expand', { n: visible.hiddenCount })
+        const overflowButton = collapsed.hiddenCount > 0
+          ? h.button
+            .attr('type', 'button').class(css.sessionOverflowButton)
+            .attr('data-row-key', `overflow:${group.key}`)
+            .attr('aria-expanded', expandedText(sessionsExpanded))
+            .on('click', () => Message.Overflow({ key: group.key, visible: !sessionsExpanded }))
+            .children(overflowLabel)
+          : null
         const compatibleDrag = model.workspaceDrag !== null
           && parents.get(model.workspaceDrag.workspaceId) === parents.get(group.key)
         const accountOrder = workspaceId === undefined
@@ -958,19 +1004,10 @@ export const WorkspaceBrowser = Html.component({
               order: accountOrder,
               rows: visible.rows,
               currentId,
-              marker: model.drag?.over?.id === node.id ? model.drag.over.half : null,
+              marker: dragMarker(model.drag, node.id),
               active: model.drag !== null && model.drag.accountKey === group.key && model.drag.pinned === node.pinned,
             })),
-            collapsed.hiddenCount > 0
-              ? h.button
-                .attr('type', 'button').class(css.sessionOverflowButton)
-                .attr('data-row-key', `overflow:${group.key}`)
-                .attr('aria-expanded', sessionsExpanded ? 'true' : 'false')
-                .on('click', () => Message.Overflow({ key: group.key, visible: !sessionsExpanded }))
-                .children(sessionsExpanded
-                  ? props.t('sessions.collapse')
-                  : props.t('sessions.expand', { n: visible.hiddenCount }))
-              : null,
+            overflowButton,
           )
         if (model.workspaceDrag === null || workspaceId === undefined) return section
         return section
@@ -1041,7 +1078,7 @@ export const WorkspaceBrowser = Html.component({
         ),
         searchPending
           ? h.div.attr('role', 'status').attr('aria-label', props.t('search.pending')).children(
-            (searched.items.length === 0 ? [0, 1] : [0]).map(i => h.div.class(css.skeletonRow).key(String(i)).attr('aria-hidden', 'true').children(
+            skeletonIndexes(searched.items.length).map(i => h.div.class(css.skeletonRow).key(String(i)).attr('aria-hidden', 'true').children(
               h.span.class(css.skeletonDot),
               h.span.class(css.skeletonBars).children(
                 h.span.class(css.skeletonBar),
@@ -1122,6 +1159,23 @@ export const WorkspaceBrowser = Html.component({
       if (moved) props.actions.syncSessionOrders(activeOrders)
     }
 
+    const sectionText = viewState.groupBy === 'flat' ? props.t('section.sessions') : props.t('section.workspaces')
+    const sectionLabel = props.wide
+      ? h.span.class(css.sectionLabel, css.wide, model.searchExpanded && css.sectionLabelHidden).children(sectionText)
+      : null
+    const flatOrGroups = viewState.groupBy === 'flat' ? renderFlat() : renderGroups()
+    const body = normalizedQuery !== ''
+      ? renderSearch()
+      : h.div.class(css.treeBody, css.wide).children(flatOrGroups)
+    // The rail shows no list; only the wide layout mounts one.
+    const listArea = props.wide ? body : null
+    const clearSearchButton = model.searchExpanded
+      ? h.button
+        .attr('type', 'button').class(css.clearButton)
+        .attr('aria-label', props.t('search.clear'))
+        .on('click', () => Message.ClearSearch())
+        .children(IconCloseFillRegular(h, {}))
+      : null
     const root = h.div.class(css.root, !props.wide && css.rail).children(
       h.div
         .class(css.sectionHeader, props.wide && model.searchSpacingMotion && css.searchSpacingMotion)
@@ -1140,11 +1194,7 @@ export const WorkspaceBrowser = Html.component({
             ]),
             run: orderRun,
           }) as never),
-          props.wide
-            ? h.span.class(css.sectionLabel, css.wide, model.searchExpanded && css.sectionLabelHidden).children(
-              viewState.groupBy === 'flat' ? props.t('section.sessions') : props.t('section.workspaces'),
-            )
-            : null,
+          sectionLabel,
           props.wide
             ? h.div.class(css.searchSlot, model.searchExpanded && css.searchSlotExpanded).children(
               h.div
@@ -1158,7 +1208,7 @@ export const WorkspaceBrowser = Html.component({
                   Tooltip(h, { key: 'tooltip-WorkspaceBrowser-2',
                     props: {
                       label: props.t('search'),
-                      ...searchShortcut?.keys === undefined ? {} : { shortcutKeys: searchShortcut.keys },
+                      ...shortcutKeysProp(searchShortcut),
                       side: 'bottom', delayMs: 500, disabled: model.searchExpanded, portal: true,
                     },
                     view: tip => h.span.style({ display: 'contents' }).children(
@@ -1173,13 +1223,7 @@ export const WorkspaceBrowser = Html.component({
                     ),
                   }),
                   searchInput,
-                  model.searchExpanded
-                    ? h.button
-                      .attr('type', 'button').class(css.clearButton)
-                      .attr('aria-label', props.t('search.clear'))
-                      .on('click', () => Message.ClearSearch())
-                      .children(IconCloseFillRegular(h, {}))
-                    : null,
+                  clearSearchButton,
                 ),
             )
             : null,
@@ -1202,7 +1246,7 @@ export const WorkspaceBrowser = Html.component({
               ? Tooltip(h, { key: 'tooltip-WorkspaceBrowser-3',
                 props: {
                   label: props.t('workspace.add'),
-                  ...addShortcut?.keys === undefined ? {} : { shortcutKeys: addShortcut.keys },
+                  ...shortcutKeysProp(addShortcut),
                   side: 'bottom', delayMs: 500, portal: true,
                 },
                 view: tip => h.span.style({ display: 'contents' }).children(
@@ -1226,7 +1270,7 @@ export const WorkspaceBrowser = Html.component({
           Tooltip(h, { key: 'tooltip-WorkspaceBrowser-4',
             props: {
               label: props.t('search'),
-              ...searchShortcut?.keys === undefined ? {} : { shortcutKeys: searchShortcut.keys },
+              ...shortcutKeysProp(searchShortcut),
               portal: true,
             },
             view: tip => h.span.style({ display: 'contents' }).children(
@@ -1247,15 +1291,7 @@ export const WorkspaceBrowser = Html.component({
         .class(css.listArea)
         .attr('data-sidebar-list-area', '')
         .onMount(BindScroller({ bind: props.sectionScroller.bindScrollerRef, active: props.wide }) as never)
-        .children(
-          props.wide
-            ? normalizedQuery !== ''
-              ? renderSearch()
-              : viewState.groupBy === 'flat'
-                ? h.div.class(css.treeBody, css.wide).children(renderFlat())
-                : h.div.class(css.treeBody, css.wide).children(renderGroups())
-            : null,
-        ),
+        .children(listArea),
       workspaceActionRequest !== null
         ? WorkspaceDialogs(h, {
           key: `${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`,
