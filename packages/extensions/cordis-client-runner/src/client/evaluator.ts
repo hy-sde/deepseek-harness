@@ -8,7 +8,7 @@
  */
 
 import { Effect, Schema } from 'effect'
-import * as Html from '@effect/ui/html'
+import { Html } from '@effect/ui/html'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CordisDynamicPluginId } from '@deepseek-ai/dsh-api-remotes/client'

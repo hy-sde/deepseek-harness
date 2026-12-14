@@ -47,7 +47,7 @@ describe('evaluateClientHalf', () => {
         model: ui.Schema.Struct({}),
         message: ui.Schema.Never,
       }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.div.children('hello') })
-      if (typeof Card !== 'object') throw new Error('component definition missing')
+      if (Card.definition?.name !== 'Card') throw new Error('component definition missing')
       return { name: 'ignored', inject: ['slots'], apply(ctx) { return ui } }
     `)
     expect(typeof plugin).toBe('object')

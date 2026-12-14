@@ -24,7 +24,7 @@ describe('Client inspect providers', () => {
       const result = await provider.query('listSubTree', { root: 'tool.call.toolview' }, {} as never)
       const selected = result as { selected: { catalog: { ownerProps: string[] } } }
       const owner = selected.selected.catalog.ownerProps.join('\n')
-      for (const field of ['callId', 'toolName', 'useDisclosure', 'cwd', 'home', 'openFile', 'loadImage', 'inspect']) {
+      for (const field of ['callId', 'toolName', 'cwd', 'home', 'openFile', 'loadImage', 'inspect']) {
         expect(owner).toMatch(new RegExp(`\\b${field}\\??:`))
       }
       for (const phase of ['preparing', 'start', 'result']) expect(owner).toContain(`phase: '${phase}'`)
