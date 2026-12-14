@@ -20,7 +20,17 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
 // has no include, which vite-tsconfig-paths treats as match-all, so its paths
 // map applies to every test file. paths must win over package exports so built
 // lib/ never loads a second module-singleton copy.
-const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'] })
+//
+// The plugin's default importer filter accepts TypeScript extensions only, so a
+// JavaScript module under test — a generated `.mjs` artifact — would resolve a
+// workspace package through its package.json exports, which name the lib/ entry
+// that only a built tree has. Every extension the module runner transforms gets
+// the facade.
+const transformedSourceExtension = /\.[mc]?[jt]sx?$/
+const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({
+  projects: ['./tsconfig.base.json'],
+  importerFilter: importer => transformedSourceExtension.test(importer),
+})
 
 const windowsUnsupportedPackages = process.platform === 'win32'
   ? [
