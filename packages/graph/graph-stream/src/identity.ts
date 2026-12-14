@@ -6,7 +6,8 @@
  * @module
  */
 
-/** -1 / 0 / 1 in the graph's canonical id order (`a < b ? -1 : a > b ? 1 : 0`). */
+/** -1 / 0 / 1 in the graph's canonical id order. */
 export function compareAgentGraphIdentity(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
+  if (a < b) return -1
+  return a > b ? 1 : 0
 }

@@ -93,6 +93,24 @@ export interface UpdateAgentGraphToolInput {
 
 /* ---------------------------- preprocessors --------------------------- */
 
+/** The identity fields `targetKind` selects; an unset kind keeps every identity field. */
+function selectedIdentity(input: AgentGraphToolAddWork) {
+  switch (input.targetKind) {
+    case 'new_agent':
+      return { targetKind: 'new_agent' as const, ...(input.agentId !== undefined ? { agentId: input.agentId } : {}) }
+    case 'new_preset':
+      return { targetKind: 'new_preset' as const, ...(input.subagentId !== undefined ? { subagentId: input.subagentId } : {}) }
+    case 'existing_operator':
+      return { targetKind: 'existing_operator' as const, ...(input.operatorId !== undefined ? { operatorId: input.operatorId } : {}) }
+    default:
+      return {
+        ...(input.agentId !== undefined ? { agentId: input.agentId } : {}),
+        ...(input.subagentId !== undefined ? { subagentId: input.subagentId } : {}),
+        ...(input.operatorId !== undefined ? { operatorId: input.operatorId } : {}),
+      }
+  }
+}
+
 /**
  * Discriminator-tolerant cleaning of one add-work entry (Maka
  * `cleanAddWorkInput`): `targetKind` selects the one identity field; with
@@ -100,17 +118,7 @@ export interface UpdateAgentGraphToolInput {
  * are dropped. `replacementMode: 'none'` drops `replaces`.
  */
 export function cleanAddWorkInput(input: AgentGraphToolAddWork): AgentGraphToolAddWork {
-  const identity = input.targetKind === 'new_agent'
-    ? { targetKind: 'new_agent' as const, ...(input.agentId !== undefined ? { agentId: input.agentId } : {}) }
-    : input.targetKind === 'new_preset'
-      ? { targetKind: 'new_preset' as const, ...(input.subagentId !== undefined ? { subagentId: input.subagentId } : {}) }
-      : input.targetKind === 'existing_operator'
-        ? { targetKind: 'existing_operator' as const, ...(input.operatorId !== undefined ? { operatorId: input.operatorId } : {}) }
-        : {
-          ...(input.agentId !== undefined ? { agentId: input.agentId } : {}),
-          ...(input.subagentId !== undefined ? { subagentId: input.subagentId } : {}),
-          ...(input.operatorId !== undefined ? { operatorId: input.operatorId } : {}),
-        }
+  const identity = selectedIdentity(input)
   return {
     instruction: input.instruction,
     ...identity,
@@ -211,7 +219,8 @@ function ensureUnique(values: readonly string[], name: string): void {
 }
 
 function compareIdentity(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
+  if (a < b) return -1
+  return a > b ? 1 : 0
 }
 
 function requireGraphId(value: unknown): string {

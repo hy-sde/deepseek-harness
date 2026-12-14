@@ -1045,7 +1045,8 @@ function reconciledStatusFromDeferredWork(
       item.reason === 'agent_topology_required' ||
       item.reason === 'input_not_committed',
   )
-  return hasLimit ? 'limit_reached' : hasWaiting ? 'waiting' : 'reconciled'
+  if (hasLimit) return 'limit_reached'
+  return hasWaiting ? 'waiting' : 'reconciled'
 }
 
 /* ------------------------------- helpers ------------------------------ */
