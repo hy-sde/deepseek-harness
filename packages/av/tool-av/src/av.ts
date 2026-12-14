@@ -571,6 +571,12 @@ export function renderDoctor(value: AvDoctorValue): string {
   return lines.join('\n')
 }
 
+/** How one hardener's catalog row reports its state. */
+function hardenerState(hardener: AvHardenerCatalogEntryValue): string {
+  if (!hardener.applicable) return 'not applicable'
+  return hardener.hardened ? 'hardened' : 'not hardened'
+}
+
 /**
  * Render Catalog.
  *
@@ -587,7 +593,7 @@ export function renderCatalog(value: AvCatalogValue): string {
   if (value.hardeners !== undefined) {
     lines.push('  hardeners:')
     for (const h of value.hardeners) {
-      const state = h.applicable ? (h.hardened ? 'hardened' : 'not hardened') : 'not applicable'
+      const state = hardenerState(h)
       lines.push(`    - ${h.name} — ${state}${h.docs ? ` (${h.docs})` : ''}`)
     }
   }
