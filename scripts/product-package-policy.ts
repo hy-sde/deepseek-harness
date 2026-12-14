@@ -65,4 +65,11 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/skill/skill-plugin-use': { category: 'optional', reason: 'Host-plane skill advice provider mounted by explicitly configured deployments.' },
   'packages/subagent/tool-subagent-report': { category: 'optional', reason: 'Continuable child report tool mounted by explicitly configured deployments.' },
   'packages/client/config': { category: 'declarations', reason: 'Types of browser-synced plugin configuration; Client Modules implements them and plugins import them type-only.' },
+  'packages/boot/remote-config': { category: 'optional', reason: 'Configuration retrieval for the desktop boot path; no CLI or Web profile mounts it after the desktop app was dropped.' },
+  'packages/client/ui-device-info': { category: 'optional', reason: 'Client plugin rendering browser device details; the device hub imports its types and no shipped profile mounts it.' },
+  'packages/client/ui-directory-picker-browse': { category: 'optional', reason: 'Directory picker Client plugin selected by the Web test scaffold; no shipped profile mounts it.' },
+  'packages/client/ui-directory-picker-native': { category: 'optional', reason: 'Native dialog variant of the directory picker; no shipped profile selects it.' },
+  'packages/session/session-title-first-prompt-llm': { category: 'optional', reason: 'Title provider the base bundle lists on a disabled row; the default titles a Session deterministically.' },
+  'packages/shared-texture/shared-texture': { category: 'optional', reason: 'Texture helpers consumed by the experimental frame-forwarding Client plugin.' },
+  'packages/util/yaml': { category: 'optional', reason: 'YAML reader imported by Session snapshot fixtures and the CLI config-dump e2e; no profile mounts it.' },
 }
