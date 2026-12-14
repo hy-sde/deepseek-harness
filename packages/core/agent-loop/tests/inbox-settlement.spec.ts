@@ -182,7 +182,7 @@ describe('inbox settlement over the loop', () => {
     expect(agent.inbox.nextTurn).toEqual([])
   })
 
-  it('reports a refused return and still closes the turn with the original failure', async () => {
+  it('records the prompt instead of returning a claim the turn failed to open', async () => {
     const { ctx, agent } = await harness()
     const errors: unknown[] = []
     ctx.on('agent/error', ({ error }) => { errors.push(error) })
@@ -200,8 +200,11 @@ describe('inbox settlement over the loop', () => {
     agent.followup(unreturnable)
     armed = true
     await agent.whenIdle()
+    // Fork behaviour: the failed pre-step makes the prompt durable, so the
+    // turn ends without attempting a return and no return can be refused.
     expect(agent.inbox.nextTurn).toEqual([])
-    expect(errors).toEqual([expect.objectContaining({ message: 'append unavailable' })])
+    expect(errors).toEqual([expect.objectContaining({ message: 'pre-step failed' })])
+    expect(agent.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(true)
     const ending = agent.session.snapshotEvents().find(event => event.type === 'turn/end')
     expect(ending?.data.reason.kind).toBe('error')
     expect(JSON.stringify(ending?.data.reason)).toContain('pre-step failed')
