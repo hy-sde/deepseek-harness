@@ -50,6 +50,7 @@ export function bindSubagentActivation(
     outputStart: child.session.seq,
     structured: undefined,
     failureAt: undefined,
+    cancelled: false,
     poke: Promise.withResolvers(),
     omitClosingText: false,
     delivery: 'caller',
