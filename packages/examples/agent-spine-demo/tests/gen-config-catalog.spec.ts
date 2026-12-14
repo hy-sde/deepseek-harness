@@ -96,7 +96,7 @@ export default class Fix {
     const root = makeRoot()
     mkdirSync(join(root, 'packages', 'group', 'one'), { recursive: true })
     writeFileSync(join(root, 'packages', 'group', 'one', 'package.json'), JSON.stringify({ name: '@fix/one' }))
-    expect(() => collectConfigCatalog(root)).toThrow(/entry .* is missing or unreadable/)
+    expect(() => collectConfigCatalog(root)).toThrow(/entry .* has no source module/)
   })
 
   it('hard-errors on a package.json without a name', () => {
