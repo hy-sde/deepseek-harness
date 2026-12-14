@@ -412,6 +412,7 @@
       "@deepseek-ai/dsh-device-hub": ["./packages/host/device-hub/src"],
       "@deepseek-ai/dsh-device-hub/types": ["./packages/host/device-hub/src/types.ts"],
       "@deepseek-ai/dsh-device-hub/identity": ["./packages/host/device-hub/src/identity.ts"],
+      "@deepseek-ai/dsh-device-hub/client": ["./packages/host/device-hub/src/client/index.ts"],
       "@deepseek-ai/dsh-exec-host/bootstrap-releases": ["./packages/experimental/exec-host/src/bootstrap-releases.ts"],
       "@deepseek-ai/dsh-session-reference/grammar": ["./packages/context/session-reference/src/grammar.ts"],
       // BEGIN generated package aliases — pnpm run gen-tsconfig-paths
@@ -676,6 +677,7 @@
       "@deepseek-ai/dsh-client-ui-shortcuts/client": ["./packages/client/ui-shortcuts/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-sidebar/client": ["./packages/client/ui-sidebar/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-skill/client": ["./packages/client/ui-skill/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-slots/client": ["./packages/client/ui-slots/src/index.ts"],
       "@deepseek-ai/dsh-client-ui-subagent/client": ["./packages/client/ui-subagent/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-theme/client": ["./packages/client/ui-theme/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-tool/client": ["./packages/client/ui-tool/src/client/index.ts"],

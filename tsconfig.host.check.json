@@ -512,6 +512,9 @@
       "@deepseek-ai/dsh-llm/message": [
         "./packages/llm/llm/src/message.ts"
       ],
+      "@deepseek-ai/dsh-llm/api-key": [
+        "./packages/llm/llm/src/api-key.ts"
+      ],
       "@deepseek-ai/dsh-commands/builtin": [
         "./packages/interaction/commands/src/builtin.ts"
       ],
@@ -1088,6 +1091,9 @@
       ],
       "@deepseek-ai/dsh-device-hub/identity": [
         "./packages/host/device-hub/src/identity.ts"
+      ],
+      "@deepseek-ai/dsh-device-hub/client": [
+        "./packages/host/device-hub/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-exec-host/bootstrap-releases": [
         "./packages/experimental/exec-host/src/bootstrap-releases.ts"
@@ -1877,6 +1883,9 @@
       ],
       "@deepseek-ai/dsh-client-ui-skill/client": [
         "./packages/client/ui-skill/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-slots/client": [
+        "./packages/client/ui-slots/lib/types/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-subagent/client": [
         "./packages/client/ui-subagent/lib/types/client/index.d.ts"
