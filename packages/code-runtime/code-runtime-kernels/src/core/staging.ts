@@ -14,8 +14,15 @@
  */
 
 import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+/** Set the pinned directory to 0700 and read back its attributes. */
+function chmodPrivate(fd: number): Stats {
+  fchmodSync(fd, 0o700)
+  return fstatSync(fd)
+}
 
 /** What a reused staging directory must look like; `null` from the checker when it is safe. */
 export interface OwnerPrivateDirStat {
@@ -75,7 +82,7 @@ export function assertOwnerPrivateDir(dir: string, label: string): void {
       let isSymlink = false
       try {
         isSymlink = lstatSync(dir).isSymbolicLink()
-      } catch {
+      } catch (_error) {
         // The open rejection stands on its own; the label is best-effort.
       }
       throw new Error(`${label} ${dir} ${isSymlink ? 'is a symlink' : 'is not a directory'}`)
@@ -88,9 +95,8 @@ export function assertOwnerPrivateDir(dir: string, label: string): void {
     // a directory another user owns.
     if ((uid === undefined || stat.uid === uid) && (stat.mode & 0o777) !== 0o700) {
       try {
-        fchmodSync(fd, 0o700)
-        stat = fstatSync(fd)
-      } catch {
+        stat = chmodPrivate(fd)
+      } catch (_error) {
         // The post-chmod stat below still decides; a failed chmod cannot
         // manufacture access the checks would reject.
       }

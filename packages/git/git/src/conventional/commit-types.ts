@@ -222,7 +222,7 @@ function stringsFrom(value: unknown): string[] {
     if (trimmed.startsWith('[')) {
       try {
         return stringsFrom(JSON.parse(trimmed))
-      } catch {
+      } catch (_error) {
         // not JSON — fall through to line splitting
       }
     }

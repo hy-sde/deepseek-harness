@@ -252,12 +252,13 @@ function normalizeFallbackInput(input: string, options: SplitOptions): string {
 export function firstHeaderPath(input: string, cwd?: string): string | null {
   const withoutBom = stripBom(input).text
   for (const line of withoutBom.split('\n')) {
+    let header: ReturnType<typeof parseHashlineHeaderLine> = null
     try {
-      const header = parseHashlineHeaderLine(trimEndWhitespace(line), cwd)
-      if (header !== null) return header.path
-    } catch {
+      header = parseHashlineHeaderLine(trimEndWhitespace(line), cwd)
+    } catch (_error) {
       // Not a header line; keep scanning.
     }
+    if (header !== null) return header.path
   }
   return null
 }

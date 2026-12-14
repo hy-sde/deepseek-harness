@@ -223,7 +223,7 @@ describe.skipIf(!process.env.LOGSEQ_INTEGRATION)('wikiGraph service (live graph)
 function chmodExecutable(path: string): void {
   try {
     chmodSync(path, 0o755)
-  } catch {
+  } catch (_error) {
     // Windows: no-op
   }
 }

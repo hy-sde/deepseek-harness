@@ -50,7 +50,7 @@ async function main(): Promise<void> {
     })
     try {
       await ctx.get('loader')?.await()
-    } catch {
+    } catch (_error) {
       /* foundation services may differ per profile; only tool checks matter */
     }
     // Settle host services that mount asynchronously after the loader is ready.

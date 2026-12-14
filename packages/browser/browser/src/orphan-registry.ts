@@ -257,7 +257,7 @@ export async function reapOrphanBrowsers(opts: CollectOrphanOptions = {}): Promi
     if (retained.length === owner.browserPids.length) continue
     try {
       await updateOwnershipFile(owner, retained)
-    } catch {
+    } catch (_error) {
       // best effort; the next sweep retries
     }
   }

@@ -855,7 +855,7 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
           exec.signal.removeEventListener('abort', forwardAbort)
           try {
             await run.dispose()
-          } catch {
+          } catch (_error) {
             // disposal failures are not reviewer results
           }
         }

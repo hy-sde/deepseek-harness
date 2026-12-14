@@ -233,9 +233,8 @@ export function applyBrowserTool(ctx: Context, config: BrowserToolConfig = {}): 
           if (!args.code) throw new Error('run requires `code`')
           const value: BrowserRunValue = { action: 'run', name, result: stringifyResult(await browser.run(serviceName, args.code, { kind, cwd, timeoutMs })) }
           try {
-            const observation = await browser.observe(serviceName, { kind, cwd })
-            value.observation = { ...observation, aria: trimAria(observation.aria, maxAriaChars) }
-          } catch {
+            value.observation = await observeAfterRun(browser, serviceName, kind, cwd, maxAriaChars)
+          } catch (_error) {
             // observation is best-effort after a run that may have navigated away
           }
           await maybeScreenshot(browser, serviceName, kind, cwd, args, value, screenshotRoot)
@@ -270,6 +269,18 @@ export function applyBrowserTool(ctx: Context, config: BrowserToolConfig = {}): 
       }
     },
   }))
+}
+
+/** Observe the tab after a run, trimmed to the configured ARIA bound. */
+async function observeAfterRun(
+  browser: BrowserService,
+  serviceName: string,
+  kind: BrowserKind,
+  cwd: string,
+  maxAriaChars: number,
+): Promise<PageObservation> {
+  const observation = await browser.observe(serviceName, { kind, cwd })
+  return { ...observation, aria: trimAria(observation.aria, maxAriaChars) }
 }
 
 async function maybeScreenshot(

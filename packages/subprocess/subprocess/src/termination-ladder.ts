@@ -291,7 +291,7 @@ export function subprocessHandleTarget(handle: SubprocessHandle): TerminationLad
     endStdin: () => {
       try {
         handle.stdin?.end()
-      } catch {
+      } catch (_error) {
         // Concurrently closing the stdin writer does not change range ownership.
       }
     },

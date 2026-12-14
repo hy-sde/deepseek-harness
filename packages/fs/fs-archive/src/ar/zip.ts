@@ -270,7 +270,7 @@ function parseExtra(extra: Uint8Array, rawName: Uint8Array): ParsedExtra {
       if (data[0] === 1 && readUInt32LE(data, 1) === crc32(rawName)) {
         try {
           result.unicodePath = UTF8_FATAL_DECODER.decode(data.subarray(5))
-        } catch {
+        } catch (_error) {
           // A bad optional Unicode path falls back to the header name.
         }
       }

@@ -581,13 +581,14 @@ export class KernelManager {
       const spillContent = valueText === undefined
         ? logs.join('\n')
         : `${logs.join('\n')}\n[completion value]\n${valueText}`
+      let hint: string | undefined
       try {
-        const hint = await onOutputLimit(spillContent)
-        if (hint !== undefined && hint.length > 0) {
-          return { ...settled, error: { ...settled.error, message: `${settled.error.message} — full program output preserved at ${hint}` } }
-        }
-      } catch {
+        hint = await onOutputLimit(spillContent)
+      } catch (_error) {
         // Best-effort by contract: a spill failure keeps the truncated result.
+      }
+      if (hint !== undefined && hint.length > 0) {
+        return { ...settled, error: { ...settled.error, message: `${settled.error.message} — full program output preserved at ${hint}` } }
       }
     }
     return settled

@@ -59,8 +59,8 @@ describe('killProcessGroup', () => {
       expect(killProcessGroup(pid, 'SIGTERM')).toBe(true)
     } finally {
       // Belt and braces: nothing may outlive the test.
-      try { process.kill(-pid, 'SIGKILL') } catch { /* gone */ }
-      try { process.kill(pid, 'SIGKILL') } catch { /* gone */ }
+      try { process.kill(-pid, 'SIGKILL') } catch (_error) { /* gone */ }
+      try { process.kill(pid, 'SIGKILL') } catch (_error) { /* gone */ }
     }
   })
 })
@@ -122,10 +122,10 @@ describe('KernelHost shutdown — process-group sweep', () => {
       if (existsSync(pidFile)) {
         const doomed = Number(readFileSync(pidFile, 'utf8').trim())
         if (Number.isInteger(doomed) && doomed > 0) {
-          try { process.kill(doomed, 'SIGKILL') } catch { /* gone */ }
+          try { process.kill(doomed, 'SIGKILL') } catch (_error) { /* gone */ }
         }
       }
-      try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ }
+      try { rmSync(dir, { recursive: true, force: true }) } catch (_error) { /* best effort */ }
     }
   })
 })

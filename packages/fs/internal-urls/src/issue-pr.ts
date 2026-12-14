@@ -383,12 +383,13 @@ async function resolveRepo(
   if (cwd === undefined) {
     throw new Error(`${scheme}:// needs a repo. Use ${scheme}://<owner>/<repo> — the calling session has no working directory to derive one from.`)
   }
+  let repo: string | undefined
   try {
-    const repo = await deps.defaultRepo(cwd, context?.signal)
-    if (repo !== undefined) return repo
-  } catch {
+    repo = await deps.defaultRepo(cwd, context?.signal)
+  } catch (_error) {
     // fall through to the friendly error
   }
+  if (repo !== undefined) return repo
   throw new Error(`${scheme}:// could not resolve a default repo from the current session. Use ${scheme}://<owner>/<repo> instead.`)
 }
 

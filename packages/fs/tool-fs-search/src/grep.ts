@@ -466,6 +466,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
       cursor: { type: 'string', description: 'Opaque continuation token returned by a capped previous result. Pass it back unchanged with the same pattern, path, and include to fetch the next page.' },
     },
     timeoutMs: caps.timeoutMs,
+    host: 'bound',
     // Matches record no file observation; over-cap spilling runs in model-ordered post-execute.
     isConcurrencySafe: () => true,
     output: {

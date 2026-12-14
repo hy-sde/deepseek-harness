@@ -488,12 +488,12 @@ export class DapClient {
     this.#rejectPendingRequests(new Error(`DAP adapter ${this.adapter.name} disposed`))
     try {
       this.#transport.close()
-    } catch {
+    } catch (_error) {
       /* transport may already be closed */
     }
     try {
       this.proc.kill()
-    } catch {
+    } catch (_error) {
       /* already exited */
     }
     await this.proc.exited.catch(() => { })
@@ -728,7 +728,7 @@ export class DapClient {
     } catch (error) {
       try {
         handle.terminate()
-      } catch {
+      } catch (_error) {
         /* proc may already be dead */
       }
       throw error
@@ -783,7 +783,7 @@ export class DapClient {
     } catch (error) {
       try {
         handle.terminate()
-      } catch {
+      } catch (_error) {
         /* proc may already be dead */
       }
       throw error
@@ -846,7 +846,7 @@ export class DapClient {
       timer.unref()
     })
 
-    /* jscpd:ignore-start -- #spawnSocketUnix and #spawnSocketClientAddr keep parallel connect-and-cleanup tails for their transport modes */
+    /* jscpd:ignore-start -- #spawnSocketUnix and #spawnSocketClientAddr keep parallel connect-and-cleanup tails per transport */
     try {
       const socket = await Promise.race([connectionPromise, timeoutPromise, handleExitRejection(handle)])
       const proc = this.#procFromHandle(handle)
@@ -858,7 +858,7 @@ export class DapClient {
     } catch (error) {
       try {
         handle.terminate()
-      } catch {
+      } catch (_error) {
         /* proc may already be dead */
       }
       throw error
@@ -993,7 +993,7 @@ async function handleExitRejection(handle: SubprocessHandle): Promise<never> {
 
 /** Reserve a free TCP port by binding a server to port 0, noting it, and closing. */
 async function reserveTcpPort(): Promise<number> {
-  /* jscpd:ignore-start -- the inline port reservation in #spawnSocketClientAddr and the reserveTcpPort helper keep independent copies of the bind-to-port-0 probe */
+  /* jscpd:ignore-start -- #spawnSocketClientAddr and reserveTcpPort keep independent copies of the bind-to-port-0 probe */
   const server = createServer()
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

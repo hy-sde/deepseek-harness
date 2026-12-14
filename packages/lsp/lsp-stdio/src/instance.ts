@@ -328,7 +328,7 @@ export class LspInstance {
           // longer be trusted: invalidate it and await bounded process termination.
           try {
             await this.startTeardown()
-          } catch {
+          } catch (_error) {
             /* v8 ignore next -- teardown owns all expected process races; this only preserves the
                already-settled query outcome if an unexpected cleanup primitive itself rejects. */
           }
@@ -484,7 +484,7 @@ export class LspInstance {
       // trusted: invalidate it and await bounded process termination.
       try {
         await this.startTeardown()
-      } catch {
+      } catch (_error) {
         /* v8 ignore next -- teardown owns all expected process races; this only preserves the
            already-settled outcome if an unexpected cleanup primitive itself rejects. */
       }

@@ -280,13 +280,23 @@ function truncateOutput(session: DapSession, output: string, maxOutputBytes: num
 async function drainTerminalStdout(stream: Readable, session: DapSession, maxOutputBytes: number): Promise<void> {
   const decoder = new TextDecoder()
   try {
-    for await (const chunk of stream) {
-      truncateOutput(session, decoder.decode(chunk as Buffer, { stream: true }), maxOutputBytes)
-    }
-    truncateOutput(session, decoder.decode(), maxOutputBytes)
-  } catch {
+    await readTerminalStdout(stream, decoder, session, maxOutputBytes)
+  } catch (_error) {
     // Child killed or pipe closed mid-stream; nothing more to surface.
   }
+}
+
+/** Surface every decoded chunk, then the decoder's tail, through the output bound. */
+async function readTerminalStdout(
+  stream: Readable,
+  decoder: TextDecoder,
+  session: DapSession,
+  maxOutputBytes: number,
+): Promise<void> {
+  for await (const chunk of stream) {
+    truncateOutput(session, decoder.decode(chunk as Buffer, { stream: true }), maxOutputBytes)
+  }
+  truncateOutput(session, decoder.decode(), maxOutputBytes)
 }
 
 function summarizeBreakpointCount(breakpoints: Map<string, DapBreakpointRecord[]>): number {
@@ -486,7 +496,7 @@ export class DapSessionManager {
    * @param timeoutMs - per-request timeout budget in ms.
    * @returns the operation result together with the session snapshot.
    */
-  /* jscpd:ignore-start -- launch and attach keep independent copies of the session-spawn preamble (slot reservation, DapClient.spawn, session registration) */
+  /* jscpd:ignore-start -- launch and attach keep independent copies of the spawn preamble (slot, DapClient.spawn, registration) */
   async attach(
     options: DapAttachSessionOptions,
     signal?: AbortSignal,
@@ -788,7 +798,7 @@ export class DapSessionManager {
    * @param timeoutMs - per-request timeout budget in ms.
    * @returns the operation result together with the session snapshot.
    */
-  /* jscpd:ignore-start -- setFunctionBreakpoint and removeFunctionBreakpoint keep call-for-call copies of the function-breakpoint mutation plumbing */
+  /* jscpd:ignore-start -- setFunctionBreakpoint and removeFunctionBreakpoint keep call-for-call mutation plumbing */
   async removeFunctionBreakpoint(
     name: string,
     signal?: AbortSignal,
@@ -887,7 +897,7 @@ export class DapSessionManager {
     timeoutMs: number = 30_000,
   ): Promise<{ snapshot: DapSessionSummary; breakpoints: DapInstructionBreakpointRecord[] }> {
     const session = this.#touchActiveSession()
-    /* jscpd:ignore-start -- setInstructionBreakpoint and removeInstructionBreakpoint keep parallel instruction-breakpoint mutation plumbing */
+    /* jscpd:ignore-start -- setInstructionBreakpoint and removeInstructionBreakpoint keep parallel mutation plumbing */
     const current = this.#getRootSession(session).instructionBreakpoints.filter((entry) => {
       if (entry.instructionReference !== instructionReference) return true
       return offset !== undefined && entry.offset !== offset
@@ -1258,7 +1268,7 @@ export class DapSessionManager {
     if (!isStopped()) {
       try {
         await untilAborted(signal, stoppedPromise)
-      } catch {
+      } catch (_error) {
         // Timeout or abort — report current state regardless
       }
     }
@@ -1502,23 +1512,28 @@ export class DapSessionManager {
   async #terminateSessionTree(session: DapSession, signal?: AbortSignal, timeoutMs: number = 30_000): Promise<void> {
     session.status = 'terminated'
     try {
-      for (const childId of [...session.childSessionIds]) {
-        const child = this.#sessions.get(childId)
-        if (child) {
-          await this.#terminateSessionTree(child, signal, timeoutMs)
-        }
-      }
-      if (session.capabilities?.supportsTerminateRequest) {
-        await session.client.sendRequest('terminate', undefined, signal, timeoutMs).catch(() => undefined)
-      }
-      await session.client
-        .sendRequest('disconnect', { terminateDebuggee: true }, signal, timeoutMs)
-        .catch(() => undefined)
-    } catch {
+      await this.#shutdownSessionTree(session, signal, timeoutMs)
+    } catch (_error) {
       /* Disposal remains mandatory when a caller aborts best-effort DAP shutdown. */
     } finally {
       this.#disposeSession(session)
     }
+  }
+
+  /** Terminate children, then ask this session's adapter to terminate and disconnect. */
+  async #shutdownSessionTree(session: DapSession, signal: AbortSignal | undefined, timeoutMs: number): Promise<void> {
+    for (const childId of [...session.childSessionIds]) {
+      const child = this.#sessions.get(childId)
+      if (child) {
+        await this.#terminateSessionTree(child, signal, timeoutMs)
+      }
+    }
+    if (session.capabilities?.supportsTerminateRequest) {
+      await session.client.sendRequest('terminate', undefined, signal, timeoutMs).catch(() => undefined)
+    }
+    await session.client
+      .sendRequest('disconnect', { terminateDebuggee: true }, signal, timeoutMs)
+      .catch(() => undefined)
   }
 
   #startCleanupTimer(): void {

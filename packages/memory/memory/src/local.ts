@@ -740,6 +740,35 @@ function bankEntryView(row: BankRow): MemoryEntryView {
   }
 }
 
+/**
+ * Append one valid row from a `bank.jsonl.zstd` line, ignoring a line without an id and content.
+ * @param rows - parsed rows collected so far.
+ * @param line - one non-empty line of the bank text.
+ * @param fallbackImportance - importance used when the stored row omits it.
+ * @throws When the line is not JSON; the caller skips it.
+ */
+function appendBankRow(rows: BankRow[], line: string, fallbackImportance: number): void {
+  const parsed = JSON.parse(line) as Partial<BankRow>
+  if (typeof parsed.id !== 'string' || typeof parsed.content !== 'string') return
+  rows.push({
+    id: parsed.id,
+    content: parsed.content,
+    ...parsed.context !== undefined && typeof parsed.context === 'string' ? { context: parsed.context } : {},
+    source: typeof parsed.source === 'string' ? parsed.source : 'retain',
+    importance: typeof parsed.importance === 'number' ? parsed.importance : fallbackImportance,
+    createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+    updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    ...parsed.tags !== undefined && Array.isArray(parsed.tags) ? { tags: parsed.tags } : {},
+    active: parsed.active !== false,
+    ...parsed.supersededBy !== undefined && typeof parsed.supersededBy === 'string'
+      ? { supersededBy: parsed.supersededBy }
+      : {},
+    ...parsed.sessionId !== undefined && typeof parsed.sessionId === 'string'
+      ? { sessionId: parsed.sessionId }
+      : {},
+  })
+}
+
 /** Parse `bank.jsonl.zstd` text into rows, skipping malformed lines (self-healing). */
 export function parseBankText(text: string, fallbackImportance = 0.7): BankRow[] {
   const rows: BankRow[] = []
@@ -747,26 +776,8 @@ export function parseBankText(text: string, fallbackImportance = 0.7): BankRow[]
     const line = raw.trim()
     if (line.length === 0) continue
     try {
-      const parsed = JSON.parse(line) as Partial<BankRow>
-      if (typeof parsed.id !== 'string' || typeof parsed.content !== 'string') continue
-      rows.push({
-        id: parsed.id,
-        content: parsed.content,
-        ...parsed.context !== undefined && typeof parsed.context === 'string' ? { context: parsed.context } : {},
-        source: typeof parsed.source === 'string' ? parsed.source : 'retain',
-        importance: typeof parsed.importance === 'number' ? parsed.importance : fallbackImportance,
-        createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
-        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
-        ...parsed.tags !== undefined && Array.isArray(parsed.tags) ? { tags: parsed.tags } : {},
-        active: parsed.active !== false,
-        ...parsed.supersededBy !== undefined && typeof parsed.supersededBy === 'string'
-          ? { supersededBy: parsed.supersededBy }
-          : {},
-        ...parsed.sessionId !== undefined && typeof parsed.sessionId === 'string'
-          ? { sessionId: parsed.sessionId }
-          : {},
-      })
-    } catch {
+      appendBankRow(rows, line, fallbackImportance)
+    } catch (_error) {
       // Skip malformed lines; the file remains editable and self-heals on rewrite.
     }
   }

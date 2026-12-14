@@ -31,7 +31,7 @@ afterEach(() => {
   for (const path of created) {
     try {
       rmSync(path, { recursive: true, force: true })
-    } catch {
+    } catch (_error) {
       // Best-effort: a locked leftover in the OS temp dir is not a test failure.
     }
   }

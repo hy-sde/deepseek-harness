@@ -989,7 +989,7 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
   const timelineFocus = isCollapsedSummary || args.timelineFocusIndexes === null
     ? undefined
     : args.timelineFocusIndexes.has(cell.index) ? 'inside' : 'outside'
-  const selectMessage = { _tag: 'Select', index: cell.index } as const
+  const selectAction = { _tag: 'Select', index: cell.index } as const
   // React keeps context rows carrying exactly one tool-addition/tool-removal
   // block non-interactive: they display a notice, not a selectable record.
   const singleToolNotice = cell.kind === 'context'
@@ -997,12 +997,12 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
     && cell.sourceBlocks.length === 1
     && (cell.sourceBlocks[0]?.type === 'tool-addition' || cell.sourceBlocks[0]?.type === 'tool-removal')
   const interactive = !isRequestOnly && !singleToolNotice
-  const clickMessage = interactive
-    ? isCollapsedSummary ? expandMessage(summaryKind, record) : selectMessage
+  const clickAction = interactive
+    ? isCollapsedSummary ? expandAction(summaryKind, record) : selectAction
     : undefined
   const keyMessage = (payload: { key: string }) => {
     if (!interactive || (payload.key !== 'Enter' && payload.key !== ' ')) return undefined
-    return isCollapsedSummary ? expandMessage(summaryKind, record) : selectMessage
+    return isCollapsedSummary ? expandAction(summaryKind, record) : selectAction
   }
 
   return h.tr
@@ -1037,8 +1037,8 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
     .attr('data-collapsed-summary', summaryKind)
     .attr('data-selected', selectedCell ? 'true' : undefined)
     .attr('data-timeline-focus', timelineFocus)
-    .on('click', () => clickMessage)
-    .on('dblclick', () => dblclickMessage(args, record))
+    .on('click', () => clickAction)
+    .on('dblclick', () => dblclickAction(args, record))
     .on('keydown', keyMessage, { preventDefault: true })
     .children(
       eventCell(h, args, { request, requestInfo, requestStatus, requestRunIndex, requestLabel, isCollapsedSummary, isRequestOnly }),
@@ -1418,7 +1418,7 @@ function collapseCallRecords(
 }
 
 /** Double-click fold semantics mirrored from the React row handler. */
-function dblclickMessage(
+function dblclickAction(
   args: RowArgs,
   record: TableRecord,
 ): TrajectoryTableMessage | undefined {
@@ -1449,7 +1449,7 @@ function dblclickMessage(
 }
 
 /** Click/keyboard expansion target for a collapsed-summary row. */
-function expandMessage(
+function expandAction(
   kind: 'turn' | 'assistant' | 'tool',
   record: TableRecord,
 ): TrajectoryTableMessage | undefined {

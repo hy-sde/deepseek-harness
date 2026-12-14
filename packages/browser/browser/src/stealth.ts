@@ -175,17 +175,17 @@ export async function resolveUserAgentOverride(browser: Browser): Promise<UserAg
 async function sendUserAgentOverride(session: CDPSession, override: UserAgentOverride): Promise<void> {
   try {
     await session.send('Network.enable')
-  } catch {
+  } catch (_error) {
     // page/browser may already have Network enabled — ignore
   }
   try {
     await session.send('Network.setUserAgentOverride', { ...override })
-  } catch {
+  } catch (_error) {
     // ignore per-target failure; Emulation override below is the important one
   }
   try {
     await session.send('Emulation.setUserAgentOverride', { ...override })
-  } catch {
+  } catch (_error) {
     // ignore
   }
 }
@@ -213,12 +213,17 @@ export async function configureUserAgentTargets(
 /** Apply the UA override to one page (launched or attached). */
 export async function applyUserAgentToPage(page: Page, override: UserAgentOverride): Promise<void> {
   try {
-    const session = await page.context().newCDPSession(page)
-    await sendUserAgentOverride(session, override)
-    await session.detach()
-  } catch {
+    await overridePageUserAgent(page, override)
+  } catch (_error) {
     // per-page override is best-effort; the browser-session override still applies
   }
+}
+
+/** Apply the UA override through one page-scoped CDP session. */
+async function overridePageUserAgent(page: Page, override: UserAgentOverride): Promise<void> {
+  const session = await page.context().newCDPSession(page)
+  await sendUserAgentOverride(session, override)
+  await session.detach()
 }
 
 /** Apply all stealth init scripts to a just-created page (before navigation). */

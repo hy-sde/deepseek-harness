@@ -266,7 +266,7 @@ async function resolveJsDebugServerPath(cwd: string): Promise<string | null> {
   for (const candidate of candidates) {
     try {
       if ((await fs.stat(candidate)).isFile()) return candidate
-    } catch {
+    } catch (_error) {
       /* not present */
     }
   }
@@ -355,7 +355,7 @@ export async function hasRootMarkers(
         if ((await fs.stat(path.join(dir, marker))).isFile() || (await fs.stat(path.join(dir, marker))).isDirectory()) {
           return true
         }
-      } catch {
+      } catch (_error) {
         /* keep scanning */
       }
     }
@@ -577,12 +577,13 @@ export async function classifyProgram(
   lstat: (p: string) => Promise<{ isDirectory(): boolean } | null>,
 ): Promise<LaunchProgramKind> {
   const resolved = path.resolve(cwd, program)
+  let entry: Awaited<ReturnType<typeof lstat>> = null
   try {
-    const entry = await lstat(resolved)
-    if (entry !== null && entry.isDirectory()) return 'directory'
-  } catch {
+    entry = await lstat(resolved)
+  } catch (_error) {
     /* treat unresolvable/missing as a file */
   }
+  if (entry !== null && entry.isDirectory()) return 'directory'
   return 'file'
 }
 

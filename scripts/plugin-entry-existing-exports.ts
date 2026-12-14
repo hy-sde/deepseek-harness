@@ -50,7 +50,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'API_PATH', 'CONNECT_PATH', 'Peer', 'RpcId', 'clientRequestSchema', 'rpcErrorSchema', 'rpcIdSchema',
     'rpcMessageSchema', 'rpcResultSchema', 'serverResponseSchema', 'transportError',
   ],
-  '@deepseek-ai/dsh-client-hmr': ['EVENTS_ENDPOINT'],
   '@deepseek-ai/dsh-client-locale': ['LOCALE_IDS', 'LOCALE_PREFERENCE_FIELD', 'LOCALE_SETTINGS_NAMESPACE'],
   '@deepseek-ai/dsh-client-modules': ['bootInjections', 'orderByModuleGraph', 'stripClientSuffix'],
   '@deepseek-ai/dsh-client-ui-chat': [
@@ -81,16 +80,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'hasRootMarkers', 'isErrnoException', 'resolveAdapter', 'resolveLaunchOverrides',
     'selectAttachAdapter', 'selectLaunchAdapter', 'sleepMs',
   ],
-  '@deepseek-ai/dsh-experimental-ptc-runtime-python': [
-    'checkDoneValue', 'detachResidual', 'encodeJsonPlain', 'hasNonLosslessNumber',
-    'hasUnsafeIntegerToken', 'hostFrameParseCeiling', 'logTruncationMarker', 'readProcessStart',
-    'resolvePythonBin', 'validateChildFrame',
-  ],
-  '@deepseek-ai/dsh-file-reference-local': [
-    'DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES', 'DEFAULT_FILE_SEARCH_MAX_ENTRIES',
-    'DEFAULT_FILE_SEARCH_MAX_RESULTS', 'FILE_REFERENCE_PROMPT', 'WorkspaceFileSearch',
-    'activeAtToken', 'formatFileMention',
-  ],
   '@deepseek-ai/dsh-git': [
     'DEFAULT_MAX_STDOUT_BYTES', 'DEFAULT_TIMEOUT_MS', 'EXCLUDED_LOCK_FILES', 'GitWorktrees',
     'LOCK_FILE_MANIFESTS', 'WorktreeOwnerKey', 'assignLockFilesToPlan', 'computeDependencyOrder',
@@ -112,7 +101,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'buildSessionGraphProjection', 'createGraphHostServices', 'isContextOverflow',
   ],
   '@deepseek-ai/dsh-host-directory-picker-auto': [
-    'BACKEND_PACKAGES', 'SURFACE_PACKAGES', 'canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend',
+    'BACKEND_PACKAGES', 'canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend',
   ],
   '@deepseek-ai/dsh-host-directory-picker-browse': ['boundedInsert', 'fullyQualified', 'raceAbort'],
   '@deepseek-ai/dsh-host-directory-picker-native': ['pickNativeDirectory'],
@@ -219,16 +208,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'resolveCronOccurrence', 'resolveDailyOccurrence', 'resolveEveryOccurrence', 'resolveRecurringOccurrence',
     'resolveWeeklyOccurrence', 'scheduleDomain', 'scheduleTitle', 'weeklyTime',
   ],
-  '@deepseek-ai/dsh-session': [
-    'KNOWN_SESSION_EVENT_TYPES', 'SESSION_FORMAT_VERSION', 'Session', 'SessionId', 'SessionLogOffset',
-    'SessionPreparation', 'SessionSeq', 'TOOL_NOT_STARTED', 'TOOL_OUTCOME_UNKNOWN', 'ToolCallRecovery',
-    'adoptSessionEvent', 'appendPluginRecord', 'buildForkSeed', 'canonicalHeader', 'decodeSeqRanges',
-    'deriveEventMessage', 'encodeSeqRanges', 'foldSurface', 'headerEquals',
-    'interruptedTurnClosers', 'isAppendSurfaceEvent', 'isReplacementSurfaceEvent', 'isSurfaceEligibleType',
-    'isSurfaceEvent', 'pluginRecordOf', 'snapshotSessionEvent',
-    // SessionData v2 transition: temporary exemption until these values move to a subpath export.
-    'buildSessionHeader', 'needsInheritedSeedMarker', 'validateSessionLog',
-  ],
   '@deepseek-ai/dsh-session-log-export': [
     'DEFAULT_SESSION_LOG_COMPRESSION_LEVEL', 'SESSION_LOG_EXPORT_PATH', 'SESSION_LOG_FILENAME', 'flushLiveSessionLog',
     'formatSessionMarkdown', 'readSessionLogText', 'serializeSessionLog', 'sessionLogExportDeps',
@@ -236,7 +215,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   ],
   '@deepseek-ai/dsh-session-persistence-jsonl': ['JsonlCompressionSchema'],
   '@deepseek-ai/dsh-session-projection-cache': [
-    'Config', 'checkpointIdentity', 'checkpointRecord', 'checkpointRow', 'projectionCacheDomainSpec',
+    'Config', 'checkpointIdentity', 'checkpointRecord', 'projectionCacheDomainSpec',
   ],
   '@deepseek-ai/dsh-session-query-sqlite': [
     'SESSION_QUERY_SQLITE_APPLICATION_ID', 'SESSION_QUERY_SQLITE_DEFAULT_LIMIT', 'SESSION_QUERY_SQLITE_MAX_LIMIT',
@@ -323,8 +302,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-tool-edit': [
     'dispatchMode', 'isStaleVersionError', 'resolveConfig', 'resolvePathArg',
   ],
-  '@deepseek-ai/dsh-tool-registry-native': ['NativeToolExecutor'],
-  '@deepseek-ai/dsh-tool-registry-ptc': ['PtcExecutor', 'jsonSchemaToTs', 'renderToolsSdk'],
+  '@deepseek-ai/dsh-tool-registry-ptc': ['jsonSchemaToTs', 'renderToolsSdk'],
   '@deepseek-ai/dsh-tool-fs-search': [
     'GLOB_MAX_RESULTS', 'GLOB_VCS_EXCLUDES', 'GREP_MAX_LINE_BYTES', 'GREP_MAX_MATCHES', 'RAW_OUTPUT_MAX_BYTES',
     'SEARCH_GRACE_MS', 'SEARCH_META_MAX_BYTES', 'SEARCH_STDERR_MAX_BYTES', 'SEARCH_TIMEOUT_MS', 'applyGlobTool',

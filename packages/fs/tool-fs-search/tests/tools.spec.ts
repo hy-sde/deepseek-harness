@@ -30,6 +30,8 @@ import { rgPath } from '@vscode/ripgrep'
 import { type SpillLocator, SpillStore } from '@deepseek-ai/dsh-spill'
 import type { SaveTextSpill, SpillRef } from '@deepseek-ai/dsh-spill'
 import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
+import { cursorToken } from '../src/grep.ts'
+import { parsePorcelainV1Z, rankGrepMatchesByDirty } from '../src/search-core.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   buildGlobCommand,
@@ -1199,7 +1201,6 @@ describe('grep results', () => {
 
 describe('git-aware ranking', () => {
   it('parses porcelain v1 -z into a path → status map', () => {
-    const { parsePorcelainV1Z } = ToolFsSearch
     // ' M  ' style: two status chars + space + path; renames emit a bare old path
     // record after the XY record; untracked is '?? path'; paths may contain spaces.
     const text = ' M src/dirty.ts\0A  staged.ts\0RM renamed.ts\0renamed-old.ts\0?? raw/notes with spaces.md\0'
@@ -1212,15 +1213,14 @@ describe('git-aware ranking', () => {
     expect(parsePorcelainV1Z('')).toEqual(new Map())
   })
 
-  it('keeps export helper parity through the package namespace', () => {
-    expect(typeof ToolFsSearch.parsePorcelainV1Z).toBe('function')
-    expect(typeof ToolFsSearch.rankGrepMatchesByDirty).toBe('function')
-    expect(typeof ToolFsSearch.cursorToken).toBe('function')
-    expect(ToolFsSearch.cursorToken(42)).toBe('offset:42')
+  it('keeps the git helpers in their internal module', () => {
+    expect(typeof parsePorcelainV1Z).toBe('function')
+    expect(typeof rankGrepMatchesByDirty).toBe('function')
+    expect(typeof cursorToken).toBe('function')
+    expect(cursorToken(42)).toBe('offset:42')
   })
 
   it('ranks git-dirty file matches first without disturbing within-file order', () => {
-    const { rankGrepMatchesByDirty } = ToolFsSearch
     const matches = [
       { path: 'src/clean.ts', lineNumber: 1, line: 'TODO' },
       { path: 'src/dirty.ts', lineNumber: 2, line: 'TODO' },

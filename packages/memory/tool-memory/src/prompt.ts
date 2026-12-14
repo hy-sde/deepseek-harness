@@ -82,6 +82,18 @@ function readBankOf(root: string): Buffer {
   }
 }
 
+/**
+ * Read and format the working-bank entries injected into the prompt.
+ * @param root - project memory directory.
+ * @returns formatted bank bullets, empty for a project with no bank yet.
+ * @throws When the bank file cannot be read.
+ */
+function injectedBankBullets(root: string): string[] {
+  // Default importance only matters when the plaintext omits it; modern
+  // banks carry it per row. Fall back to parseBankText's default.
+  return formatBankRows(parseBankText(readBankText(readBankOf(root))), MAX_INJECTED_BANK_ENTRIES)
+}
+
 /** Synchronously read the project memory block ('' when absent). */
 export function readProjectMemoryBlock(root: string, maxChars: number): string {
   let summary = ''
@@ -89,23 +101,17 @@ export function readProjectMemoryBlock(root: string, maxChars: number): string {
   let bank: string[] | undefined
   try {
     summary = readFileSync(`${root}/${SUMMARY_FILE}`, 'utf8').trim()
-  } catch {
+  } catch (_error) {
     // Missing summary is normal until a consolidation pass writes one.
   }
   try {
     learned = neutralizeLearnedText(readFileSync(`${root}/${LEARNED_FILE}`, 'utf8')).trim()
-  } catch {
+  } catch (_error) {
     // Missing lessons are normal for a fresh project.
   }
   try {
-    const rows = parseBankText(
-      readBankText(readBankOf(root)),
-      // Default importance only matters when the plaintext omits it; modern
-      // banks carry it per row. Fall back to parseBankText's default.
-    )
-    const bullets = formatBankRows(rows, MAX_INJECTED_BANK_ENTRIES)
-    bank = bullets
-  } catch {
+    bank = injectedBankBullets(root)
+  } catch (_error) {
     // Missing bank is normal for a fresh project.
   }
   if (!summary && !learned && (bank?.length ?? 0) === 0) return ''

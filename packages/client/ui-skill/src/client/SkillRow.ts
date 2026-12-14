@@ -30,7 +30,7 @@ function skillName(argsRaw: string, callId: string): string {
   let parsed: unknown
   try {
     parsed = JSON.parse(argsRaw)
-  } catch {
+  } catch (_error) {
     // Streaming can expose a truncated JSON prefix; its first line is still
     // more useful than replacing the call with an unrelated catalog lookup.
   }
