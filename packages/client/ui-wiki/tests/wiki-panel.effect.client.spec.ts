@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { Effect, Exit } from 'effect'
-import { Scope } from 'effect'
-import { BrowserHost } from '@effect/ui/html'
+import { mountComponent } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 import { WikiPanelEffect } from '../src/client/WikiPanel.component.ts'
 import type { WikiPanelEffectState, WikiPanelEffectActions } from '../src/client/WikiPanel.component.ts'
@@ -44,7 +43,7 @@ const t = ((key: WikiKey, params?: Record<string, string | number>) => {
       String(params[name] ?? hit))
 }) as unknown as TranslateNS<'wiki'>
 
-const state: WikiPanelEffectState = {
+const initialState: WikiPanelEffectState = {
   pages: [
     { id: 1, title: 'Roadmap', updatedAt: Date.UTC(2026, 0, 2) },
     { id: 2, title: null, updatedAt: null },
@@ -57,6 +56,8 @@ const state: WikiPanelEffectState = {
   error: null,
   busy: false,
 }
+
+const state = createSnapshotStore(initialState)
 
 const calls: string[] = []
 const record = (entry: string): Promise<void> => {
@@ -77,7 +78,7 @@ const actions: WikiPanelEffectActions = {
   clearError: () => record('clearError'),
 }
 
-let scopes: Scope.Closeable[] = []
+let mounts: { dispose: () => Promise<void> }[] = []
 const settledEnsureCalls: Record<string, number> = {}
 
 async function mount(
@@ -87,29 +88,8 @@ async function mount(
 ): Promise<HTMLElement> {
   const container = document.createElement('div')
   document.body.append(container)
-  const scope = Scope.makeUnsafe()
-  scopes.push(scope)
-  await new Promise<void>((resolve) => {
-    Effect.runFork(
-      Effect.provideService(
-        Effect.gen(function*() {
-          yield* BrowserHost.mountEffect(component as never, props as never, container, {
-            head: false,
-            key: `${key}-${scopes.length}`,
-          })
-          yield* Effect.never
-        }) as Effect.Effect<void, never, Scope.Scope>,
-        Scope.Scope,
-        scope,
-      ),
-    )
-    setTimeout(() => { resolve(undefined) }, 80)
-  })
-  // Poll briefly: the mount fiber settles asynchronously, and cold module
-  // initialization can push first paint past a fixed one-shot wait.
-  for (let i = 0; i < 50 && container.firstElementChild === null; i++) {
-    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 20))
-  }
+  const handle = await mountComponent(component as never, props as never, { container })
+  mounts.push(handle)
   const root = container.firstElementChild
   if (root === null) {
     throw new Error(`mount ${key} produced no root element`)
@@ -131,14 +111,14 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   })
 
 
-  afterEach(() => {
-    for (const scope of scopes) Effect.runSync(Scope.close(scope, Exit.void))
-    scopes = []
+  afterEach(async () => {
+    for (const handle of mounts) await handle.dispose()
+    mounts = []
     document.body.innerHTML = ''
   })
 
   it('renders the page list with the React DOM shape and class names', async () => {
-    const root = await mount(WikiPanelEffect, { state, actions, t }, 'wiki-list')
+    const root = await mount(WikiPanelEffect, { sources: { wiki: state }, actions, t }, 'wiki-list')
     expect(root.getAttribute('data-wiki-panel')).toBe('')
     expect(root.className).toBe(cssPage.page!)
     const rows = root.querySelectorAll(`.${cssPage.pageRow!.split(' ')[0]!}`)
@@ -148,12 +128,12 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   })
 
   it('calls ensurePages exactly once on mount through the store face', async () => {
-    await mount(WikiPanelEffect, { state, actions, t }, 'wiki-ensure')
+    await mount(WikiPanelEffect, { sources: { wiki: state }, actions, t }, 'wiki-ensure')
     expect(settledEnsureCalls['wiki-ensure']).toBe(1)
   })
 
   it('opens a page from its title and falls back to the id form', async () => {
-    const root = await mount(WikiPanelEffect, { state, actions, t }, 'wiki-open')
+    const root = await mount(WikiPanelEffect, { sources: { wiki: state }, actions, t }, 'wiki-open')
     const [titled, untitled] = root.querySelectorAll<HTMLButtonElement>(`button[class*='${cssPage.pageRow!.split(' ')[0]!}']`)
     titled!.click()
     untitled!.click()
@@ -161,7 +141,7 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   })
 
   it('submits a new page through the store and clears the draft', async () => {
-    const root = await mount(WikiPanelEffect, { state, actions, t }, 'wiki-create')
+    const root = await mount(WikiPanelEffect, { sources: { wiki: state }, actions, t }, 'wiki-create')
     const input = root.querySelector<HTMLInputElement>(`.${cssPage.createRow!.split(' ')[0]!} input`)
     expect(input).not.toBeNull()
     const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
@@ -173,12 +153,12 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   })
 
   it('runs search on Enter and renders hits with page hints', async () => {
-    const searching: WikiPanelEffectState = {
-      ...state,
+    const searching = createSnapshotStore<WikiPanelEffectState>({
+      ...initialState,
       searchQuery: 'road',
       searchResults: [{ id: 9, title: 'Roadmap', pageName: 'Roadmap' }],
-    }
-    const root = await mount(WikiPanelEffect, { state: searching, actions, t }, 'wiki-search')
+    })
+    const root = await mount(WikiPanelEffect, { sources: { wiki: searching }, actions, t }, 'wiki-search')
     const rows = root.querySelectorAll(`.${cssPage.results!.split(' ')[0]!} .${cssPage.pageRow!.split(' ')[0]!}`)
     expect(rows.length).toBe(1)
     const input = root.querySelector<HTMLInputElement>(`.${cssPage.searchRow!.split(' ')[0]!} input`)
@@ -187,8 +167,8 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   })
 
   it('renders the page view tree and edits a block through the store', async () => {
-    const page: WikiPanelEffectState = {
-      ...state,
+    const page = createSnapshotStore<WikiPanelEffectState>({
+      ...initialState,
       currentName: 'Roadmap',
       current: {
         root: {
@@ -202,8 +182,8 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
         },
         linked: [{ id: 21, content: 'backlink', pageTitle: 'Roadmap', pageName: 'Roadmap' }],
       },
-    }
-    const root = await mount(WikiPanelEffect, { state: page, actions, t }, 'wiki-view')
+    })
+    const root = await mount(WikiPanelEffect, { sources: { wiki: page }, actions, t }, 'wiki-view')
     expect(root.querySelector(`.${cssPage.tagRow!.split(' ')[0]!}`)).not.toBeNull()
     expect(root.querySelectorAll(`.${cssBlock.row!.split(' ')[0]!}`).length).toBe(2)
     expect(root.querySelector(`.${cssBlock.propKey!.split(' ')[0]!}`)?.textContent).toBe('status')
@@ -224,8 +204,8 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
   it('routes delete-block clicks through the confirm gate', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     try {
-      const page: WikiPanelEffectState = {
-        ...state,
+      const page = createSnapshotStore<WikiPanelEffectState>({
+        ...initialState,
         currentName: 'Roadmap',
         current: {
           root: {
@@ -235,8 +215,8 @@ describe('WikiPanelEffect (panel registrant twin)', () => {
           },
           linked: [],
         },
-      }
-      const root = await mount(WikiPanelEffect, { state: page, actions, t }, 'wiki-delete')
+      })
+      const root = await mount(WikiPanelEffect, { sources: { wiki: page }, actions, t }, 'wiki-delete')
       const del = [...root.querySelectorAll<HTMLButtonElement>(`button[class*='${cssBlock.action!.split(' ')[0]!}']`)]
         .find(button => button.getAttribute('title') === 'Delete block')
       del!.click()
@@ -253,9 +233,9 @@ describe('WikiPanelIconEffect (panel icon twin)', () => {
     document.body.innerHTML = ''
   })
 
-  afterEach(() => {
-    for (const scope of scopes) Effect.runSync(Scope.close(scope, Exit.void))
-    scopes = []
+  afterEach(async () => {
+    for (const handle of mounts) await handle.dispose()
+    mounts = []
     document.body.innerHTML = ''
   })
 
