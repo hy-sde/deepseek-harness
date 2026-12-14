@@ -564,13 +564,23 @@ function loadCompilerOptions(scanRoot: string): ts.CompilerOptions {
  * @param scanRoot - the repo root to scan; tests pass a fixture dir.
  * @returns every violation, in file order, one human-readable line each.
  */
+/**
+ * Read the package allowlist that exempts legacy files from the export-JSDoc gate.
+ * @param scanRoot - repository root holding `scripts/export-jsdoc.exempt.json`.
+ * @returns the exempt `packages/<group>/<pkg>` directories.
+ * @throws When the exemption file is absent or malformed.
+ */
+function loadExemptPackages(scanRoot: string): string[] {
+  const list = JSON.parse(readFileSync(resolve(scanRoot, 'scripts/export-jsdoc.exempt.json'), 'utf8')) as { packages: string[] }
+  return list.packages
+}
+
 export function collectExportJsdocViolations(scanRoot: string = root): string[] {
   const violations: string[] = []
   const exempt = new Set<string>()
   try {
-    const list = JSON.parse(readFileSync(resolve(scanRoot, 'scripts/export-jsdoc.exempt.json'), 'utf8')) as { packages: string[] }
-    for (const dir of list.packages) exempt.add(dir)
-  } catch { /* no exemption file: full enforcement */ }
+    for (const dir of loadExemptPackages(scanRoot)) exempt.add(dir)
+  } catch (_error) { /* no exemption file: full enforcement */ }
   const rels = globSync('packages/*/*/src/**/*.ts', { cwd: scanRoot })
     .map(path => path.split(sep).join('/'))
     .filter(rel => !exempt.has(rel.split('/').slice(0, 3).join('/')))

@@ -170,7 +170,7 @@ function saveSnapshot(): void {
   } catch {
     try {
       if (tmp !== '') rmSync(tmp, { force: true })
-    } catch { /* best-effort */ }
+    } catch (_error) { /* best-effort */ }
   }
 }
 
@@ -518,7 +518,7 @@ async function handleExec(message: ExecMessage): Promise<void> {
     return
   }
   if (typeof message.cwd === 'string') {
-    try { process.chdir(message.cwd) } catch { /* keep previous cwd */ }
+    try { process.chdir(message.cwd) } catch (_error) { /* keep previous cwd */ }
   }
   if (message.env !== undefined && typeof message.env === 'object') {
     for (const [key, value] of Object.entries(message.env)) {

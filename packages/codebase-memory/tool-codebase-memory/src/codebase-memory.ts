@@ -181,7 +181,7 @@ export function parseEnvelope(run: RunResult): Envelope {
   if (textStr.trim().startsWith('{') || textStr.trim().startsWith('[') || textStr.trim().startsWith('"')) {
     try {
       payload = JSON.parse(textStr)
-    } catch {
+    } catch (_error) {
       // stay with the verbatim text
     }
   }

@@ -35,28 +35,33 @@ export async function openSeededProfileDir(): Promise<string> {
  */
 export async function seedProfilePreferences(userDataDir: string): Promise<void> {
   try {
-    const file = path.join(userDataDir, PREFERENCES_FILE)
-    let prefs: Record<string, unknown> = {}
-    try {
-      prefs = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>
-    } catch (error) {
-      if (!isMissingOrInvalid(error)) throw error
-    }
-    const profile = isRecord(prefs.profile) ? prefs.profile : {}
-    const printing = isRecord(prefs.printing) ? prefs.printing : {}
-    if (profile.password_manager_leak_detection === false && printing.enabled === false) return
-    profile.password_manager_leak_detection = false
-    printing.enabled = false
-    prefs.profile = profile
-    prefs.printing = printing
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    const staged = `${file}.dsh-${process.pid}`
-    await fs.writeFile(staged, JSON.stringify(prefs))
-    await fs.rename(staged, file)
-  } catch {
+    await writeSeedPreferences(userDataDir)
+  } catch (_error) {
     // Best effort: the preferences only suppress dialogs a person could close
     // by hand, so a lost seed must never fail the launch it precedes.
   }
+}
+
+/** Write the preferences file with both privacy dialogs disabled. */
+async function writeSeedPreferences(userDataDir: string): Promise<void> {
+  const file = path.join(userDataDir, PREFERENCES_FILE)
+  let prefs: Record<string, unknown> = {}
+  try {
+    prefs = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>
+  } catch (error) {
+    if (!isMissingOrInvalid(error)) throw error
+  }
+  const profile = isRecord(prefs.profile) ? prefs.profile : {}
+  const printing = isRecord(prefs.printing) ? prefs.printing : {}
+  if (profile.password_manager_leak_detection === false && printing.enabled === false) return
+  profile.password_manager_leak_detection = false
+  printing.enabled = false
+  prefs.profile = profile
+  prefs.printing = printing
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const staged = `${file}.dsh-${process.pid}`
+  await fs.writeFile(staged, JSON.stringify(prefs))
+  await fs.rename(staged, file)
 }
 
 function isMissingOrInvalid(error: unknown): boolean {

@@ -540,7 +540,7 @@ export class GraphWakeRuntime {
   private report(sessionId: string, error: unknown): void {
     try {
       this.onError?.(sessionId, error)
-    } catch {
+    } catch (_error) {
       // Delivery correctness never depends on an error observer.
     }
   }

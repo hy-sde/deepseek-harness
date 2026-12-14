@@ -629,7 +629,7 @@ export class RelayBridge {
     }
     try {
       await this.#rpc({ op: 'send', tabId: tab.tabId, method: 'Target.getTargetInfo' }, DETACH_REPORT_PROBE_MS)
-    } catch {
+    } catch (_error) {
       // The probe itself failing is fine: its deadline fired or the tab is gone.
     }
   }

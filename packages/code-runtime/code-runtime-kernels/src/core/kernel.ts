@@ -555,19 +555,19 @@ export class KernelHost {
     run.cancelled = true
     try {
       this.#proc.kill('SIGINT')
-    } catch {
+    } catch (_error) {
       /* process may already be gone */
     }
     // Escalate: the kernel may be stuck in code that ignores signals.
     const termTimer = setTimeout(() => {
       if (run.killed || !this.#alive) return
-      try { this.#proc.kill('SIGTERM') } catch { /* gone */ }
+      try { this.#proc.kill('SIGTERM') } catch (_error) { /* gone */ }
       // The runner leads its own process group (detached spawn), so the
       // direct-PID signal never reaches anything it spawned. Sweep the group.
       killProcessGroup(this.#proc.pid, 'SIGTERM')
       const killTimer = setTimeout(() => {
         if (!run.killed) run.killed = true
-        try { this.#proc.kill('SIGKILL') } catch { /* gone */ }
+        try { this.#proc.kill('SIGKILL') } catch (_error) { /* gone */ }
         // Always finish an attempted group shutdown with a SIGKILL sweep: the
         // leader exiting after SIGTERM does not prove its descendants did.
         killProcessGroup(this.#proc.pid, 'SIGKILL')
@@ -606,14 +606,14 @@ export class KernelHost {
     })
     let outcome: 'exited' | 'timeout' = await Promise.race([exited.then(() => 'exited' as const), grace()])
     if (outcome !== 'exited') {
-      try { this.#proc.kill('SIGTERM') } catch { /* gone */ }
+      try { this.#proc.kill('SIGTERM') } catch (_error) { /* gone */ }
       // The runner leads its own process group (detached spawn), so the
       // direct-PID signal never reaches anything it spawned. Sweep the group too.
       killProcessGroup(this.#proc.pid, 'SIGTERM')
       outcome = await Promise.race([exited.then(() => 'exited' as const), grace()])
     }
     if (outcome !== 'exited') {
-      try { this.#proc.kill('SIGKILL') } catch { /* gone */ }
+      try { this.#proc.kill('SIGKILL') } catch (_error) { /* gone */ }
     }
     // A confirmed leader exit does not prove its descendants exited (a child
     // may ignore TERM and hold the pipes), so an attempted shutdown always
@@ -627,10 +627,10 @@ export class KernelHost {
   private async killForFailedStart(_reason: string): Promise<void> {
     this.#alive = false
     this.#disposed = true
-    try { this.#proc.kill('SIGTERM') } catch { /* gone */ }
+    try { this.#proc.kill('SIGTERM') } catch (_error) { /* gone */ }
     killProcessGroup(this.#proc.pid, 'SIGTERM')
     const timer = setTimeout(() => {
-      try { this.#proc.kill('SIGKILL') } catch { /* gone */ }
+      try { this.#proc.kill('SIGKILL') } catch (_error) { /* gone */ }
       killProcessGroup(this.#proc.pid, 'SIGKILL')
     }, this.#shutdownGraceMs)
     timer.unref()
@@ -659,7 +659,7 @@ export class KernelHost {
     // The staged scratch script has served its purpose; remove it once the
     // process is gone so the shared tempdir does not accumulate.
     if (this.#stagedPath !== undefined) {
-      try { rmSync(this.#stagedPath) } catch { /* best effort */ }
+      try { rmSync(this.#stagedPath) } catch (_error) { /* best effort */ }
       this.#stagedPath = undefined
     }
   }

@@ -149,7 +149,7 @@ export async function withLock<T>(cwd: string, scope: LockScope, fn: () => Promi
   const site = holderSite()
   const run = (async () => {
     if (prior) {
-      try { await prior } catch { // A failed predecessor must not block us from running.
+      try { await prior } catch (_error) { // A failed predecessor must not block us from running.
       }
     }
     if (signal?.aborted) {

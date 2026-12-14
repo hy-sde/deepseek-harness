@@ -175,26 +175,27 @@ export function createWritethrough(options: { lsp: LspService | undefined; cwd: 
           text = formatting.formattedText
         }
       }
-    } catch {
+    } catch (_error) {
       // format unavailable/failed → keep authored content
     }
 
     let diagnostics: EditDiagnosticsResult | undefined
     if (config.diagnosticsOnEdit && lsp !== undefined) {
+      const version = (versions.get(dst) ?? 0) + 1
+      versions.set(dst, version)
+      let collected: Awaited<ReturnType<typeof lsp.collectDiagnostics>> | undefined
       try {
-        const version = (versions.get(dst) ?? 0) + 1
-        versions.set(dst, version)
-        const collected = await lsp.collectDiagnostics({
+        collected = await lsp.collectDiagnostics({
           filePath: dst,
           workspaceRoot: cwd,
           text,
           version,
         }, signal)
-        if (collected.diagnostics.length > 0) {
-          diagnostics = toDiagnosticsResult(collected.diagnostics, config.diagnosticsDeduplicate)
-        }
-      } catch {
+      } catch (_error) {
         // diagnostics unavailable → no diagnostics payload
+      }
+      if (collected !== undefined && collected.diagnostics.length > 0) {
+        diagnostics = toDiagnosticsResult(collected.diagnostics, config.diagnosticsDeduplicate)
       }
     }
 

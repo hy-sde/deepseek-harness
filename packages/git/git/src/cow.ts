@@ -110,7 +110,7 @@ export async function canClone(srcDir: string, dstDir: string, signal?: AbortSig
 async function gitQuiet(git: GitService, argv: string[], cwd: string, signal?: AbortSignal): Promise<void> {
   try {
     await git.run(argv, { cwd, signal })
-  } catch {
+  } catch (_error) {
     // Swallowed deliberately: cleanup must never mask the original failure.
   }
 }
@@ -271,6 +271,17 @@ async function createTemplate(
  * reset only touches genuine differences. A missing/unreadable index merely
  * costs a content re-compare.
  */
+async function copyIndexFile(
+  git: GitService,
+  srcRoot: string,
+  dstRoot: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const srcGit = (await gitChecked(git, ['rev-parse', '--absolute-git-dir'], srcRoot, signal)).trim()
+  const dstGit = (await gitChecked(git, ['rev-parse', '--absolute-git-dir'], dstRoot, signal)).trim()
+  await copyFile(join(srcGit, 'index'), join(dstGit, 'index'))
+}
+
 async function transplantIndex(
   git: GitService,
   srcRoot: string,
@@ -278,10 +289,8 @@ async function transplantIndex(
   signal?: AbortSignal,
 ): Promise<void> {
   try {
-    const srcGit = (await gitChecked(git, ['rev-parse', '--absolute-git-dir'], srcRoot, signal)).trim()
-    const dstGit = (await gitChecked(git, ['rev-parse', '--absolute-git-dir'], dstRoot, signal)).trim()
-    await copyFile(join(srcGit, 'index'), join(dstGit, 'index'))
-  } catch {
+    await copyIndexFile(git, srcRoot, dstRoot, signal)
+  } catch (_error) {
     // Best effort: git rebuilds stat information on the next refresh/reset.
   }
 }
@@ -342,6 +351,33 @@ async function hasSymlinkComponent(root: string, name: string): Promise<boolean>
   return false
 }
 
+/**
+ * Replace one template share directory with a clone of the primary checkout's.
+ * @param template - template checkout whose share directory is replaced.
+ * @param src - primary checkout directory to clone.
+ * @param name - repository-relative share path.
+ * @param staging - temporary directory the clone lands in.
+ * @param signal - optional cancellation signal.
+ * @returns `true` once the clone is renamed into the template.
+ */
+async function warmShare(
+  template: string,
+  src: string,
+  name: string,
+  staging: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  await mkdir(staging, { recursive: true })
+  await cloneInto(src, staging, signal)
+  await rm(join(template, name), { recursive: true, force: true })
+  // Nested share names (e.g. 'node_modules/.cache') may target a parent
+  // directory the template checkout never materialized; the clone lands at
+  // staging/<basename(name)> per cloneInto's contract.
+  await mkdir(dirname(join(template, name)), { recursive: true })
+  await rename(join(staging, basename(name)), join(template, name))
+  return true
+}
+
 async function warmTemplate(
   git: GitService,
   repoRoot: string,
@@ -372,16 +408,8 @@ async function warmTemplate(
     if (!(await gitMaybe(git, ['check-ignore', '-q', `${name}/`], template, signal)).ok) continue
     const staging = join(dirname(template), `.${basename(template)}.warm-${randomBytes(4).toString('hex')}`)
     try {
-      await mkdir(staging, { recursive: true })
-      await cloneInto(src, staging, signal)
-      await rm(join(template, name), { recursive: true, force: true })
-      // Nested share names (e.g. 'node_modules/.cache') may target a parent
-      // directory the template checkout never materialized; the clone lands at
-      // staging/<basename(name)> per cloneInto's contract.
-      await mkdir(dirname(join(template, name)), { recursive: true })
-      await rename(join(staging, basename(name)), join(template, name))
-      warmed += 1
-    } catch {
+      if (await warmShare(template, src, name, staging, signal)) warmed += 1
+    } catch (_error) {
       // Warming is opportunistic: skip dirs that cannot be cloned or replaced.
     } finally {
       await rm(staging, { recursive: true, force: true })

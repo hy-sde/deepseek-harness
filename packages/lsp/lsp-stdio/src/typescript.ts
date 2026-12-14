@@ -51,7 +51,7 @@ export function typescriptPackageDir(tscPath: string): string | null {
   let realPath = tscPath
   try {
     realPath = fs.realpathSync(tscPath)
-  } catch {
+  } catch (_error) {
     // The launcher may not exist yet (test fixtures, a PATH entry that vanished);
     // the layout heuristics below still run on the given path and every
     // candidate is existence-checked, so a bad realpath cannot misclassify.

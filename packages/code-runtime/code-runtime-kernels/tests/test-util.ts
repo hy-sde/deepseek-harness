@@ -22,7 +22,7 @@ export function cleanTempSnapshotDirs(): void {
   for (const dir of created.splice(0)) {
     try {
       rmSync(dir, { recursive: true, force: true })
-    } catch {
+    } catch (_error) {
       // Best-effort: a locked leftover in the OS temp dir is not a test failure.
     }
   }

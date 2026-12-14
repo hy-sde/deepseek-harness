@@ -560,16 +560,20 @@ export class Patcher {
       if (!(error instanceof InvalidAbsoluteRangeError) || !this.blockResolver) throw error
       let span: BlockSpan | null = null
       try {
-        const read = await this.#tryRead(section.path)
-        if (read.exists) {
-          const normalized = normalizeToLF(stripBom(read.rawContent).text)
-          span = this.blockResolver({ path: section.path, text: normalized, line: error.startLine })
-        }
-      } catch {
+        span = await this.#blockSpanAt(section, error.startLine)
+      } catch (_error) {
         // Source-aware enrichment is best-effort; preserve the actionable parser error.
       }
       throw span?.start === error.startLine && span.end > span.start ? error.withBlock(span) : error
     }
+  }
+
+  /** Resolve the block span around one line of a section's current source. */
+  async #blockSpanAt(section: PatchSection, line: number): Promise<BlockSpan | null> {
+    const read = await this.#tryRead(section.path)
+    if (!read.exists) return null
+    const normalized = normalizeToLF(stripBom(read.rawContent).text)
+    return this.blockResolver?.({ path: section.path, text: normalized, line }) ?? null
   }
 
   /**

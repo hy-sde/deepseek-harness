@@ -257,10 +257,13 @@ async function readRpmArchive(source: ByteSource, options: FormatReadOptions): P
   const leadNameEnd = initial.subarray(10, 76).indexOf(0)
   const leadNameBytes = initial.subarray(10, leadNameEnd < 0 ? 76 : 10 + leadNameEnd)
   let leadName = 'unknown package'
+  let decoded: string | undefined
   try {
-    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(leadNameBytes)
-    if (decoded) leadName = decoded
-  } catch {}
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(leadNameBytes)
+  } catch (_error) {
+    // A non-UTF-8 lead name keeps the placeholder name.
+  }
+  if (decoded) leadName = decoded
 
   const signatureIntro = parseHeaderIntro(initial.subarray(RPM_LEAD_SIZE), options, 'signature')
   const signatureEnd = RPM_LEAD_SIZE + signatureIntro.totalSize

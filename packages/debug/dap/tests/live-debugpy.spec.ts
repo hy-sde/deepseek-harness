@@ -62,7 +62,7 @@ describe
     afterAll(async () => {
       try {
         await dap.terminate(undefined, 5_000)
-      } catch {
+      } catch (_error) {
         // session may already be gone
       }
       rmSync(dir, { recursive: true, force: true })

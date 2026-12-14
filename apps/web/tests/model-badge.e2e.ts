@@ -15,6 +15,14 @@ const FIXTURE = fileURLToPath(new URL('./fixtures/model-badge/session.v4.jsonl',
 const EXPECTED = fileURLToPath(new URL('./expected/model-badge/models.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 
+/** Acknowledge the fresh-profile API-key takeover so the composer below is interactable. */
+async function dismissTakeover(page: Page): Promise<void> {
+  const takeover = page.getByRole('dialog', { name: '添加一个 API Key 开始使用' })
+  await takeover.waitFor({ timeout: 5_000 })
+  await takeover.getByRole('button', { name: '稍后配置', exact: true }).click()
+  await takeover.waitFor({ state: 'detached' })
+}
+
 /** DeepSeek fixture declarations pass through the production wire decoder before replay. */
 function listedModel(id: string, name: string, badge: unknown) {
   const entry = parseModelListing({ data: [{ id, name, client_metadata: { 'deepseek-harness': { badge } } }] }).entries[0]!
@@ -49,12 +57,9 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     // A fresh profile offers the API-key takeover; acknowledge it so the
     // composer surface underneath is directly interactable.
-    const takeover = page.getByRole('dialog', { name: '添加一个 API Key 开始使用' })
     try {
-      await takeover.waitFor({ timeout: 5_000 })
-      await takeover.getByRole('button', { name: '稍后配置', exact: true }).click()
-      await takeover.waitFor({ state: 'detached' })
-    } catch {
+      await dismissTakeover(page)
+    } catch (_error) {
       // No takeover painted in this scaffold state.
     }
   })

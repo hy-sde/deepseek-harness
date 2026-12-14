@@ -1002,7 +1002,7 @@ export class SubagentManager {
     queue.entries.length = 0
     try {
       this.sendWaking(parent, notice, 'steer')
-    } catch {
+    } catch (_error) {
       // A closing parent cannot accept the wake; the durable ledger still holds it.
     }
   }

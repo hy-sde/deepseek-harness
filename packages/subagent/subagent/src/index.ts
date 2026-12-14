@@ -972,7 +972,7 @@ export class SubagentRuntime extends TypertRemoteService {
       }])
       try {
         manager.wakeParentForDecision(parent, notice)
-      } catch {
+      } catch (_error) {
         // A closing parent cannot accept the notice; the ledger still holds it.
       }
     }

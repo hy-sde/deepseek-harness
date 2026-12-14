@@ -23,6 +23,7 @@ import {
   type WriteResult,
 } from '@deepseek-ai/dsh-hashline'
 import { isPathInsideCwd } from '../session.ts'
+import type { WritethroughResult } from '../lsp/writethrough.ts'
 import type { EditDiagnosticsResult } from '../lsp/writethrough.ts'
 import type { EditSession, FileReader } from '../session.ts'
 import type { SnapshotStore } from '@deepseek-ai/dsh-hashline'
@@ -110,14 +111,17 @@ export class EditFilesystem extends Filesystem {
     const target = await toFsTarget(this.session.reader, relativePath, this.#signal)
     let finalContent = content
     let diagnostics: EditDiagnosticsResult | undefined
+    let writethrough: WritethroughResult | undefined
     try {
-      const result = await this.session.writethrough(target.displayPath, content, this.#signal)
+      writethrough = await this.session.writethrough(target.displayPath, content, this.#signal)
+    } catch (_error) {
+      // writethrough must never block a write
+    }
+    if (writethrough !== undefined) {
       // `finalContent` is authoritative: when `formatOnWrite` is enabled it is
       // the formatter's output, and diagnostics were collected against it.
-      finalContent = result.finalContent
-      diagnostics = result.diagnostics
-    } catch {
-      // writethrough must never block a write
+      finalContent = writethrough.finalContent
+      diagnostics = writethrough.diagnostics
     }
     await this.session.writer.write(target, finalContent, this.#signal)
     this.#diagnosticsByPath.set(relativePath, diagnostics)
