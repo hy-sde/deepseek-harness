@@ -5,7 +5,7 @@
  * and rendering decisions share one vocabulary.
  *
  * The challenge-form check is a size-gated text approximation, not a parse: this
- * package has no HTML parser (its only runtime dependency is `schemastery`).
+ * package has no HTML parser (its only runtime dependency is `@deepseek-ai/schemastery`).
  * Comments, raw-text bodies, and `<template>` bodies are stripped before
  * matching `<input>` tags, which removes the common false positives of a form
  * field quoted in a comment, script, style, or template, but a tag-shaped string
