@@ -47,6 +47,15 @@ export interface ZstdFrameScan {
 }
 
 /**
+ * Bytes the frame header's content-size field occupies. A single-segment frame omits the window
+ * descriptor and always carries the field, so flag 0 spans one byte there and none otherwise.
+ */
+function contentSizeByteCount(flag: number, singleSegment: boolean): number {
+  if (flag !== 0) return 1 << flag
+  return singleSegment ? 1 : 0
+}
+
+/**
  * Locate complete frames without decompressing their blocks. Invalid complete
  * structure rejects; EOF inside the final frame returns its start for repair.
  * @param buffer - complete bytes currently present in the session artifact.
@@ -77,9 +86,7 @@ export function scanZstdFrames(buffer: Buffer, maxFrames = Number.POSITIVE_INFIN
     const checksum = (descriptor & 0x04) !== 0
     const dictionaryFlag = descriptor & 0x03
     const dictionaryBytes = dictionaryFlag === 3 ? 4 : dictionaryFlag
-    const contentSizeBytes = contentSizeFlag === 0
-      ? (singleSegment ? 1 : 0)
-      : 1 << contentSizeFlag
+    const contentSizeBytes = contentSizeByteCount(contentSizeFlag, singleSegment)
     const remainingHeaderBytes = (singleSegment ? 0 : 1) + dictionaryBytes + contentSizeBytes
     if (buffer.length - offset < remainingHeaderBytes) return { frames, tornStart: start }
     offset += remainingHeaderBytes

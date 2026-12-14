@@ -347,29 +347,35 @@ async function handleRemoveDataBreakpoint(ctx: DebugDispatchContext, input: Debu
 }
 
 /**
+ * Run the step the action names. Any action outside the four steps out, which is what the panel's
+ * step-out control sends.
+ */
+async function runStepAction(ctx: DebugDispatchContext, action: DebugToolArgs['action']) {
+  // Call through the service object (never a detached reference, which would lose `this` on the
+  // prototype-backed delegating service).
+  const { dap, signal, requestTimeoutMs } = ctx
+  if (action === 'continue') return dap.continue(signal, requestTimeoutMs)
+  if (action === 'step_over') return dap.stepOver(signal, requestTimeoutMs)
+  if (action === 'step_in') return dap.stepIn(signal, requestTimeoutMs)
+  return dap.stepOut(signal, requestTimeoutMs)
+}
+
+/** Display verb for the step the action runs. */
+function stepVerb(action: DebugToolArgs['action']): string {
+  if (action === 'continue') return 'Continue'
+  if (action === 'step_over') return 'Step over'
+  if (action === 'step_in') return 'Step in'
+  return 'Step out'
+}
+
+/**
  * Continue or step, then render the resulting execution state; the four
  * actions share one code path and differ only in the service call and verb.
  */
 async function handleContinueOrStep(ctx: DebugDispatchContext, input: DebugToolArgs): Promise<DebugToolOutput> {
-  const { dap, signal, requestTimeoutMs, maxResultChars } = ctx
-  // Call through the service object (never a detached reference, which
-  // would lose `this` on the prototype-backed delegating service).
-  const outcome =
-    input.action === 'continue'
-      ? await dap.continue(signal, requestTimeoutMs)
-      : input.action === 'step_over'
-        ? await dap.stepOver(signal, requestTimeoutMs)
-        : input.action === 'step_in'
-          ? await dap.stepIn(signal, requestTimeoutMs)
-          : await dap.stepOut(signal, requestTimeoutMs)
-  const verb =
-    input.action === 'continue'
-      ? 'Continue'
-      : input.action === 'step_over'
-        ? 'Step over'
-        : input.action === 'step_in'
-          ? 'Step in'
-          : 'Step out'
+  const { requestTimeoutMs, maxResultChars } = ctx
+  const outcome = await runStepAction(ctx, input.action)
+  const verb = stepVerb(input.action)
   const lines = formatSessionSnapshot(outcome.snapshot)
   if (outcome.timedOut) {
     lines.push(

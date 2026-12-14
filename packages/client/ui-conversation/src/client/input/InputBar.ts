@@ -93,8 +93,8 @@ const ComposerLifecycle = Mount.make('InputBar.Lifecycle', {
   args: { input: componentProps<LifecycleArgs>() },
 }, (_node, initial, changes) => Effect.gen(function*() {
   let sessionId = initial.input.sessionId
-  let promptError = initial.input.promptError as unknown
-  let notice = initial.input.notice as unknown
+  let promptError: LifecycleArgs['promptError'] = initial.input.promptError
+  let notice: LifecycleArgs['notice'] = initial.input.notice
   const show = (args: LifecycleArgs, first: boolean): void => {
     if (!first && args.sessionId !== sessionId) {
       sessionId = args.sessionId

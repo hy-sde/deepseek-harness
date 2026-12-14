@@ -99,12 +99,8 @@ export function projectAgentGraphSchedule(
   }
 
   for (const item of work) {
-    const status = stoppedTargets.has(item.workId)
-      ? ('stopped' as const)
-      : superseded.has(item.workId)
-        ? ('superseded' as const)
-        : ('requested' as const)
-    item.status = status
+    if (stoppedTargets.has(item.workId)) item.status = 'stopped'
+    else if (superseded.has(item.workId)) item.status = 'superseded'
   }
   const lastUpdate = byRevision[byRevision.length - 1]
 

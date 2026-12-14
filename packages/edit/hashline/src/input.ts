@@ -22,6 +22,12 @@ import type { ApplyResult, BlockResolver, Clipboard, Edit, FileOp, SplitOptions 
 // Pure classification — single shared tokenizer is safe.
 const TOKENIZER = new Tokenizer()
 
+/** The file operation with a `move` destination normalized for the local tree. */
+function normalizedFileOp(fileOp: FileOp | undefined): FileOp | undefined {
+  if (fileOp?.kind !== 'move') return fileOp
+  return { kind: 'move', dest: normalizeHashlinePath(fileOp.dest) }
+}
+
 function unquoteHashlinePath(pathText: string): string {
   if (pathText.length < 2) return pathText
   const first = pathText[0]
@@ -339,6 +345,17 @@ function splitRawSections(input: string, options: SplitOptions): RawSection[] {
 }
 
 /**
+ * The apply result carrying the parse and resolve warnings collected for one section. Without
+ * warnings the result reports only the post-edit text and the first changed line.
+ */
+function withMergedWarnings(result: ApplyResult, merged: string[]): ApplyResult {
+  if (merged.length > 0) return { ...result, warnings: merged }
+  return result.firstChangedLine === undefined
+    ? { text: result.text }
+    : { text: result.text, firstChangedLine: result.firstChangedLine }
+}
+
+/**
  * Snapshot of one section in a parsed {@link Patch}: a target file plus the
  * lazily-parsed list of edits that should land on it. Constructed by
  * {@link Patch.parse}; consumers usually iterate `patch.sections` rather
@@ -376,15 +393,9 @@ export class PatchSection {
     if (this.#interleavedMerge && hasClipboardEdit(parsed.edits)) {
       throw new Error(CLIPBOARD_INTERLEAVED_SECTIONS)
     }
-    const fileOp =
-      parsed.fileOp === undefined
-        ? undefined
-        : parsed.fileOp.kind === 'move'
-          ? { kind: 'move' as const, dest: normalizeHashlinePath(parsed.fileOp.dest) }
-          : parsed.fileOp
-    return fileOp === parsed.fileOp
-      ? parsed
-      : { edits: parsed.edits, ...(fileOp === undefined ? {} : { fileOp }), warnings: parsed.warnings }
+    const fileOp = normalizedFileOp(parsed.fileOp)
+    if (fileOp === undefined || fileOp === parsed.fileOp) return parsed
+    return { edits: parsed.edits, fileOp, warnings: parsed.warnings }
   }
 
   /** Parsed edits for this section. */
@@ -469,12 +480,7 @@ export class PatchSection {
     // Preserve parse warnings so consumers don't need to call `parse()`
     // separately.
     const merged = [...warnings, ...resolveWarnings, ...(result.warnings ?? [])]
-    return merged.length > 0
-      ? { ...result, warnings: merged }
-      : {
-        text: result.text,
-        ...(result.firstChangedLine === undefined ? {} : { firstChangedLine: result.firstChangedLine }),
-      }
+    return withMergedWarnings(result, merged)
   }
 
   /**
@@ -502,12 +508,7 @@ export class PatchSection {
       path: this.path,
     })
     const merged = [...warnings, ...resolveWarnings, ...(result.warnings ?? [])]
-    return merged.length > 0
-      ? { ...result, warnings: merged }
-      : {
-        text: result.text,
-        ...(result.firstChangedLine === undefined ? {} : { firstChangedLine: result.firstChangedLine }),
-      }
+    return withMergedWarnings(result, merged)
   }
   /* jscpd:ignore-end */
 

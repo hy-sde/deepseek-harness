@@ -629,16 +629,19 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
         const newFindingsSuffix = findings.length > 0
           ? ` ${findings.length} new finding(s) reported for follow-up.`
           : ' The delta introduced no new findings.'
-        const verdictExplanation = errors.length > 0
-          ? `verify rejected: ${errors.length} of ${slices.length} reviewer(s) failed — closure evidence is incomplete.`
-          : blockingUnfixed.length > 0
-            ? `${blockingUnfixed.length} prior finding(s) not fixed: ${blockingUnfixed.map(entry => `${entry.id} [${entry.priority}] ${entry.status}`).join(', ')}.`
-            : incorrect.length > 0
-              ? `${incorrect.length} of ${slicesResult.length} reviewers found blocking problems. `
-                + incorrect.map(slice => `[${slice.label}] ${slice.explanation}`).join(' ')
-              : priorBlocking > 0
-                ? `All ${priorBlocking} prior blocking finding(s) fixed.${newFindingsSuffix}`
-                : `No prior blocking findings.${newFindingsSuffix}`
+        let verdictExplanation: string
+        if (errors.length > 0) {
+          verdictExplanation = `verify rejected: ${errors.length} of ${slices.length} reviewer(s) failed — closure evidence is incomplete.`
+        } else if (blockingUnfixed.length > 0) {
+          verdictExplanation = `${blockingUnfixed.length} prior finding(s) not fixed: ${blockingUnfixed.map(entry => `${entry.id} [${entry.priority}] ${entry.status}`).join(', ')}.`
+        } else if (incorrect.length > 0) {
+          verdictExplanation = `${incorrect.length} of ${slicesResult.length} reviewers found blocking problems. `
+            + incorrect.map(slice => `[${slice.label}] ${slice.explanation}`).join(' ')
+        } else if (priorBlocking > 0) {
+          verdictExplanation = `All ${priorBlocking} prior blocking finding(s) fixed.${newFindingsSuffix}`
+        } else {
+          verdictExplanation = `No prior blocking findings.${newFindingsSuffix}`
+        }
         if (verdict === 'ship') {
           // Prior non-blocking (P3) findings survive until fixed; fixed ones
           // drop. Ids are reassigned over the merged kept list.
@@ -729,14 +732,17 @@ export function applyReviewTool(ctx: Context, config: ReviewToolConfig = {}): vo
       // incomplete, so the full review fails closed just like verify mode.
       const verdict: 'ship' | 'reject' = errors.length > 0 || incorrect.length > 0 ? 'reject' : 'ship'
       const confidence = minConfidence(slicesResult)
-      const verdictExplanation = errors.length > 0
-        ? `Review rejected: ${errors.length} of ${slices.length} reviewer(s) failed — review evidence is incomplete.`
-        : verdict === 'reject'
-          ? `${incorrect.length} of ${slicesResult.length} reviewers found blocking problems. `
-            + incorrect.map(slice => `[${slice.label}] ${slice.explanation}`).join(' ')
-          : 'All reviewers judged the change correct'
-            + (slicesResult.length > 0 ? ` (${slicesResult.length} reviewer(s))` : '') + '.'
-            + (findings.length > 0 ? ` ${findings.length} non-blocking finding(s) remain.` : '')
+      const reviewed = slicesResult.length > 0 ? ` (${slicesResult.length} reviewer(s))` : ''
+      const remaining = findings.length > 0 ? ` ${findings.length} non-blocking finding(s) remain.` : ''
+      let verdictExplanation: string
+      if (errors.length > 0) {
+        verdictExplanation = `Review rejected: ${errors.length} of ${slices.length} reviewer(s) failed — review evidence is incomplete.`
+      } else if (verdict === 'reject') {
+        verdictExplanation = `${incorrect.length} of ${slicesResult.length} reviewers found blocking problems. `
+          + incorrect.map(slice => `[${slice.label}] ${slice.explanation}`).join(' ')
+      } else {
+        verdictExplanation = `All reviewers judged the change correct${reviewed}.${remaining}`
+      }
 
       await writeLedgerSafely(ctx.git, cwd, exec.signal, ledgerRecord(
         branchKey,

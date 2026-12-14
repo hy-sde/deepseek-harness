@@ -79,11 +79,18 @@ const RANGE_OP_FORMS: Record<
 
 /** Block-locator header for a concrete-range op (`PUT 5*:` / `CUT 5*`). */
 function blockFormAt(op: AbsoluteRangeOp, line: number, reg?: string): string {
-  return op === 'replace'
-    ? reg
-      ? `PUT ${line}*${regSuffix(reg)}`
-      : `PUT ${line}*:`
-    : `CUT ${line}*${regSuffix(reg)}`
+  if (op !== 'replace') return `CUT ${line}*${regSuffix(reg)}`
+  return reg ? `PUT ${line}*${regSuffix(reg)}` : `PUT ${line}*:`
+}
+
+/** The non-applying retry form for a block locator, naming the register when one was given. */
+function blockRetryForm(op: AbsoluteRangeOp, line: number, register?: string): string {
+  if (op !== 'replace') {
+    const cut = `CUT ${line}${HL_RANGE_SEP}M`
+    return register ? `${cut} @${register}` : cut
+  }
+  const put = `PUT ${line}${HL_RANGE_SEP}M`
+  return register ? `${put} @${register}` : `${put}:`
 }
 
 /** Explain absolute range endpoints and provide safe, non-applying retry forms. */
@@ -252,14 +259,7 @@ export function blockUnresolvedMessage(
   register?: string,
 ): string {
   const phrase = blockFormAt(op, line, register)
-  const fallback =
-    op === 'replace'
-      ? register
-        ? `PUT ${line}${HL_RANGE_SEP}M @${register}`
-        : `PUT ${line}${HL_RANGE_SEP}M:`
-      : register
-        ? `CUT ${line}${HL_RANGE_SEP}M @${register}`
-        : `CUT ${line}${HL_RANGE_SEP}M`
+  const fallback = blockRetryForm(op, line, register)
   const anchorText = fileLines?.[line - 1]
   const nextBlock = suggestions.nextBlock
   let message: string
@@ -640,14 +640,10 @@ export function boundaryFixMessage(fixes: readonly BoundaryFixDescription[], err
       const parts: string[] = []
       if (fix.keep !== undefined) {
         const line = fix.keep
-        const form =
-          start === end
-            ? `PUT ${HL_GAP_BEFORE}${start}${HL_HEADER_COLON}`
-            : line === start
-              ? `PUT ${start + 1}${HL_RANGE_SEP}${end}${HL_HEADER_COLON}`
-              : line === end
-                ? `PUT ${start}${HL_RANGE_SEP}${end - 1}${HL_HEADER_COLON}`
-                : undefined
+        let form: string | undefined
+        if (start === end) form = `PUT ${HL_GAP_BEFORE}${start}${HL_HEADER_COLON}`
+        else if (line === start) form = `PUT ${start + 1}${HL_RANGE_SEP}${end}${HL_HEADER_COLON}`
+        else if (line === end) form = `PUT ${start}${HL_RANGE_SEP}${end - 1}${HL_HEADER_COLON}`
         parts.push(form === undefined ? `line ${line} stays after the body` : `line ${line} stays (use \`${form}\`)`)
       }
       if (fix.dropLeading > 0) {

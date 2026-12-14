@@ -188,8 +188,14 @@ function sanitizeScopeSegment(segment: string): string | null {
   return cleaned || null
 }
 
+/** Detail rows a config value names: an array as given, or the single string wrapped in one. */
+function detailValues(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  return typeof value === 'string' ? [value] : []
+}
+
 function normalizeDetails(value: unknown): ConventionalDetail[] {
-  const values = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
+  const values = detailValues(value)
   const details: ConventionalDetail[] = []
   for (const item of values) {
     if (typeof item === 'string') {

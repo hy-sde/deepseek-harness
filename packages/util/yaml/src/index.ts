@@ -158,10 +158,11 @@ export interface YamlDumpOptions {
  * @returns the YAML text.
  */
 export function dump(value: unknown, options?: YamlDumpOptions): string {
+  const lineWidth = options?.lineWidth === -1 ? 0 : options?.lineWidth
   return stringify(value, {
     ...(options?.entryList === true ? { customTags: [jsExprTag] } : {}),
     aliasDuplicateObjects: !options?.noRefs,
     singleQuote: true,
-    ...(options?.lineWidth !== undefined ? { lineWidth: options.lineWidth === -1 ? 0 : options.lineWidth } : {}),
+    ...(lineWidth !== undefined ? { lineWidth } : {}),
   })
 }
