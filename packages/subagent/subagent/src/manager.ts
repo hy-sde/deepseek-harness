@@ -166,6 +166,11 @@ function failureMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown teardown failure'
 }
 
+/** One recorded route field, or nothing when neither the descriptor nor the selection names it. */
+function routeField(key: 'provider' | 'model', value: string | undefined): Record<string, string> {
+  return value === undefined ? {} : { [key]: value }
+}
+
 /** Own subagent requests and the resources of every live activation. */
 export class SubagentManager {
   /** Child session id → its live Activation. Process-local, never durable. */
@@ -1719,10 +1724,8 @@ export class SubagentManager {
             // A maintenance restore is opening the child only to record its next
             // selection, so the choice being recorded supplies the route of a
             // child that never recorded one.
-            ...descriptor.agentProvider !== undefined ? { provider: descriptor.agentProvider }
-              : selection !== undefined ? { provider: selection.provider } : {},
-            ...descriptor.agentModel !== undefined ? { model: descriptor.agentModel }
-              : selection !== undefined ? { model: selection.model } : {},
+            ...routeField('provider', descriptor.agentProvider ?? selection?.provider),
+            ...routeField('model', descriptor.agentModel ?? selection?.model),
             ...descriptor.agentReasoningEffort !== undefined
               ? { reasoningEffort: brandString<ReasoningEffortId>(descriptor.agentReasoningEffort) }
               : {},
