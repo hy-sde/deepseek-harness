@@ -23,6 +23,7 @@ import {
   scanConflictLines,
   trimToCodepointBoundary,
 } from '@deepseek-ai/dsh-internal-urls/conflict'
+import type { ConflictEntry } from '@deepseek-ai/dsh-internal-urls/conflict'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { buildWindow } from './read-render.ts'
 import type { FileTextLine } from './read-render.ts'
@@ -104,6 +105,17 @@ export async function tryReadInternal(
   return { path: resource.url, offset: request.offset, lines: window.lines, totalLines: window.totalLines }
 }
 
+/** The summary a conflict read renders: the registered conflicts, or why it found none. */
+function conflictReadSummary(
+  entries: readonly ConflictEntry[],
+  base: string,
+  truncatedAtLine: number | undefined,
+): string {
+  if (entries.length > 0) return formatConflictSummary(entries, base, truncatedAtLine)
+  if (truncatedAtLine === undefined) return `No unresolved conflicts in ${base}.`
+  return `No unresolved conflicts before line ${truncatedAtLine} of ${base}.\n${formatScanCapNote(base, truncatedAtLine)}`
+}
+
 /** Read `<path>:conflicts` — scan the whole file, register every block, render a summary. */
 async function readConflictSummary(
   ctx: Context,
@@ -158,11 +170,7 @@ async function readConflictSummary(
     absolutePath,
     displayPath: base,
   }))
-  const summary = entries.length === 0
-    ? truncatedAtLine !== undefined
-      ? `No unresolved conflicts before line ${truncatedAtLine} of ${base}.\n${formatScanCapNote(base, truncatedAtLine)}`
-      : 'No unresolved conflicts in ' + base + '.'
-    : formatConflictSummary(entries, base, truncatedAtLine)
+  const summary = conflictReadSummary(entries, base, truncatedAtLine)
   const window = await buildWindow(
     [summary],
     { offset: request.offset, limit: request.limit, maxLineLength: caps.maxLineLength, maxBytes: caps.maxBytes },

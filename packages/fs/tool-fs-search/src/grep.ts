@@ -445,11 +445,12 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
   ctx.systemPrompt.section({
     name: 'tool:grep',
     order: ctx.systemPrompt.getSectionOrder('TOOL_GREP'),
-    text: ({ scope }) => ctx.tools.get('grep', scope) === undefined
-      ? ''
-      : 'Use the grep tool — not shell grep or rg — to search file contents. Results are ranked so git-modified files come first (marked [M in git]). '
-      + `A capped grep returns the first ${caps.maxMatches} matches plus a continuation cursor — pass the cursor back unchanged with the same pattern/path/include to fetch the next page; read the top match instead of paging deep.`
-      + (ctx.tools.get('read', scope) === undefined ? '' : ' Use read on a matched file for surrounding context.'),
+    text: ({ scope }) => {
+      if (ctx.tools.get('grep', scope) === undefined) return ''
+      const guidance = 'Use the grep tool — not shell grep or rg — to search file contents. Results are ranked so git-modified files come first (marked [M in git]). '
+        + `A capped grep returns the first ${caps.maxMatches} matches plus a continuation cursor — pass the cursor back unchanged with the same pattern/path/include to fetch the next page; read the top match instead of paging deep.`
+      return ctx.tools.get('read', scope) === undefined ? guidance : `${guidance} Use read on a matched file for surrounding context.`
+    },
     retirement: 'The grep tool is no longer available. Its guidance no longer applies.',
   })
 
