@@ -100,6 +100,19 @@ const NAVIGATION_SETTLE_TIMEOUT_MS = 5_000
  */
 const NAVIGATION_CONTEXT_LOSS_RE = /Execution context was destroyed|Cannot find context with specified id/
 
+/** The backend the scraper picks: patchright, or a launch that names the configured browser path. */
+function backendKind(usePatch: boolean, browserPath: string | undefined): BrowserKind {
+  if (usePatch) return { kind: 'patch' }
+  return browserPath === undefined ? { kind: 'launch' } : { kind: 'launch', path: browserPath }
+}
+
+/** The bare aria ref a selector names, or undefined when the selector names something else. */
+function bareAriaRef(ref: string): string | undefined {
+  if (ref.startsWith('aria-ref=')) return ref.split('=')[1] ?? ''
+  if (ref.startsWith('aria-ref/') || ref.startsWith('ariaref/')) return ref.split('/').pop() ?? ''
+  return undefined
+}
+
 /** One browser connection per (cwd + kind), one tab per name. */
 export class BrowserService extends Service {
   private readonly browserPath: string | undefined
@@ -337,11 +350,7 @@ export class BrowserService extends Service {
     },
   ): Promise<{ html: string; status: number; url: string }> {
     const timeoutMs = options?.timeoutMs ?? 30_000
-    const kind: BrowserKind = this.usePatch
-      ? { kind: 'patch' }
-      : this.browserPath !== undefined
-        ? { kind: 'launch', path: this.browserPath }
-        : { kind: 'launch' }
+    const kind = backendKind(this.usePatch, this.browserPath)
     // A fixed scratch cwd keeps one scraper browser (per kind) per service;
     // tool tabs never collide because the tool rows use real workspace cwds.
     const entry = await this.connect(kind, WEB_SCRAPE_CWD)
@@ -398,7 +407,7 @@ export class BrowserService extends Service {
   ): Promise<PageObservation> {
     const tab = await this.tab(name, opts.kind, opts.cwd)
     const ref = selector.trim()
-    const bareRef = ref.startsWith('aria-ref=') ? ref.split('=')[1] ?? '' : ref.startsWith('aria-ref/') || ref.startsWith('ariaref/') ? ref.split('/').pop() ?? '' : undefined
+    const bareRef = bareAriaRef(ref)
     if (bareRef !== undefined) {
       const target = await resolveAriaRefElement(tab.page, bareRef)
       if (target === null) throw new Error(`browser: aria ref ${bareRef} no longer matches any element (re-snapshot)`)
@@ -426,7 +435,7 @@ export class BrowserService extends Service {
   ): Promise<PageObservation> {
     const tab = await this.tab(name, opts.kind, opts.cwd)
     const ref = selector.trim()
-    const bareRef = ref.startsWith('aria-ref=') ? ref.split('=')[1] ?? '' : ref.startsWith('aria-ref/') || ref.startsWith('ariaref/') ? ref.split('/').pop() ?? '' : undefined
+    const bareRef = bareAriaRef(ref)
     if (bareRef !== undefined) {
       const target = await resolveAriaRefElement(tab.page, bareRef)
       if (target === null) throw new Error(`browser: aria ref ${bareRef} no longer matches any element (re-snapshot)`)
