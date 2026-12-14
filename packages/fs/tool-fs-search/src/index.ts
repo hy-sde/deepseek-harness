@@ -45,15 +45,12 @@ export {
   GREP_MAX_MATCHES,
   applyGrepTool,
   buildGrepCommand,
-  cursorToken,
   formatGrepMatches,
   formatGrepOutput,
-  parseCursorToken,
   parseGrepArgs,
   parseGrepMatches,
   presentGrepCall,
   presentGrepResult,
-  sliceGrepPage,
 } from './grep.ts'
 export type { GrepInput, GrepPage, GrepToolCaps } from './grep.ts'
 export {
@@ -63,10 +60,7 @@ export {
   SEARCH_STDERR_MAX_BYTES,
   SEARCH_TIMEOUT_MS,
   SearchError,
-  gitDirtyPaths,
-  parsePorcelainV1Z,
   previewLine,
-  rankGrepMatchesByDirty,
   resolveRgPath,
   runRipgrep,
   toWorkdirRelative,
