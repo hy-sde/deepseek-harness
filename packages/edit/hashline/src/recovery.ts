@@ -264,6 +264,15 @@ export function contextPreserved(
   return true
 }
 
+/**
+ * The edit carrying a remapped block start. An unchanged start keeps the same edit object, which is
+ * how the caller tells a remapped edit from an untouched one.
+ */
+function withRemappedBlockStart<T extends { blockStart?: number }>(edit: T, blockStart: number | undefined): T {
+  if (blockStart === edit.blockStart) return edit
+  return blockStart === undefined ? { ...edit } : { ...edit, blockStart }
+}
+
 function remapEditsToCurrent(previousText: string, currentText: string, edits: readonly Edit[]): RemappedEdits | null {
   const lineMap = buildLineMap(previousText, currentText)
   if (!validateRemappedAnchorContext(previousText, currentText, lineMap, edits)) return null
@@ -335,7 +344,7 @@ function remapEditsToCurrent(previousText: string, currentText: string, edits: r
       }
       const cursor = edit.at.cursor
       if (cursor.kind !== 'before_anchor' && cursor.kind !== 'after_anchor') {
-        remapped.push(blockStart === edit.blockStart ? edit : { ...edit, ...(blockStart === undefined ? {} : { blockStart }) })
+        remapped.push(withRemappedBlockStart(edit, blockStart))
         continue
       }
       const anchor = mapAnchor(cursor.anchor)
@@ -356,7 +365,7 @@ function remapEditsToCurrent(previousText: string, currentText: string, edits: r
     /* jscpd:ignore-start -- recovery remapping keeps separate paste-gap and top-level cursor remap blocks with the same anchor checks. */
     const cursor = edit.cursor
     if (cursor.kind !== 'before_anchor' && cursor.kind !== 'after_anchor') {
-      remapped.push(blockStart === edit.blockStart ? edit : { ...edit, ...(blockStart === undefined ? {} : { blockStart }) })
+      remapped.push(withRemappedBlockStart(edit, blockStart))
       continue
     }
     const anchor = mapAnchor(cursor.anchor)

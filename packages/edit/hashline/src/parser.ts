@@ -820,14 +820,7 @@ export class Executor {
       this.#pushBlock(target.anchor, payloads, lineNum, 'insert_after')
       return
     }
-    const cursor: Cursor =
-      target.kind === 'insert_before'
-        ? { kind: 'before_anchor', anchor: { ...target.anchor } }
-        : target.kind === 'insert_after'
-          ? { kind: 'after_anchor', anchor: { ...target.anchor } }
-          : target.kind === 'bof'
-            ? { kind: 'bof' }
-            : { kind: 'eof' }
+    const cursor: Cursor = gapCursor(target)
     if (target.register !== undefined || (!hadColon && payloads.length === 0)) {
       this.#pushPaste({ kind: 'gap', cursor }, target.register, lineNum)
       return
@@ -835,6 +828,14 @@ export class Executor {
     if (payloads.length === 0) throw new Error(`line ${lineNum}: ${EMPTY_INSERT}`)
     this.#emitPayloadRows(cursor, payloads, lineNum)
   }
+}
+
+/** The cursor a gap target's payload rows attach to, one per placement the target names. */
+function gapCursor(target: BlockTarget): Cursor {
+  if (target.kind === 'insert_before') return { kind: 'before_anchor', anchor: { ...target.anchor } }
+  if (target.kind === 'insert_after') return { kind: 'after_anchor', anchor: { ...target.anchor } }
+  if (target.kind === 'bof') return { kind: 'bof' }
+  return { kind: 'eof' }
 }
 
 function drain(executor: Executor, tokenizer: Tokenizer): { edits: Edit[]; fileOp?: FileOp; warnings: string[] } {

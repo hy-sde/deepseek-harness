@@ -126,15 +126,18 @@ function insertAtEnd(fileLines: string[], lineOrigins: LineOrigin[], lines: stri
   return insertIndex + 1
 }
 
+/** The line an edit is anchored to; 0 for a cursor that names no line, such as `bof` or `eof`. */
+function anchoredLine(entry: IndexedEdit): number {
+  if (entry.edit.kind === 'delete') return entry.edit.anchor.line
+  const { cursor } = entry.edit
+  if (cursor.kind === 'before_anchor' || cursor.kind === 'after_anchor') return cursor.anchor.line
+  return 0
+}
+
 function bucketAnchorEditsByLine(edits: IndexedEdit[]): Map<number, IndexedEdit[]> {
   const byLine = new Map<number, IndexedEdit[]>()
   for (const entry of edits) {
-    const line =
-      entry.edit.kind === 'delete'
-        ? entry.edit.anchor.line
-        : entry.edit.cursor.kind === 'before_anchor' || entry.edit.cursor.kind === 'after_anchor'
-          ? entry.edit.cursor.anchor.line
-          : 0
+    const line = anchoredLine(entry)
     const bucket = byLine.get(line)
     if (bucket) bucket.push(entry)
     else byLine.set(line, [entry])
