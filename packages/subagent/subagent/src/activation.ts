@@ -148,7 +148,7 @@ export function observeLocalFailure(activation: LocalActivation, wake: () => voi
   })
   child.ctx.on('session/event', (session, event) => {
     if (session === child.session && event.type === 'turn/end'
-      && activation.failureAt !== undefined && event.seq >= activation.failureAt) {
+      && activation.failureAt !== undefined && event.seq > activation.failureAt) {
       activation.failureAt = undefined
     }
   })
