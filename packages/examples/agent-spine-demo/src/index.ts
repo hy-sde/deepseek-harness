@@ -190,10 +190,33 @@ const SpineAgentLoopConfig = z.object({
 }) as z<SpineAgentLoopShape>
 /* jscpd:ignore-end */
 
+/**
+ * The system-prompt fields this bundle forwards, with the persona fields as plain strings: the service declares them
+ * volatile, schemastery forbids a volatile field inside an intersected schema, and this bundle resolves each one to
+ * its current string before mounting the service.
+ */
+interface SpineSystemPromptShape {
+  includeHarnessIdentity?: boolean
+  includeRuntimeContext?: boolean
+  personaPrefix?: string
+  personaSuffix?: string
+  toolOrder?: string[]
+}
+/* jscpd:ignore-start -- the spine demo mirrors dsh-system-prompt's Config schema on purpose,
+   differing only in the persona fields it resolves itself. */
+const SpineSystemPromptConfig = z.object({
+  includeHarnessIdentity: z.boolean().default(true),
+  includeRuntimeContext: z.boolean().default(true),
+  personaPrefix: z.string().default(''),
+  personaSuffix: z.string().default(''),
+  toolOrder: z.array(z.string()).default(undefined as unknown as string[]),
+}) as z<SpineSystemPromptShape>
+/* jscpd:ignore-end */
+
 /** Intersect the owners' schemas so validation + defaulting stay identical. */
 export const Config = z.intersect([
   SpineAgentLoopConfig,
-  SystemPrompt.Config,
+  SpineSystemPromptConfig,
   z.object({
     tools: ToolRuntime.Config,
     filesystem: LocalFileSystem.Config,
