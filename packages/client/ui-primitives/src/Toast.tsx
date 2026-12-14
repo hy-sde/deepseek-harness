@@ -81,15 +81,21 @@ export const Toast = Html.component({
   },
   view: (h) => {
     const { text, tone, anchor, holdMs = HOLD_MS, actions } = h.props
+    let toneIcon
+    if (tone === 'success') {
+      toneIcon = h.span.class(css.icon, css.success).attr('aria-hidden', 'true')
+        .children(IconCheckCircleOutlineRegular(h, {}))
+    } else if (h.slots.icon !== undefined) {
+      toneIcon = h.span.class(css.icon).attr('aria-hidden', 'true').children(h.slots.icon)
+    } else {
+      toneIcon = null
+    }
     return h.div.popover('manual', true).class(css.toast).attr('role', 'alert')
       .attr('data-dsh-toast', '')
       .attr('style', `--dsh-toast-hold:${holdMs}ms`)
       .onMount(ToastLifetime({ holdMs, anchor: anchor ?? null }).pipe(Mount.map(() => ToastMessage.Done())))
       .children(
-        tone === 'success'
-          ? h.span.class(css.icon, css.success).attr('aria-hidden', 'true')
-            .children(IconCheckCircleOutlineRegular(h, {}))
-          : h.slots.icon === undefined ? null : h.span.class(css.icon).attr('aria-hidden', 'true').children(h.slots.icon),
+        toneIcon,
         h.span.class(css.text).children(
           text,
           ...(actions ?? []).flatMap((action, index) => [

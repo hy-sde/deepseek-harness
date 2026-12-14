@@ -12,6 +12,12 @@ export const DIFF_FENCE_LANGUAGES = new Set(['diff', 'patch'])
  * @param lang - the fence info string, case-insensitively compared.
  * @returns whether the fence is a unified diff.
  */
+/** The sides a diff row contributes to: a deletion leaves the new side, an addition the old one. */
+function diffSides(kind: DiffRow['kind']): Array<'old' | 'new'> {
+  if (kind === 'del') return ['old']
+  return kind === 'add' ? ['new'] : ['old', 'new']
+}
+
 export function isDiffFenceLanguage(lang: string | undefined): boolean {
   return lang !== undefined && DIFF_FENCE_LANGUAGES.has(lang.toLowerCase())
 }
@@ -178,9 +184,7 @@ export function diffFenceTokens(diff: DiffFence): Map<number, readonly Highlight
   const groups = new Map<string, Array<{ row: number; body: string; kind: DiffRow['kind'] }>>()
   for (const [index, row] of diff.rows.entries()) {
     if (!isDiffContent(row)) continue
-    const sides: Array<'old' | 'new'> = row.kind === 'del'
-      ? ['old']
-      : row.kind === 'add' ? ['new'] : ['old', 'new']
+    const sides = diffSides(row.kind)
     for (const side of sides) {
       const key = `${row.file}:${side}`
       const entry = { row: index, body: row.body, kind: row.kind }

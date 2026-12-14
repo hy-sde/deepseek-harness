@@ -92,13 +92,23 @@ export const DetailDocument = Html.component({
   view: (h) => {
     const { state, labels, images } = h.props
     if (state.status === 'none') return h.text('')
+    if (state.status === 'found') {
+      return h.section.class(css.section).attr('data-detail-document', '').children(
+        h.div.class(css.document).attr('role', 'region').attr('aria-label', labels.title).prop('tabIndex', 0).children(
+          MarkdownText(h, { props: { text: state.markdown, labels: labels.markdown, pathImages: images, omitHtml: true } }),
+        ),
+      )
+    }
+    if (state.status === 'error') {
+      return h.section.class(css.section).attr('data-detail-document', '').children(
+        h.div.class(css.failure).children(
+          h.p.class(css.error).attr('role', 'alert').children(StateDot(h, { props: { state: 'error' } }), state.message),
+          Button(h, { variant: 'outline', size: 'sm' }).on('click', { _tag: 'Retry' }).children(labels.retry),
+        ),
+      )
+    }
     return h.section.class(css.section).attr('data-detail-document', '').children(
-      state.status === 'found' ? h.div.class(css.document).attr('role', 'region').attr('aria-label', labels.title).prop('tabIndex', 0).children(
-        MarkdownText(h, { props: { text: state.markdown, labels: labels.markdown, pathImages: images, omitHtml: true } }),
-      ) : state.status === 'error' ? h.div.class(css.failure).children(
-        h.p.class(css.error).attr('role', 'alert').children(StateDot(h, { props: { state: 'error' } }), state.message),
-        Button(h, { variant: 'outline', size: 'sm' }).on('click', { _tag: 'Retry' }).children(labels.retry),
-      ) : h.div.class(css.skeleton).attr('role', 'status').attr('aria-label', labels.loading).attr('aria-busy', 'true').children(
+      h.div.class(css.skeleton).attr('role', 'status').attr('aria-label', labels.loading).attr('aria-busy', 'true').children(
         h.span.class(css.bar, css.long), h.span.class(css.bar, css.long), h.span.class(css.bar, css.short),
       ),
     )

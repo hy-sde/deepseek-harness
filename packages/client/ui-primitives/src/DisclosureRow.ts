@@ -5,6 +5,7 @@ import type { Html } from '@effect/ui/html'
 import { Effect } from 'effect'
 import { IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from './icons/index.ts'
 import { TextShimmer } from './TextShimmer.ts'
+import { ariaExpandedAttr } from './aria.ts'
 import css from './DisclosureRow.module.css'
 
 /** Visual content, controlled state, and interaction policy of one disclosure row. */
@@ -72,21 +73,29 @@ export function DisclosureRow<Msg, R = never>(
 ): View.Content<Msg, R> {
   const rowExpands = expandable && expandOnRowClick
   const leadingContent = typeof icon === 'function' ? icon(h) : icon
-  const leading = open
-    ? IconChevronUpOutlineRegular(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:open` }, props: { className: chevronClassName } })
-    : previewChevron
-      ? [
-        h.span.class(css.iconIdle).children(leadingContent),
-        IconChevronDownOutlineRegular(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:closed` }, props: { className: [chevronClassName, css.chevronHover].filter(Boolean).join(' ') } }),
-      ]
-      : leadingContent
+  let leading
+  if (open) {
+    leading = IconChevronUpOutlineRegular(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:open` }, props: { className: chevronClassName } })
+  } else if (previewChevron) {
+    leading = [
+      h.span.class(css.iconIdle).children(leadingContent),
+      IconChevronDownOutlineRegular(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:closed` }, props: { className: [chevronClassName, css.chevronHover].filter(Boolean).join(' ') } }),
+    ]
+  } else {
+    leading = leadingContent
+  }
+  // The row itself toggles when it expands, so only a nested control carries the state.
+  const leadingButton = h.button.class(css.leading, leadingClassName ?? false).attr('type', 'button')
+    .attr('aria-label', title).attr('aria-expanded', open ? 'true' : 'false')
+    .on('click', () => onToggle())
+    .children(leading)
   return h.div.class(css.root, className ?? false).attr('data-open', open ? '' : undefined).children(
     h.div.class(css.header).attr('data-disclosure-header', '').onMount(SyncAccessory()).children(
       h.div.class(css.row, rowClassName ?? false).attr('data-disclosure-row', '')
         .attr('data-expandable', rowExpands ? '' : undefined)
         .attr('role', rowExpands ? 'button' : undefined)
         .attr('tabindex', rowExpands ? '0' : undefined)
-        .attr('aria-expanded', rowExpands ? (open ? 'true' : 'false') : undefined)
+        .attr('aria-expanded', ariaExpandedAttr(rowExpands, open))
         .on('click', () => rowExpands ? onToggle() : undefined)
         .on('keydown', (event) => {
           if (!rowExpands || (event.key !== 'Enter' && event.key !== ' ')) return undefined
@@ -94,10 +103,7 @@ export function DisclosureRow<Msg, R = never>(
         })
         .children(
           expandable && !rowExpands
-            ? h.button.class(css.leading, leadingClassName ?? false).attr('type', 'button')
-              .attr('aria-label', title).attr('aria-expanded', open ? 'true' : 'false')
-              .on('click', () => onToggle())
-              .children(leading)
+            ? leadingButton
             : h.span.class(css.leading, leadingClassName ?? false).children(leading),
           TextShimmer(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:title` }, active: running, className: contentClassName, contentClassName: contentLayoutClassName },
             TextShimmer(h, { ...chevronKey === undefined ? {} : { key: `${chevronKey}:title-text` }, active: false, className: [css.title, titleClassName].filter(Boolean).join(' '), text: title }),

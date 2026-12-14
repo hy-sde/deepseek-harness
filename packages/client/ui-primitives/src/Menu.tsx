@@ -153,6 +153,26 @@ export function MenuPopup<Msg, R = never>(h: Html.H<Msg>, menu: MenuParts, compo
       .onMount(StickyMenuGroups()).children(renderEntries(props.items ?? []), composition.rows),
     props.footer?.length ? h.div.class(css.footer).attr('role', 'presentation').children(renderEntries(props.footer)) : null,
   ]
+  // The search box, its status line and the filtered rows replace the plain list while filtering.
+  const searchBlock = (() => {
+    const search = props.search
+    if (search === undefined) return rows
+    const clear = search.clearLabel === undefined
+      ? null
+      : menu.clear(h.button).attr('type', 'button').attr('aria-label', search.clearLabel).children('×')
+    const emptyStatus = search.emptyMessage !== undefined && (props.items?.length ?? 0) === 0
+      ? h.div.attr('role', 'status').class(css.searchStatus).children(search.emptyMessage)
+      : null
+    return [
+      h.div.attr('data-menu-search', '').class(css.search).children(
+        menu.search(h.input).attr('role', 'searchbox').attr('aria-label', search.label)
+          .attr('placeholder', search.label).value(search.value),
+        clear,
+      ),
+      emptyStatus,
+      h.div.attr('data-menu-rows', '').class(css.searchRows).attr('role', visible ? 'menu' : undefined).children(rows),
+    ]
+  })()
   const card = menu.popup(menuSurface(h, {
     compact: props.compact === true ? true : undefined, id: menu.menuId,
     phase: props.contextual ? props.exiting ?? 'enter' : undefined,
@@ -171,15 +191,7 @@ export function MenuPopup<Msg, R = never>(h: Html.H<Msg>, menu: MenuParts, compo
     .attr('role', visible && !props.search ? 'menu' : undefined).attr('aria-hidden', visible ? undefined : 'true')
     .children(
       menu.entry ? h.span.attr('aria-hidden', 'true').class(css.submenuAnchor).style({ 'anchor-name': menu.parentAnchor } as Html.Style) : null,
-      props.search ? [
-        h.div.attr('data-menu-search', '').class(css.search).children(
-          menu.search(h.input).attr('role', 'searchbox').attr('aria-label', props.search.label)
-            .attr('placeholder', props.search.label).value(props.search.value),
-          props.search.clearLabel !== undefined ? menu.clear(h.button).attr('type', 'button').attr('aria-label', props.search.clearLabel).children('×') : null,
-        ),
-        props.search.emptyMessage !== undefined && (props.items?.length ?? 0) === 0 ? h.div.attr('role', 'status').class(css.searchStatus).children(props.search.emptyMessage) : null,
-        h.div.attr('data-menu-rows', '').class(css.searchRows).attr('role', visible ? 'menu' : undefined).children(rows),
-      ] : rows,
+      searchBlock,
     )
   if (props.portal) card.popover('manual', true)
   if (props.anchorPoint) {

@@ -7,6 +7,7 @@ import type { MenuEntry, MenuItem, MenuLabel, MenuSeparator } from './Menu.tsx'
 import { IconCheckOutlineRegular, IconChevronRightOutlineRegular } from './icons/index.ts'
 import { ShortcutKeys } from './ShortcutKeys.tsx'
 import { Tooltip } from './Tooltip.tsx'
+import { ariaExpandedAttr } from './aria.ts'
 import css from './Menu.module.css'
 
 export interface MenuRowProps {
@@ -34,6 +35,11 @@ export function MenuRow<Msg, R = never>(h: Html.H<Msg>, props: MenuRowProps, opt
   readonly decorate?: ((button: Html.Element<Msg, R, Html.EventsOf<'button'>, HTMLButtonElement, 'button'>) => Html.Element<Msg, R, Html.EventsOf<'button'>, HTMLButtonElement, 'button'>) | undefined
 } = {}) {
   const explained = props.disabled === true && props.disabledReason !== undefined
+  // An icon drawn for decoration is hidden from assistive technology; a content icon is not.
+  const decorativeHidden = props.decorativeIcon === false ? undefined : 'true'
+  const iconSlot = options.icon === undefined && !props.reserveIcon
+    ? null
+    : h.span.class(css.itemIcon).attr('aria-hidden', decorativeHidden).children(options.icon)
   const button = h.button.attr('type', 'button').attr('role', 'menuitem')
     .attr('data-menu-item-id', props.id).attr('data-menu-back', props.back ? '' : undefined)
     .class(css.item, props.selected === true && (props.selection === 'fill' ? css.selectedFill : css.selected), props.danger === true && css.danger)
@@ -42,9 +48,9 @@ export function MenuRow<Msg, R = never>(h: Html.H<Msg>, props: MenuRowProps, opt
     .attr('aria-description', explained ? props.disabledReason : undefined)
     .attr('aria-keyshortcuts', props.shortcut?.aria).attr('aria-current', props.current ? 'page' : undefined)
     .attr('aria-haspopup', props.hasSubmenu ? 'menu' : undefined)
-    .attr('aria-expanded', props.hasSubmenu ? (props.expanded === true ? 'true' : 'false') : undefined)
+    .attr('aria-expanded', ariaExpandedAttr(props.hasSubmenu === true, props.expanded === true))
     .children(
-      (options.icon !== undefined || props.reserveIcon) ? h.span.class(css.itemIcon).attr('aria-hidden', props.decorativeIcon === false ? undefined : 'true').children(options.icon) : null,
+      iconSlot,
       h.span.class(css.itemLabel).children(options.label ?? props.label),
       props.shortcut === undefined ? null : h.span.attr('aria-hidden', 'true').class(css.shortcut).children(
         ShortcutKeys(h, { keys: props.shortcut.keys, className: css.shortcutKeys }),

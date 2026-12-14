@@ -11,6 +11,12 @@ import cardCss from './CodeCard.module.css'
 import css from './DiffBlock.module.css'
 
 /** Output lines shown before the height cap collapses the middle. */
+/** The row kind a raw diff line declares by its first character. */
+function lineKind(line: string): 'del' | 'add' | 'context' {
+  if (line.startsWith('-')) return 'del'
+  return line.startsWith('+') ? 'add' : 'context'
+}
+
 export const DEFAULT_DIFF_MAX_LINES = 16
 
 /**
@@ -119,7 +125,7 @@ function buildRows(diffs: DiffHunk[]): DiffRow[] {
     for (const [index, hunk] of localHunks(diff).entries()) {
       if (index > 0) rows.push({ kind: 'gap', text: '⋯' })
       for (const line of hunk.lines) {
-        const kind = line.startsWith('-') ? 'del' : line.startsWith('+') ? 'add' : 'context'
+        const kind = lineKind(line)
         rows.push({ kind, text: line.slice(1) })
       }
     }

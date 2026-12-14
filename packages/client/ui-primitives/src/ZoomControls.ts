@@ -140,8 +140,10 @@ export const ZoomControls = Html.component({
       ...(fit === undefined ? [] : [{ id: 'fit', label: fit.label } as MenuEntry, { type: 'separator' as const, id: 'fit-scale' }]),
       ...DOCUMENT_ZOOM.presets.map(value => ({ id: String(value), label: labels.value(value * 100) })),
     ]
-    const selectedId = fit?.selected === true ? 'fit'
-      : DOCUMENT_ZOOM.presets.some(value => value === displayZoom) ? String(displayZoom) : undefined
+    const selectedId = ((): string | undefined => {
+      if (fit?.selected === true) return 'fit'
+      return DOCUMENT_ZOOM.presets.some(value => value === displayZoom) ? String(displayZoom) : undefined
+    })()
     const tooltip = (key: string, label: string, control: Html.Element<typeof Message.Type, never, Html.EventsOf<'button'>, HTMLButtonElement, 'button'>) =>
       Tooltip(h, {
         key,

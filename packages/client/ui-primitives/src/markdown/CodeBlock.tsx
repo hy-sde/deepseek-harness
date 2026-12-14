@@ -125,6 +125,17 @@ interface Model {
   cache: HighlightCache
 }
 
+/** One diff row: a marker and its highlighted spans for content, or the raw gutter line. */
+function diffRowContent<Msg>(
+  h: Html.H<Msg>,
+  row: DiffRow,
+  spans: readonly HighlightSpan[] | undefined,
+): View.Input<Msg> {
+  if (!isDiffContent(row)) return row.raw
+  const body = spans === undefined ? [row.body] : tokens(h, spans)
+  return [h.span.class(css.diffMarker).children(row.marker), ...body]
+}
+
 export const CodeBlock = Html.component({
   name: 'CodeBlock',
   props: componentProps<CodeBlockProps>(),
@@ -166,9 +177,7 @@ export const CodeBlock = Html.component({
         if (index > 0) rows.push('\n')
         const spans = highlighted?.get(index)
         rows.push(h.span.key(String(index)).class('line', css.diffLine, DIFF_ROW_CLASS[row.kind] ?? false).children(
-          isDiffContent(row)
-            ? [h.span.class(css.diffMarker).children(row.marker), ...(spans === undefined ? [row.body] : tokens(h, spans))]
-            : row.raw,
+          diffRowContent(h, row, spans),
         ))
       }
       body = h.pre.class(css.plain).children(h.code.children(...rows))
@@ -193,6 +202,16 @@ export const CodeBlock = Html.component({
         body = h.pre.class(css.plain).children(h.code.children(...children))
       }
     }
+    const copyText = model.copied ? copiedLabel : copyLabel
+    const banner = toolbarLabels !== undefined
+      ? CodeToolbar(h, { props: { lang, labels: toolbarLabels, copyLabel, copiedLabel,
+        copied: model.copied, wrapped, wrappable: wrap === undefined },
+      onEmit: { Copy: () => Message.Copy(), Wrap: () => Message.Wrap() } })
+      : h.div.class(css.banner).attr('data-code-block-banner', '').children(
+        h.div.class(css.infostring).attr('data-text-interaction-exclude', '').children(lang ?? ''),
+        h.div.class(css.action).children(h.button.attr('type', 'button').class(css.copyButton)
+          .on('click', Message.Copy()).children(copyText)),
+      )
     return h.div.class(css.block, 'md-code-block', lineNumbers && css.numbered,
       diffRows !== undefined && !lineNumbers && css.diffFence, toolbarLabels !== undefined && css.card, className ?? false)
       .attr('data-line-numbers', lineNumbers ? 'true' : undefined)
@@ -202,15 +221,7 @@ export const CodeBlock = Html.component({
       })
       .onMount(ActivateHighlight({ supported }).pipe(Mount.map(() => Message.Activate())))
       .children(
-        showHeader && h.div.class(css.bannerWrap).children(toolbarLabels !== undefined
-          ? CodeToolbar(h, { props: { lang, labels: toolbarLabels, copyLabel, copiedLabel,
-            copied: model.copied, wrapped, wrappable: wrap === undefined },
-          onEmit: { Copy: () => Message.Copy(), Wrap: () => Message.Wrap() } })
-          : h.div.class(css.banner).attr('data-code-block-banner', '').children(
-            h.div.class(css.infostring).attr('data-text-interaction-exclude', '').children(lang ?? ''),
-            h.div.class(css.action).children(h.button.attr('type', 'button').class(css.copyButton)
-              .on('click', Message.Copy()).children(model.copied ? copiedLabel : copyLabel)),
-          )),
+        showHeader && h.div.class(css.bannerWrap).children(banner),
         h.div.class(css.content).attr('data-code-block-content', '')
           .onMount(ContentRef({ ref: contentRef })).children(body),
       )
