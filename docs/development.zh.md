@@ -76,7 +76,7 @@ pnpm run typecheck
 2. `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER=1` 是实验开关：CI 机器（`CI=true`）用 `typescript7`，其他机器用 `tsrs`。未设置或为空表示关闭；其他取值同样在任何步骤开始之前报错，第一个变量已经指定编译器时也不例外。
 3. 两个变量都没有设置时，每台机器都用 `typescript6` 编译。
 
-这项选择对每条会编译的命令生效，包括 `typecheck`、`build`、`dev:web`、pre-push 钩子和包脚本。有两个门禁始终用 `typescript6` 编译：`verify-node-next-types` 和 `pnpm run check:windows-wine`。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER` 就是实验开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。
+这项选择对每条通过 `tsc-compat` 由命令文本启动的编译生效：包脚本和终端命令。构建与检查脚本的包工程通过第二个入口 [`scripts/tsc-compiler.ts`](../scripts/tsc-compiler.ts) 编译，其 `DSH_TSC` 默认选择 tsrs。消费方类型门禁始终使用固定版本的 JavaScript 编译器，不论 `DSH_TSC` 选择了什么：`verify-node-next-types` 通过该入口按名字启动它并限制在 8 GiB heap 内，`verify-client-package-consumer-types` 直接通过 `typescript` API 编译。两者都把每个工作区包以符号链接放进临时工程，而原生编译器会逐条解析这些链接。`pnpm run check:windows-wine` 也始终用 `typescript6` 编译。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER` 就是实验开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。
 
 启动编译器只能经过编译器入口 [`scripts/typescript-compiler.ts`](../scripts/typescript-compiler.ts)。命令文本写 `tsc-compat`，参数与 `tsc` 相同：包脚本里写 `tsc-compat -b tsconfig.client.json`，终端、工作流、钩子和 shell 脚本里写 `pnpm exec tsc-compat -b tsconfig.client.json`；仓库脚本则导入这个模块。`pnpm run hygiene` 的 `verify-typescript-compiler` 检查项会拒绝其他启动方式，因为裸的 `tsc` 用哪个 TypeScript 大版本编译，取决于执行它的是哪个包的脚本。
 

@@ -14,6 +14,11 @@
  * degrades — a missing forced compiler is an error. Keep one compiler selection per
  * `.tsbuildinfo` directory: the builder tags its incremental state with the compiler
  * version, so alternating selections make every run cold.
+ *
+ * A gate that compiles a temporary consumer project of the workspace's own packages
+ * does not follow the selection: it starts the pinned compiler by name through
+ * {@link consumerGateTscSpawn}, because the native compilers resolve every symlinked
+ * path of such a project.
  * @module tsc-compiler
  */
 
@@ -88,6 +93,20 @@ export function readTsforkStamp(binary: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Compose the spawn of a gate's consumer-project compilation, which always runs the pinned
+ * JavaScript compiler whatever `DSH_TSC` selects elsewhere: a temporary project that links
+ * every workspace package as a symlink, as a consumer-type gate builds, makes each of the
+ * native compilers resolve a path per link and grow past the memory of a development
+ * machine, where the JavaScript compiler deduplicates packages by name and version. The
+ * 8 GiB heap stops an exhausted compile loudly instead of letting it grow.
+ * @param tscArgs - Arguments handed to the compiler, in `-p`/`-b` argument order.
+ * @returns The stock spawn specification, run under the 8 GiB Node old-space limit.
+ */
+export function consumerGateTscSpawn(tscArgs: readonly string[]): TscCompiler {
+  return tscSpawn(tscArgs, { env: { DSH_TSC: 'stock' }, heapOldSpaceMb: 8192 })
 }
 
 function tsrsCompiler(): TscCompiler {

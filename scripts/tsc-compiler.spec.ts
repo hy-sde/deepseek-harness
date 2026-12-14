@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { removeFixtureSafely } from './test-fixture-cleanup.ts'
-import { readTsforkStamp, resolveTscCompiler, tscSpawn } from './tsc-compiler.ts'
+import { consumerGateTscSpawn, readTsforkStamp, resolveTscCompiler, tscSpawn } from './tsc-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const stockEntry = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
@@ -99,6 +99,25 @@ describe('tscSpawn', () => {
     const spawn = tscSpawn(['-b', 'tsconfig.client.json'], { env: { DSH_TSC: 'tsfork' }, heapOldSpaceMb: 8192, home: fakeHome('executable') })
     expect(spawn.kind).toBe('tsfork')
     expect(spawn.args).toEqual(['-b', 'tsconfig.client.json'])
+  })
+})
+
+describe('consumerGateTscSpawn', () => {
+  // A consumer-type gate compiles a temporary project that links every workspace package, which the
+  // native compilers resolve link by link; the gate therefore keeps the JavaScript compiler whatever
+  // the rest of the machine selects, and bounds it by a heap that fails instead of growing.
+  it('starts the pinned JavaScript compiler under 8 GiB whatever DSH_TSC selects', () => {
+    const previous = process.env.DSH_TSC
+    process.env.DSH_TSC = 'tsrs'
+    onTestFinished(() => {
+      if (previous === undefined) delete process.env.DSH_TSC
+      else process.env.DSH_TSC = previous
+    })
+    expect(consumerGateTscSpawn(['-p', 'tsconfig.json', '--pretty', 'false'])).toEqual({
+      kind: 'typescript',
+      command: process.execPath,
+      args: ['--max-old-space-size=8192', stockEntry, '-p', 'tsconfig.json', '--pretty', 'false'],
+    })
   })
 })
 
