@@ -224,6 +224,12 @@ function parseLessonBullets(raw: string): string[] {
     .filter(Boolean)
 }
 
+/** The status a completed memory edit reports for the operation it ran. */
+function invalidateStatus(op: MemoryEditOp): MemoryEditResult['status'] {
+  if (op === 'update') return 'updated'
+  return op === 'forget' ? 'forgotten' : 'invalidated'
+}
+
 /**
  * The local backend. All reads go through an in-process per-file write chain
  * so concurrent mutation never interleaves halfway through a file rewrite.
@@ -432,7 +438,7 @@ export class LocalMemoryBackend implements MemoryBackend {
         target.updatedAt = Date.now()
       }
       await writeBank(this.bankFile(context.cwd), rows, this.compression)
-      return { status: op === 'update' ? 'updated' : op === 'forget' ? 'forgotten' : 'invalidated' }
+      return { status: invalidateStatus(op) }
     })
   }
 

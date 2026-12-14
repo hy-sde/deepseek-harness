@@ -73,6 +73,13 @@ function parseMemoryProposalItem(value: unknown): MemoryProposalItem | undefined
   return { content, evidence }
 }
 
+/** The proposal roles an untrusted value names: a short list of user/assistant, else undefined. */
+function proposalRoles(roles: unknown): ('user' | 'assistant')[] | undefined {
+  if (!Array.isArray(roles) || roles.length < 1 || roles.length > 2) return undefined
+  if (!roles.every(role => role === 'user' || role === 'assistant')) return undefined
+  return roles as ('user' | 'assistant')[]
+}
+
 function parseSearch(value: unknown): { terms: readonly string[]; roles?: readonly ('user' | 'assistant')[] } | undefined {
   if (!isRecord(value)) return undefined
   const terms = value['terms']
@@ -83,12 +90,7 @@ function parseSearch(value: unknown): { terms: readonly string[]; roles?: readon
   if (terms.some(term => typeof term !== 'string' || term.length < 1 || term.length > 128)) {
     return undefined
   }
-  const parsedRoles: ('user' | 'assistant')[] | undefined = roles === undefined
-    ? undefined
-    : Array.isArray(roles) && roles.length >= 1 && roles.length <= 2
-      && roles.every(role => role === 'user' || role === 'assistant')
-      ? roles as ('user' | 'assistant')[]
-      : undefined
+  const parsedRoles = proposalRoles(roles)
   if (roles !== undefined && parsedRoles === undefined) return undefined
   return {
     terms: terms as string[],
@@ -131,7 +133,7 @@ export function parseMemoryProposal(raw: string): MemoryProposal | undefined {
 }
 
 /** Parse one localized (second-pass) proposal response. */
-/* jscpd:ignore-start -- parseMemoryProposal and parseLocalizedMemoryProposal keep independent strict-JSON proposal parsers; each owns its own status set and response type. */
+/* jscpd:ignore-start -- the two proposal parsers stay independent: each owns its own status set and response type. */
 export function parseLocalizedMemoryProposal(raw: string): LocalizedMemoryProposal | undefined {
   const parsed = parseStrictJsonObject(raw)
   if (!parsed) return undefined

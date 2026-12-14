@@ -208,15 +208,26 @@ export function applyRecallTool(ctx: Context, history: SessionHistoryConfig = DE
 interface ReflectArgs { query: string; context?: string }
 interface ReflectValue { query: string; count: number; message: string }
 
+/** The section a recalled or learned row opens with. */
+function memorySectionHeader(item: MemorySearchItem): string {
+  if (item.source === 'learn') return 'Learned lesson'
+  if (item.source === 'memory_summary.md') return 'Consolidated summary'
+  const stamp = item.timestamp === undefined ? '' : ` (${item.timestamp.slice(0, 10)})`
+  return `Memory ${item.id ?? ''}${stamp}`
+}
+
+/** Why a memory edit was refused, in the words the model reads. */
+function editRefusal(status: string, id: string): string {
+  if (status === 'not_found') return `Memory ${id} was not found.`
+  if (status === 'not_editable') return `Memory ${id} is a read-only fact; it cannot be edited.`
+  return `Memory ${id} ${status}.`
+}
+
 function formatReflect(result: MemorySearchResult): string {
   if (result.count === 0) return 'No relevant information found to reflect on.'
   const sections: string[] = []
   for (const item of result.items) {
-    const header = item.source === 'learn'
-      ? 'Learned lesson'
-      : item.source === 'memory_summary.md'
-        ? 'Consolidated summary'
-        : `Memory ${item.id ?? ''}${item.timestamp ? ` (${item.timestamp.slice(0, 10)})` : ''}`
+    const header = memorySectionHeader(item)
     sections.push(`### ${header}\n${item.content}`)
   }
   return `Based on ${result.count} recalled ${result.count === 1 ? 'memory' : 'memories'}:\n\n${sections.join('\n\n')}`
@@ -298,11 +309,7 @@ export function applyMemoryEditTool(ctx: Context): void {
         ...args.importance !== undefined ? { importance: args.importance } : {},
         ...args.replacement_id !== undefined ? { replacement_id: args.replacement_id } : {},
       })
-      const message = result.status === 'not_found'
-        ? `Memory ${args.id} was not found.`
-        : result.status === 'not_editable'
-          ? `Memory ${args.id} is a read-only fact; it cannot be edited.`
-          : `Memory ${args.id} ${result.status}.`
+      const message = editRefusal(result.status, args.id)
       return { status: result.status, message }
     },
     presentCall: (args: MemoryEditArgs): GenericCallView | undefined => ({
