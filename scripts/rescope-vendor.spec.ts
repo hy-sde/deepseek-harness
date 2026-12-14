@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { exactEditState, isRescopeExcluded, listRescopeFiles, rescopeText } from './rescope-vendor.ts'
+import { exactEditState, isRescopeExcluded, listRescopeFiles, rescopeText, staleTargets } from './rescope-vendor.ts'
 
 const ANCHOR = '\n## Sync procedure'
 const INSERTED = `\n15. **rescope**: one log entry.\n${ANCHOR}`
@@ -83,6 +83,15 @@ describe('exactEditState', () => {
   })
 })
 
+describe('staleTargets', () => {
+  it('names the entry a rename left pointing at a file the tree no longer has', () => {
+    const present = ['packages/extensions/ui-cordis/src/client/CordisActionRow.ts']
+    const targets = [...present, 'packages/extensions/ui-cordis/src/client/CordisActionRow.tsx']
+    expect(staleTargets(targets, file => present.includes(file)))
+      .toEqual(['packages/extensions/ui-cordis/src/client/CordisActionRow.tsx'])
+  })
+})
+
 describe('product identifiers', () => {
   it.each([
     'apps/web/tests/agent-preset-selection.e2e.ts',
@@ -105,16 +114,14 @@ describe('product identifiers', () => {
     'docs/user/guide/schedule.md',
     'docs/user/guide/schedule.zh.md',
     'packages/bundle/web-app/cordis.patch.yml',
-    'packages/client/ui-agent-preset/src/client/CreatePluginMenuItem.tsx',
     'packages/client/ui-agent-preset/src/client/analytics.ts',
     'packages/client/ui-agent-preset/tests/analytics.client.spec.ts',
     'packages/client/ui-agent-preset/tests/components.client.spec.tsx',
-    'packages/client/ui-agent-preset/tests/create-plugin-menu-item.client.spec.tsx',
     'packages/client/ui-agent-preset/tests/section-store.client.spec.ts',
     'packages/client/ui-conversation/src/client/input/submission-analytics.ts',
     'packages/client/ui-conversation/tests/service-orchestration.client.spec.ts',
     'packages/client/ui-entry-customization/src/client/index.ts',
-    'packages/client/ui-entry-customization/tests/menu.client.spec.tsx',
+    'packages/client/ui-entry-customization/tests/menu.client.spec.ts',
     'packages/client/ui-workspace/tests/workspaces-service.client.spec.ts',
     'packages/extensions/cordis-host-runner/tests/inspect-registry.spec.ts',
     'scripts/gen-tool-catalog.ts',
@@ -128,7 +135,7 @@ describe('product identifiers', () => {
   })
 
   it('still renames other libraries in a preset consumer and reverses them', () => {
-    const file = 'packages/client/ui-agent-preset/src/client/CreatePluginMenuItem.tsx'
+    const file = 'packages/client/ui-agent-preset/src/client/index.ts'
     const text = "const preset = 'cordis'\nimport utils from 'cosmokit'\nimport Schema from 'schemastery'\n"
     const scoped = "const preset = 'cordis'\nimport utils from '@deepseek-ai/cosmokit'\nimport Schema from '@deepseek-ai/schemastery'\n"
     expect(rescopeText(text, file)).toEqual({ text: scoped, lines: 2 })
@@ -171,7 +178,7 @@ describe('product identifiers', () => {
     ['JSDoc import', "/** @import { Context } from 'cordis' */\nfunction apply(ctx) {}", "/** @import { Context } from '@deepseek-ai/cordis' */\nfunction apply(ctx) {}"],
     ['same-line imports', "import 'cordis'; import 'cordis/subpath'", "import '@deepseek-ai/cordis'; import '@deepseek-ai/cordis/subpath'"],
   ])('rewrites %s without changing same-file product data', (_label, source, target) => {
-    const file = 'packages/client/ui-agent-preset/src/client/CreatePluginMenuItem.tsx'
+    const file = 'packages/client/ui-agent-preset/src/client/index.ts'
     const product = "const preset = 'cordis'\nctx.emit('cordis/inspect-query')\nconst fixture = \"import 'cordis'\"\n"
     const text = `${product}${source}\n`
     const scoped = `${product}${target}\n`
@@ -182,7 +189,7 @@ describe('product identifiers', () => {
     ['packages/client/ui-conversation/src/client/input/submission-analytics.ts', 1],
     ['packages/client/ui-conversation/tests/service-orchestration.client.spec.ts', 1],
     ['packages/client/ui-entry-customization/src/client/index.ts', 1],
-    ['packages/client/ui-entry-customization/tests/menu.client.spec.tsx', 1],
+    ['packages/client/ui-entry-customization/tests/menu.client.spec.ts', 1],
     ['packages/client/ui-workspace/tests/workspaces-service.client.spec.ts', 1],
     ['packages/extensions/cordis-host-runner/tests/inspect-registry.spec.ts', 2],
     ['scripts/gen-tool-catalog.ts', 1],
