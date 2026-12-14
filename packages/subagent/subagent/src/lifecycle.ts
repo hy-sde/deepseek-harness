@@ -48,7 +48,15 @@ export function createLifecycleEmitter(
     const dispatchArgs: unknown[] = parent === undefined
       ? [name, info]
       : [carrier(parent), name, info]
-    for (const callback of ctx.events.dispatch('emit', dispatchArgs)) {
+    let callbacks: ReturnType<Context['events']['dispatch']>
+    try {
+      callbacks = ctx.events.dispatch('emit', dispatchArgs)
+    } catch (error: unknown) {
+      // A dispatch hook that throws is aggregated by the event service under a
+      // message naming only the event, losing the failure a caller must see.
+      throw listenerCause(error)
+    }
+    for (const callback of callbacks) {
       try {
         const returned: unknown = callback(info)
         void Promise.resolve(returned).catch((error: unknown) => {
@@ -106,6 +114,20 @@ export function epochStopReason(work: ConsumedWork): SubagentResult['stopReason'
 }
 
 /** Render any listener-thrown value without letting coercion escape containment. */
+/**
+ * Recover the failure a dispatch hook threw.
+ *
+ * The event service wraps throwing listeners in one `AggregateError` whose
+ * message names the event only; a lifecycle publication failure must reach its
+ * caller as the error that was thrown, not as that wrapper.
+ * @param error - the value dispatch threw.
+ * @returns its single cause when wrapped, else the value itself.
+ */
+function listenerCause(error: unknown): unknown {
+  if (error instanceof AggregateError && error.errors.length === 1) return error.errors[0]
+  return error
+}
+
 function renderThrown(value: unknown): string {
   try {
     return value instanceof Error ? `${value.name}: ${value.message}` : String(value)
