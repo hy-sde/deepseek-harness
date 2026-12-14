@@ -17,7 +17,6 @@ import type { BrowserPageRenderer, HttpFetchEscalation, HttpFetchLimits } from '
 const MAX_NODE_TIMER_DELAY_MS = 2_147_483_647
 
 export {
-  BROWSER_ESCALATION_TIMEOUT_MS,
   LOCAL_FETCH_PROVIDER_ID,
   HttpFetchProvider,
 } from './provider.ts'
