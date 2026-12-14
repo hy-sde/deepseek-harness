@@ -200,9 +200,6 @@ importers:
       '@deepseek-ai/dsh-computer-use':
         specifier: workspace:*
         version: link:packages/computer-use/computer-use
-      '@deepseek-ai/dsh-exec-host':
-        specifier: workspace:*
-        version: link:packages/experimental/exec-host
       '@deepseek-ai/dsh-llm':
         specifier: workspace:*
         version: link:packages/llm/llm
@@ -566,9 +563,6 @@ importers:
       '@deepseek-ai/dsh-pwsh-sandbox':
         specifier: workspace:*
         version: link:../../packages/shell/pwsh-sandbox
-      '@deepseek-ai/dsh-read-aloud-bundle':
-        specifier: workspace:*
-        version: link:../../packages/experimental/read-aloud-bundle
       '@deepseek-ai/dsh-schedule':
         specifier: workspace:*
         version: link:../../packages/schedule/schedule
