@@ -200,8 +200,10 @@ export function attachPixelWhale(canvas: HTMLCanvasElement, options: WhaleArtwor
   const themeObserver = new MutationObserver(scheduleResize)
   sizeObserver.observe(canvas)
   visibilityObserver.observe(canvas)
-  themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'style'] })
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ds-theme-source', 'style'] })
+  // The theme presenter writes its active tokens as inline body variables and
+  // root `color-scheme`, so a style mutation covers every palette change.
+  themeObserver.observe(document.body, { attributes: true, attributeFilter: ['style'] })
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
   document.addEventListener('visibilitychange', resume)
   media.addEventListener('change', resume)
   resize()
