@@ -558,6 +558,9 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     surfaceContext?: boolean
   } | undefined
   const surfaceContext = webRuntimeConfig?.surfaceContext !== false
+  // The connection row exists only when a host was named.
+  const trustedHosts = [publicHost, options.remoteAuthority]
+    .filter((host): host is string => host !== undefined)
   // The scaffold's own overrides, above every bundle layer like `--patch` overlays.
   const overlayPatches: PatchOptions[] = [
     // Without HMR the profile applies configuration changes at its next start.
@@ -613,17 +616,9 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // Preserve the composed surface-context choice because a patch replaces
     // the row's complete config.
     { id: 'web-runtime', config: { surfaceContext, openBrowser: false, printUrl: false } },
-    ...publicHost === undefined && options.remoteAuthority === undefined
+    ...trustedHosts.length === 0
       ? []
-      : [{
-        id: 'connection',
-        config: {
-          trustedHosts: [
-            ...publicHost === undefined ? [] : [publicHost],
-            ...options.remoteAuthority === undefined ? [] : [options.remoteAuthority],
-          ],
-        },
-      }],
+      : [{ id: 'connection', config: { trustedHosts } }],
     { id: 'credentials', config: { dshHome: harnessHome } },
     // The shipped directory-picker row is the -auto chooser, which resolves
     // the interaction from the RUNNING host (display, SSH launch, bind). The
