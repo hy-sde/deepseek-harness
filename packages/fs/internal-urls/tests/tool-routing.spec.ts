@@ -14,6 +14,9 @@ import type { FsDeleteOutcome, FsDirEntry, FsEditOutcome, FsEditRequest, FsInfo,
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import * as InternalUrls from '@deepseek-ai/dsh-internal-urls'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import { isAbsolute, join } from 'node:path'
@@ -116,8 +119,13 @@ ${THEIRS_CLOSE}
 
 async function setup(files: Record<string, string>) {
   const ctx = new Context()
+  // SystemPrompt injects sessionProjections and ToolRuntime injects systemPrompt
+  // and a tool registry; without them every call reports no registry.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(FakeFs) // Service class: self-registers as ctx.fs
   provideWorkingDirectoryFixture(ctx, CWD)
   const fs = ctx.fs as FakeFs
@@ -150,8 +158,11 @@ function text(result: { content: { type: string; text?: string }[] }): string {
 describe('read/grep/write scheme routing', () => {
   it('does not route or scan when the registry is absent', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(FakeFs)
     provideWorkingDirectoryFixture(ctx, CWD)
     await ctx.plugin(ToolFs)

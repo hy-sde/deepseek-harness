@@ -18,6 +18,9 @@ import { FileSystem, FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
 import type { FsDeleteOutcome, FsDirEntry, FsEditOutcome, FsEditRequest, FsInfo, FsMoveOutcome, FsPathInfo, FsTarget, FsWriteIntent, FsWriteOutcome } from '@deepseek-ai/dsh-fs'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as InternalUrls from '@deepseek-ai/dsh-internal-urls'
 import * as Memory from '@deepseek-ai/dsh-memory'
@@ -95,8 +98,13 @@ class FakeFs extends FileSystem {
 
 async function setup() {
   const ctx = new Context()
+  // SystemPrompt injects sessionProjections and ToolRuntime injects systemPrompt
+  // and a tool registry; the pipeline otherwise reads an undefined tools service.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(FakeFs)
   provideWorkingDirectoryFixture(ctx, CWD)
   await ctx.plugin(InternalUrls)
