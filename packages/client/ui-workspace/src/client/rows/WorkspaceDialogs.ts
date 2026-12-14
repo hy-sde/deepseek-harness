@@ -88,6 +88,11 @@ const SettleGone = Mount.make('WorkspaceDialogs.SettleGone', {
   return Component.noop
 })))
 
+/** The rename message an Enter key submits, ignoring Enter while an input method composes. */
+function submitRename(key: string, composing: boolean): { readonly _tag: 'ConfirmRename' } | undefined {
+  return key === 'Enter' && !composing ? { _tag: 'ConfirmRename' } : undefined
+}
+
 /**
  * The active Workspace dialog: rename or delete, keyed by the request.
  * @param props - captured request, current Workspace list, existing mutations, and copy.
@@ -147,6 +152,12 @@ export const WorkspaceDialogs = Html.component({
       && workspaces.some(workspace => workspace.workspaceId !== renameTarget.workspaceId && workspace.title === trimmed)
     const renameBlocked = model.renaming || trimmed === ''
       || renameTarget === null || trimmed === renameTarget.storedTitle || duplicate
+    const renameFailure = model.renameError === null
+      ? null
+      : h.div.class(css.renameError).attr('role', 'alert').children(model.renameError)
+    const duplicateError = duplicate
+      ? h.div.class(css.renameError).attr('role', 'alert').children(t('conflict.named', { name: trimmed }))
+      : null
     const deleteTarget = request.action === 'delete' ? request : null
     return h.span.style({ display: 'contents' }).children(
       Modal(h, {
@@ -163,13 +174,9 @@ export const WorkspaceDialogs = Html.component({
               .value(draft)
               .onMount(SelectOnFocus() as never)
               .on('input', ({ value }) => Message.Draft({ value }))
-              .on('keydown', ({ key, composing }) => key === 'Enter' && !composing ? Message.ConfirmRename() : undefined),
-            duplicate
-              ? h.div.class(css.renameError).attr('role', 'alert').children(t('conflict.named', { name: trimmed }))
-              : null,
-            model.renameError !== null
-              ? h.div.class(css.renameError).attr('role', 'alert').children(model.renameError)
-              : null,
+              .on('keydown', ({ key, composing }) => submitRename(key, composing)),
+            duplicateError,
+            renameFailure,
           ),
           footer: h.span.style({ display: 'contents' }).children(
             Button(h, { variant: 'outline' }).prop('disabled', model.renaming)
