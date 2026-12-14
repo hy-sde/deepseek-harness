@@ -1,6 +1,8 @@
 /**
  * The one definition of a well-formed provider API key, shared by every
- * adapter that puts one in an HTTP header.
+ * adapter that puts one in an HTTP header, and the diagnostic wording for a
+ * supplied key that cannot be used. A consumer raises its own failure, because
+ * the LLM error class this package throws must be the one the entry exports.
  * @module @deepseek-ai/dsh-llm/api-key
  */
 
@@ -38,4 +40,28 @@ export function normalizeApiKey(raw: string): ApiKeyCheck {
   if (value.length === 0) return { ok: false, reason: 'empty' }
   if (!LEGAL_API_KEY.test(value)) return { ok: false, reason: 'illegalCharacters' }
   return { ok: true, value }
+}
+
+/**
+ * Word the diagnostic for a supplied key that cannot be used.
+ *
+ * The key never enters the message: `ref` names where to fix it, and echoing
+ * any part of a secret into a log or a UI is the failure this diagnosis avoids.
+ * Wording stays here rather than in each adapter so every provider refuses a
+ * key the same way; the caller raises its own error for the verdict.
+ * @param checked - the refusal returned by {@link normalizeApiKey}.
+ * @param pkg - the refusing package name, prefixed to the diagnostic.
+ * @param ref - the credential reference the value resolved through.
+ * @returns the diagnostic naming where to set a usable key.
+ */
+export function unusableApiKeyMessage(
+  checked: Extract<ApiKeyCheck, { ok: false }>,
+  pkg: string,
+  ref: string,
+): string {
+  return checked.reason === 'empty'
+    ? `${pkg}: the API key resolved from ${ref} is blank; set ${ref} to the raw key`
+      + ' (the web Models page writes it) or export it in the launching environment'
+    : `${pkg}: the API key resolved from ${ref} contains characters no HTTP header can carry;`
+      + ` set ${ref} to the raw key alone (the web Models page writes it)`
 }

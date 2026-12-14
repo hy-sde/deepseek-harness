@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { assertUsableApiKey, INVALID_CREDENTIAL_CODE, normalizeApiKey } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey, unusableApiKeyMessage } from '../src/api-key.ts'
+import { INVALID_CREDENTIAL_CODE } from '../src/error.ts'
 
 describe('normalizeApiKey', () => {
   it('accepts a printable-ASCII key unchanged', () => {
@@ -38,33 +39,16 @@ describe('normalizeApiKey', () => {
   })
 })
 
-describe('assertUsableApiKey', () => {
-  it('returns the trimmed key when it is usable', () => {
-    expect(assertUsableApiKey('  sk-abc  ', 'llm-deepseek', 'DEEPSEEK_API_KEY')).toBe('sk-abc')
+describe('unusableApiKeyMessage', () => {
+  it('names the reference to set for a blank credential', () => {
+    expect(unusableApiKeyMessage({ ok: false, reason: 'empty' }, 'llm-deepseek', 'DEEPSEEK_API_KEY'))
+      .toBe('llm-deepseek: the API key resolved from DEEPSEEK_API_KEY is blank; set DEEPSEEK_API_KEY to the raw key'
+        + ' (the web Models page writes it) or export it in the launching environment')
   })
 
-  it('refuses a blank stored credential, naming the reference', () => {
-    expect(() => assertUsableApiKey('   ', 'llm-deepseek', 'DEEPSEEK_API_KEY'))
-      .toThrow(/llm-deepseek: the API key resolved from DEEPSEEK_API_KEY is blank/)
-  })
-
-  it('refuses an unusable stored credential with the invalid-credential code', () => {
-    try {
-      assertUsableApiKey('sk-\u{1F600}', 'llm-pi-ai', 'ACME_API_KEY')
-      expect.fail('an illegal key must throw')
-    } catch (error) {
-      expect((error as { code: string }).code).toBe(INVALID_CREDENTIAL_CODE)
-      expect((error as Error).message).toContain('llm-pi-ai')
-      expect((error as Error).message).toContain('ACME_API_KEY')
-    }
-  })
-
-  it('never echoes the key it refuses', () => {
-    try {
-      assertUsableApiKey('sk-\u{1F600}supersecret', 'llm-deepseek', 'DEEPSEEK_API_KEY')
-      expect.fail('an illegal key must throw')
-    } catch (error) {
-      expect((error as Error).message).not.toContain('supersecret')
-    }
+  it('names the refusing consumer and the header constraint for illegal characters', () => {
+    expect(unusableApiKeyMessage({ ok: false, reason: 'illegalCharacters' }, 'llm-pi-ai', 'ACME_API_KEY'))
+      .toBe('llm-pi-ai: the API key resolved from ACME_API_KEY contains characters no HTTP header can carry;'
+        + ' set ACME_API_KEY to the raw key alone (the web Models page writes it)')
   })
 })
