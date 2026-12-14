@@ -36,6 +36,8 @@ pnpm install
 
 安装过程还会通过 `scripts/install-lefthook.mjs` 配置 worktree 本地的 Lefthook 钩子。[worktree 本地钩子 Agent Note](../.agents/notes/implemented/process/2026-07-27-worktree-local-lefthook.zh.md) 负责钩子路径的安全约定。
 
+DevTools 前端通过固定版本的 npm 源码包和 Vite 在本地编译。依赖安装完成后，构建不需要网络连接或安装浏览器。workspace 与发布包的安装过程都不运行 DevTools 资源下载 hook；发布的 Inspector 包包含已构建的前端。
+
 如果依赖是从缓存恢复或 `postinstall` 被跳过而导致钩子缺失，请手动安装：
 
 ```sh
@@ -63,19 +65,26 @@ pnpm run typecheck
 | 文件 | 角色 | 是否构成 program？ |
 |---|---|---|
 | `tsconfig.json` | solution 根：`extends` base、`files: []`、引用两个 aggregate。它是 tsserver 发现入口，也是显式执行整张 Project Reference 图时的入口；经继承的 `paths` 充当 tsx 运行 `scripts/` 时的解析配置。 | 否 |
-| `tsconfig.host.json` | Host aggregate：Host 包、示例、测试、脚本，以及 `api/remotes` 的 Host 特例 project。 | 是 |
+| `tsconfig.host.json` | Host aggregate：Host 包、示例、测试、脚本和 website，以及 `api/remotes` 的 Host 特例 project。 | 是 |
 | `tsconfig.client.json` | Client aggregate：`packages/client/*` 包及其测试、`apps/web`，以及 `api/remotes` 的 Client 特例 project。 | 是 |
 | `tsconfig.base.json` | 共享 compilerOptions 与源码 `paths` 映射。同时是各 vitest 配置让 vite-tsconfig-paths 指向的解析门面：它没有 `include`，因此其 `paths` 适用于任何 importer。 | 否 |
 | `tsconfig.base.client.json` | 浏览器编译设置（`jsx`、DOM lib、`types: []`），由 Client aggregate 和每个 `packages/client/*` 包 extends。 | 否 |
-| `tsconfig.host.check.json` | 生成的 Host 检查配置：extends 源码 aggregate、复制其 project references，并把 Client 自有包指向其 `lib/types` 声明。由 `pnpm run gen-aggregate-paths` 维护；`tsconfig.host.json` 保留源码别名供 Typert 使用。 | 否 |
 
-包编译默认使用 tsrs（TypeScript 7.1 的 Rust 移植）；`DSH_TSC=stock` 选择固定的 TypeScript 6 包及其 8 GiB Node 老生代堆上限。这是单个编译进程的上限；并发构建步骤还需要额外内存。`pnpm run build:official --serial` 阻止构建步骤重叠，即使设置了 `DSH_GATE_CONCURRENCY` 也不例外；DSH 发布 workflow 使用此选项。这些 program 可以用三种可互换的 TypeScript 编译器编译和做类型检查：`typescript6` 是 `typescript` 依赖里的 JavaScript 编译器；`typescript7` 是官方的原生编译器，冷跑 `typecheck` 或 `build` 时比 `typescript6` 快四到五倍；`tsrs` 即 [tsrs](https://github.com/oxc-project/tsrs)，是 TypeScript 7 的 Rust 移植，速度更快，内存约为 `typescript6` 的一半。会编译的命令按下面三条规则判断，最先满足的那条决定所用的编译器：
+这些 program 可以用三种可互换的 TypeScript 编译器编译和做类型检查：`typescript6` 是 `typescript` 依赖里的 JavaScript 编译器；`typescript7` 是官方的原生编译器，冷跑 `typecheck` 或 `build` 时比 `typescript6` 快四到五倍；`tsrs` 即 [tsrs](https://github.com/oxc-project/tsrs)，是 TypeScript 7 的 Rust 移植，速度更快，内存约为 `typescript6` 的一半。会编译的命令按下面三条规则判断，最先满足的那条决定所用的编译器：
 
 1. `DSH_TYPESCRIPT_COMPILER` 指定编译器，在任何机器上都有效。取值不是这三个名字时，命令在任何步骤开始之前就报错。
 2. `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER=1` 是实验开关：CI 机器（`CI=true`）用 `typescript7`，其他机器用 `tsrs`。未设置或为空表示关闭；其他取值同样在任何步骤开始之前报错，第一个变量已经指定编译器时也不例外。
 3. 两个变量都没有设置时，每台机器都用 `typescript6` 编译。
 
-这项选择对每条会编译的命令生效，包括 `typecheck`、`build`、`dev:web`、pre-push 钩子和包脚本。有两个门禁始终用 `typescript6` 编译：`verify-node-next-types` 和 `pnpm run check:windows-wine`。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER` 就是实验开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。启动编译器只能经过编译器入口 [`scripts/typescript-compiler.ts`](../scripts/typescript-compiler.ts)。命令文本写 `tsc-compat`，参数与 `tsc` 相同：包脚本里写 `tsc-compat -b tsconfig.client.json`，终端、工作流、钩子和 shell 脚本里写 `pnpm exec tsc-compat -b tsconfig.client.json`；仓库脚本则导入这个模块。`pnpm run hygiene` 的 `verify-typescript-compiler` 检查项会拒绝其他启动方式，因为裸的 `tsc` 用哪个 TypeScript 大版本编译，取决于执行它的是哪个包的脚本。`pnpm run typecheck:cross-check` 用另一个 TypeScript 大版本的官方编译器再做一次类型检查：用 `typescript6` 构建时是 `typescript7`，用 `typescript7` 或 `tsrs` 构建时是 `typescript6`。PR（Pull Request）把它作为必需的 job `node 24 / typecheck (other TypeScript major)` 运行，所以只有那个大版本才报的错误也会让 PR 失败。`pnpm run verify-compiler-parity <compiler> <compiler>` 逐项比较三者中的任意两个：步骤结果、诊断、产物文件名和产物文件字节。其中一个是 `typescript6` 时要加 `--outputs names`，因为它写出的文本按设计就与另外两个不同。这条命令会删除构建产物，要单独运行。`typescript7` 与 `tsrs` 的版本要在同一个改动里一起升级，升级后运行 `verify-compiler-parity typescript7 tsrs`。`typescript6` 的每一次编译都带 8 GiB 的 Node 老生代堆上限；这是单个编译进程的上限，并发的构建步骤还需要更多内存。冷跑 `typecheck` 或 `build` 时，进程树的内存峰值用 `typescript6` 约为 8 到 12 GiB，用 `typescript7` 约为 13 GiB，用 `tsrs` 为 4.5 到 7 GiB。`DSH_GATE_CONCURRENCY=1` 让步骤逐个运行，可以把 `typescript7` 跑 `typecheck` 的峰值降到约 9 GiB；`pnpm run build:official --serial` 即使设置了 `DSH_GATE_CONCURRENCY` 也不让构建步骤重叠，DSH 发布工作流使用这个选项。
+这项选择对每条会编译的命令生效，包括 `typecheck`、`build`、`dev:web`、pre-push 钩子和包脚本。有两个门禁始终用 `typescript6` 编译：`verify-node-next-types` 和 `pnpm run check:windows-wine`。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER` 就是实验开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。
+
+启动编译器只能经过编译器入口 [`scripts/typescript-compiler.ts`](../scripts/typescript-compiler.ts)。命令文本写 `tsc-compat`，参数与 `tsc` 相同：包脚本里写 `tsc-compat -b tsconfig.client.json`，终端、工作流、钩子和 shell 脚本里写 `pnpm exec tsc-compat -b tsconfig.client.json`；仓库脚本则导入这个模块。`pnpm run hygiene` 的 `verify-typescript-compiler` 检查项会拒绝其他启动方式，因为裸的 `tsc` 用哪个 TypeScript 大版本编译，取决于执行它的是哪个包的脚本。
+
+`pnpm run typecheck:cross-check` 用另一个 TypeScript 大版本的官方编译器再做一次类型检查：用 `typescript6` 构建时是 `typescript7`，用 `typescript7` 或 `tsrs` 构建时是 `typescript6`。PR（Pull Request）把它作为必需的 job `node 24 / typecheck (other TypeScript major)` 运行，所以只有那个大版本才报的错误也会让 PR 失败。
+
+`pnpm run verify-compiler-parity <compiler> <compiler>` 逐项比较三者中的任意两个：步骤结果、诊断、产物文件名和产物文件字节。其中一个是 `typescript6` 时要加 `--outputs names`，因为它写出的文本按设计就与另外两个不同。这条命令会删除构建产物，要单独运行。`typescript7` 与 `tsrs` 的版本要在同一个改动里一起升级，升级后运行 `verify-compiler-parity typescript7 tsrs`。
+
+`typescript6` 的每一次编译都带 8 GiB 的 Node 老生代堆上限；这是单个编译进程的上限，并发的构建步骤还需要更多内存。冷跑 `typecheck` 或 `build` 时，进程树的内存峰值用 `typescript6` 约为 8 到 12 GiB，用 `typescript7` 约为 13 GiB，用 `tsrs` 为 4.5 到 7 GiB。`DSH_GATE_CONCURRENCY=1` 让步骤逐个运行，可以把 `typescript7` 跑 `typecheck` 的峰值降到约 9 GiB；`pnpm run build:official --serial` 即使设置了 `DSH_GATE_CONCURRENCY` 也不让构建步骤重叠，DSH 发布工作流使用这个选项。
 
 Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下以不同服务对 cordis `Context` 接口做声明合并；单一 program 同时看到两份合并会报冲突。这种冲突只存在于 `ts.Program` 内部——模块解析永远不会触发它——所以 solution 可以同时引用两个 aggregate，一个 paths 门面也可以横跨两侧。由此推出三条纪律：
 
@@ -83,42 +92,45 @@ Host 与 Client 保持两个 aggregate program，是因为两侧在相同键下�
 - 构造全仓 `ts.Program` 的脚本显式以 `tsconfig.host.json` 或 `tsconfig.client.json` 为种子——根 solution 永不作为种子，因为把两个 aggregate 展平进一个 program 会撞上 `Context` 合并冲突。
 - 新包只登记进一个 aggregate；只有上述拆分包同时携带两个 leaf 配置，共享 leaf 因两侧需要对同一份源码做类型检查而登记进两个 aggregate。包同时具有 Node loader 入口和 browser 入口并不构成拆分理由；普通 Client 插件的两份运行时产物都在 Client 构建阶段生成。
 
-拆分 Host/Client tsconfig 的包有六个：`api/remotes`、`api/gateway`、`api/session-controller`、`api/workspace-controller`、`client/connection`、与 `session-query/session-log-export`。`api/remotes` 的 Host 入口进入 Host Typert 图，而 Client 入口导入生成的 `/remote` 声明；`session-log-export` 则让 Node archive 生产代码不进入浏览器 controller；每个拆分包根 `tsconfig.json` 因此只作为 solution，两个 aggregate 和直接消费方分别引用 `tsconfig.host.json` 或 `tsconfig.client.json`。workspace `constraints` 门禁遍历可达的 Project Reference 图，并按各引用 project 自身的 compiler face 检查：只有单一配置的目标可由任一 face 引用，拆分配置的目标则必须引用匹配的 leaf，不得引用 solution 根或另一侧 leaf；该门禁按「两个 leaf 配置同时存在」自动发现拆分包，所以新拆分的包会自动纳入管辖。[`api-remotes` README](../packages/api/remotes/README.zh.md) 与 [`session-log-export` README](../packages/session-query/session-log-export/README.zh.md)分别说明其拆分。
+拆分 Host/Client tsconfig 的包有七个：`api/remotes`、`api/gateway`、`api/session-controller`、`api/workspace-controller`、`client/connection`、`session-query/session-log-export` 与 `experimental/liveshare-protocol`。`api/remotes` 的 Host 入口进入 Host Typert 图，而 Client 入口导入生成的 `/remote` 声明；`session-log-export` 则让 Node archive 生产代码不进入浏览器 controller；`liveshare-protocol` 把 Node 线路编解码放在 Host leaf、浏览器查看页载体放在 Client leaf。每个拆分包根 `tsconfig.json` 因此只作为 solution，两个 aggregate 和直接消费方分别引用 `tsconfig.host.json` 或 `tsconfig.client.json`。workspace `constraints` 门禁遍历可达的 Project Reference 图，并按各引用 project 自身的 compiler face 检查：只有单一配置的目标可由任一 face 引用，拆分配置的目标则必须引用匹配的 leaf，不得引用 solution 根或另一侧 leaf；该门禁按「两个 leaf 配置同时存在」自动发现拆分包，所以新拆分的包会自动纳入管辖。[`api-remotes` README](../packages/api/remotes/README.zh.md) 与 [`session-log-export` README](../packages/session-query/session-log-export/README.zh.md)分别说明其拆分。
 
-`pnpm run build:artifacts` 产出全部产物，只检查并编译各 compiler face 的包 reference。Client 编译等待 Host 的 bundle 完成：拆分 compiler face 会重写该 bundle 步骤读取的共享 `lib/types` 文件。Client bundle 在 Client 编译后执行。Host aggregate 消费 Client 声明，因此两个 aggregate 检查都等待两侧包编译完成。产物步骤顺序为：
+`pnpm run build:artifacts` 产出全部产物，只检查并编译各 compiler face 的包 reference。Client 编译等待 Host 和 Desktop 的 bundle 完成：拆分 compiler face 会重写这些 bundle 步骤读取的共享 `lib/types` 文件。Client bundle 在 Client 编译后执行。产物步骤顺序为：
 
 ```sh
 pnpm run build:native-system
 pnpm exec tsx scripts/generate-typert.ts
 tsc -b <tsconfig.host.json references>
 tsdown --env.DSH_BUILD_FACE host
+pnpm --filter @deepseek-ai/dsh-desktop run bundle
 tsc -b <tsconfig.client.json references>
 tsdown --env.DSH_BUILD_FACE client
 pnpm run build:web
 ```
 
-`pnpm run build:check` 只并发运行 `tsc -p tsconfig.host.json` 与 `tsc -p tsconfig.client.json`。project mode 依据磁盘上已有的包声明检查各 aggregate 的仓库级测试和脚本 program，从不编译 reference，因此 `build:check` 既不检测也不重建缺失或过期的 `build:artifacts` 产物；产物缺失时表现为编译器错误。`pnpm run build` 把两组步骤作为一张[调度](../scripts/run-gates.ts)依赖图运行：每个 aggregate 检查在两侧包编译完成后立即开始，与其余产物步骤重叠执行。三个命令中，`DSH_GATE_CONCURRENCY` 限制并发步骤数（`1` 按依赖顺序执行），`DSH_GATE_FAIL_FAST=1` 在第一个失败时停止其余步骤；否则失败只跳过其依赖方，因此会报告所有相互独立的错误。失败步骤打印自身输出，任一失败都以非零状态退出且不写 client build record。 Host TypeScript 编译进程的 V8 old-space 上限为 8 GiB，用于包依赖图和无缓存的 aggregate 检查。
+在 macOS 和 Windows 上，产物还包括自动电脑操作的 animator：机器上装有 Swift 工具链或 .NET SDK 时，`pnpm --dir packages/experimental/cua-animations run build:native` 与上述步骤并行运行，它失败则 build 失败。机器上没有该工具链时，build 打印一条警告并跳过 animator。
+
+`pnpm run build:check` 只并发运行 `tsc -p tsconfig.host.json` 与 `tsc -p tsconfig.client.json`。project mode 依据磁盘上已有的包声明检查各 aggregate 的仓库级测试和脚本 program，从不编译 reference，因此 `build:check` 既不检测也不重建缺失或过期的 `build:artifacts` 产物；产物缺失时表现为编译器错误。`pnpm run build` 把两组步骤作为一张[调度](../scripts/run-gates.ts)依赖图运行：每个 aggregate 检查在本 face 的包编译完成后立即开始，与其余产物步骤重叠执行。三个命令中，`DSH_GATE_CONCURRENCY` 限制并发步骤数（`1` 按依赖顺序执行），`DSH_GATE_FAIL_FAST=1` 在第一个失败时停止其余步骤；否则失败只跳过其依赖方，因此会报告所有相互独立的错误。失败步骤打印自身输出，任一失败都以非零状态退出且不写 client build record。
 
 按改动需要选择命令：
 
 | 场景 | 命令 |
 |---|---|
-| 迭代包源码并需要可运行的产物 | `pnpm run build:artifacts`；`dev:web` 启动前会先执行它 |
-| 检查测试、脚本或 benchmark 代码的类型 | 在最近一次 `build:artifacts` 之后运行 `pnpm run build:check`；包源码有改动时先重新运行 `build:artifacts` |
+| 迭代包源码并需要可运行的产物 | `pnpm run build:artifacts`；`dev:web` 与 `dev:desktop` 启动前会先执行它 |
+| 检查测试、脚本、benchmarks 或 website 代码的类型 | 在最近一次 `build:artifacts` 之后运行 `pnpm run build:check`；包源码有改动时先重新运行 `build:artifacts` |
 | 声明 TypeScript 工作完成之前 | 在最近一次 `build:artifacts` 之后运行 `pnpm run build:check`，或运行 `pnpm run build` |
 | 完整验证（与 CI 必需的构建 lane 相同） | `pnpm run build` |
-| 只做类型检查、不需要 Web 产物 | `pnpm run typecheck` |
+| 只做类型检查、不需要 Web 与 Desktop 产物 | `pnpm run typecheck` |
 | lint 或文档代码块检查 | `pnpm run lint` 或 `pnpm run doc-typecheck`；它们各自先准备 `host-contracts` |
 
 PR 产物 builder 运行 `build:artifacts`；必需的 Linux 与 Windows 普通构建以及公开 `typecheck` 还检查仓库级测试和脚本 program。CI benchmark 准备阶段还对其临时 library 输出使用 `--noCheck`，由这些必需构建负责诊断；其他产物 builder 保留包检查（[理由](../.agents/notes/implemented/process/2026-10-05-pr-artifact-typechecks.zh.md)）。
 
-两次 tsdown 都匹配 `vendor/*`、`packages/*/*` 与 `apps/cli`；两者都不扫描构建产物来发现 Client 包，也不维护 Host/Client 包过滤表。包内 tsdown 配置根据 `DSH_BUILD_FACE` 决定当前阶段的入口：普通 Client 插件在 Client 阶段同时生成 Node loader 与 browser bundle；`api-remotes` 通过 `hostPhase: true` 提前生成 Host 入口，再在 Client 阶段只生成 browser bundle。tsdown 只消费 `lib/types` 中由前置 tsc 发射的 JavaScript。tsdown 并发构建匹配到的 workspace 成员。两次 tsdown 都匹配 `vendor/*`、`vendor/im/*`、`packages/*/*` 与 `apps/cli`，Host 阶段另外匹配 `apps/desktop-host`；两者都不扫描构建产物来发现 Client 包，也不维护 Host/Client 包过滤表。包内 tsdown 配置根据 `DSH_BUILD_FACE` 决定当前阶段的入口：普通 Client 插件在 Client 阶段同时生成 Node loader 与 browser bundle；`api-remotes` 通过 `hostPhase: true` 提前生成 Host 入口，再在 Client 阶段只生成 browser bundle。tsdown 只消费 `lib/types` 中由前置 tsc 发射的 JavaScript。tsdown 并发构建匹配到的 workspace 成员；`apps/desktop` 的主进程 bundle 需要从工作区 devDependencies 的 `lib/` 产物内联这些包，因此在 Host 阶段之后单独一步打 bundle（Desktop README）。
+两次 tsdown 都匹配 `vendor/*`、`vendor/im/*`、`packages/*/*` 与 `apps/cli`，Host 阶段另外匹配 `apps/desktop-host`；两者都不扫描构建产物来发现 Client 包，也不维护 Host/Client 包过滤表。包内 tsdown 配置根据 `DSH_BUILD_FACE` 决定当前阶段的入口：普通 Client 插件在 Client 阶段同时生成 Node loader 与 browser bundle；`api-remotes` 通过 `hostPhase: true` 提前生成 Host 入口，再在 Client 阶段只生成 browser bundle。tsdown 只消费 `lib/types` 中由前置 tsc 发射的 JavaScript。tsdown 并发构建匹配到的 workspace 成员；`apps/desktop` 的主进程 bundle 需要从工作区 devDependencies 的 `lib/` 产物内联这些包，因此在 Host 阶段之后单独一步打 bundle（Desktop README）。
 
-Typert 通过 `tsconfig.host.json` 分析 Host 类型，在包编译之前生成 Host 反射和 Host-for-Client Remote 声明。仅源码的 [`generate-typert.ts`](../scripts/generate-typert.ts) 阶段拒绝依赖构建产物的工作区导入，包括经由依赖回到生成声明的元数据依赖。Host tsdown 转换源码装饰器，但不重复生成元数据；Client tsdown 同样使用已有元数据。`pnpm run typecheck` 生成元数据，按 reference 顺序编译 Host 与 Client 包，并在两侧包编译完成后以 `tsc -b` 检查各 aggregate。该命令跳过 native addon、bundle、Web 和 client build record。`lint`、`lint:fix` 与 `doc-typecheck` 通过 `compile-referenced-projects.ts host-contracts` 准备元数据与 Host 包声明；生成失败时不启动依赖它的编译。这些仅生成声明的命令不更新运行时 bundle；启动或测试构建产物之前应运行 `build:artifacts`。 文档围栏用 `ts` 表示 Host API，用 `ts client` 表示 Client API；检查器使用各自的聚合选项与包引用分别编译两侧。
+Typert 通过 `tsconfig.host.json` 分析 Host 类型，在包编译之前生成 Host 反射和 Host-for-Client Remote 声明。仅源码的 [`generate-typert.ts`](../scripts/generate-typert.ts) 阶段拒绝依赖构建产物的工作区导入，包括经由依赖回到生成声明的元数据依赖。Host tsdown 转换源码装饰器，但不重复生成元数据；Client tsdown 同样使用已有元数据。`pnpm run typecheck` 生成元数据，按 reference 顺序编译 Host 与 Client 包，并在每个 aggregate 的包编译完成后以 `tsc -b` 检查它。该命令跳过 native addon、bundle、Web 和 client build record。`lint`、`lint:fix` 与 `doc-typecheck` 通过 `compile-referenced-projects.ts host-contracts` 准备元数据与 Host 包声明；生成失败时不启动依赖它的编译。这些仅生成声明的命令不更新运行时 bundle；启动或测试构建产物之前应运行 `build:artifacts`。 文档围栏用 `ts` 表示 Host API，用 `ts client` 表示 Client API；检查器使用各自的聚合选项与包引用分别编译两侧。
 
 `pnpm run build` 与 `build:artifacts` 会内联根包版本、七位源码 commit，并在 Git 报告本地变化时内联 dirty 标记；调用方提供的其他 `DSH_CLIENT_*` 值也会被继承。`pnpm run build:official` 是与 CI 和 release 产物构建等价的跨平台本地命令，并省略本地 dirty 标记。每次 `build` 或 `build:artifacts` 成功后都会写入一份被 gitignore 的记录，把精确公开值与 Vite 输出及动态 client bundle 绑定；release 打包和 built Web 测试会拒绝缺少记录或被后续局部构建改动的产物。`pnpm run dev:web` 会先执行 `build:artifacts`（`--skip-build` 则复用现有产物树），再读取一次当前版本和 Git 状态，并在本次会话的所有 watcher stage 之间共享该环境；它不会校验完整构建记录，因为 watcher stage 会重写记录覆盖的产物。
 
-`pnpm run build --profile local` 显式选择本地客户端品牌，保留仓库版本、commit 与 dirty 元数据，并丢弃继承的客户端标题及其他公开覆盖值。`build:official` 保留其精确的官方值。
+`pnpm run build --profile local` 显式选择本地客户端品牌，保留仓库版本、commit 与 dirty 元数据，并丢弃继承的客户端标题及其他公开覆盖值。`build:official` 保留其精确的官方值。Desktop 打包 按签名模式选择 profile。
 
 静态分析和测试通过 base 的 `paths` 映射把工作区 import 解析到 `src`，且必须在干净树上通过；消费构建产物 `lib/` 的门禁显式声明该依赖。生成的 Host-for-Client Remote 声明是有意设置的例外：公共 `typecheck`、`lint` 和 `doc-typecheck` 命令会先生成这些声明，而内部 `*:contracts-ready` 脚本假定调用它的公共命令或调度器门禁已经依赖 Typert 约定生成阶段或完整构建。门禁准备约定见 [Typert Remote Agent Note](../.agents/notes/implemented/architecture/2026-08-02-typert-remote-method-calls.zh.md)。
 
@@ -168,7 +180,7 @@ pi-ai 检查会在内存中重新生成预期元数据。数据过期时，检�
 
 ### CI 门禁
 
-唯一的 keyless [CI 工作流](../.github/workflows/ci.yml) 先安装，再运行 build、lint、单元测试、文档与组合检查；它不需要任何凭证，也不覆盖 provider、发布或定时调度类 lane。工作流调用的门禁清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 为准。
+keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。覆盖率分区复用按平台和运行器池隔离的文件耗时，在配置的 worker 上限内均衡工作量。原生 Windows lane 运行在独立的 CI Windows 工作流中，Python 检查运行在独立的 CI Python 工作流中，两者都可单独重新运行。必需 benchmark 在标准 GitHub 托管 Linux 上独立运行；benchmark 运行器说明拥有路由及 job 超时。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
 
 在分支保护中，将 `windows checks passed` 设为拉取请求的必需检查。两个 `windows-coverage` 分片都必须成功，且 `windows-coverage-report` 必须确认每个文件的覆盖率都已达标。分片和报表均无需单独设置分支保护规则。Windows 观察性步骤失败不会阻止合并。
 
@@ -200,14 +212,16 @@ pnpm run demo:ptc -- "summarize this workspace"
 
 ### 应用命令
 
-Web 使用同一对命令。`start:web` 启动上一次 `pnpm run build` 或 `build:artifacts` 的产物；`dev:web` 先执行 `build:artifacts` 再启动。Web 还会在源码修改时持续重建 client bundle，因为它的 Host 从源码运行，而浏览器加载的是构建产物：
+Web 与 Desktop 共用同一对命令。`start:*` 启动上一次 `pnpm run build` 或 `build:artifacts` 的产物；`dev:*` 先执行 `build:artifacts` 再启动。Web 还会在源码修改时持续重建 client bundle，因为它的 Host 从源码运行，而浏览器加载的是构建产物：
 
 ```sh
 pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm dsh web)
 pnpm run dev:web         # build, serve, and rebuild Web client bundles on source edits
+pnpm run start:desktop   # launch built Desktop artifacts
+pnpm run dev:desktop     # build, then launch Desktop
 ```
 
-Web 命令后面的参数会传给 `dsh web`，例如 `pnpm run dev:web --no-open --port 3081`；`dev:web` 还接受 `--skip-build` 复用现有产物树，以及 `--no-serve` 只运行重建 watcher、配合别处启动的服务器。两个 Web 命令使用正常的 Harness home。根目录 `Makefile` 以 `make web`、`make dev-web` 和 `make build` 命名同一套命令；`ARGS='--no-open'` 用于转发参数。Web 命令后面的参数会传给 `dsh web`，例如 `pnpm run dev:web --no-open --port 3081`；`dev:web` 还接受 `--skip-build` 复用现有产物树，以及 `--no-serve` 只运行重建 watcher、配合别处启动的服务器。`dev:web` 这条脚本自带 `--poll[=ms]`，它把 tsdown 与 vite 的 watcher 切换为轮询，编译器的 watcher 只有用 `typescript6` 时才轮询：在不投递文件事件的挂载上，原生编译器只会输出一次 `lib/types`，所以在那里请用默认的 `typescript6` 编译。如果 `typescript7` 在 watch 模式下把未跟踪的 `.js`、`.d.ts` 或 map 文件留在某个包的 `src` 目录里，直接删除即可。要测试 Client 包隔离，每个 Loader 条目传一次 `--isolate <entry-id>[:mode]`。只写条目 id 时使用 `script`；`--isolate=ui-schedule:style` 仅限制样式作用域，`scriptandstyle` 同时启用脚本和样式隔离。临时 overlay 作为最后一个 `--patch` 传入；找不到条目时会记录 `patch: entry "<id>" not found`，不应用该补丁。Web 与 Desktop 命令都使用正常的 Harness home；the desktop app 说明 Desktop 何时继续使用本地开发 home。根目录 `Makefile` 以 `make web`、`make dev-web`、`make desktop`、`make dev-desktop` 和 `make build` 命名同一套命令；`ARGS='--no-open'` 用于转发参数。
+Web 命令后面的参数会传给 `dsh web`，例如 `pnpm run dev:web --no-open --port 3081`；`dev:web` 还接受 `--skip-build` 复用现有产物树，以及 `--no-serve` 只运行重建 watcher、配合别处启动的服务器。`dev:web` 这条脚本自带 `--poll[=ms]`，它把 tsdown 与 vite 的 watcher 切换为轮询，编译器的 watcher 只有用 `typescript6` 时才轮询：在不投递文件事件的挂载上，原生编译器只会输出一次 `lib/types`，所以在那里请用默认的 `typescript6` 编译。如果 `typescript7` 在 watch 模式下把未跟踪的 `.js`、`.d.ts` 或 map 文件留在某个包的 `src` 目录里，直接删除即可。要测试 Client 包隔离，每个 Loader 条目传一次 `--isolate <entry-id>[:mode]`。只写条目 id 时使用 `script`；`--isolate=ui-schedule:style` 仅限制样式作用域，`scriptandstyle` 同时启用脚本和样式隔离。临时 overlay 作为最后一个 `--patch` 传入；找不到条目时会记录 `patch: entry "<id>" not found`，不应用该补丁。Web 与 Desktop 命令都使用正常的 Harness home；Desktop README 说明 Desktop 何时继续使用本地开发 home。根目录 `Makefile` 以 `make web`、`make dev-web`、`make desktop`、`make dev-desktop` 和 `make build` 命名同一套命令；`ARGS='--no-open'` 用于转发参数。
 
 `pnpm dsh`、`start:web` 和 `dev:web` 以 `--heapsnapshot-near-heap-limit=1` 和 `--report-on-fatalerror` 启动源码启动器。进程耗尽 V8 堆时，会在堆接近上限时写入一个 `Heap.*.heapsnapshot`，并在中止时写入一份 `report.*.json` 诊断报告；两者都位于仓库根目录，并已被 Git 忽略。为数 GB 的堆写入快照会阻塞进程数十秒，需要堆之外的空闲内存，占用的磁盘空间与堆大小相当；可在 Chrome DevTools 的 Memory 面板中打开。两个文件都包含进程内存，其中有 `DEEPSEEK_API_KEY` 等凭据和会话内容，因此只应保存在可信机器上，不要附加到 Issue 或聊天中。
 

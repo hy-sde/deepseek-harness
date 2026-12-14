@@ -14,7 +14,7 @@ import { TOOL_ABORTED_BEFORE_DISPATCH, projectToolSchema } from '@deepseek-ai/ds
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { createDetachedSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createSyntheticSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -514,7 +514,7 @@ describe('dsh-tool-subagent', () => {
       maxDepth: 'provider-managed',
     })
     expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, false)).some(s => s.name === 'subagent')).toBe(true)
-    const session = createDetachedSession(brandString<SessionId>('tool-subagent-disposal'))
+    const session = createSyntheticSession(brandString<SessionId>('tool-subagent-disposal'))
     const initial = await ctx.systemPrompt.assemble({ session })
     expect(initial.sections.some(s => s.name === 'tool:subagent')).toBe(true)
     for (const message of admittedMessages(initial)) {

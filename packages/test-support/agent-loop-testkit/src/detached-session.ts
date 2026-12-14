@@ -6,7 +6,9 @@
 import { buildSessionHeader, checkSessionLog } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { Context } from '@deepseek-ai/cordis'
 import { Session as DetachedSession } from '@deepseek-ai/dsh-session-store'
+import { MemorySessionDataService } from './session-data.ts'
 import { SessionLogOffset } from '@deepseek-ai/dsh-session/types'
 
 /**
@@ -18,7 +20,7 @@ import { SessionLogOffset } from '@deepseek-ai/dsh-session/types'
  * @returns a detached Session whose appends stay in memory.
  * @throws when the header, envelopes, sequence, or surface log fails validation.
  */
-export function createDetachedSession(
+export function createSyntheticSession(
   id: SessionId,
   seed: readonly SessionEvent[] = [],
   header: SessionHeader = buildSessionHeader(id),
@@ -27,5 +29,7 @@ export function createDetachedSession(
     throw new Error(`session header id "${header.id}" does not match session id "${id}"`)
   }
   const log = checkSessionLog(id, header, seed, SessionLogOffset(0), 'snapshot')
-  return DetachedSession.fromData(new ArraySessionData(log), { mode: 'create' })
+  // The in-memory data binds a service for its state map, as every array data does.
+  const service = new MemorySessionDataService(new Context())
+  return DetachedSession.fromData(new ArraySessionData(log, service), { mode: 'create' })
 }

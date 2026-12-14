@@ -82,6 +82,9 @@ export const openAIResponsesApi = notImplementedFail(MODULE, 'openAIResponsesApi
 /** Added by pi-ai 1.8.0 beside the other provider APIs. */
 export const googleGenerativeAIApi = notImplementedFail(MODULE, 'googleGenerativeAIApi')
 
+/** Request image token estimator (unavailable). */
+export const estimateTextAndImageContentTokens = notImplementedFail(MODULE, 'estimateTextAndImageContentTokens')
+
 /** CommonJS interop marker: the worker loader hands `default` to default imports. */
 export const __esModule = true
 
@@ -89,5 +92,5 @@ export const __esModule = true
 export default {
   createProvider, createModels, getSupportedThinkingLevels, isContextOverflow, builtinModels, builtinProviders,
   getBuiltinModels, getAllBuiltinModels, anthropicMessagesApi, openAICompletionsApi, openAIResponsesApi,
-  googleGenerativeAIApi,
+  googleGenerativeAIApi, estimateTextAndImageContentTokens,
 }

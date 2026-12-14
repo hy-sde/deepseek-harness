@@ -1158,7 +1158,7 @@ describe('a switch survives the session', () => {
 
       // The header keeps the creation fact; the log carries what it runs.
       expect(handle.agent.session.header.agentPreset).toBe('standard')
-      expect(ctx.sessionProjections.checkpoint(handle.agent.session).agentPreset?.val).toBe('minimal')
+      expect((ctx.sessionData.getStates(handle.agent.session.readonlyView()).states as Record<string, unknown>).agentPreset).toBe('minimal')
     } finally {
       await handle.dispose()
     }

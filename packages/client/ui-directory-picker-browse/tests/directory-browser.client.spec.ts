@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, within } from '@testing-library/dom'
+import { fireEvent, waitFor, within } from '@testing-library/dom'
 import type { DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ComponentMount } from '@deepseek-ai/dsh-client-test-runtime'
@@ -682,9 +682,11 @@ describe('DirectoryBrowser', () => {
     expect(columns()).toHaveLength(2)
     expect(rowButton(within(columns()[0]!).getByRole('listitem')).getAttribute('aria-current')).toBe('true')
     expect(within(columns()[1]!).getByText('harness')).toBeTruthy()
-    // The submitted navigation unmounted the focused input; focus parks on
-    // the crumb edit zone that replaced it.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'browser.editPath' }))
+    // The submitted navigation unmounted the focused input; focus parks on the
+    // crumb edit zone that replaced it, on the frame after the commit on a loaded runner.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'browser.editPath' }))
+    })
     fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     await flush()
     const again = screen.getByLabelText<HTMLInputElement>('browser.editPath')

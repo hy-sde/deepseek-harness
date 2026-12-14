@@ -50,9 +50,6 @@
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-session-persistence": {
       "optional": true
-    },
-    "@deepseek-ai/dsh-session-projection-cache": {
-      "optional": true
     }
   },
   "devDependencies": {
@@ -73,6 +70,7 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-session-format-catalog": "workspace:*",
-    "@deepseek-ai/zod": "workspace:~"
+    "@deepseek-ai/zod": "workspace:~",
+    "zod": "4.6.6"
   }
 }

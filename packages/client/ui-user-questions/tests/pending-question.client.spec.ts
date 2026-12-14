@@ -34,7 +34,17 @@ describe('createWaterfallRequest', () => {
     const onSettle = vi.fn()
     const request = createWaterfallRequest(undefined, controller.signal, onSettle)
     await expect(request.result).rejects.toMatchObject({ name: 'UserQuestionError', code: 'ASK_ABORTED' })
-    expect(onSettle).toHaveBeenCalledOnce()
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith(request.channel)
+  })
+
+  it('reports a late abort without overriding a settled rejection', async () => {
+    const controller = new AbortController()
+    const onSettle = vi.fn()
+    const request = createWaterfallRequest(undefined, controller.signal, onSettle)
+    request.channel.reject('ASK_CANCELLED')
+    controller.abort()
+    await expect(request.result).rejects.toMatchObject({ code: 'ASK_CANCELLED' })
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith(request.channel)
   })
 })
 

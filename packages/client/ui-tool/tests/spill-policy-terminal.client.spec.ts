@@ -11,7 +11,7 @@ import type { PtcRunRequest, PtcRunSpec, PtcRunResult } from '@deepseek-ai/dsh-p
 import { estimateContent } from '@deepseek-ai/dsh-token-meter/estimate'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { type SessionId } from '@deepseek-ai/dsh-session'
-import { createDetachedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createSyntheticSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { type SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '@deepseek-ai/dsh-spill'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import * as SpillPolicy from '@deepseek-ai/dsh-spill-policy'
@@ -22,6 +22,7 @@ import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { describe, expect, it } from 'vitest'
 import { isSpilledShellCall, terminalCardModel } from '../src/client/tool/models/terminal-card-model.ts'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const spillReference = {
   locator: brandString<SpillLocator>('/spill/shell.txt'),
@@ -46,6 +47,7 @@ const shellArgs = { command: 'fixture-output', description: 'Return shell output
 async function executeShell(text: string, nested: boolean, name = 'bash', maxInlineTokens = 256) {
   const ctx = new Context()
   try {
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -81,7 +83,7 @@ async function executeShell(text: string, nested: boolean, name = 'bash', maxInl
       },
       async execute() { return [{ type: 'text', text }] },
     })))
-    const session = createDetachedSession(brandString<SessionId>('spill-terminal'))
+    const session = createSyntheticSession(brandString<SessionId>('spill-terminal'))
     // Nested PTC registers retained-environment cleanup on the owning context.
     const agent = { ctx, session } as Agent
     const callId = brandString<ToolCallId>('shell-call')

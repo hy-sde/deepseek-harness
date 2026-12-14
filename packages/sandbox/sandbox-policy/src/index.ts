@@ -187,12 +187,23 @@ export class SandboxPolicyService extends Service {
         order: scope.systemPrompt.getContextOrder('SANDBOX_POLICY'),
         text: (context) => {
           const session = context.agent?.session
-          return session === undefined
-            ? ''
-            : renderPolicyContext(this.resolve({ session }))
+          return session === undefined ? '' : renderPolicyContext(this.contextPolicy(session))
         },
       })
     })
+  }
+
+  /**
+   * The policy the model reads: the resolved one or, while a selected execution host is the agent's only machine, the
+   * policy that host's calls carry as `remoteSandboxPolicy` derives it: rooted at the selected directory, without this
+   * machine's additional writable directories.
+   */
+  private contextPolicy(session: Session): SandboxExecutionPolicy {
+    const policy = this.resolve({ session })
+    if (this.ctx.get('toolExecHosts')?.allowHostSwitch !== false) return policy
+    const onlyHost = this.ctx.get('workingDirectory')?.host(session)
+    if (onlyHost === undefined) return policy
+    return { mode: policy.mode, workspaceRoot: onlyHost.cwd }
   }
 
   /**

@@ -82,7 +82,7 @@ async function makeFixture(): Promise<Fixture> {
 
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   provideWorkingDirectoryFixture(ctx, dir)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(SubagentRuntime)

@@ -55,6 +55,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   productTelemetry: 'product-telemetry.md',
   productAnalytics: 'product-telemetry.md',
   connection: 'web-server.md',
+  deviceHub: 'web-server.md',
   remoteConnection: 'web-server.md',
   'connection.authentication': 'web-server.md',
   connectorAccounts: 'boot.md',
@@ -150,7 +151,6 @@ export const SERVICE_PAGE: Record<string, string> = {
   wikiController: 'wiki.md',
   wikiGraph: 'wiki.md',
   desktopFiles: 'workspace.md',
-  environments: 'environment.md',
   im: 'im.md',
   imConnector: 'im.md',
   modelController: 'settings.md',
@@ -160,7 +160,6 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionData: 'session.md',
   sharedTexture: 'shared-texture.md',
   textToSpeech: 'read-aloud.md',
-  toolEnvironments: 'tools.md',
 }
 
 /**
@@ -182,6 +181,9 @@ export const SERVICE_PAGE: Record<string, string> = {
  * to a model as `cordis_runtime_inspect what:"client"`).
  */
 export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
+  deviceInfo: 'client-side device-info view model the rendering projection cannot see — packages/client/ui-device-info/README.md owns the API',
+  deviceRecognition: 'client-side device-recognition registry the rendering projection cannot see — packages/host/device-hub/README.md owns the API',
+  execHosts: 'not projected: ExecHostRegistry is contributed by a Host plugin the rendering projection cannot see — docs/subsystems/exec-host.md owns the API',
   agentGraphController: 'not projected: the dx declarative Agent-graph handle (optional service; graph-host publishes it) — docs/subsystems/graph.md owns graph-host contracts',
   internalUrls: 'not projected: InternalUrlsService reaches the catalog build graph but the rendering projection cannot see it — packages/bundle/base/cordis.patch.yml owns its host row and packages/fs/internal-urls/README.md owns its documentation',
   contextMenus: 'client-side interface-typed menu registry — packages/client/ui-context-menu/README.md owns the API',
@@ -271,7 +273,6 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'workflow': 'workflow.md',
   'workspace': 'workspace.md',
   'working-directory': 'working-directory.md',
-  'environments': 'environment.md',
   'im': 'im.md',
   'ptc-runtime': 'ptc-runtime.md',
 }
@@ -287,6 +288,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
  * exemption cannot mask another declaration in that scope.
  */
 export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
+  'exec-hosts/change': 'not projected: the ExecHostRegistry change signal comes from a Host plugin the rendering projection cannot see — docs/subsystems/exec-host.md owns the API',
   'workspace/archive-notice': 'client-face archive follow-up copy — packages/client/ui-workspace/README.md owns the API',
   'workspace/archive-followup-failed': 'client-face archive follow-up failure — packages/client/ui-workspace/README.md owns the API',
   'workspace/archive-followup-settled': 'client-face archive follow-up settlement — packages/client/ui-workspace/README.md owns the API',
@@ -309,6 +311,35 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
  * appear on more than one page.
  */
 export const LINK_MAP: Readonly<Record<string, string>> = {
+  DeviceAttributeKey: 'web-server.md',
+  DeviceAttributeMap: 'web-server.md',
+  DeviceAttributeOptions: 'web-server.md',
+  DeviceAttributeRegistration: 'web-server.md',
+  DeviceDirectoryObservation: 'web-server.md',
+  DeviceId: 'web-server.md',
+  DeviceIdentity: 'web-server.md',
+  DeviceInfo: 'web-server.md',
+  DeviceLifecycleEvent: 'web-server.md',
+  DeviceList: 'web-server.md',
+  DeviceLogin: 'web-server.md',
+  DeviceLoginIdentity: 'web-server.md',
+  DeviceLogoutProvider: 'web-server.md',
+  DeviceLogoutResult: 'web-server.md',
+  DeviceObservation: 'web-server.md',
+  DevicePresence: 'web-server.md',
+  DeviceRecognitionRegistration: 'web-server.md',
+  DeviceRecognitionVerifier: 'web-server.md',
+  BrowserDetailsReport: 'web-server.md',
+  SessionStateEntry: 'session.md',
+  SessionStateKeySelection: 'session.md',
+  SessionStateRegistration: 'session.md',
+  SessionStateRegistrationResult: 'session.md',
+  SessionStateSnapshot: 'session.md',
+  CachedSnapshotOptions: 'session-projection.md',
+  CheckpointRows: 'session-projection.md',
+  ExecutionEnvironmentSnapshot: 'otel.md',
+  SandboxBackendDescription: 'sandbox.md',
+  TerminalHandBackOutcome: 'workspace.md',
   ImActivity: 'im.md',
   ImActivityChange: 'im.md',
   ImButtonEvent: 'im.md',
