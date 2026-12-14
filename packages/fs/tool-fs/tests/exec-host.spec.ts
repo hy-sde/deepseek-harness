@@ -207,7 +207,7 @@ describe('file tools on a non-local exec host', () => {
     expect((await readdir(dir)).sort()).toEqual(['a.txt', 'b.txt'])
   })
 
-  it('reads an exec-host file through the host file operations, emits observations, and serves a streamed read as one run at streamMinSize', async (context) => {
+  it('reads an exec-host file in one compound run, emits observations, and falls back to streaming at streamMinSize', async (context) => {
     const ops: string[] = []
     let restore: (() => void) | undefined
     const wrapDefine = (): void => {
@@ -242,32 +242,28 @@ describe('file tools on a non-local exec host', () => {
 
     const small = await callIn(ctx, 'read', { file_path: 'small.txt' }, target, agent)
     expect(small).toMatchObject({ isError: false, value: { path: path.join(dir, 'small.txt'), lines: [{ number: 1, text: 'hi' }] } })
-    // This tree's read tool resolves, stats, and reads through the host's separate file operations; the compound
-    // `readRegular` run belongs to upstream's read path, which the archive, zstd, native and internal-URL reads here
-    // replaced. A read above `streamMinSize` goes through `streamText`, which an exec host serves as that same single
-    // `read` run, so the runs alone cannot separate the two paths.
-    expect(ops).toEqual(['resolve', 'stat', 'read'])
+    expect(ops).toEqual(['readRegular'])
     expect(observed).toEqual([{ displayPath: path.join(dir, 'small.txt'), kind: 'present', version: expect.any(String) as string }])
 
     ops.length = 0
     observed.length = 0
     const missing = await callIn(ctx, 'read', { file_path: 'missing.txt' }, target, agent)
     expect(missing.error).toMatchObject({ info: { code: 'FS_NOT_FOUND' } })
-    expect(ops).toEqual(['resolve', 'stat'])
+    expect(ops).toEqual(['readRegular'])
     expect(observed).toEqual([{ displayPath: path.join(dir, 'missing.txt'), kind: 'absent' }])
 
     ops.length = 0
     observed.length = 0
     const notFile = await callIn(ctx, 'read', { file_path: 'sub' }, target, agent)
     expect(notFile.error).toMatchObject({ info: { code: 'FS_NOT_REGULAR_FILE' } })
-    expect(ops).toEqual(['resolve', 'stat'])
+    expect(ops).toEqual(['readRegular'])
     expect(observed).toEqual([])
 
     ops.length = 0
     observed.length = 0
     const large = await callIn(ctx, 'read', { file_path: 'large.txt' }, target, agent)
     expect(large).toMatchObject({ isError: false, value: { path: path.join(dir, 'large.txt'), lines: [{ number: 1, text: '0123456789' }] } })
-    expect(ops).toEqual(['resolve', 'stat', 'read'])
+    expect(ops).toEqual(['readRegular', 'read'])
     expect(observed).toEqual([{ displayPath: path.join(dir, 'large.txt'), kind: 'present', version: expect.any(String) as string }])
   })
 })

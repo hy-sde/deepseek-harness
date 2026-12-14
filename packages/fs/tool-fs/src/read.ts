@@ -6,17 +6,17 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools'
-import type { GenericCallView, ReadResultView, ToolResult } from '@deepseek-ai/dsh-tools'
-import type { } from '@deepseek-ai/dsh-fs'
-import type { } from '@deepseek-ai/dsh-internal-urls'
+import type { GenericCallView, ReadResultView, ToolExecution, ToolResult } from '@deepseek-ai/dsh-tools'
+import type { FsInfo, FsTarget } from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-internal-urls'
 import { buildWindow, formatReadOutput, langFromPath, readMetaFromMeta } from './read-render.ts'
 import { SNAPSHOT_MAX_BYTES, getSessionSnapshotStore, normalizeToLF, stripBom } from '@deepseek-ai/dsh-hashline'
 import { tryReadArchive } from './read-archive.ts'
 import { tryReadNative } from './read-native.ts'
 import { tryReadZstd } from './read-zstd.ts'
 import { conflictNoticeForRead, tryReadInternal } from './internal-routing.ts'
-import { resolveRegularReadTarget } from './read-target.ts'
-import type { CallFileSelection } from './exec-host.ts'
+import { requireRegularReadTarget, resolveRegularReadTarget } from './read-target.ts'
+import type { CallFileSelection, CallFiles } from './exec-host.ts'
 
 /** Default and maximum number of lines returned by one `read` call (the `readLimit` config). */
 export const READ_LIMIT = 2000
@@ -103,6 +103,31 @@ export function parseReadArgs(
     }
   }
   return { filePath: args.file_path, offset, limit, maxLineLength }
+}
+
+async function loadReadChunks(
+  ctx: Context,
+  files: CallFiles,
+  exec: ToolExecution,
+  filePath: string,
+  streamMinSize: number,
+): Promise<{ target: FsTarget; info: FsInfo; chunks: AsyncIterable<string> | readonly string[]; fullText: string | undefined }> {
+  if (files.fs.readRegular !== undefined) {
+    const result = await files.fs.readRegular(filePath, { ...files.resolveOptions, streamMinSize })
+    const info = requireRegularReadTarget(ctx, result.target, result.status === 'absent' ? undefined : result.info, exec)
+    if (result.status === 'file') return { target: result.target, info, chunks: [result.content], fullText: result.content }
+    return { target: result.target, info, chunks: await files.fs.streamText(result.target, exec.signal), fullText: undefined }
+  }
+  // One stat: absence observation OR type check + size routing + present version.
+  // A concurrent write can only make a later guarded mutation fail stale and require reread.
+  const { target, info } = await resolveRegularReadTarget(ctx, files, exec, filePath)
+  // Stream when the file is large OR size is unknown, so a size-less backend
+  // never buffers an arbitrarily large file.
+  let fullText: string | undefined
+  const chunks = info.size === undefined || info.size >= streamMinSize
+    ? await files.fs.streamText(target, exec.signal)
+    : [(fullText = await files.fs.readText(target, exec.signal))]
+  return { target, info, chunks, fullText }
 }
 
 /**
@@ -244,16 +269,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallF
         }
       }
 
-      // One stat: absence observation OR type check + size routing + present version.
-      // A concurrent write can only make a later guarded mutation fail stale and require reread.
-      const { target, info } = await resolveRegularReadTarget(ctx, files, exec, input.filePath)
-
-      // Stream when the file is large OR size is unknown, so a size-less backend
-      // never buffers an arbitrarily large file.
-      let fullText: string | undefined
-      const chunks = info.size === undefined || info.size >= caps.streamMinSize
-        ? await files.fs.streamText(target, exec.signal)
-        : [(fullText = await files.fs.readText(target, exec.signal))]
+      const { target, info, chunks, fullText } = await loadReadChunks(ctx, files, exec, input.filePath, caps.streamMinSize)
       const window = await buildWindow(
         chunks,
         { offset: input.offset, limit: input.limit, maxLineLength: input.maxLineLength, maxBytes: caps.maxBytes },
