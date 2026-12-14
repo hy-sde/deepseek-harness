@@ -88,6 +88,11 @@ export type ActivationResource =
     readonly structured: StructuredAttachment | undefined
     /** Latest live failure not superseded by a later committed turn ending. */
     failureAt: SessionLogOffset | undefined
+    /**
+     * Whether a cancellation ended this epoch while its inbox kept the claimed
+     * prompt, so the child is idle with work that only a later resume runs.
+     */
+    cancelled: boolean
     /** Renewed when local settlement must recheck input. */
     poke: PromiseWithResolvers<void>
     /**

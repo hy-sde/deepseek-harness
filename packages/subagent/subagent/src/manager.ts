@@ -269,6 +269,7 @@ export class SubagentManager {
     if (activation.closing !== undefined) return
     const kind = authority.kind === 'user' ? 'user' : 'parent'
     if (activation.kind === 'local') {
+      activation.cancelled = true
       activation.handle.agent.cancel({ kind }, { keepInbox: true })
     } else {
       activation.controller.abort({ kind })
@@ -1155,6 +1156,7 @@ export class SubagentManager {
         outputStart: handle.agent.session.seq,
         structured,
         failureAt: undefined,
+        cancelled: false,
         poke: Promise.withResolvers<void>(),
         omitClosingText: false,
       }
@@ -1332,7 +1334,8 @@ export class SubagentManager {
     if (activation.closing !== undefined) return 'closed'
     if (activation.poke !== observation) return 'retry'
     const inbox = activation.handle.agent.inbox
-    if (activation.failureAt === undefined && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) return 'wait'
+    if (activation.failureAt === undefined && !activation.cancelled
+      && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) return 'wait'
     return 'ready'
   }
 
