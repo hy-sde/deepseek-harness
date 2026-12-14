@@ -3199,7 +3199,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'root\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'root\', () => ctx.slots.register(\n      { name: \'root\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-renderer/src/client/registry.ts:46',
+    source: 'packages/client/ui-renderer/src/client/registry.ts:47',
   },
   {
     key: 'settings.action',
