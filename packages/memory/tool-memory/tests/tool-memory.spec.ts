@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import * as Memory from '@deepseek-ai/dsh-memory'
@@ -23,6 +25,10 @@ const CWD = '/ws/memory'
 async function mount(config?: Record<string, unknown>) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tool-memory-'))
   const ctx = new Context()
+  // SystemPrompt injects sessionProjections and ToolRuntime injects systemPrompt
+  // and a tool registry; without them every call reads an undefined service.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)

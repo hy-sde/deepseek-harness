@@ -13,6 +13,9 @@ import { describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { LEARNED_FILE } from '@deepseek-ai/dsh-memory'
 import * as Memory from '@deepseek-ai/dsh-memory'
@@ -59,8 +62,13 @@ async function mount(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-mine-sessions-'))
   const ctx = new Context()
+  // SystemPrompt injects sessionProjections and ToolRuntime injects systemPrompt
+  // and a tool registry; without them a call reports no registry.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(Memory, { root })
   await ctx.plugin(ToolMemory, { root, ...config })
   if (query) new FakeSessionQuery(ctx, sessions, unreadable)
