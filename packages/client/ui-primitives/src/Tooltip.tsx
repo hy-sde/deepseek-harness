@@ -12,6 +12,24 @@ import keysCss from './ShortcutKeys.module.css'
 
 export type { TooltipSide } from './tooltip-placement.ts'
 
+/** The text a label supplies, calling a function label afresh so it reflects current state. */
+function resolvedLabel(label: TooltipProps['label']): string {
+  return typeof label === 'function' ? label() : label
+}
+
+/**
+ * How far the bubble shifts from the anchor along each axis for the side it opened on.
+ * A vertical side centres the bubble on the anchor; a horizontal side aligns its edge.
+ */
+function bubbleOffset(
+  side: TooltipSide,
+  align: 'start' | 'center' | 'end',
+  size: { readonly width: number; readonly height: number },
+): { readonly left: number; readonly top: number } {
+  if (side === 'right' || side === 'left') return { left: 0, top: size.height / 2 }
+  return { left: align === 'end' ? size.width : size.width / 2, top: side === 'top' ? size.height : 0 }
+}
+
 export interface TooltipProps {
   label: string | (() => string)
   shortcutKeys?: readonly string[]
@@ -152,9 +170,9 @@ const TrackBubble = Mount.makeStream('Tooltip.Bubble', { args: Schema.Struct({ p
         anchor: anchor.getBoundingClientRect(), ...size,
         viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, side, align, gap,
       })
-      const horizontal = placement.side === 'right' || placement.side === 'left'
-      bubble.style.left = `${placement.left + (horizontal ? 0 : align === 'end' ? placement.width : placement.width / 2)}px`
-      bubble.style.top = `${placement.top + (horizontal ? placement.height / 2 : placement.side === 'top' ? placement.height : 0)}px`
+      const offset = bubbleOffset(placement.side, align, placement)
+      bubble.style.left = `${placement.left + offset.left}px`
+      bubble.style.top = `${placement.top + offset.top}px`
       bubble.dataset.side = placement.side
       bubble.style.visibility = 'visible'
     }
@@ -195,7 +213,7 @@ export const Tooltip = Html.component({
   parts: (p, model) => {
     const id = p.id('bubble')
     const open = model.open && !model.suppressed && !p.props.disabled
-    const label = open ? typeof p.props.label === 'function' ? p.props.label() : p.props.label : ''
+    const label = open ? resolvedLabel(p.props.label) : ''
     const keys = p.props.shortcutKeys ?? []
     return {
       open,

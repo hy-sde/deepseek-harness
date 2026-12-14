@@ -173,6 +173,11 @@ export function settingsFormFrame<M>(
   )
   return mount === undefined ? frame : frame.onMount(mount)
 }
+/** Rules text, calling a content function so it reads the current state. */
+function renderHelpContent<Msg>(h: Html.H<Msg>, content: unknown): never {
+  return (typeof content === 'function' ? (content as (h: never) => unknown)(h as never) : content) as never
+}
+
 /**
  * Render one staged text field with its override badge, reset affordance, message line, and optional rules region.
  * @param h - the Effect view vocabulary.
@@ -184,6 +189,10 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
   const messageId = `${props.id}-message`
   const hasMessage = props.invalid || Boolean(props.hint)
   const helpOpen = props.helpOpen === true
+  const messageClass = props.invalid ? css.invalid : css.hint
+  const messageText = props.invalid ? props.invalidLabel : props.hint
+  const helpSource = props.help?.content
+  const helpContent = helpSource === undefined ? false : renderHelpContent(h, helpSource)
   const description = [hasMessage ? messageId : '', props.help !== undefined && helpOpen ? helpId : '']
     .filter(Boolean)
     .join(' ')
@@ -234,10 +243,10 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
       .on('input', ({ value }: { readonly value: string }) => { props.onEdit(value) }),
     hasMessage
       ? h.p
-        .class(props.invalid ? css.invalid : css.hint)
+        .class(messageClass)
         .key(messageId)
         .attr('id', messageId)
-        .children(props.invalid ? props.invalidLabel : props.hint)
+        .children(messageText)
       : false,
     props.help !== undefined && helpOpen
       ? h.div
@@ -246,11 +255,7 @@ export function settingsValueField<M>(h: Html.H<M>, props: SettingsValueFieldEff
         .attr('id', helpId)
         .attr('role', 'region')
         .attr('aria-label', props.help.label)
-        .children(
-          typeof props.help.content === 'function'
-            ? ((props.help.content as (h: never) => unknown)(h as never) as never)
-            : props.help.content,
-        )
+        .children(helpContent)
       : false,
   )
   return root

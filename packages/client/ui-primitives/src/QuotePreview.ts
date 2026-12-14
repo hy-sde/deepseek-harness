@@ -107,14 +107,20 @@ export const QuotePreview = Html.component({
   update: ($, message) => $.model.truncated === message.truncated ? $.model : { truncated: message.truncated },
   view: (h, model) => {
     const { text, summary, removal } = h.props
+    // The visible label stands in for the exact text, which assistive technology still reads in full.
+    const accessibleTitle = (value: QuoteSummary): string =>
+      value.detail === undefined ? value.title : `${value.title} ${value.detail}`
     const source = summary === undefined
       ? text
       : [
         h.span.attr('aria-hidden', 'true').children(summary.label),
-        h.span.class(css.visuallyHidden).children(summary.detail === undefined ? summary.title : `${summary.title} ${summary.detail}`),
+        h.span.class(css.visuallyHidden).children(accessibleTitle(summary)),
         ' ',
         h.span.class(css.inlineBody).children(summary.body),
       ]
+    const detailLine = summary !== undefined && summary.detail !== undefined
+      ? h.span.class(css.summaryDetail).children(summary.detail)
+      : false
     const preview = h.span.class(css.quote).attr('data-quote-preview', '')
       .attr('data-removable', removal === undefined ? undefined : '')
       .children(
@@ -131,7 +137,7 @@ export const QuotePreview = Html.component({
       ? h.div.class(css.popoverText).attr('data-quote-popover', '').attr('aria-hidden', 'true').children(text)
       : h.div.class(css.summary).attr('data-quote-popover', '').attr('aria-hidden', 'true').children(
         h.span.class(css.summaryTitle).children(summary.title),
-        summary.detail !== undefined ? h.span.class(css.summaryDetail).children(summary.detail) : false,
+        detailLine,
         h.span.class(css.summaryBody).children(summary.body),
       )
     return HoverCard(h, {
