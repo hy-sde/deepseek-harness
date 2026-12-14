@@ -231,6 +231,14 @@ interface RenderedBody {
   sourceTruncated: boolean
 }
 
+/** The body the tool reports after a fetch, keeping a block detail when the backend supplied one. */
+function fetchedBody(body: WebFetchBody): WebFetchBody {
+  if (body.kind !== 'blocked') return { kind: body.kind, content: body.content }
+  return body.detail === undefined
+    ? { kind: 'blocked', protection: body.protection }
+    : { kind: 'blocked', protection: body.protection, detail: body.detail }
+}
+
 /**
  * Render a fetched body to model-facing markdown text.
  *
@@ -523,12 +531,7 @@ export function applyWebFetchTool(ctx: Context, timeoutMs: number, maxOutputChar
         { url: input.url },
         exec.signal,
       )
-      const body: WebFetchBody =
-        result.body.kind === 'blocked'
-          ? result.body.detail !== undefined
-            ? { kind: 'blocked', protection: result.body.protection, detail: result.body.detail }
-            : { kind: 'blocked', protection: result.body.protection }
-          : { kind: result.body.kind, content: result.body.content }
+      const body: WebFetchBody = fetchedBody(result.body)
       return {
         url: result.url,
         statusCode: result.statusCode,
