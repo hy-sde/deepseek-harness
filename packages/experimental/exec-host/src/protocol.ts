@@ -16,6 +16,7 @@ import type { ExecHostRemoteFailure } from './types.ts'
 // The daemon identity lives in its own module so bundle configuration can read it without this module's zod import.
 export { EXEC_HOST_CAPABILITIES, EXEC_HOST_PROTOCOL_VERSION, EXEC_HOST_REQUIRED_CAPABILITIES } from './protocol-identity.ts'
 export type { ExecHostProtocolVersion } from './protocol-identity.ts'
+import type { ExecHostProtocolVersion } from './protocol-identity.ts'
 
 /**
  * Code of a handshake whose two ends cannot work together: different protocol majors, or a daemon that lacks a
