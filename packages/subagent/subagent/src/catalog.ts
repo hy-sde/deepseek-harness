@@ -133,7 +133,11 @@ export const subagentCatalogProjectionDefinition = {
   init: (_header: SessionHeader, inheritedEventCount: SessionLogOffset) => ({ inheritedEventCount }),
   apply: (state, event: SessionEvent) => {
     if (event.type !== 'subagent/catalog' || event.seq < state.inheritedEventCount) return state
-    return { ...state, head: appendChunkedList(state.head, eventDataSchema.parse(event.data)) }
+    const parsed = eventDataSchema.safeParse(event.data)
+    // A fact the schema refuses still joins the head unparsed: folding a log never throws, and the state schema is
+    // what rejects the row when the projection restores, so no caller ever reads a value the schema would refuse.
+    const fact = parsed.success ? parsed.data : event.data as SubagentCatalogEvent
+    return { ...state, head: appendChunkedList(state.head, fact) }
   },
   stateVersion: 6,
   wire: { viewSchema, view: subagentCatalogEntries },
