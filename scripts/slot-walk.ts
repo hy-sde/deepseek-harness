@@ -312,9 +312,21 @@ function slotModuleBodies(sf: ts.SourceFile): ts.ModuleBlock[] {
  * registry in the repo (`ctx.tools`, `ctx.commands`, `ctx.settings`, …) also
  * takes an options object with a `name`, so the receiver is what separates a
  * slot occupancy fact from an unrelated registration.
+ *
+ * A call site may reach the same service through an erased face —
+ * `(ctx.slots as unknown as ErasedRegister).register(...)` — when the composed
+ * component props do not satisfy the typed overload. Those wrappers are read
+ * through to the service expression; otherwise the occupant such a call
+ * registers vanishes from the catalog and its seat is taught as free.
  */
 function isSlotsReceiver(receiver: ts.Expression, sf: ts.SourceFile): boolean {
-  const text = receiver.getText(sf)
+  let node = receiver
+  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)
+    || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node)
+    || ts.isNonNullExpression(node)) {
+    node = node.expression
+  }
+  const text = node.getText(sf)
   return text === 'slots' || text.endsWith('.slots')
 }
 
