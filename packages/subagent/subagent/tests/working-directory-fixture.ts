@@ -1,4 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import { resolve } from 'node:path'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -31,4 +32,6 @@ class FixtureWorkingDirectory extends Service {
 /** Mount the directory collaborator without filesystem or model-context behavior unrelated to an orchestration test. */
 export async function mountWorkingDirectoryFixture(ctx: Context): Promise<void> {
   if (ctx.get('workingDirectory') === undefined) await ctx.plugin(FixtureWorkingDirectory)
+  // SessionProjectionRegistry injects sessionData; unmounted, it and its consumers stay pending.
+  if (ctx.get('sessionData') === undefined) await ctx.plugin(PersistedSessionDataService)
 }
