@@ -20,6 +20,23 @@ import { type SessionEvent } from '@deepseek-ai/dsh-session'
 import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import { foldTurnOutline, type TurnOutlineState } from '@deepseek-ai/dsh-session-turn-outline'
 
+/** The payload blocks a session event carries: message content, envelope content, or a digest. */
+function payloadBlocks(record: Record<string, unknown>): unknown[] | undefined {
+  if (Array.isArray(record.content)) return record.content
+  const envelope = record.message
+  if (typeof envelope === 'object' && envelope !== null) {
+    const content = (envelope as { content?: unknown }).content
+    if (Array.isArray(content)) return content
+  }
+  return Array.isArray(record.summary) ? record.summary : undefined
+}
+
+/** The failure label a tool result names: its error name, else its code, else a general phrase. */
+function errorLabel(error: { name?: unknown; code?: unknown }): string {
+  if (typeof error.name === 'string') return error.name
+  return typeof error.code === 'string' ? error.code : 'call failed'
+}
+
 /**
  * Structural event view: read-session consumes parsed JSON log rows, not the
  * typed merge-extensible union, so it works on `type` + `data` as plain values.
@@ -56,10 +73,7 @@ function dataTextLines(data: unknown): string[] {
   const record = data as Record<string, unknown>
   // The three first-party payload shapes: a message's own `content`, the
   // `message` envelope's `content` (assistant/tool), or a compaction digest.
-  const payload = Array.isArray(record.content) ? record.content
-    : (typeof record.message === 'object' && record.message !== null && Array.isArray((record.message as { content?: unknown }).content)
-      ? (record.message as { content: unknown[] }).content
-      : (Array.isArray(record.summary) ? record.summary : undefined))
+  const payload = payloadBlocks(record)
   if (payload === undefined) return []
   const out: string[] = []
   for (const block of payload) {
@@ -134,7 +148,7 @@ function renderEvent(event: TranscriptEvent): string[] {
       const message = dataTextLines(data)
       const error = data?.error as { name?: unknown; code?: unknown } | undefined
       if (error !== undefined && (error.name !== undefined || error.code !== undefined) && message.length === 0) {
-        const label = typeof error.name === 'string' ? error.name : typeof error.code === 'string' ? error.code : 'call failed'
+        const label = errorLabel(error)
         return [`  → error ${label}`]
       }
       const detail = typeof error?.name === 'string' ? ` [${error.name}]` : ''

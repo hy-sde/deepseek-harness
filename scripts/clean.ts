@@ -15,6 +15,12 @@ function isMissing(error: unknown): boolean {
   return errorCode(error) === 'ENOENT'
 }
 
+/** The directory holding a tsconfig's emitted types, or undefined when it emits none this clean keeps. */
+function typesOutputDirectory(typesDirectory: string, nativeEntryOutputs: ReadonlySet<string>): string | undefined {
+  if (basename(typesDirectory) === 'types') return dirname(typesDirectory)
+  return nativeEntryOutputs.has(typesDirectory) ? typesDirectory : undefined
+}
+
 async function exists(path: string): Promise<boolean> {
   try {
     await lstat(path)
@@ -190,11 +196,7 @@ export class RepositoryCleaner {
       const parsed = parseConfig(configPath)
       if (parsed.options.outDir !== undefined) {
         const typesDirectory = resolve(parsed.options.outDir)
-        const outputDirectory = basename(typesDirectory) === 'types'
-          ? dirname(typesDirectory)
-          : nativeEntryOutputs.has(typesDirectory)
-            ? typesDirectory
-            : undefined
+        const outputDirectory = typesOutputDirectory(typesDirectory, nativeEntryOutputs)
         if (outputDirectory === undefined) {
           throw new Error(`clean: expected TypeScript outDir to end in /types: ${repositoryPath(this.root, typesDirectory)}`)
         }

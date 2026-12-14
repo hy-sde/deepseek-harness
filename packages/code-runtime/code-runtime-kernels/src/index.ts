@@ -422,17 +422,17 @@ export class KernelManager {
 
     try {
       const sessionId = request.sessionId
+      const shared = {
+        ...request.cwd !== undefined ? { cwd: request.cwd } : {},
+        ...request.env !== undefined ? { env: request.env } : {},
+      }
       const outcome: KernelExecResult = sessionId !== undefined && sessionId.length > 0
         ? await registry.executeOnSession(sessionId, request.code, bindings, {
           ...request.reset !== undefined ? { reset: request.reset } : {},
-          ...request.cwd !== undefined ? { cwd: request.cwd } : {},
-          ...request.env !== undefined ? { env: request.env } : {},
+          ...shared,
           signal: controller.signal,
         })
-        : await this.#runOneShot(request.language, request.code, bindings, controller.signal, {
-          ...request.cwd !== undefined ? { cwd: request.cwd } : {},
-          ...request.env !== undefined ? { env: request.env } : {},
-        })
+        : await this.#runOneShot(request.language, request.code, bindings, controller.signal, shared)
       return await this.finalize(outcome, timedOut, onOutputLimit)
     } finally {
       clearTimeout(timer)
@@ -673,12 +673,16 @@ export type RunKernelCodeMeta = {
   logs: string[]
 }
 
+/** The one-line summary a completed run reports. */
+function runSummary(value: RunKernelCodeValue): string {
+  if (value.error !== undefined) return 'failed'
+  return value.value === undefined ? 'completed with no value' : 'completed'
+}
+
 /** Project the durable, replayable presentation payload for a completed run. */
 export function runKernelCodeMeta(value: RunKernelCodeValue): RunKernelCodeMeta {
   return {
-    summary: value.error === undefined
-      ? (value.value === undefined ? 'completed with no value' : 'completed')
-      : 'failed',
+    summary: runSummary(value),
     ...value.value !== undefined ? { value: value.value } : {},
     ...value.error !== undefined ? { error: { kind: value.error.kind, message: value.error.message } } : {},
     ...value.executionCount !== undefined ? { executionCount: value.executionCount } : {},

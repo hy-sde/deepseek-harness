@@ -201,7 +201,10 @@ export function renderValue(value: unknown, max: number, label: string, rows?: b
     const shown = value.result.slice(0, max)
     return [
       `${label}: ${value.result.length} rows${value.result.length > shown.length ? ` (truncated to ${shown.length})` : ''}`,
-      ...shown.map(r => (rows === false ? `- ${typeof r === 'string' ? r : JSON.stringify(r).slice(0, 160)}` : renderRows(r))),
+      ...shown.map((r) => {
+        if (rows !== false) return renderRows(r)
+        return `- ${typeof r === 'string' ? r : JSON.stringify(r).slice(0, 160)}`
+      }),
     ].join('\n')
   }
   if (isRecord(value) && Array.isArray(value.blocks)) return renderItems(value.blocks, max, label)

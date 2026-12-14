@@ -148,9 +148,14 @@ export function formatAstGrepMatches(matches: readonly AstGrepMatchValue[], trun
  * @param truncatedMarker - marker appended to previews that were cut.
  * @returns the rendered model-facing output.
  */
+/** The noun a match count takes, so a count never reads "1 matches". */
+function matchNoun(count: number): string {
+  return count === 1 ? 'match' : 'matches'
+}
+
 export function formatAstGrepOutput(retained: AstGrepMatchValue[], total: number, truncatedMarker: string): string {
   const header = retained.length === total
-    ? `Found ${total} ${total === 1 ? 'match' : 'matches'}`
+    ? `Found ${total} ${matchNoun(total)}`
     : `Found ${retained.length} of ${total} matches`
   const body = formatAstGrepMatches(retained, truncatedMarker)
   if (body.length === 0) return header

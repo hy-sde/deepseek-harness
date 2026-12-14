@@ -70,6 +70,11 @@ const BLOCKED_DETAIL: Record<ChallengeSource, string> = {
 /** Stable id this provider registers under. */
 export const LOCAL_FETCH_PROVIDER_ID = 'http'
 
+/** The body a direct HTTP fetch reports once no protection verdict blocks it. */
+function fetchedTextBody(kind: 'html' | 'text', content: string): WebFetchBody {
+  return kind === 'html' ? { kind: 'html', content } : { kind: 'text', content }
+}
+
 /** The anonymous HTTP(S) fetch provider. */
 export class HttpFetchProvider implements WebFetchProvider {
   readonly id = LOCAL_FETCH_PROVIDER_ID
@@ -168,7 +173,7 @@ export class HttpFetchProvider implements WebFetchProvider {
     })
     const body: WebFetchBody = verdict !== undefined
       ? { kind: 'blocked', protection: verdict.protection, detail: BLOCKED_DETAIL[verdict.source] }
-      : kind === 'html' ? { kind: 'html', content } : { kind: 'text', content }
+      : fetchedTextBody(kind, content)
 
     return {
       url: page.finalUrl,

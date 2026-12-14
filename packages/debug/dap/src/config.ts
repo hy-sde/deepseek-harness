@@ -51,6 +51,15 @@ function normalizeObject(value: unknown): Record<string, unknown> {
   return isRecord(value) ? { ...value } : {}
 }
 
+/** One defaults map for an adapter: the override's entries over the base's, or the base's own map. */
+function mergedDefaults(
+  base: Record<string, unknown> | undefined,
+  override: unknown,
+): Record<string, unknown> | undefined {
+  if (!isRecord(override)) return base
+  return { ...base, ...normalizeObject(override) }
+}
+
 function normalizeAdapterConfig(config: unknown): DapAdapterConfig | null {
   if (!isRecord(config)) return null
   if (typeof config.command !== 'string' || config.command.length === 0) return null
@@ -85,18 +94,8 @@ function mergeAdapters(
       ? {
         ...existing,
         ...config,
-        launchDefaults: isRecord((config).launchDefaults)
-          ? {
-            ...(existing?.launchDefaults ?? {}),
-            ...normalizeObject((config).launchDefaults),
-          }
-          : existing?.launchDefaults,
-        attachDefaults: isRecord((config).attachDefaults)
-          ? {
-            ...(existing?.attachDefaults ?? {}),
-            ...normalizeObject((config).attachDefaults),
-          }
-          : existing?.attachDefaults,
+        launchDefaults: mergedDefaults(existing?.launchDefaults, config.launchDefaults),
+        attachDefaults: mergedDefaults(existing?.attachDefaults, config.attachDefaults),
       }
       : config
     const normalized = normalizeAdapterConfig(candidate)

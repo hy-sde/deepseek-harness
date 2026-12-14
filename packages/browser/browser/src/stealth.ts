@@ -94,6 +94,22 @@ function hostBitness(): string {
   return process.arch.includes('64') ? '64' : ''
 }
 
+/** The navigator platform labels a user-agent string describes, in the order a UA declares them. */
+function platformLabels(userAgent: string): { platform: string; platformFull: string } {
+  if (userAgent.includes('Mac OS X')) return { platform: 'MacIntel', platformFull: 'macOS' }
+  if (userAgent.includes('Android')) return { platform: 'Android', platformFull: 'Android' }
+  if (userAgent.includes('Linux')) return { platform: 'Linux', platformFull: 'Linux' }
+  return { platform: 'Win32', platformFull: 'Windows' }
+}
+
+/** The platform version a user-agent string declares, empty when it declares none. */
+function platformVersionOf(userAgent: string): string {
+  if (userAgent.includes('Mac OS X')) return ''
+  if (userAgent.includes('Android')) return userAgent.match(/Android ([^;]+)/)?.[1] ?? ''
+  if (userAgent.includes('Windows')) return userAgent.match(/Windows NT ([\d.]+)/)?.[1] ?? ''
+  return ''
+}
+
 /** Derive a realistic chrome UA (+ client hints) from a Playwright browser. */
 export async function resolveUserAgentOverride(browser: Browser): Promise<UserAgentOverride> {
   let rawUserAgent = ''
@@ -119,17 +135,8 @@ export async function resolveUserAgentOverride(browser: Browser): Promise<UserAg
   const fullVersion = browserVersionMatch?.[1] ?? legacyVersion
   const majorVersion = Number.parseInt(legacyVersion.split('.')[0] ?? '0', 10) || 0
   const isAndroid = userAgent.includes('Android')
-  const isMac = userAgent.includes('Mac OS X')
-  const isWindows = userAgent.includes('Windows')
-  const platform = isMac ? 'MacIntel' : isAndroid ? 'Android' : userAgent.includes('Linux') ? 'Linux' : 'Win32'
-  const platformFull = isMac ? 'macOS' : isAndroid ? 'Android' : userAgent.includes('Linux') ? 'Linux' : 'Windows'
-  const platformVersion = isMac
-    ? ''
-    : isAndroid
-      ? (userAgent.match(/Android ([^;]+)/)?.[1] ?? '')
-      : isWindows
-        ? (userAgent.match(/Windows NT ([\d.]+)/)?.[1] ?? '')
-        : ''
+  const { platform, platformFull } = platformLabels(userAgent)
+  const platformVersion = platformVersionOf(userAgent)
   const architecture = isAndroid ? '' : hostArchitecture()
   const bitness = isAndroid ? '' : hostBitness()
   const model = isAndroid ? (userAgent.match(/Android.*?;\s([^)]+)/)?.[1] ?? '') : ''

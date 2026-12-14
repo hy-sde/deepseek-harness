@@ -773,6 +773,15 @@ export function sliceSizes(tasks: number, workers: number): number[] {
   return Array.from({ length: slices }, (_, index) => base + (index < remainder ? 1 : 0))
 }
 
+/** The strongest section a dependency has been required from, so a runtime need outranks a dev-only one. */
+function strongestSection(
+  current: ExpectedPackageDependency['section'] | undefined,
+  incoming: ExpectedPackageDependency['section'],
+): ExpectedPackageDependency['section'] {
+  if (current === 'peer-dev' || incoming === 'peer-dev') return 'peer-dev'
+  return current === 'dependencies' || incoming === 'dependencies' ? 'dependencies' : 'devDependencies'
+}
+
 /** Derive the required npm section for each relationship owned by the policy. */
 export function expectedPackageDependencies(
   facts: PackageDependencyFacts,
@@ -781,11 +790,7 @@ export function expectedPackageDependencies(
   const add = (name: string, sectionName: ExpectedPackageDependency['section'], origin: string): void => {
     if (name === facts.manifest.name || name === CORDIS) return
     const current = expected.get(name)
-    const section = current?.section === 'peer-dev' || sectionName === 'peer-dev'
-      ? 'peer-dev'
-      : current?.section === 'dependencies' || sectionName === 'dependencies'
-        ? 'dependencies'
-        : 'devDependencies'
+    const section = strongestSection(current?.section, sectionName)
     expected.set(name, { section, origins: new Set([...(current?.origins ?? []), origin]) })
   }
 

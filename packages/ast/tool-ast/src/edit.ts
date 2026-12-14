@@ -361,15 +361,22 @@ export function presentAstEditResult(_args: AstEditToolArgs, result: ToolResult)
   }
 }
 
+/** Plural suffix for a count. */
+function plural(count: number): string {
+  return count === 1 ? '' : 's'
+}
+
 /** Format the model-facing `ast_edit` output: a header and per-file rows with hunks in preview. */
 function formatAstEditOutput(value: AstEditResultValue): string {
   const header = value.applied
-    ? `Applied ${value.total} replacement${value.total === 1 ? '' : 's'} across ${value.files.length} file${value.files.length === 1 ? '' : 's'}`
-    : `Preview: ${value.total} replacement${value.total === 1 ? '' : 's'} across ${value.files.length} file${value.files.length === 1 ? '' : 's'}`
+    ? `Applied ${value.total} replacement${plural(value.total)} across ${value.files.length} file${plural(value.files.length)}`
+    : `Preview: ${value.total} replacement${plural(value.total)} across ${value.files.length} file${plural(value.files.length)}`
   if (value.files.length === 0) return value.applied ? `${header}. No matches.` : `${header}. No engine matches.`
   const sections = value.files.map((file) => {
-    const state = file.applied ? 'rewrote' : file.replacements > 0 ? 'proposes' : 'leaves unchanged'
-    const base = ` ${file.path}: ${file.replacements} replacement${file.replacements === 1 ? '' : 's'} ${state}`
+    let state = 'leaves unchanged'
+    if (file.applied) state = 'rewrote'
+    else if (file.replacements > 0) state = 'proposes'
+    const base = ` ${file.path}: ${file.replacements} replacement${plural(file.replacements)} ${state}`
     if (value.applied || file.before === null || file.after === null) return base
     return `${base}\n  before: ${file.before}\n  after:  ${file.after}`
   })

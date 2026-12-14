@@ -72,10 +72,17 @@ const ASSET_CONTENT_TYPES: Record<string, string> = {
   '.json': 'application/json',
 }
 
+/** The tab group the bridge opens: the default unless the caller disables or reshapes it. */
+function relayGroup(group: RelayServerOptions['group']): { title: string; color: string } | null {
+  if (group === false) return null
+  if (group === true || group === undefined) return DEFAULT_GROUP
+  return group
+}
+
 /** Start the relay server on 127.0.0.1; port 0 picks an ephemeral port. */
 export async function startRelayServer(opts: RelayServerOptions): Promise<RelayServer> {
   const log = opts.log ?? (() => {})
-  const group = opts.group === false ? null : opts.group === true || opts.group === undefined ? DEFAULT_GROUP : opts.group
+  const group = relayGroup(opts.group)
   const bridge = new RelayBridge({ log, group })
 
   const baseUrl = `http://127.0.0.1:${opts.port}`

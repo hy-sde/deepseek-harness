@@ -27,18 +27,20 @@ export async function buildModelCatalog(
       const models = await ctx.llm.listModels(provider.id)
       const entries = await Promise.all(models.map(async (model) => {
         const resolved = await ctx.llm.resolveModelInfo(provider.id, model.id)
-        const reasoning: ModelReasoning | undefined = resolved.reasoning === undefined
-          ? undefined
-          : {
-            efforts: resolved.reasoning.efforts.map(effort => ({
+        const reported = resolved.reasoning
+        let reasoning: ModelReasoning | undefined
+        if (reported !== undefined) {
+          reasoning = {
+            efforts: reported.efforts.map(effort => ({
               id: effort.id,
               name: effort.name,
               ...(effort.description === undefined ? {} : { description: effort.description }),
             })),
-            ...(resolved.reasoning.defaultEffort === undefined
+            ...(reported.defaultEffort === undefined
               ? {}
-              : { defaultEffort: resolved.reasoning.defaultEffort }),
+              : { defaultEffort: reported.defaultEffort }),
           }
+        }
         return {
           id: model.id,
           name: model.name,

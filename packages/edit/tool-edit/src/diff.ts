@@ -1103,6 +1103,12 @@ function parseHunks(diff: string, recoverLineNumbers: boolean): DiffHunk[] {
   return hunks
 }
 
+/** Which strategy a single replacement reports: the literal match, or the fuzzy pick that found it. */
+function replaceStrategyOf(exactAnchor: boolean, dominantFuzzy: boolean): ReplaceStrategy {
+  if (exactAnchor) return 'exact'
+  return dominantFuzzy ? 'fuzzy-dominant' : 'fuzzy'
+}
+
 /**
  * Find and replace text in content using fuzzy matching.
  */
@@ -1207,7 +1213,10 @@ export function replaceText(content: string, oldText: string, newText: string, o
   // indexOf path. A fuzzy acceptance with confidence 1 (identical after
   // whitespace normalization) must still report 'fuzzy', so classification
   // compares the matched slice, not the confidence value.
-  const strategy: ReplaceStrategy = match.actualText === normalizedOldText ? 'exact' : matchOutcome.dominantFuzzy === true ? 'fuzzy-dominant' : 'fuzzy'
+  const strategy: ReplaceStrategy = replaceStrategyOf(
+    match.actualText === normalizedOldText,
+    matchOutcome.dominantFuzzy === true,
+  )
   return {
     content: normalizedContent,
     count: 1,
