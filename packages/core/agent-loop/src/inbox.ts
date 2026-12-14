@@ -165,6 +165,17 @@ export class ReactLoopInbox implements InboxContract {
     if (!this.claimDiscarded) this.returnClaim('pending')
   }
 
+  /**
+   * Settle a claim whose prompts are already durable in the log.
+   *
+   * A failed pre-step appends the claimed input before it rethrows, so that
+   * record is the prompt's home; returning the same prompt to the inbox would
+   * queue it twice.
+   */
+  settleClaim(): void {
+    this.claimDiscarded = true
+  }
+
   /** Return the claim an interrupted turn left for an unopened step; a no-op after a completed turn. */
   restoreInterrupted(): void {
     this.returnClaim('interrupted')

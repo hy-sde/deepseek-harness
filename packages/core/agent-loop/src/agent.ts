@@ -268,6 +268,9 @@ export class ReactLoopAgent implements Agent {
     throw error
   }
 
+  /** Whether the failed pre-step made the claimed prompt durable in the log. */
+  private claimPreserved = false
+
   private async kick(): Promise<void> {
     try {
       while (await this.turn()) {}
@@ -318,13 +321,16 @@ export class ReactLoopAgent implements Agent {
       if (decision.kind === 'reject') return decision
       return { ...decision, assembly, selection, toolStep }
     } catch (error: unknown) {
+      let preserved = true
       for (const message of claimed) {
         try {
           this.session.append('user/message', message, { surfaceOp: 'append' })
         } catch (appendError: unknown) {
+          preserved = false
           this.dispatch.emit('agent/error', { turn: position.turn, step: position.step, error: appendError })
         }
       }
+      this.claimPreserved = preserved && claimed.length > 0
       throw error
     }
   }
@@ -413,6 +419,10 @@ export class ReactLoopAgent implements Agent {
             : { message: errorChain(error), code: 'UNKNOWN' },
         }
         : { kind: 'aborted', reason: cause }
+      // A stopped turn keeps a claim whose prompt the failed pre-step already
+      // made durable; anything else returns the claim for a later attempt.
+      if (this.claimPreserved && cause !== undefined) this.inbox.settleClaim()
+      this.claimPreserved = false
       // Before `turn/end` settles the claim, the inbox returns it unless the queue was cleared.
       try {
         this.inbox.returnClaims()
