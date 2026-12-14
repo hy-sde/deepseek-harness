@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PairingCredential, PairingTicket } from '../src/pairing-types.ts'
 import { PairingRequests } from '../src/pairing-requests.ts'
 import { newBrowserIdentity } from '../src/remote-auth.ts'
+import { testDeviceIdentity } from './identity.host.ts'
 import { mountPairing, type PairingRecovery } from '../src/anonymous/pairing.ts'
 import { pairingLocales, pairingMethodLabels } from '../src/anonymous/locales.ts'
 
@@ -44,7 +45,7 @@ function fixture(language = 'zh', overrides: Partial<PairingRecovery> = {}) {
     if (init?.method === 'HEAD') return new Response(null, { status: loggedIn ? 200 : 401 })
     const held = payload(init)
     if (url(input).endsWith('/request')) {
-      const ticket = pool.create('https://host.example', '192.0.2.17', held, newBrowserIdentity({ headers: {} }, true))
+      const ticket = pool.create('https://host.example', '192.0.2.17', held, newBrowserIdentity({ headers: {} }, true, testDeviceIdentity))
       if (ticket === undefined) return new Response('{"status":"busy"}', { status: 429 })
       last = ticket
       return new Response(JSON.stringify(ticket))

@@ -344,6 +344,14 @@ observeDirectory(listener: (event: DeviceDirectoryObservation) => void | Promise
 
 Source: [`packages/host/device-hub/src/index.ts`](../../packages/host/device-hub/src/index.ts)
 
+<a id="ctxdeviceidentity--deviceidentityservice"></a>
+
+### `ctx.deviceIdentity` — `DeviceIdentityService`
+
+Host browser identity helpers shared with login issuers through the deviceIdentity service.
+
+Source: [`packages/host/device-hub/src/identity.ts`](../../packages/host/device-hub/src/identity.ts)
+
 <a id="ctxremoteconnection--remoteconnection"></a>
 
 ### `ctx.remoteConnection` — `RemoteConnection`

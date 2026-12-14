@@ -89,7 +89,8 @@
     "papaparse": "5.7.0",
     "pdfjs-dist": "6.3.289",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.0",
+    "@fortune-sheet/react": "1.0.4"
   },
   "files": [
     "locale/*.json",

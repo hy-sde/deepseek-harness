@@ -3,13 +3,14 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { newBrowserIdentity } from '../src/remote-auth.ts'
+import { testDeviceIdentity } from './identity.host.ts'
 import { PairingRequests } from '../src/pairing-requests.ts'
 import type { PairingLimits } from '../src/pairing-requests.ts'
 import type { PairingRequestId } from '../src/types.ts'
 
 const AUTHORITY = 'https://example.test'
 const SOURCE_IP = '192.0.2.24'
-const applicant = () => newBrowserIdentity({ headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }, true)
+const applicant = () => newBrowserIdentity({ headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }, true, testDeviceIdentity)
 const limits: PairingLimits = { requestTtlMs: 10_000, maxRequests: 2, requestIntervalMs: 100, pollIntervalMs: 200 }
 
 function credential() { return { id: randomUUID() as PairingRequestId, secret: randomBytes(32).toString('base64url') } }

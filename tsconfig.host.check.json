@@ -1953,6 +1953,9 @@
       "@deepseek-ai/dsh-host-directory-picker-native/worker": [
         "./packages/host/directory-picker-native/src/win32-dialog-worker.ts"
       ],
+      "@deepseek-ai/dsh-host-open-in-app/native-desktop": [
+        "./packages/host/open-in-app/src/native-desktop.ts"
+      ],
       "@deepseek-ai/dsh-internal-urls/conflict": [
         "./packages/fs/internal-urls/src/conflict.ts"
       ],

@@ -79,6 +79,10 @@
     - id: ui-open-in-app
       name: '@deepseek-ai/dsh-client-ui-open-in-app'
 
+    # Native desktop actions for Host file surfaces while open-in-app remains optional.
+    - id: native-desktop
+      name: '@deepseek-ai/dsh-host-open-in-app/native-desktop'
+
     - id: workspace
       name: '@deepseek-ai/dsh-workspace'
 
@@ -354,6 +358,10 @@
 
     - id: ui-settings-general
       name: '@deepseek-ai/dsh-client-ui-settings-general'
+
+    # Identity helpers shared by browser login issuers while Device Hub stays optional.
+    - id: device-identity
+      name: '@deepseek-ai/dsh-device-hub/identity'
 
     - id: remote-connection
       name: '@deepseek-ai/dsh-client-remote-connection'

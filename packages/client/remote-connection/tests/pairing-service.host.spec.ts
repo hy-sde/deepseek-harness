@@ -24,6 +24,7 @@ import type { PairingTicket } from '../src/types.ts'
 import { renderPairingScript } from '../src/anonymous/index.ts'
 import { RemoteBrowserAuth } from '../src/remote-auth.ts'
 import { PairingRequests } from '../src/pairing-requests.ts'
+import { testDeviceIdentity } from './identity.host.ts'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface PrincipalMap {
@@ -77,6 +78,7 @@ async function mounted(
     ...tls === undefined ? {} : { tls: { certFile: tls.certFile, keyFile: tls.keyFile } },
   })
   ctx.provide('webApp', { getAdvertisedUrl: () => advertisedUrl })
+  ctx.provide('deviceIdentity', testDeviceIdentity)
   await ctx.plugin(Connection, { trustedHosts: ['pair.test', 'other.test', '192.0.2.40'] })
   const token = withToken ? ctx.plugin(Token, { cookieMaxAgeDays: 30 }) : undefined
   await token?.await()

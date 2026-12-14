@@ -1492,6 +1492,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'deviceIdentity',
+    summary: 'Host browser identity helpers shared with login issuers through the deviceIdentity service.',
+    description: 'Host browser identity helpers shared with login issuers through the deviceIdentity service.',
+    methods: [
+      {
+        signature: 'readonly newDeviceId: typeof newDeviceId',
+        description: 'Allocate a public identity for a new Host or device credential.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly readBrowserDeviceDetails: typeof readBrowserDeviceDetails',
+        description: 'Project request headers into device directory display fields.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly browserDeviceHints: typeof BROWSER_DEVICE_HINTS',
+        description: 'Request hint header value that asks browsers for display details.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'directoryPicker',
     summary: 'Abstract directory-picking service.',
     description: 'Abstract directory-picking service. Subclass, implement `capability()`, and load the subclass as a plugin — it registers as `ctx.directoryPicker` (one implementation per context; loading a second throws, cordis\' standard duplicate-service behavior). The capability object must be stable for the service lifetime: consumers may capture it across calls.',
@@ -2648,6 +2670,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Wrap one `llm/stream` waterfall tail in the admission gate: acquire a slot before the first chunk is requested and hold it until the stream settles (finish, error, or consumer abort). Aborting while queued rejects the acquire, which surfaces as a thrown AbortError to the stream consumer.',
         parameters: [{ name: 'options', description: 'the full model request; `signal` cancels the wait.' }, { name: 'next', description: 'the downstream waterfall tail.' }],
         returns: 'a stream that begins only after a slot is held.',
+      },
+    ],
+  },
+  {
+    key: 'nativeDesktop',
+    summary: 'Native desktop file operations shared with other Host file surfaces.',
+    description: 'Native desktop file operations shared with other Host file surfaces.',
+    methods: [
+      {
+        signature: 'canOpenPath(): boolean',
+        description: 'Report whether the serving Host has a native path opener.',
+        parameters: [],
+        returns: 'whether native path opening is available.',
+      },
+      {
+        signature: 'fileManager(): NativeFileManager | null',
+        description: 'Identify the serving desktop\'s file manager.',
+        parameters: [],
+        returns: 'the file manager kind, or null when unavailable.',
+      },
+      {
+        signature: 'fileApplications(path: string, signal: AbortSignal): Promise<readonly NativeFileApplication[]>',
+        description: 'List the applications registered for one verified Host path.',
+        parameters: [{ name: 'path', description: 'verified Host path to query.' }, { name: 'signal', description: 'cancellation signal for the Host query.' }],
+        returns: 'registered applications for the path.',
+      },
+      {
+        signature: 'openFileApplication(path: string, application: string, signal: AbortSignal): Promise<void>',
+        description: 'Open one Host path with an explicitly selected registered application.',
+        parameters: [{ name: 'path', description: 'verified Host path to open.' }, { name: 'application', description: 'registered application identifier.' }, { name: 'signal', description: 'cancellation signal for the Host launch.' }],
+        returns: 'completion once the launch is accepted.',
+      },
+      {
+        signature: 'openPath(path: string, signal: AbortSignal): Promise<void>',
+        description: 'Open one Host path with its default application.',
+        parameters: [{ name: 'path', description: 'verified Host path to open.' }, { name: 'signal', description: 'cancellation signal for the Host launch.' }],
+        returns: 'completion once the launch is accepted.',
+      },
+      {
+        signature: 'revealPath(path: string, signal: AbortSignal): Promise<void>',
+        description: 'Reveal one Host path in the desktop file manager.',
+        parameters: [{ name: 'path', description: 'verified Host path to reveal.' }, { name: 'signal', description: 'cancellation signal for the Host launch.' }],
+        returns: 'completion once the launch is accepted.',
       },
     ],
   },
@@ -8338,6 +8403,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NativeFileApplication',
     declaration: 'export interface NativeFileApplication {\n    readonly id: string;\n    readonly name: string;\n    readonly default: boolean;\n    readonly icon: string | null;\n}',
+  },
+  {
+    name: 'NativeFileManager',
+    declaration: 'export type NativeFileManager = \'finder\' | \'explorer\' | \'directory\';',
   },
   {
     name: 'NormalRetryPolicyConfig',

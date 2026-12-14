@@ -30,7 +30,7 @@ Host 插件可以注册设备、为已有设备添加属性并查询连接状态
 
 浏览器接入或 Device Hub 重载时，签发方将已接纳的 `DeviceLogin` 记录传给 `bindLogin`。`id` 是这次登录的临时设备 ID。如果签发方为同一个已验证凭据记录过设备，就在 `lastKnownDeviceId` 中提供该设备的 ID。只要列表中还保留该设备，目录就省略临时记录。重连的 Peer 完成本次识别后，Hub 才关联设备。
 
-浏览器认证插件可以调用 `/identity` 的 `readBrowserDeviceDetails(headers, signedPlatform?)`，从请求的 User-Agent 和客户端提示（Client Hints）中读取设备目录的展示字段。以签名记录中的平台为准，并忽略为其他平台报告的型号和版本。
+浏览器认证插件可以调用 `/identity` 的 `readBrowserDeviceDetails(headers, signedPlatform?)`，从请求的 User-Agent 和客户端提示（Client Hints）中读取设备目录的展示字段。以签名记录中的平台为准，并忽略为其他平台报告的型号和版本。 `/identity` 模块也作为加载器行提供 `ctx.deviceIdentity`，向使用服务边界的登录签发方提供 `newDeviceId`、`readBrowserDeviceDetails` 和 `browserDeviceHints`，同时 Device Hub 本身仍保持可选。
 
 每条已认证的浏览器连接收到第一帧在线状态后，Hub 客户端通过 [Device Info](../../client/ui-device-info/README.zh.md) 采集展示信息，并调用 `reportBrowserDetails`。Host 把补充信息应用于发起调用的登录。目录原样显示页面上报的平台名称。页面未提供平台时，目录沿用登录记录中的平台。只有登录记录中的型号和系统版本适用于所显示的平台时，目录才会保留它们。例如，桌面模式的 iPad 可显示为 iOS，并省略登录请求里的 macOS 版本。识别设备时，补充信息随登录归入设备记录，并随目录记录在内存中保留。在线状态流重新打开后，浏览器会再次上报。
 

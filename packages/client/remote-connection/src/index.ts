@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-web-app'
 import type {} from '@deepseek-ai/dsh-credentials'
 import type { PeerScope } from '@deepseek-ai/dsh-client-connection'
-import { BROWSER_DEVICE_HINTS } from '@deepseek-ai/dsh-device-hub/identity'
+import type {} from '@deepseek-ai/dsh-device-hub/identity'
 import type { LogoutMode } from '@deepseek-ai/dsh-device-hub/types'
 import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -69,7 +69,7 @@ type ResolvedConfig = Config & Required<Pick<Config, 'browserLogout' | 'logoutCl
 
 /** Owner-authorized browser login through QR codes, private links, or pairing requests. */
 export default class RemoteConnection extends TypertRemoteService {
-  static inject = ['connection', 'connection.authentication', 'credentials', 'webServer', 'webApp']
+  static inject = ['connection', 'connection.authentication', 'credentials', 'webServer', 'webApp', 'deviceIdentity']
   static Config: z<Partial<Omit<Config, 'pairing'>> & { pairing?: Partial<Config['pairing']> }, ResolvedConfig> = z.object({
     cookieMaxAgeDays: z.natural().min(1).default(30),
     browserLogout: z.union(['none', 'revoke']).default('revoke'),
@@ -118,7 +118,7 @@ export default class RemoteConnection extends TypertRemoteService {
   /** Prepare durable Remote credentials before publishing anonymous routes. */
   async [Service.init](): Promise<void> {
     const ctx = this.owner
-    const auth = await RemoteBrowserAuth.create(ctx.credentials, this.config.cookieMaxAgeDays)
+    const auth = await RemoteBrowserAuth.create(ctx.credentials, this.config.cookieMaxAgeDays, ctx.deviceIdentity)
     if (this.isStopped()) return
     const issue = await registerRemoteSessions(ctx, auth, this.config)
     if (this.isStopped() || issue === undefined) return
@@ -203,7 +203,7 @@ export default class RemoteConnection extends TypertRemoteService {
     if ('rejection' in admission || qrLogin) {
       const headers = {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
-        'accept-ch': BROWSER_DEVICE_HINTS,
+        'accept-ch': this.owner.deviceIdentity.browserDeviceHints,
         'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'",
       }

@@ -36,6 +36,7 @@ import {
 } from './shared.ts'
 
 export type * from './shared.ts'
+export type { NativeDesktop } from './native-desktop.ts'
 
 /** Cordis function-plugin name. */
 export const name = 'open-in-app'

@@ -1,9 +1,8 @@
 import { defineConfig } from 'tsdown'
 
 /**
- * Node-only host half. The `./shared` subpath (route paths and wire payload
- * types for the browser package) resolves the tsc-emitted tree directly, so
- * the bundle has a single entry.
+ * Node-only host half. The `./shared` and `./native-desktop` subpaths resolve
+ * the tsc-emitted tree directly, so the bundle has a single entry.
  */
 export default defineConfig([
   {

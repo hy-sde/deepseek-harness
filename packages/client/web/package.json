@@ -41,7 +41,8 @@
     "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
     "@effect/ui-kit": "link:/Users/hui/Documents/github/ui/packages/ui-kit",
     "effect": "4.2.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "@deepseek-ai/dsh-client-ui-layout": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

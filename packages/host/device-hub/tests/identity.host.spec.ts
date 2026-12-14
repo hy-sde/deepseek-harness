@@ -1,4 +1,6 @@
+import { Context } from '@deepseek-ai/cordis'
 import { expect, it } from 'vitest'
+import * as identity from '../src/identity.ts'
 import { readBrowserDeviceDetails } from '../src/identity.ts'
 
 const androidHeaders = {
@@ -65,4 +67,18 @@ it('classifies Electron as desktop without inventing an operating system version
 it('classifies requests with only a mobile hint or no device information', () => {
   expect(readBrowserDeviceDetails({ 'sec-ch-ua-mobile': '?1' })).toEqual({ kind: 'phone' })
   expect(readBrowserDeviceDetails({})).toEqual({ kind: 'unknown' })
+})
+
+it('provides the identity helpers through the deviceIdentity service', async () => {
+  const ctx = new Context()
+  try {
+    await ctx.plugin(identity)
+    expect(ctx.deviceIdentity.browserDeviceHints).toBe(identity.BROWSER_DEVICE_HINTS)
+    expect(ctx.deviceIdentity.readBrowserDeviceDetails({ 'user-agent': 'Mozilla/5.0 (iPhone)' })).toMatchObject({
+      kind: 'phone', platform: 'ios',
+    })
+    expect(ctx.deviceIdentity.newDeviceId()).toMatch(/^[0-9a-f-]{36}$/u)
+  } finally {
+    await ctx.fiber.dispose()
+  }
 })

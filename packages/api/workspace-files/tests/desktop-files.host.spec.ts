@@ -1,14 +1,25 @@
 import { resolve } from 'node:path'
 import * as nativeCommand from '@deepseek-ai/dsh-native-command'
+import type { NativeDesktop } from '@deepseek-ai/dsh-host-open-in-app'
 import { Context } from '@deepseek-ai/cordis'
 import FsLocal from '@deepseek-ai/dsh-fs-local'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DesktopFiles, type DesktopFileIntegrations } from '../src/desktop-files.ts'
 
+const testNativeDesktop: NativeDesktop = {
+  canOpenPath: () => nativeCommand.canOpenNativePath(),
+  fileManager: () => nativeCommand.nativeFileManager(),
+  fileApplications: (path, signal) => nativeCommand.nativeFileApplications(path, signal),
+  openFileApplication: (path, application, signal) => nativeCommand.openNativeFileApplication(path, application, signal),
+  openPath: (path, signal) => nativeCommand.openNativeAssociatedPath(path, signal),
+  revealPath: (path, signal) => nativeCommand.revealNativePath(path, signal),
+}
+
 async function context(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(FsLocal)
+  ctx.provide('nativeDesktop', testNativeDesktop)
   onTestFinished(() => ctx.fiber.dispose())
   return ctx
 }

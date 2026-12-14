@@ -69,7 +69,8 @@
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "effect": "4.2.1",
-    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui"
+    "@effect/ui": "link:/Users/hui/Documents/github/ui/packages/ui",
+    "@deepseek-ai/dsh-client-store": "workspace:*"
   },
   "files": [
     "locale/*.json",

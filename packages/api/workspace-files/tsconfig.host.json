@@ -15,6 +15,7 @@
   ],
   "references": [
     { "path": "../../util/native-command" },
+    { "path": "../../host/open-in-app" },
     {
       "path": "../../../vendor/cordis"
     },

@@ -22,6 +22,10 @@
       "types": "./lib/types/shared.d.ts",
       "default": "./lib/types/shared.js"
     },
+    "./native-desktop": {
+      "types": "./lib/types/native-desktop.d.ts",
+      "default": "./lib/types/native-desktop.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"

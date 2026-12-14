@@ -916,13 +916,25 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Verified open, reveal, and file-association queries on the Host desktop, answered for the Client through the workspace-files API.',
   },
   {
-    key: 'environments',
-    pkg: 'environment',
-    title: 'Execution-environment registry',
-    mode: 'seam',
-    implementations: ['environment-local', 'environment-ssh', 'environment-ssh-config'],
-    consumers: ['tool-environment'],
-    note: 'Registrations and one daemon connection per environment, opened on first call and reopened on the next call after it closes; providers contribute metadata and transports over one shared execution protocol.',
+    key: 'deviceHub',
+    pkg: 'device-hub',
+    title: 'Browser presence and device directory',
+    mode: 'service',
+    note: 'Binds admitted Peers to device identities and exposes the owner-readable device directory with lifecycle, content and logout observations.',
+  },
+  {
+    key: 'deviceIdentity',
+    pkg: 'device-hub',
+    title: 'Browser device identity helpers',
+    mode: 'service',
+    note: 'Provides the installed device-hub browser request parser, device id allocator, and request hint header to login issuers while Device Hub stays optional.',
+  },
+  {
+    key: 'nativeDesktop',
+    pkg: 'open-in-app',
+    title: 'Native desktop file actions',
+    mode: 'service',
+    note: 'Delegates Host path opening, reveal, file-manager detection, and file-application queries to the installed native-command utilities.',
   },
   {
     key: 'im',
@@ -986,13 +998,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Speech synthesis provider registry',
     mode: 'seam',
     note: 'Experimental speech synthesis provider registry: rows register a provider, and each synthesis resolves against the live voice preference.',
-  },
-  {
-    key: 'toolEnvironments',
-    pkg: 'tool-environment',
-    title: 'Tool execution environment',
-    mode: 'service',
-    note: 'Reads and records the host a Session\'s tool calls run on; `set()` validates the environment and its directory and appends the Session\'s `workspace-root/change`.',
   },
 ]
 

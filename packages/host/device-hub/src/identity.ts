@@ -1,14 +1,43 @@
 /** Server-side device identifiers and display classification for authentication providers. */
 import { randomUUID } from 'node:crypto'
+import type { Context } from '@deepseek-ai/cordis'
 import { directoryBrowserName } from './browser-details.ts'
-import { readBrowserRequestInfo, type BrowserRequestHeaders } from './browser-request.ts'
+import { BROWSER_DEVICE_HINTS, readBrowserRequestInfo, type BrowserRequestHeaders } from './browser-request.ts'
 import { browserProfileSource, isBrowserProfileKey, recognizedDeviceId } from './recognition.ts'
 import type { BrowserDeviceKind, DeviceBrowserInfo, DeviceId, DeviceIdentity } from './types.ts'
 
 export { BROWSER_DEVICE_HINTS } from './browser-request.ts'
 
-type BrowserDeviceDetails = Pick<DeviceIdentity, 'model' | 'platform' | 'platformVersion' | 'browser'>
+/** Browser-reported display fields and provisional device kind. */
+export type BrowserDeviceDetails = Pick<DeviceIdentity, 'model' | 'platform' | 'platformVersion' | 'browser'>
   & { readonly kind: BrowserDeviceKind }
+
+/** Host browser identity helpers shared with login issuers through the deviceIdentity service. */
+export interface DeviceIdentityService {
+  /** Allocate a public identity for a new Host or device credential. */
+  readonly newDeviceId: typeof newDeviceId
+  /** Project request headers into device directory display fields. */
+  readonly readBrowserDeviceDetails: typeof readBrowserDeviceDetails
+  /** Request hint header value that asks browsers for display details. */
+  readonly browserDeviceHints: typeof BROWSER_DEVICE_HINTS
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Browser identity helpers provided by the device identity row. */
+    deviceIdentity: DeviceIdentityService
+  }
+}
+
+/**
+ * Provide the browser identity helpers to login issuers.
+ * @param ctx - Host plugin context that owns the service registration.
+ */
+export function apply(ctx: Context): void {
+  ctx.provide('deviceIdentity', {
+    newDeviceId, readBrowserDeviceDetails, browserDeviceHints: BROWSER_DEVICE_HINTS,
+  } satisfies DeviceIdentityService)
+}
 
 /**
  * Project the requesting browser's reported information into device directory fields.

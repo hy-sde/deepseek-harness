@@ -13,6 +13,7 @@ import * as Connection from '@deepseek-ai/dsh-client-connection'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import RemoteConnection from '../src/index.ts'
 import { LoginTickets } from '../src/login-tickets.ts'
+import { testDeviceIdentity } from './identity.host.ts'
 import { RemoteBrowserAuth } from '../src/remote-auth.ts'
 import type { RemoteLoginTicket } from '../src/types.ts'
 
@@ -52,6 +53,7 @@ async function mount(url = 'https://login.example/ui/', protocol: 'http:' | 'htt
     },
   } as WebServer)
   ctx.provide('webApp', { getAdvertisedUrl: () => url })
+  ctx.provide('deviceIdentity', testDeviceIdentity)
   await ctx.plugin(Connection, { trustedHosts: ['login.example', 'other.example', '127.login.example'] })
   if (withToken) await ctx.plugin(Token, { cookieMaxAgeDays: 30 })
   const fiber = ctx.plugin(RemoteConnection, RemoteConnection.Config({ ticketLifetimeMs: 120_000, pollIntervalMs: 1000 }))

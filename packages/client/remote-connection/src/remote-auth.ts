@@ -3,7 +3,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import type { CredentialProvider, CredentialRecord } from '@deepseek-ai/dsh-credentials'
-import { newDeviceId, readBrowserDeviceDetails } from '@deepseek-ai/dsh-device-hub/identity'
+import type { DeviceIdentityService } from '@deepseek-ai/dsh-device-hub/identity'
 import type { BrowserDeviceKind, DeviceId, DeviceIdentity } from '@deepseek-ai/dsh-device-hub/types'
 import { z } from '@deepseek-ai/zod'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -30,6 +30,8 @@ class RemoteAuthenticationError extends HarnessError {
     this.name = 'RemoteAuthenticationError'
   }
 }
+
+type BrowserIdentity = Pick<DeviceIdentityService, 'newDeviceId' | 'readBrowserDeviceDetails'>
 
 /** Provisional identity stamped by a Remote QR exchange or pairing request. */
 export type RemoteBrowserIdentity = DeviceIdentity & { readonly kind: BrowserDeviceKind }
@@ -137,10 +139,13 @@ function v1DeviceId(signature: string): DeviceId {
  * Allocate a provisional identity for one QR redemption or new pending pairing.
  * @param request - admitted request carrying the browser's display hints.
  * @param secure - whether the Host listener uses TLS.
+ * @param identity - browser identity helpers from the injected device identity service.
  * @returns the new identity with the browser's available display details.
  */
-export function newBrowserIdentity(request: ConnectionTrustRequest, secure: boolean): RemoteBrowserIdentity {
-  return { id: newDeviceId(), secure, ...readBrowserDeviceDetails(request.headers) }
+export function newBrowserIdentity(
+  request: ConnectionTrustRequest, secure: boolean, identity: BrowserIdentity,
+): RemoteBrowserIdentity {
+  return { id: identity.newDeviceId(), secure, ...identity.readBrowserDeviceDetails(request.headers) }
 }
 
 function audience(request: ConnectionTrustRequest, secure: boolean): string | undefined {
@@ -180,7 +185,11 @@ function parsePayload(body: Buffer): CookiePayload | undefined {
 
 /** A durable signing key and fixed cookie lifetime for the Remote authentication provider. */
 export class RemoteBrowserAuth {
-  private constructor(private readonly secret: Buffer, private readonly lifetimeMs: number) {}
+  private constructor(
+    private readonly secret: Buffer,
+    private readonly lifetimeMs: number,
+    private readonly identity: BrowserIdentity,
+  ) {}
 
   /** Non-secret identifier for the journal of logins signed with this Remote key. */
   get realm(): string {
@@ -191,10 +200,13 @@ export class RemoteBrowserAuth {
    * Load or atomically create Remote's signing key without changing an existing key.
    * @param credentials - persistent provider storing Remote's browser-session grant.
    * @param cookieMaxAgeDays - positive whole days for each credential's absolute lifetime.
+   * @param identity - browser identity helpers from the injected device identity service.
    * @returns issuer and verifier whose credentials remain valid across plugin and process restarts until expiry.
    * @throws when the stored record is invalid, the provider fails, or the lifetime exceeds supported timestamps.
    */
-  static async create(credentials: CredentialProvider, cookieMaxAgeDays: number): Promise<RemoteBrowserAuth> {
+  static async create(
+    credentials: CredentialProvider, cookieMaxAgeDays: number, identity: BrowserIdentity,
+  ): Promise<RemoteBrowserAuth> {
     const lifetimeMs = cookieMaxAgeDays * DAY_MILLISECONDS
     if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs <= 0
       || !Number.isInteger(cookieMaxAgeDays) || Date.now() + lifetimeMs > MAX_DATE_MILLISECONDS) {
@@ -203,7 +215,7 @@ export class RemoteBrowserAuth {
         'REMOTE_AUTH_INVALID_LIFETIME',
       )
     }
-    return new RemoteBrowserAuth(await initializeSecret(credentials), lifetimeMs)
+    return new RemoteBrowserAuth(await initializeSecret(credentials), lifetimeMs, identity)
   }
 
   /**
@@ -218,7 +230,7 @@ export class RemoteBrowserAuth {
     if (authority === undefined) return undefined
     const issuedAt = Date.now()
     const expiresAt = issuedAt + this.lifetimeMs
-    const identity = device ?? newBrowserIdentity(request, secure)
+    const identity = device ?? newBrowserIdentity(request, secure, this.identity)
     return this.signCookie({
       version: 2, authority, issuedAt, expiresAt, deviceId: identity.id, deviceKind: identity.kind,
       ...identity.platform === undefined ? {} : { platform: identity.platform },
@@ -284,7 +296,7 @@ export class RemoteBrowserAuth {
       ? { id: v1DeviceId(signature), kind: 'unknown' as const }
       : { id: payload.deviceId, kind: payload.deviceKind, platform: payload.platform }
     const device = {
-      ...readBrowserDeviceDetails(request.headers, identity.platform),
+      ...this.identity.readBrowserDeviceDetails(request.headers, identity.platform),
       id: identity.id, kind: identity.kind, secure, loginAt,
     }
     return {

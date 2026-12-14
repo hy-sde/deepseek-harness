@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import RemoteConnection from '../src/index.ts'
+import { testDeviceIdentity } from './identity.host.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -56,6 +57,7 @@ async function mounted(withToken = false, releaseHeldRead?: () => void, publicSc
   const authority = `remote.example:${String(ctx.webServer.port)}`
   const publicUrl = `${publicScheme}//${authority}/`
   ctx.provide('webApp', { getAdvertisedUrl: () => publicUrl })
+  ctx.provide('deviceIdentity', testDeviceIdentity)
   await ctx.plugin(Connection, { trustedHosts: ['remote.example'] })
   const renderedPeers: PeerScope[] = []
   ctx.on('webserver/index-inject', (rows, peer) => {
@@ -443,6 +445,7 @@ it.each(['signer', 'logout journal'])('withdraws Remote admission when unloaded 
   await ctx.plugin(PausedCredentials)
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
   ctx.provide('webApp', { getAdvertisedUrl: () => 'http://remote.example/' })
+  ctx.provide('deviceIdentity', testDeviceIdentity)
   await ctx.plugin(Connection, { trustedHosts: ['remote.example'] })
   const registerRoute = vi.spyOn(ctx.webServer, 'register')
   const registerProvider = vi.spyOn(ctx.connection.authentication, 'register')

@@ -3,7 +3,7 @@ import { hostname } from 'node:os'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-fs'
-import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
+import type {} from '@deepseek-ai/dsh-host-open-in-app'
 import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { DesktopFileOpenRequest, DesktopFileOpenValue } from './types.ts'
@@ -15,29 +15,35 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+type NativePathOpen = (path: string, signal: AbortSignal) => Promise<void>
+type NativeFileApplicationList = (path: string, signal: AbortSignal) => Promise<readonly NativeFileApplication[]>
+type NativeFileApplicationOpen = (path: string, application: string, signal: AbortSignal) => Promise<void>
+type NativeFileManagerKind = 'finder' | 'explorer' | 'directory' | null
+
 /** Host integrations replaceable by direct unit tests. */
 export interface DesktopFileIntegrations {
   /** Native default-application handoff. */
-  readonly openPath?: (path: string, signal: AbortSignal) => Promise<void>
+  readonly openPath?: NativePathOpen
   /** Native file-association query. */
-  readonly fileApplications?: typeof nativeFileApplications
+  readonly fileApplications?: NativeFileApplicationList
   /** Explicit registered-application handoff. */
-  readonly openFileApplication?: typeof openNativeFileApplication
+  readonly openFileApplication?: NativeFileApplicationOpen
   /** Native file-manager handoff. */
-  readonly revealPath?: (path: string, signal: AbortSignal) => Promise<void>
+  readonly revealPath?: NativePathOpen
   /** Native handoff availability probe. */
   readonly canOpenPath?: () => boolean
 }
 
 /** Verified open, reveal, and file-association queries on the Host desktop. */
 export class DesktopFiles extends TypertRemoteService {
-  static inject = ['fs']
+  static inject = ['fs', 'nativeDesktop']
 
-  private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
-  private readonly fileApplications: typeof nativeFileApplications
-  private readonly openFileApplication: typeof openNativeFileApplication
-  private readonly revealPath: (path: string, signal: AbortSignal) => Promise<void>
+  private readonly openPath: NativePathOpen
+  private readonly fileApplications: NativeFileApplicationList
+  private readonly openFileApplication: NativeFileApplicationOpen
+  private readonly revealPath: NativePathOpen
   private readonly canOpenPath: () => boolean
+  private readonly fileManager: () => NativeFileManagerKind
 
   /**
    * @param ctx - Host context carrying the composed filesystem.
@@ -46,12 +52,15 @@ export class DesktopFiles extends TypertRemoteService {
    */
   constructor(ctx: Context, config: { readonly nativeOpen?: boolean }, internals: DesktopFileIntegrations = {}) {
     super(ctx, 'desktopFiles')
-    this.fileApplications = internals.fileApplications ?? nativeFileApplications
-    this.openFileApplication = internals.openFileApplication ?? openNativeFileApplication
-    this.openPath = internals.openPath ?? openNativeAssociatedPath
-    this.revealPath = internals.revealPath ?? revealNativePath
+    const native = () => ctx.nativeDesktop
+    this.fileApplications = internals.fileApplications ?? ((path, signal) => native().fileApplications(path, signal))
+    this.openFileApplication = internals.openFileApplication
+      ?? ((path, application, signal) => native().openFileApplication(path, application, signal))
+    this.openPath = internals.openPath ?? ((path, signal) => native().openPath(path, signal))
+    this.revealPath = internals.revealPath ?? ((path, signal) => native().revealPath(path, signal))
+    this.fileManager = () => native().fileManager()
     this.canOpenPath = internals.canOpenPath
-      ?? (() => config.nativeOpen ?? (internals.openPath !== undefined || canOpenNativePath()))
+      ?? (() => config.nativeOpen ?? (internals.openPath !== undefined || native().canOpenPath()))
   }
 
   /**
@@ -68,7 +77,7 @@ export class DesktopFiles extends TypertRemoteService {
    * @returns Host name, configured availability, and platform-specific file-manager behavior.
    */
   hostDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null } {
-    const fileManager = nativeFileManager()
+    const fileManager = this.fileManager()
     return { name: hostname(), available: fileManager !== null && this.canOpenPath(), fileManager }
   }
 

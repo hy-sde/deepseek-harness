@@ -56,6 +56,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   productAnalytics: 'product-telemetry.md',
   connection: 'web-server.md',
   deviceHub: 'web-server.md',
+  deviceIdentity: 'web-server.md',
   remoteConnection: 'web-server.md',
   'connection.authentication': 'web-server.md',
   connectorAccounts: 'boot.md',
@@ -151,6 +152,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   wikiController: 'wiki.md',
   wikiGraph: 'wiki.md',
   desktopFiles: 'workspace.md',
+  nativeDesktop: 'workspace.md',
   im: 'im.md',
   imConnector: 'im.md',
   modelController: 'settings.md',
@@ -1115,6 +1117,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   DesktopFileOpenRequest: 'workspace.md',
   DesktopFileOpenValue: 'workspace.md',
   NativeFileApplication: 'workspace.md',
+  NativeFileManager: 'workspace.md',
   WorkspaceArchiveAllSessionsRequest: 'workspace.md',
   WorkspaceArchiveAllSessionsValue: 'workspace.md',
 

@@ -3,6 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-device-hub/identity'
 import { normalizeBindAddress } from '@deepseek-ai/dsh-host-webserver'
 import { z } from '@deepseek-ai/zod'
 import type { PairingRequestId } from './pairing-types.ts'
@@ -103,7 +104,7 @@ async function handleRequest(
     if (operation === 'request') {
       const ticket = requests.create(authority, remoteAddress === undefined ? null : normalizeBindAddress(remoteAddress), {
         id: input.data.id as PairingRequestId, secret: input.data.secret,
-      }, newBrowserIdentity(request, ctx.webServer.protocol === 'https:'))
+      }, newBrowserIdentity(request, ctx.webServer.protocol === 'https:', ctx.deviceIdentity))
       if (ticket === undefined) send(response, 429, { status: 'busy' })
       else send(response, 200, ticket)
       return
