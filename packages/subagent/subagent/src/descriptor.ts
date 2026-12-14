@@ -69,9 +69,10 @@ export interface OneShotSubagentDescriptorData extends SubagentDescriptorBase {
 }
 
 /**
- * A session-backed subagent that supports cold resume. Current writers record
- * only the identity fields; the optional composition fields come from
- * historical records and are reapplied on resume.
+ * A session-backed subagent that supports cold resume. The identity fields are
+ * always recorded; the optional composition fields are recorded whenever the
+ * resolved child declared them, and older records that predate them are
+ * reapplied from the parent on resume.
  */
 export interface ContinuableSubagentDescriptorData extends SubagentDescriptorBase {
   readonly mode: 'continuable'
@@ -95,7 +96,10 @@ export type SubagentDescriptorData =
   | ContinuableSubagentDescriptorData
 
 /** Continuable identity fields before the writer stamps their format version. */
-export type ContinuableSubagentDescriptorInput = Pick<ContinuableSubagentDescriptorData, 'mode' | 'provider' | 'label'>
+export type ContinuableSubagentDescriptorInput = Pick<
+  ContinuableSubagentDescriptorData,
+  'mode' | 'provider' | 'label' | 'agentProvider' | 'agentModel' | 'agentReasoningEffort'
+>
 
 const DESCRIPTOR_BASE_KEYS = [
   'version',
@@ -233,11 +237,17 @@ function parseSubagentDescriptor(value: unknown): SubagentDescriptorData | undef
 export function snapshotSubagentDescriptor(
   input: ContinuableSubagentDescriptorInput,
 ): ContinuableSubagentDescriptorData {
+  const agentProvider = input.agentProvider
+  const agentModel = input.agentModel
+  const agentReasoningEffort = input.agentReasoningEffort
   return {
     version: SUBAGENT_DESCRIPTOR_VERSION,
     mode: input.mode,
     provider: input.provider,
     label: input.label,
+    ...agentProvider !== undefined ? { agentProvider } : {},
+    ...agentModel !== undefined ? { agentModel } : {},
+    ...agentReasoningEffort !== undefined ? { agentReasoningEffort } : {},
   }
 }
 
