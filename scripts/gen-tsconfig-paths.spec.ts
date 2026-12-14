@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   clientImportedSubpaths,
   collectPackageAliases,
@@ -8,12 +9,28 @@ import {
   collectSubpathAliases,
   mappedSpecifiers,
   renderAliases,
+  runGenerator,
   uncoveredPackages,
   uncoveredSubpaths,
   writeRegion,
 } from './gen-tsconfig-paths.ts'
 
 const root = resolve(import.meta.dirname, '..')
+
+const fixtures: string[] = []
+
+afterEach(() => {
+  for (const directory of fixtures.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+
+/** Write a config fixture and return its path. */
+function configFixture(text: string): string {
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-gen-tsconfig-paths-'))
+  fixtures.push(directory)
+  const config = join(directory, 'tsconfig.base.json')
+  writeFileSync(config, text)
+  return config
+}
 
 describe('generated tsconfig package aliases', () => {
   it('maps each package to its own source directory', () => {
@@ -149,5 +166,78 @@ describe('generated tsconfig package aliases', () => {
     // the list costs a filesystem probe — and under tsx a decorated module
     // error — for every group before it.
     expect(config).not.toContain('"@deepseek-ai/dsh-*":')
+  })
+})
+
+const ALIAS_LINE = '      "@deepseek-ai/dsh-a": ["./packages/g/a/src"]'
+const SUBPATH_LINE = '      "@deepseek-ai/dsh-a/internal": ["./packages/g/a/src/internal.ts"]'
+/** A config whose generated region maps the package but not its source-backed export subpath. */
+const CONFIG_MISSING_SUBPATH = [
+  '{',
+  '  "compilerOptions": {',
+  '    "paths": {',
+  '      // BEGIN generated package aliases — pnpm run gen-tsconfig-paths',
+  ALIAS_LINE,
+  '      // END generated package aliases',
+  '    }',
+  '  }',
+  '}',
+  '',
+].join('\n')
+const CONFIG_WITH_SUBPATH = CONFIG_MISSING_SUBPATH.replace(ALIAS_LINE, `${ALIAS_LINE},\n${SUBPATH_LINE}`)
+
+const aliases = [
+  { specifier: '@deepseek-ai/dsh-a', source: './packages/g/a/src' },
+  { specifier: '@deepseek-ai/dsh-a/internal', source: './packages/g/a/src/internal.ts' },
+]
+const packages = ['@deepseek-ai/dsh-a']
+const subpaths = ['@deepseek-ai/dsh-a/internal']
+
+describe('generator run', () => {
+  it('writes the alias for an export subpath the committed config leaves out', () => {
+    const config = configFixture(CONFIG_MISSING_SUBPATH)
+
+    const outcome = runGenerator({ config, check: false, packages, subpaths, aliases })
+
+    expect(outcome).toEqual({
+      exitCode: 0,
+      message: 'gen-tsconfig-paths: rewrote tsconfig.base.json package aliases.',
+    })
+    expect(readFileSync(config, 'utf8')).toBe(CONFIG_WITH_SUBPATH)
+  })
+
+  it('names the missing export subpath under --check and leaves the config alone', () => {
+    const config = configFixture(CONFIG_MISSING_SUBPATH)
+
+    const outcome = runGenerator({ config, check: true, packages, subpaths, aliases })
+
+    expect(outcome.exitCode).toBe(1)
+    expect(outcome.message).toContain('no alias maps the export subpaths @deepseek-ai/dsh-a/internal')
+    expect(readFileSync(config, 'utf8')).toBe(CONFIG_MISSING_SUBPATH)
+  })
+
+  it('refuses to write while a package needs a hand-written alias', () => {
+    const config = configFixture(CONFIG_MISSING_SUBPATH)
+
+    const outcome = runGenerator({
+      config,
+      check: false,
+      packages: [...packages, '@deepseek-ai/dsh-named-elsewhere'],
+      subpaths,
+      aliases,
+    })
+
+    expect(outcome.exitCode).toBe(1)
+    expect(outcome.message).toContain('@deepseek-ai/dsh-named-elsewhere')
+    expect(readFileSync(config, 'utf8')).toBe(CONFIG_MISSING_SUBPATH)
+  })
+
+  it('writes nothing when the committed config already carries every alias', () => {
+    const config = configFixture(CONFIG_WITH_SUBPATH)
+    const current = { exitCode: 0, message: 'gen-tsconfig-paths: tsconfig.base.json package aliases are current.' }
+
+    expect(runGenerator({ config, check: false, packages, subpaths, aliases })).toEqual(current)
+    expect(runGenerator({ config, check: true, packages, subpaths, aliases })).toEqual(current)
+    expect(readFileSync(config, 'utf8')).toBe(CONFIG_WITH_SUBPATH)
   })
 })
