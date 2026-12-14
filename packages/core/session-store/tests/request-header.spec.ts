@@ -5,9 +5,8 @@ import { fixtureSession } from './fixtures.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { EpochHeader, RequestContext, SessionEvent } from '@deepseek-ai/dsh-session'
-import {
-  canonicalHeader, headerEquals, requestContextStateDefinition, requestHeaderStateDefinition,
-} from '../src/request-header.ts'
+import { canonicalHeader, headerEquals } from '@deepseek-ai/dsh-session-store/src/request-header.ts'
+import { requestContextStateDefinition, requestHeaderStateDefinition } from '../src/request-header.ts'
 import { toolHistoryStateDefinition } from '../src/tool-history.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'

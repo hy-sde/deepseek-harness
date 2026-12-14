@@ -5,7 +5,7 @@ import {
   SessionLogOffset,
 } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
-import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
+import { validateSessionLog } from '@deepseek-ai/dsh-session'
 import type { SessionFormatArtifact, SessionFormatHeader } from '@deepseek-ai/dsh-session-format'
 import { currentSessionMessageProjections } from './message-projections.ts'
 

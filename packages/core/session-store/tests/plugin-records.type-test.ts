@@ -1,5 +1,6 @@
 /** Compile-time calls to the public plugin-record writer; excluded from production declarations. */
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '../src/plugin-record.ts'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { LlmCallConfig, RequestUserInput } from '@deepseek-ai/dsh-llm'
 

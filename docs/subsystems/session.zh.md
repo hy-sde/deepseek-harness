@@ -833,7 +833,7 @@ declare class Session implements SessionInterface {
 
 `ctx.sessionData` 服务从身份与元数据（`create(id, meta?, options?)`，内部构建头部）或完整头部（`create(header, options?)`）创建新数据，并打开已存数据用于写入或读取。其抽象定义 `SessionDataService` 位于 `dsh-session-data`；持久化 provider 是 [`@deepseek-ai/dsh-session-data-persisted`](../../packages/session/session-data-persisted/README.zh.md)。模块增强为定义接口贡献 `Session.readonlyView` 与 `SessionStore.prepare(data, options)`，因此调用这些成员的程序要加载该包。`SessionConstructionOptions` 携带共享的 `create`/`restore` mode；`prepare` 与 `Session.fromData(data, options)` 把数据所有权留给调用方，发布需要 `enter` 与 `announce`（进入前 `await data.flush()`）。缺失 Session 或无后端时，provider 传出 `dsh-session-persistence` 的 `SessionPersistenceNotFoundError`；后端错误原样传出。其他数据失败使用 `dsh-session-data` 导出的 `HarnessError` 错误码：读取打开校验失败时为 `SESSION_DATA_CORRUPT`，只读实例收到 `append` 时为 `SESSION_DATA_READONLY`，数组数据拒绝 `fork` 时为 `SESSION_DATA_SERVICE_UNAVAILABLE`。
 
-`dsh-session` 的 `checkSessionLog` 校验头部、事件信封、序号与继承切点，返回数组数据构造函数接管所有权的 `CheckSessionLogResult`。surface 重放在构造 Session 时单独运行；`dsh-session-store` 的 `validateSessionLog` 不构造 Session 就组合这两项检查。
+`dsh-session` 的 `checkSessionLog` 校验头部、事件信封、序号与继承切点，返回数组数据构造函数接管所有权的 `CheckSessionLogResult`。surface 重放在构造 Session 时单独运行；`dsh-session` 的 `validateSessionLog` 不构造 Session 就组合这两项检查。
 
 ```ts type-equiv
 /** A validated session log: header, inherited cut, and events. */

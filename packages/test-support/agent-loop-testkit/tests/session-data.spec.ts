@@ -5,7 +5,7 @@ import { buildSessionHeader, SessionLogOffset, SessionSeq } from '@deepseek-ai/d
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
-import { Session } from '@deepseek-ai/dsh-session-store'
+import { Session } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import { describe, expect, it } from 'vitest'
 import { MemorySessionDataService, mountAgentLoopTestDependencies } from '../src/index.ts'
 

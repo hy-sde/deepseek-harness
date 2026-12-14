@@ -17,7 +17,7 @@
  */
 
 import { type SessionEvent } from '@deepseek-ai/dsh-session'
-import { foldSurface } from '@deepseek-ai/dsh-session-store'
+import { foldSurface } from '@deepseek-ai/dsh-session'
 import { foldTurnOutline, type TurnOutlineState } from '@deepseek-ai/dsh-session-turn-outline'
 
 /** The payload blocks a session event carries: message content, envelope content, or a digest. */

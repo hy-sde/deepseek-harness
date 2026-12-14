@@ -27,7 +27,7 @@ kind: "package-reference"
 
 在必须存在会话的任何地方挂载 `dsh-session-store`。它在内存中创建并持有事件溯源的 `Session` 实例；持久存储由订阅 `session/event` 流的持久化插件叠加。
 
-Session Store 在 [`dsh-session-data`](../session-data/README.zh.md) 的数据层之上构建 `Session` 与 `SessionStore`。可写数据来自 `ctx.sessionData`（`create`、`open` 与 `fork`）。`Session.fromData(data, options)` 构造独立 Session，`SessionStore.prepare(data, options)` 以共享的 `SessionConstructionOptions`（`{ mode: 'create' | 'restore' }`）从调用方拥有的数据构造由 Store 拥有、尚未进入的 Session。发布保持显式：`await data.flush()` 后，所有者在其 fiber effect 中进入并公告 Session，并在 teardown 后关闭数据。这些成员通过模块增强进入定义接口，因此调用它们的程序要把 `@deepseek-ai/dsh-session-data` 声明为依赖。
+Session Store 在 [`dsh-session-data`](../session-data/README.zh.md) 的数据层之上构建 `Session` 与 `SessionStore`。可写数据来自 `ctx.sessionData`（`create`、`open` 与 `fork`）。`SessionStore.prepare(data, options)` 以共享的 `SessionConstructionOptions`（`{ mode: 'create' | 'restore' }`）从调用方拥有的数据构造由 Store 拥有、尚未进入的 Session，该类的 `Session.fromData(data, options)` 则不经过 Store 做同样的构造。发布保持显式：`await data.flush()` 后，所有者在其 fiber effect 中进入并公告 Session，并在 teardown 后关闭数据。这些成员通过模块增强进入定义接口，因此调用它们的程序要把 `@deepseek-ai/dsh-session-data` 声明为依赖。
 
 ### 何时选择
 
@@ -63,25 +63,22 @@ const session = ctx.sessions.prepare(data, { mode: 'create' })
 
 ### 导出
 
-本包只有包根一个入口。除 `SessionPreparationOptions` 外，这些导出用到的类型（如 `SessionEvent` 与 `SessionId`）都来自 [`@deepseek-ai/dsh-session`](../session/README.zh.md)。
+本包只有包根一个入口，且只导出它的插件表面。该表面用到的类型（如 `SessionEvent` 与 `SessionId`）都来自 [`@deepseek-ai/dsh-session`](../session/README.zh.md)。
 
 | 导出 | 用途 |
 |---|---|
 | `SessionStore`（默认导出） | 组合行或 `ctx.plugin()` 加载的服务，提供 `ctx.sessions` |
-| `Session` | 基于 Session 数据构建的 Session 类；`Session.fromData(data, options)` 是它的独立构造入口 |
-| `SessionPreparation`、`SessionPreparationOptions` | 包装单个未发布的 Session；对它执行 dispose（资源释放）时调用一次其选项中的 `release` 回调 |
-| `appendPluginRecord`、`pluginRecordOf` | [写入与读取实验性插件记录](#write-experimental-plugin-records) |
-| `foldSurface` | 在完整事件日志上回放 `surfaceOp` 标记与消息投影 |
-| `canonicalHeader`、`headerEquals` | 规范化并比较请求头 |
-| `validateSessionLog` | 不构造 Session 而[校验头部及其事件](#validate-a-log) |
+| `Session`（仅类型） | `ctx.sessions` 每个方法返回的接口 |
 
-包内 `src/request-header.ts` 还声明 `Session.requestHeader()` 与 `Session.requestContext()` 按 key 读取的请求头状态定义与路由元数据状态定义，`src/tool-history.ts` 声明 `Session.toolHistory()` 按 key 读取的工具历史状态定义；Store 把三者都注册到 `sessionData`；它们不从包根导出。
+读取日志格式本身不需要本包：读取、命名或校验 Session 数据的包改用 [`@deepseek-ai/dsh-session`](../session/README.zh.md)，它声明 `foldSurface`、`validateSessionLog`、`pluginRecordOf` 与 `SessionPreparation`。
+
+本包其余部分是内部模块，[源码地图](#source-map)逐文件列出：[`src/session.ts`](src/session.ts) 持有具体 `Session` 类，[`src/plugin-record.ts`](src/plugin-record.ts) 持有 [`appendPluginRecord`](#write-experimental-plugin-records)，[`src/request-header.ts`](src/request-header.ts) 持有 `canonicalHeader` 与 `headerEquals`，并声明 `Session.requestHeader()` 与 `Session.requestContext()` 按 key 读取的状态定义；[`src/tool-history.ts`](src/tool-history.ts) 声明 `Session.toolHistory()` 读取的工具历史状态定义；Store 把三者都注册到 `sessionData`。
 
 ### 创建与检查会话
 
 可写数据来自 `ctx.sessionData.create(id, meta?, options?)` 或接受完整头部的 `create(header, options?)`、用于已存 Session 的 `ctx.sessionData.open(id, { mode: 'write' })`，或父数据的 `fork`。`ctx.sessions.prepare(data, options)` 只使用 Store 已登记的投影执行同步 Session 构造，数据所有权仍归调用方，且不进入或公告 Store。调用方必须 `await data.flush()` 后才能进入，随后在拥有者 fiber effect 中进入并公告，并在 teardown 后关闭数据。`mode: 'create'` 标记新数据（包括 fork 数据），`mode: 'restore'` 标记打开的已存日志。
 
-`Session.fromData(data, options)` 执行相同构造但不经过 Store。`get(id)` 与 `list()` 查找实时会话。独立实例可以接收事件而不发送 `session/event`；进入 Store 后写入要求 `session/created` 公告成功完成，移除后写入被禁用。公告失败或移除都会禁用写入，只有曾开始公告的实例在移除时发出 `session/disposed`。
+`Session.fromData(data, options)` 执行相同构造但不经过 Store；该类是内部模块，仓库测试通过 [`src/session.ts`](src/session.ts) 或基于它的 [`agent-loop-testkit`](../../test-support/agent-loop-testkit/README.zh.md) 夹具使用。`get(id)` 与 `list()` 查找实时会话。独立实例可以接收事件而不发送 `session/event`；进入 Store 后写入要求 `session/created` 公告成功完成，移除后写入被禁用。公告失败或移除都会禁用写入，只有曾开始公告的实例在移除时发出 `session/disposed`。
 
 ```text
 const data = await ctx.sessionData.create(buildSessionHeader(sessionId))
@@ -94,23 +91,13 @@ ctx.sessions.list()              // every live session, in creation order
 
 ### 接口名与类名
 
-`ctx.sessions` 及其方法返回 [`@deepseek-ai/dsh-session`](../session/README.zh.md) 声明的 `interface Session`，本包接收 Session 参数的函数也接受该接口。`Session.fromData(data, options)` 返回本包以同名导出的类。该类含有私有成员，因此 TypeScript 允许在需要接口的位置使用该类，但拒绝在需要类的位置使用接口。同时使用两个名字的文件会为它们设置不同的本地名称：
-
-```ts
-import { Session } from '@deepseek-ai/dsh-session-store'
-import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
-import type { SessionData } from '@deepseek-ai/dsh-session-data'
-
-export function detached(data: SessionData): SessionInterface {
-  return Session.fromData(data, { mode: 'create' })
-}
-```
+`ctx.sessions` 及其方法返回 [`@deepseek-ai/dsh-session`](../session/README.zh.md) 声明的 `interface Session`，接收 Session 参数的函数也接受该接口。[`src/session.ts`](src/session.ts) 中的具体类含有私有成员，因此 TypeScript 允许在需要接口的位置使用该类，但拒绝在需要类的位置使用接口；生产代码只命名接口。
 
 <a id="validate-a-log"></a>
 
 ### 校验日志
 
-`validateSessionLog(header, events?, inheritedEventCount?, eventState?, projections?)` 在不构造 Session 的前提下，以与构造相同的两阶段顺序和相同错误运行全部检查。无 `eventState` 时，它检查在验证前复制的借入 seed；指定 `detached` 或 `shared-frozen` 时，它就地校验并深度冻结接纳的头部，事件不再复制。Session 身份取自 `header.id`，且不会追加内存继承标记。`dsh-session` 的 `checkSessionLog` 运行头部、事件信封、序号与继承切点检查；surface 重放在构造 Session 或 `validateSessionLog` 时独立执行，因此含多处无效点的日志可能报告与逐事件交错检查不同的首个错误。
+`@deepseek-ai/dsh-session` 中的 `validateSessionLog(header, events?, inheritedEventCount?, eventState?, projections?)` 在不构造 Session 的前提下，以与构造相同的两阶段顺序和相同错误运行全部检查。无 `eventState` 时，它检查在验证前复制的借入 seed；指定 `detached` 或 `shared-frozen` 时，它就地校验并深度冻结接纳的头部，事件不再复制。Session 身份取自 `header.id`，且不会追加内存继承标记。`dsh-session` 的 `checkSessionLog` 运行头部、事件信封、序号与继承切点检查；surface 重放在构造 Session 或 `validateSessionLog` 时独立执行，因此含多处无效点的日志可能报告与逐事件交错检查不同的首个错误。
 
 <a id="append-and-derive"></a>
 
@@ -124,7 +111,7 @@ session.append('user/message', { role: 'user', content: [{ type: 'text', text: '
 session.deriveMessages()         // the derived model history
 ```
 
-插件用 `@messageProjection` 声明会改变内容的事件，并通过 `ctx.sessions.registerMessageProjection()` 登记纯定义。Session 在接受事件前调用该定义，并缓存其不可变消息更新。缺失定义会拒绝追加与恢复；卸载已被使用的定义也会阻止缓存读取。`Session.fromData(data, { projections })` 与 `foldSurface(events, projections)` 必须显式传入定义；`ctx.sessions.prepare` 使用已登记集合。重构方把折叠结果的 `projectedMessages` 传给 `deriveEventMessage()`；实时实例方法自动应用相同投影。[插件拥有的消息投影](../../../.agents/notes/implemented/architecture/2026-09-11-plugin-owned-message-projections.zh.md)说明所有权与离线组装。
+插件用 `@messageProjection` 声明会改变内容的事件，并通过 `ctx.sessions.registerMessageProjection()` 登记纯定义。Session 在接受事件前调用该定义，并缓存其不可变消息更新。缺失定义会拒绝追加与恢复；卸载已被使用的定义也会阻止缓存读取。带 `{ projections }` 的独立构造入口与 `foldSurface(events, projections)` 必须显式传入定义；`ctx.sessions.prepare` 使用已登记集合。重构方把折叠结果的 `projectedMessages` 传给 `deriveEventMessage()`；实时实例方法自动应用相同投影。[插件拥有的消息投影](../../../.agents/notes/implemented/architecture/2026-09-11-plugin-owned-message-projections.zh.md)说明所有权与离线组装。
 
 [日志格式](../session/README.zh.md#event-types-and-the-log-format)规定每种事件类型所需的 `surfaceOp` 与 `sourceEventSeqs`，违反格式的追加会抛出错误。被拒绝的追加不会改变日志、派生状态或事件流。
 
@@ -136,13 +123,13 @@ session.deriveMessages()         // the derived model history
 
 ### 写入实验性插件记录
 
-`appendPluginRecord(session, type, data)` 为 `packages/experimental/` 下的包追加一条插件记录；`verify-plugin-record-callers` 检查拒绝本仓库中任何其他生产调用方。本仓库之外的插件同样不得调用它，尽管仓库检查无法检查它们。
+[`src/plugin-record.ts`](src/plugin-record.ts) 中的 `appendPluginRecord(session, type, data)` 为 `packages/experimental/` 下的包追加一条插件记录；`verify-plugin-record-callers` 检查把该模块记为所有者，并拒绝本仓库中任何其他生产调用方。本仓库之外的插件同样不得调用它，尽管仓库检查无法检查它们。
 
 在所属实验性包的 `src/` 中，通过 `@deepseek-ai/dsh-session/types` 的 `PluginRecordMap` 为每条记录声明描述与显式 payload 类型注解。名称使用 `plugin:<owner>/<record>`，其中 `owner` 是包名去掉前缀后的部分：带旧前缀时去掉 `@deepseek-ai/dsh-experimental-`，否则去掉 `@deepseek-ai/dsh-`；例如 `plugin:pi-extensions/entry`。TypeScript 按声明检查每个名称与 payload；写入方运行时的 JSON 快照拒绝无法无损保留的值。扩展自定义名称或其他动态名称放在已声明记录的 payload 中。
 
 [实验性持久化目录](../../../docs/experimental-persistence-catalog.zh.md)列出当前插件记录声明及其所属包、描述、payload 类型注解与源文件。这些声明与 `SessionEventMap`、展开的持久化 schema、已发布类型历史及 `KNOWN_SESSION_EVENT_TYPES` 分开。记录带有 `ignorable: true`：不认识某条记录的构建在读取时保留并跳过它。记录从不进入模型可见的 surface。resume 与 fork 随日志其余部分一起携带它们；Session 格式迁移以尽力而为的方式保留它们。
 
-`pluginRecordOf(event)` 把事件作为记录返回，对其他任何事件返回 `undefined`；把每个事件都交给它的 `ctx.sessionProjections` 单元在 resume 时重建插件状态。即使当前映射声明了该名称，其 `data` 仍为 `unknown`。所属包在使用前校验数据，因为早先构建可能写入不同的 payload，V3-to-V4 格式迁移边也可能把未知的 ignorable V3 事件改名放入同一个 `plugin:` 命名空间。删除或重命名声明不会丢弃已存记录。[ignorable 事件决策](../../../.agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.zh.md)定义兼容性策略。
+`@deepseek-ai/dsh-session` 中的 `pluginRecordOf(event)` 把事件作为记录返回，对其他任何事件返回 `undefined`；把每个事件都交给它的 `ctx.sessionProjections` 单元在 resume 时重建插件状态。即使当前映射声明了该名称，其 `data` 仍为 `unknown`。所属包在使用前校验数据，因为早先构建可能写入不同的 payload，V3-to-V4 格式迁移边也可能把未知的 ignorable V3 事件改名放入同一个 `plugin:` 命名空间。删除或重命名声明不会丢弃已存记录。[ignorable 事件决策](../../../.agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.zh.md)定义兼容性策略。
 
 <a id="fork-a-session"></a>
 
@@ -179,11 +166,10 @@ session.deriveMessages()         // the derived model history
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`SessionStore` 服务、Session 构造生命周期与 `flush` |
-| [`src/surface.ts`](src/surface.ts) | 有序 surface 投影、替换校验、`foldSurface` |
-| [`src/validation.ts`](src/validation.ts) | `validateSessionLog`：不构造 Session 而执行 Session 构造时的检查 |
-| [`src/request-header.ts`](src/request-header.ts) | `request/header` 折叠与重建 |
+| [`src/session.ts`](src/session.ts) | 具体 `Session` 类：追加、surface 读取、派生历史与记录提交 |
+| [`src/plugin-record.ts`](src/plugin-record.ts) | `appendPluginRecord`：每次调用追加一条 ignorable `plugin:` 记录 |
+| [`src/request-header.ts`](src/request-header.ts) | 请求头上的 `canonicalHeader` 与 `headerEquals`；`request/header` 与路由元数据状态定义 |
 | [`src/tool-history.ts`](src/tool-history.ts) | 根据请求头与 developer 消息重建的工具定义与更新 |
-| [`src/preparation.ts`](src/preparation.ts) | `SessionPreparation`：对单个未发布 Session 的所有权 |
 | [`dsh-session`](../session/README.zh.md) | 事件类型、`Session` 与 `SessionStore` 接口、校验函数、fork 种子与修复 |
 | [`dsh-util-values`](../../util/values/README.zh.md) | 共享无损 JSON 校验与分离式快照 |
 
@@ -262,7 +248,7 @@ session.deriveMessages()         // the derived model history
 
 - **通过 Session 数据 fork** — fork 使用实时 Session 视图或只读数据上的 `data.fork(childId, { at, meta? })`，因此要求已挂载 `sessionData` 服务。Fork 只关闭开放尾部，不修复先前已关闭步骤中缺失的结果。
 - **fork 之外没有会话树**：基于分支会话的 pi 风格条目树被推迟，除非消费方需要超越基于边界的 forking 的能力。
-- **`appendPluginRecord` 要求传入本包的类**：它的参数类型是 `interface Session`，却通过类的私有方法提交记录，且不做运行时类型检查，因此只实现该接口的对象会以 `TypeError` 失败。
+- **`src/plugin-record.ts` 的 `appendPluginRecord` 要求传入本包的类**：它的参数类型是 `interface Session`，却通过类的私有方法提交记录，且不做运行时类型检查，因此只实现该接口的对象会以 `TypeError` 失败。
 
 <a id="dev-note"></a>
 ### 开发备注

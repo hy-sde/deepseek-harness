@@ -4,7 +4,7 @@ import { assembleAssistantStream } from '@deepseek-ai/dsh-llm'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import { deriveEventMessage, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { canonicalHeader } from '@deepseek-ai/dsh-session-store'
+import { canonicalHeader } from '@deepseek-ai/dsh-session-store/src/request-header.ts'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { estimateContent, estimateMessage, ROLE_OVERHEAD } from './estimate.ts'
 

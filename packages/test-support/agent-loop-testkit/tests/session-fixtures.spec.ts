@@ -19,7 +19,8 @@ import type {
 } from '@deepseek-ai/dsh-session'
 import { ArraySessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
-import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { Session } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import {
   MemorySessionDataService,
   createDetachedSession,

@@ -5,7 +5,7 @@ import { buildSessionHeader, SessionLogOffset, SessionSeq } from '@deepseek-ai/d
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
-import { Session } from '@deepseek-ai/dsh-session-store'
+import { Session } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from '@deepseek-ai/zod'
 import {

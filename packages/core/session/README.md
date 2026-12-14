@@ -29,7 +29,7 @@ Import this package wherever code reads, names, or checks Session data. It is a 
 
 ### When to use it
 
-Depend on this package alone when the code needs only types, type guards, validators, or the pure functions below. That covers Client code and a Host plugin that uses `ctx.sessions`: the root entry declares the type of the service, and the composition loads its provider. Add [`@deepseek-ai/dsh-session-store`](../session-store/README.md) as a dependency when the code constructs a `Session` or a `SessionPreparation`, calls `validateSessionLog` or `foldSurface`, normalizes, compares, or reconstructs request headers, or writes or reads plugin records.
+Depend on this package alone when the code needs only types, type guards, validators, or the pure functions below. That covers Client code and a Host plugin that uses `ctx.sessions`: the root entry declares the type of the service, and the composition loads its provider. This package also declares the folds and readers that run over a complete log: `foldSurface` and `SurfaceManager`, `validateSessionLog`, `pluginRecordOf`, and `SessionPreparation`. Add [`@deepseek-ai/dsh-session-store`](../session-store/README.md) as a dependency when the code constructs a `Session`, needs a live `ctx.sessions`, normalizes, compares, or reconstructs request headers, or writes a plugin record.
 
 <a id="entry-points"></a>
 
@@ -39,7 +39,7 @@ The package has two entries. Host code imports the root. Client code imports `/t
 
 | Entry | Exports | Importers |
 |---|---|---|
-| `@deepseek-ai/dsh-session` | Everything `/types` exports; `interface Session` and `interface SessionStore`; the declarations of `Context.sessions`, the four `session/*` events, and the Typert `session` lookup; `adoptSessionEvent`, `snapshotSessionEvent`, `checkSessionLog`, `buildSessionHeader`, and `needsInheritedSeedMarker`; `buildForkSeed` and `SessionForkError`; `interruptedTurnClosers`, `ToolCallRecovery`, `TOOL_NOT_STARTED`, and `TOOL_OUTCOME_UNKNOWN`; `encodeSeqRanges` and `decodeSeqRanges`; `KNOWN_SESSION_EVENT_TYPES` and `MESSAGE_PROJECTION_EVENT_TYPES` | Host code |
+| `@deepseek-ai/dsh-session` | Everything `/types` exports; `interface Session` and `interface SessionStore`; the declarations of `Context.sessions`, the four `session/*` events, and the Typert `session` lookup; `adoptSessionEvent`, `snapshotSessionEvent`, `checkSessionLog`, `buildSessionHeader`, and `needsInheritedSeedMarker`; the whole-log readers `foldSurface`, `SurfaceManager`, `validateSessionLog`, `replaySurfaceEvents`, `pluginRecordOf`, and `SessionPreparation`; `buildForkSeed` and `SessionForkError`; `interruptedTurnClosers`, `ToolCallRecovery`, `TOOL_NOT_STARTED`, and `TOOL_OUTCOME_UNKNOWN`; `encodeSeqRanges` and `decodeSeqRanges`; `KNOWN_SESSION_EVENT_TYPES` and `MESSAGE_PROJECTION_EVENT_TYPES` | Host code |
 | `@deepseek-ai/dsh-session/types` | The event, header, and surface types; `SESSION_FORMAT_VERSION`; the constructors `SessionId`, `SessionSeq`, and `SessionLogOffset`; the four type guards; `deriveEventMessage`; `validateSessionEventData`, `validateSurfaceMetadata`, and `assertSourceEventReferences` | Client code; Host files that need only these exports |
 
 The root entry declares `Context.sessions` with the Host type, and the Client declares the same property with its own type in [session-controller](../../api/session-controller/src/client/index.ts). TypeScript rejects two declarations of one property with different types in one program, so Client code never imports the root. `/types` also loads no `node:` module, while the root imports `node:path` for header validation.
@@ -119,7 +119,7 @@ Each validator checks the value it receives against the format and throws on the
 
 Append, seed/restore, and event adoption/snapshot reject any `header.system` and exactly empty optional request-header fields (`tools: []`, `adapterDefaults: {}`) instead of normalizing input. Tool-result `data.error` is allowed only when the first-class message has `isError === true`; failure identity remains optional. Adoption validates event-local metadata but not referenced history or replacement membership.
 
-`checkSessionLog` checks only event envelopes, sequences, and inherited cuts. Surface replay is a separate step: constructing a Session replays the accepted events through a surface validator, while [`validateSessionLog`](../session-store/README.md#validate-a-log) in the Session Store runs both checks over a complete log without constructing a Session.
+`checkSessionLog` checks only event envelopes, sequences, and inherited cuts. Surface replay is a separate step: constructing a Session replays the accepted events through a surface validator, while `validateSessionLog(header, events?, inheritedEventCount?, eventState?, projections?)` here runs both checks over a complete log without constructing a Session. Without `eventState` it checks borrowed seed values that were copied before validation; with `detached` or `shared-frozen` it validates and deeply freezes the adopted header in place and leaves events uncopied. The Session identity comes from `header.id`, and no in-memory inherited marker is appended.
 
 `buildSessionHeader(id, meta?)` builds the current-format header from caller-supplied `SessionHeaderMeta` fields; `SessionDataService.create(id, meta)` calls it internally, while direct callers need it only for persistence writes, import, or an explicit complete header. `createdAt` defaults to the current time and `isSeeded` to false; the result is neither validated nor frozen. `needsInheritedSeedMarker(header, events, inheritedEventCount)` reports whether a seeded log lacks `session/end-seed { inherited: true }` at its cut, the condition under which Session construction appends that marker to a borrowed seed; an earlier ancestor marker does not count.
 
@@ -175,7 +175,7 @@ Each model attempt that reaches settlement commits one event: `assistant/message
 
 ### Request headers
 
-`request/header` stores a full canonical snapshot of the non-history request envelope with reason `initial`, `resume`, `change`, or `series`. An explicit message-series start, a surface replacement, or a plugin-owned message change writes a `series` snapshot when the envelope is unchanged; a simultaneous change uses `startsSeries: true`. Same-series steps, retries, and ordinary later turns inherit the latest snapshot. `adapterDefaults` distinguishes values resolved by the adapter from explicit settings. This self-contained record supports partial-window rendering and exact reconstruction at the cost of growth per message series; the [reconstructable-requests Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.md) owns the detail. The Session Store [reconstructs the header](../session-store/README.md#the-request-header) from these events.
+`request/header` stores a full canonical snapshot of the non-history request envelope with reason `initial`, `resume`, `change`, or `series`. An explicit message-series start, a surface replacement, or a plugin-owned message change writes a `series` snapshot when the envelope is unchanged; a simultaneous change uses `startsSeries: true`. Same-series steps, retries, and ordinary later turns inherit the latest snapshot. `adapterDefaults` distinguishes values resolved by the adapter from explicit settings. This self-contained record supports partial-window rendering and exact reconstruction at the cost of growth per message series; the [reconstructable-requests Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.md) owns the detail. The Session Store [reconstructs the header](../session-store/README.md#the-request-header) from these events, and declares `canonicalHeader` and `headerEquals` beside that reconstruction.
 
 ### Source map
 
@@ -185,6 +185,10 @@ Each model attempt that reaches settlement commits one event: `assistant/message
 | [`src/types.ts`](src/types.ts) | `SessionEventMap`, `SessionEvent`, `UserMessage`, `SessionHeader`, `TurnEndReasonMap`; the `/types` entry |
 | [`src/session.ts`](src/session.ts), [`src/store.ts`](src/store.ts) | `interface Session` and `interface SessionStore` |
 | [`src/surface.ts`](src/surface.ts) | Type guards, `deriveEventMessage`, event-data and surface-metadata validators, surface types |
+| [`src/surface-fold.ts`](src/surface-fold.ts) | The surface fold: `foldSurface` over a complete log, `SurfaceManager` behind a live `session.surface` |
+| [`src/log-validation.ts`](src/log-validation.ts) | `validateSessionLog` and `replaySurfaceEvents`: the checks of Session construction without a Session |
+| [`src/plugin-record.ts`](src/plugin-record.ts) | `pluginRecordOf` and the `plugin:` type grammar |
+| [`src/preparation.ts`](src/preparation.ts) | `SessionPreparation`: ownership of one unpublished Session |
 | [`src/validation.ts`](src/validation.ts) | Header, event-envelope, sequence, and inherited-cut validation shared by Session construction and `validateSessionLog`; header construction |
 | [`src/fork.ts`](src/fork.ts), [`src/fork-error.ts`](src/fork-error.ts) | `buildForkSeed`; `SessionForkError` and its codes |
 | [`src/repair.ts`](src/repair.ts) | Shared tool-result recovery for failed steps, interrupted logs, and fork seeds |

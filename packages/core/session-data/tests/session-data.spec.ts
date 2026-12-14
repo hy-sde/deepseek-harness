@@ -10,7 +10,8 @@ import {
   SESSION_DATA_SERVICE_UNAVAILABLE, SessionDataService,
 } from '@deepseek-ai/dsh-session-data'
 import type { ReadonlySessionData, SessionData, SessionStateDefinition } from '@deepseek-ai/dsh-session-data'
-import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { Session } from '@deepseek-ai/dsh-session-store/src/session.ts'
 
 const id = (raw: string): SessionId => brandString<SessionId>(raw)
 

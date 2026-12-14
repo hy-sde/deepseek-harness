@@ -7,7 +7,7 @@ import { buildSessionHeader, checkSessionLog } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { Context } from '@deepseek-ai/cordis'
-import { Session as DetachedSession } from '@deepseek-ai/dsh-session-store'
+import { Session as DetachedSession } from '@deepseek-ai/dsh-session-store/src/session.ts'
 import { MemorySessionDataService } from './session-data.ts'
 import { SessionLogOffset } from '@deepseek-ai/dsh-session/types'
 
