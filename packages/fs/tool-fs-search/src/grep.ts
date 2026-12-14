@@ -22,7 +22,7 @@ import type { } from '@deepseek-ai/dsh-internal-urls'
 import type { InternalResource } from '@deepseek-ai/dsh-internal-urls'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { GrepMatch } from './search-core.ts'
-import { SearchError, gitDirtyPaths, previewLine, rankGrepMatchesByDirty, runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
+import { SearchError, classifySearchRun, gitDirtyPaths, previewLine, rankGrepMatchesByDirty, runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
 import { grepSearchMeta, searchViewFromMeta } from './presentation.ts'
 import { acceptedDirectCallValue } from './direct-call.ts'
 
@@ -527,6 +527,11 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
         }
         all.push(match)
       }
+      // A run that reported an error still has to be classified: ripgrep's exit
+      // 2 covers a rejected pattern and an unreadable target alike, and the
+      // caller has to see which one it was.
+      const outcome = classifySearchRun('grep', run, all.length)
+      if (outcome.error !== undefined) throw outcome.error
       // Git-aware ranking (the fff "modified files first" signal, index-free:
       // one porcelain probe, then a stable partition): dirty files surface on
       // page one instead of being buried behind noise in untouched files.
