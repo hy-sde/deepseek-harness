@@ -1742,7 +1742,8 @@ describe('FaceModelEmitter', { timeout: 60_000 }, () => {
     expect(artifact.js).toMatchSnapshot()
     expect(artifact.dts).toMatchSnapshot()
 
-    // The one case that runs generated code against the real zod package resolves it from beside this directory.
+    // The one case that runs generated code against the real zod package: the emitted `.mjs` resolves its
+    // dependencies through the repository's source-plane paths map, as every other test file does.
     const root = mkdtempSync(join(import.meta.dirname, '.generated-model-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     const modulePath = join(root, 'host.mjs')
@@ -1788,6 +1789,10 @@ describe('FaceModelEmitter', { timeout: 60_000 }, () => {
     const program = ts.createProgram({
       rootNames: [consumerPath, declarationPath, sourceStubPath],
       options: {
+        // The emitted declaration names the vendored schema package, whose `types` entry points at lib/ output only a
+        // built tree has; its source imports its own modules by explicit `.ts` path.
+        paths: { '@deepseek-ai/zod': [join(import.meta.dirname, '../../../../vendor/zod/src/index.ts')] },
+        allowImportingTsExtensions: true,
         strict: true,
         noEmit: true,
         skipLibCheck: false,
