@@ -41,7 +41,7 @@ const t = ((key: WikiKey, params?: Record<string, string | number>) => {
     ? label
     : label.replace(/\{(\w+)\}/g, (hit, name: string) =>
       String(params[name] ?? hit))
-}) as unknown as TranslateNS<'wiki'>
+}) as TranslateNS<'wiki'>
 
 const initialState: WikiPanelEffectState = {
   pages: [
