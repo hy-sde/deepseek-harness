@@ -211,6 +211,7 @@ export interface WikiPanelInjected {
 
 const WikiRead = atomRead('WikiPanel.state', (state: WikiState) => state)
 
+/** Effect UI wiki sidebar panel with page list, search, and inline editing. */
 export const WikiPanelEffect = Html.component({
   name: 'WikiPanel',
   model: Schema.Struct({

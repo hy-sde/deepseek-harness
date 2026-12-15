@@ -1,7 +1,7 @@
 /** Blank-session hero chrome: workspace chip and the headline fish. */
 import { Component, Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, type Scope } from 'effect'
 import {
   FISH_LOGO_PATH, FISH_LOGO_VIEWBOX, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
   componentProps,
@@ -54,7 +54,7 @@ export interface WorkspaceChipProps {
  * @param props - label, expansion echo, toggle, and optional anchor holder.
  * @returns the chip button builder.
  */
-export function WorkspaceChip<Msg>(h: Html.H<Msg>, props: WorkspaceChipProps) {
+export function WorkspaceChip<Msg>(h: Html.H<Msg>, props: WorkspaceChipProps): Html.Element<Msg, Scope.Scope, Html.Events, HTMLButtonElement, 'button'> {
   const chip = h.button.class(css.workspace).attr('type', 'button')
     .attr('aria-label', props.t('hero.chooseWorkspace'))
     .attr('aria-haspopup', 'menu')

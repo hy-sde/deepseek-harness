@@ -157,27 +157,42 @@ export class ReferenceChipNode extends DecoratorNode<ComposerDecorator> {
     writable.__invalid = invalid
   }
 
-  /** Owner-resolution failure bit. */
+  /**
+   * Owner-resolution failure bit.
+   * @returns true when the owner could not resolve the reference.
+   */
   isInvalid(): boolean {
     return this.getLatest().__invalid
   }
 
-  /** Owning source name. */
+  /**
+   * Owning source name.
+   * @returns the source name.
+   */
   getSource(): string {
     return this.getLatest().__source
   }
 
-  /** Owner-scoped reference id. */
+  /**
+   * Owner-scoped reference id.
+   * @returns the reference id.
+   */
   getReference(): string {
     return this.getLatest().__ref
   }
 
-  /** Inline display label. */
+  /**
+   * Inline display label.
+   * @returns the display label.
+   */
   getLabel(): string {
     return this.getLatest().__label
   }
 
-  /** Optional domain glyph. */
+  /**
+   * Optional domain glyph.
+   * @returns the reference appearance, when one applies.
+   */
   getAppearance(): ReferenceInsert['appearance'] {
     return this.getLatest().__appearance
   }

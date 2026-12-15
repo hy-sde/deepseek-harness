@@ -1,5 +1,6 @@
 /** Settled question batches rendered with the shared user-message surface. */
 import { Schema } from 'effect'
+import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { componentProps, ClipboardCopy, IconCheckOutlineRegular, IconCopyOutlineRegular, Tooltip, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -16,6 +17,7 @@ type QuestionReplyViewProps =
 
 /**
  * Render one answered batch with questions above their corresponding answers.
+ * @param h - the owning view's HTML helper.
  * @param data - reply data.
  * @param t - question locale translator.
  * @returns The right-aligned, fully visible question-and-answer bubble.
@@ -24,7 +26,7 @@ export function QuestionReplyBubble<Msg>(
   h: Html.H<Msg>,
   data: QuestionReplyData,
   t: PropsLocale<'question'>['t'],
-) {
+): View.Content<Msg> {
   const copyText = replyClipboardText(data, t)
   const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(data.time)
   return h.div

@@ -25,7 +25,11 @@ interface MenuTarget {
   readonly kind: string
 }
 
-/** @param props - clicked tab and already retained view. @returns existing plugin menu rows. */
+/**
+ * Render the existing plugin menu rows under the clicked Session's retained scope.
+ * @param props - clicked tab and already retained view.
+ * @returns existing plugin menu rows.
+ */
 export const TabMenuContent = Html.component({
   name: 'TabMenuContent',
   props: componentProps<TabMenuContentProps>(),

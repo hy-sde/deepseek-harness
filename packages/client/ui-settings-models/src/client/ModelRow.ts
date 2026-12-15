@@ -1,12 +1,12 @@
 /** Shared model fields and actions for both adapter catalog editors. */
 
-import { Component, Mount } from '@effect/ui'
+import { Component, Mount, type View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDragHandleOutlineRegular,
   IconPlusOutlineRegular, IconTrashOutlineRegular, RowDragPreview, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Effect } from 'effect'
+import { Effect, type Scope } from 'effect'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.ts'
 import type { ModelsKey } from './locales.ts'
 import { ModelInputTypes } from './ModelInputTypes.ts'
@@ -91,7 +91,7 @@ const FocusDisclosureOnCollapse = Mount.make('ModelRow.focusDisclosureOnCollapse
  * @param props - drafted fields and their owning editor's actions.
  * @returns one expandable model entry.
  */
-export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
+export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>): View.Child<Msg, Scope.Scope> {
   const { model, position, t, disabled } = props
   const modelText = (field: 'id' | 'name'): string => typeof model[field] === 'string' ? model[field] : ''
   const dropPosition = (y: number, height: number): 'before' | 'after' => y < height / 2 ? 'before' : 'after'
@@ -205,11 +205,16 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
   })
 }
 
-/** The add-row control every model list ends with. */
+/**
+ * The add-row control every model list ends with.
+ * @param h - the owning view helper.
+ * @param props - label, disabled state, and add action.
+ * @returns the add button.
+ */
 export function AddModelButton<Msg>(
   h: Html.H<Msg>,
   props: { label: string; disabled: boolean; onAdd: () => Msg | undefined },
-) {
+): View.Content<Msg> {
   return h.button.attr('type', 'button').class(styles['addModelButton']).prop('disabled', props.disabled)
     .on('click', () => props.onAdd())
     .children(IconPlusOutlineRegular(h, { props: { size: 14 } }), props.label)

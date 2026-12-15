@@ -63,14 +63,15 @@ const SyncAccessory = Mount.make('DisclosureRow.Accessory', {}, (header: HTMLDiv
  */
 export function DisclosureRow<Msg, R = never>(
   h: Html.H<Msg>,
-  {
+  props: DisclosureRowProps<Msg, R>,
+  ...children: View.Children<Msg, R>
+): View.Content<Msg, R> {
+  const {
     title, open, expandable, onToggle, icon, running = false, expandOnRowClick = false,
     previewChevron = expandable, keepContentWhenOpen = false, collapsedContent, headerAccessory,
     className, rowClassName, contentClassName, contentLayoutClassName, leadingClassName,
     chevronClassName, titleClassName, chevronKey,
-  }: DisclosureRowProps<Msg, R>,
-  ...children: View.Children<Msg, R>
-): View.Content<Msg, R> {
+  } = props
   const rowExpands = expandable && expandOnRowClick
   const leadingContent = typeof icon === 'function' ? icon(h) : icon
   let leading

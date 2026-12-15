@@ -155,7 +155,7 @@ export function TabStrip<Msg>(h: Html.H<Msg>, state: LayoutState, pane: PaneNode
  * @param callbacks - live drop preview.
  * @returns the hints, or nothing.
  */
-export function PaneDropHints<Msg>(h: Html.H<Msg>, pane: PaneNode, callbacks: PaneCallbacks) {
+export function PaneDropHints<Msg>(h: Html.H<Msg>, pane: PaneNode, callbacks: PaneCallbacks): View.Content<Msg> | null {
   const target = callbacks.dropTarget
   const zone = target?.kind === 'zone' && target.paneId === pane.id ? target.zone : undefined
   if (zone === undefined) return null

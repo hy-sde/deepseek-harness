@@ -99,7 +99,10 @@ export class FrameMachine {
     this.productTitle = options.productTitle
   }
 
-  /** Reads the current facts without subscribing. */
+  /**
+   * Reads the current facts without subscribing.
+   * @returns the layout facts computed from the current inputs.
+   */
   snapshot(): FrameFacts {
     const layoutInfo = this.layoutInfo.getSnapshot()
     const viewport = this.viewport
@@ -160,7 +163,11 @@ export class FrameMachine {
     }
   }
 
-  /** Subscribes to fact changes; the listener also fires once at subscribe. */
+  /**
+   * Subscribes to fact changes; the listener also fires once at subscribe.
+   * @param listener - called on every fact change and once immediately.
+   * @returns disposer that removes the subscription.
+   */
   subscribe(listener: () => void): () => void {
     const offLayout = this.layoutInfo.subscribe(listener)
     const offFolded = this.foldedLandscape.subscribe(listener)
@@ -173,7 +180,10 @@ export class FrameMachine {
     }
   }
 
-  /** Feeds a measured frame-box width from the mounting shell's resize observer. */
+  /**
+   * Feeds a measured frame-box width from the mounting shell's resize observer.
+   * @param width - measured frame width in CSS pixels.
+   */
   setViewport(width: number): void {
     this.previousViewport = this.viewport
     this.viewport = width
@@ -190,6 +200,7 @@ export class FrameMachine {
     }
   }
 
+  /** Stops the settle timer and forgets every subscriber. */
   dispose(): void {
     clearTimeout(this.settleTimer)
     this.settleTimer = undefined
@@ -216,6 +227,10 @@ export class FrameMachine {
     for (const listener of this.listeners) listener()
   }
 
+  /**
+   * Callbacks that apply bar widths and sidebar toggles to the layout panels.
+   * @returns the callback set consumed by the frame view.
+   */
   callbacks(): FrameFactsCallbacks {
     return {
       onToggleSidebar: () => { this.panels.toggleSidebar() },

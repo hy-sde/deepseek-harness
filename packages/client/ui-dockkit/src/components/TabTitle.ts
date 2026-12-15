@@ -10,6 +10,6 @@ import css from './dockkit.module.css'
  * @param className - optional extra class.
  * @returns the title span.
  */
-export function TabTitle<Msg>(h: Html.H<Msg>, content: View.Content<Msg>, className?: string) {
+export function TabTitle<Msg>(h: Html.H<Msg>, content: View.Content<Msg>, className?: string): View.Content<Msg> {
   return h.span.class(css.tabTitle, className ?? false).attr('data-dockkit-tab-title', '').children(content)
 }

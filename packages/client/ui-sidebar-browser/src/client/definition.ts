@@ -11,7 +11,11 @@ export const BROWSER_KIND = 'browser'
 /** Browser implementation identity and keyed Slot dispatch key. */
 export const BROWSER_ID = '@deepseek-ai/dsh-client-ui-sidebar-browser'
 
-/** Build the Browser type with locale-live copy. */
+/**
+ * Build the Browser type with locale-live copy.
+ * @param t - sidebar browser locale translator.
+ * @returns the Browser tab definition.
+ */
 export function browserDefinition(t: TranslateNS<'sidebarBrowser'>): SidebarRightTabDefinition {
   return {
     id: BROWSER_ID,

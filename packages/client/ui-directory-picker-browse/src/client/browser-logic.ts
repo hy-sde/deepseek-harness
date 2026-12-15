@@ -1,7 +1,11 @@
 /** Pure listing, path-draft, crumb, and visibility rules of the directory browser dialog. */
 import type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 
-/** Failure text from the injected directory operation. */
+/**
+ * Failure text from the injected directory operation.
+ * @param error - error thrown by the directory operation.
+ * @returns the RPC or error message when available, otherwise the stringified value.
+ */
 export function failureText(error: unknown): string {
   if (error !== null && typeof error === 'object' && 'rpcError' in error) {
     const rpcError = error.rpcError

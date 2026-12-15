@@ -21,7 +21,10 @@ const SummaryText = UiAtom.family(propsFamily((props: SummaryPreviewProps) => At
   return params !== undefined && 'summaryMarkdown' in params ? params.summaryMarkdown : undefined
 })), { name: 'sidebarDocumentPreview/summaryText' })
 
-/** @param props - current tab navigation and Markdown labels. */
+/**
+ * Render the compaction summary Markdown from the tab's navigation params.
+ * @param props - current tab navigation and Markdown labels.
+ */
 export const SummaryPreview = Html.component({
   name: 'SummaryPreview',
   props: componentProps<SummaryPreviewProps>(),
@@ -58,7 +61,10 @@ export const SummaryPreview = Html.component({
   },
 })
 
-/** @param props - current locale. */
+/**
+ * Render the compaction summary tab title with its Markdown icon.
+ * @param props - current locale.
+ */
 export const SummaryTitle = Html.component({
   name: 'SummaryTitle',
   props: componentProps<SummaryTitleProps>(),

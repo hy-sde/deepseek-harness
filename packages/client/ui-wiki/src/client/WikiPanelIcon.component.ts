@@ -23,6 +23,7 @@ export interface WikiPanelIconEffectProps {
   readonly active: boolean
 }
 
+/** Effect UI wiki sidebar entry glyph sized by the panel-list owner. */
 export const WikiPanelIconEffect = Html.component({
   name: 'WikiPanelIcon',
   model: Schema.Struct({}),

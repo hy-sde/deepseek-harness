@@ -41,7 +41,8 @@ const MeasurePath = Mount.make('PathLabel.Measure', { args: { path: Schema.Strin
  * @param props - The path and optional placement class.
  * @returns The path label builder; native attributes may be chained on it.
  */
-export function PathLabel<Msg>(h: Html.H<Msg>, { path, className }: PathLabelProps) {
+export function PathLabel<Msg>(h: Html.H<Msg>, props: PathLabelProps): Html.Element<Msg, never, Html.Events, HTMLSpanElement, 'span'> {
+  const { path, className } = props
   const { directory, name } = pathPartsOf(path)
   return h.span.class(css.path, className ?? false).attr('title', path).attr('data-path-label', '')
     .onMount(MeasurePath({ path }))

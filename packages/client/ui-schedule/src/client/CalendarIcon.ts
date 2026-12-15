@@ -1,4 +1,5 @@
 /** Calendar glyph for the date row's picker trigger. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 
 /** Inputs of the calendar glyph, matching the product icon set's props. */
@@ -16,7 +17,8 @@ export interface CalendarIconProps {
  * @param props - Extra class for layout placement.
  * @returns The decorative glyph.
  */
-export function IconCalendarOutlineRegular<Msg>(h: Html.H<Msg>, { className }: CalendarIconProps = {}) {
+export function IconCalendarOutlineRegular<Msg>(h: Html.H<Msg>, props: CalendarIconProps = {}): View.Content<Msg> {
+  const { className } = props
   return h.svg
     .class(className ?? false)
     .attr('width', '14')

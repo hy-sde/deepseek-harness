@@ -141,6 +141,11 @@ export function formatAstGrepMatches(matches: readonly AstGrepMatchValue[], trun
   return sections.join('\n\n')
 }
 
+/** The noun a match count takes, so a count never reads "1 matches". */
+function matchNoun(count: number): string {
+  return count === 1 ? 'match' : 'matches'
+}
+
 /**
  * Render a bounded `ast_grep` output: a count header, the grouped matches, and an omission footer.
  * @param retained - the matches kept after the cap, already previewed.
@@ -148,11 +153,6 @@ export function formatAstGrepMatches(matches: readonly AstGrepMatchValue[], trun
  * @param truncatedMarker - marker appended to previews that were cut.
  * @returns the rendered model-facing output.
  */
-/** The noun a match count takes, so a count never reads "1 matches". */
-function matchNoun(count: number): string {
-  return count === 1 ? 'match' : 'matches'
-}
-
 export function formatAstGrepOutput(retained: AstGrepMatchValue[], total: number, truncatedMarker: string): string {
   const header = retained.length === total
     ? `Found ${total} ${matchNoun(total)}`

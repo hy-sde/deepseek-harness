@@ -61,7 +61,11 @@ export interface SubagentDecisionEventData {
   readonly openedAt: number
 }
 
-/** Whether one session event is a durable decision mutation. */
+/**
+ * Whether one session event is a durable decision mutation.
+ * @param event - the session event to classify.
+ * @returns true when the event is a `subagent/decision` mutation.
+ */
 export function isSubagentDecisionEvent(
   event: SessionEvent,
 ): event is SessionEvent<'subagent/decision'> {
@@ -109,7 +113,12 @@ export function foldSubagentDecisions(
   return ledger
 }
 
-/** Compose the durable event key joining a child and a decision key. */
+/**
+ * Compose the durable event key joining a child and a decision key.
+ * @param childId - child session id.
+ * @param key - decision key unique within the child.
+ * @returns the ledger key.
+ */
 export function openDecisionLedgerKey(childId: string, key: string): string {
   return `${childId}\u0000${key}`
 }

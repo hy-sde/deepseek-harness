@@ -3,7 +3,16 @@ import type { FileDragActions, FileDragSource, PreparedFileDrag } from './file-d
 
 interface Preparation { abort: AbortController; prepared?: PreparedFileDrag; failed: boolean }
 
-/** Bind original-file gestures for the mounted image; release every listener and preparation on disposal. */
+/**
+ * Bind original-file gestures for the mounted image; release every listener and preparation on disposal.
+ * @param image - image element receiving the gestures.
+ * @param actions - drag preparation, start, and failure callbacks.
+ * @param src - image source URL.
+ * @param name - suggested file name.
+ * @param original - original file, when known.
+ * @param resourceAddress - owning resource address, when known.
+ * @returns disposer that releases every listener and preparation.
+ */
 export function bindImageDrag(
   image: HTMLImageElement, actions: FileDragActions, src: string, name: string, original?: File, resourceAddress?: string,
 ): () => void {

@@ -75,12 +75,21 @@ export function diagnoseWedge(
   return { kind: 'clean' }
 }
 
-/** A decision key the supervisor generates for one stalled child. */
+/**
+ * A decision key the supervisor generates for one stalled child.
+ * @param childId - child session id the decision describes.
+ * @returns the wedge decision key.
+ */
 export function wedgeDecisionKey(childId: string): string {
   return `wedge:${childId}`
 }
 
-/** Whether one key is a supervisor-raised wedge decision for `childId`. */
+/**
+ * Whether one key is a supervisor-raised wedge decision for `childId`.
+ * @param key - decision key to inspect.
+ * @param childId - child session id to match; omitted accepts any wedge decision.
+ * @returns true when the key is a wedge decision for the child.
+ */
 export function isWedgeDecisionKey(key: string, childId?: string): boolean {
   if (!key.startsWith('wedge:')) return false
   if (childId === undefined) return true

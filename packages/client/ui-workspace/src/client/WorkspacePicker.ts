@@ -29,6 +29,7 @@ import type { DirectoryFlowOwnerProps, WorkspacePickerFactoryProps, WorkspacePic
 import { distinguishingPathSuffixes } from './path-suffix.ts'
 import css from './WorkspacePicker.module.css'
 
+/** Row id that opens the new-workspace directory flow. */
 const ADD_WORKSPACE = '::add-workspace'
 const VISIBLE_WORKSPACE_ROWS = 6
 

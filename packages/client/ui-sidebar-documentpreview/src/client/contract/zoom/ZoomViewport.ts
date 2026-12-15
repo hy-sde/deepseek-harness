@@ -30,7 +30,13 @@ function pointerAnchor(clientX: number, clientY: number): PointerAnchor | undefi
   return { surface, x: clientX - bounds.left, y: clientY - bounds.top, clientX, clientY }
 }
 
-/** @returns an actual-size scale that only shrinks content wider than the viewport. */
+/**
+ * Compute an actual-size scale that only shrinks content wider than the viewport.
+ * @param viewportWidth - measured viewport width in CSS pixels.
+ * @param intrinsicWidth - document intrinsic width, or undefined when unknown.
+ * @param horizontalInset - horizontal inset subtracted from the viewport width.
+ * @returns the scale, capped at 1.
+ */
 export function fitWidthZoom(viewportWidth: number, intrinsicWidth: number | undefined, horizontalInset = 0): number {
   if (intrinsicWidth === undefined || intrinsicWidth <= 0) return 1
   return Math.min(1, Math.max(1, viewportWidth - horizontalInset) / intrinsicWidth)
@@ -72,17 +78,21 @@ interface EngineArgs {
 
 /** Imperative DOM half kept out of the render model. */
 export class ZoomSurface {
+  /** Controls handle bound to the viewport's zoom controls. */
   readonly handle: ZoomControlsHandle = createZoomControlsHandle()
   #frame: HTMLElement | undefined
   #scrollport: HTMLElement | undefined
   #args: EngineArgs | undefined
+  /** Dispatch callback that delivers viewport messages to the component. */
   emit: ((message: ZoomMessage) => void) | undefined
 
   /** DOM nodes and live render inputs stay non-enumerable so mount-arg hashing never inspects them. */
   get args(): EngineArgs | undefined { return this.#args }
   set args(value: EngineArgs | undefined) { this.#args = value }
+  /** The zoom surface element, when mounted. */
   get frame(): HTMLElement | undefined { return this.#frame }
   set frame(node: HTMLElement | undefined) { this.#frame = node }
+  /** The scroll container element, when mounted. */
   get scrollport(): HTMLElement | undefined { return this.#scrollport }
   set scrollport(node: HTMLElement | undefined) { this.#scrollport = node }
   private zoom = 1
@@ -92,32 +102,49 @@ export class ZoomSurface {
   private controlsActive = false
   private renderedZoom: number | undefined
 
-  /** Take the latest render inputs and show their committed scale. */
+  /**
+   * Take the latest render inputs and show their committed scale.
+   * @param args - latest engine inputs.
+   */
   configure(args: EngineArgs): void {
     this.args = args
     this.apply(args.zoom, args.mode)
   }
 
-  /** Current displayed scale, including an unsettled gesture. */
+  /**
+   * Current displayed scale, including an unsettled gesture.
+   * @returns the current zoom scale.
+   */
   currentZoom(): number {
     return this.zoom
   }
 
-  /** Track whether the controls themselves hold keyboard or pointer focus. */
+  /**
+   * Track whether the controls themselves hold keyboard or pointer focus.
+   * @param active - whether the controls hold focus.
+   */
   setActive(active: boolean): void {
     this.controlsActive = active
     if (active) this.showControls()
     else this.scheduleControlsHide()
   }
 
-  /** Follow the pointer's presence in the bottom reveal strip. */
+  /**
+   * Follow the pointer's presence in the bottom reveal strip.
+   * @param inside - whether the pointer is inside the reveal strip.
+   */
   revealZone(inside: boolean): void {
     this.pointerInRevealZone = inside
     if (inside) this.showControls()
     else this.scheduleControlsHide()
   }
 
-  /** Commit a stepped or menu scale. */
+  /**
+   * Commit a stepped or menu scale.
+   * @param next - target zoom scale.
+   * @param clientX - pointer x coordinate for anchoring, when known.
+   * @param clientY - pointer y coordinate for anchoring, when known.
+   */
   commitZoom(next: number, clientX?: number, clientY?: number): void {
     const args = this.args
     if (args === undefined) return
@@ -135,7 +162,12 @@ export class ZoomSurface {
     args.onPreference(FIT_WIDTH)
   }
 
-  /** Show one trackpad scale immediately and commit it after the gesture settles. */
+  /**
+   * Show one trackpad scale immediately and commit it after the gesture settles.
+   * @param next - trackpad zoom scale.
+   * @param clientX - pointer x coordinate for anchoring.
+   * @param clientY - pointer y coordinate for anchoring.
+   */
   gesture(next: number, clientX: number, clientY: number): void {
     this.showControls()
     this.showZoom(next, clientX, clientY)

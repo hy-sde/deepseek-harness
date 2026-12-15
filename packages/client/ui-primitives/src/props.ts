@@ -8,7 +8,7 @@ import { Schema } from 'effect'
  * AbortSignals or callbacks.
  * @returns An opaque props schema for callers and components compiled against the same interface.
  */
-export function componentProps<Props extends object>() {
+export function componentProps<Props extends object>(): Schema.declare<Props> {
   return Schema.declare<Props>((value): value is Props => typeof value === 'object' && value !== null, {
     toEquivalence: () => (self: Props, that: Props) => self === that,
   })

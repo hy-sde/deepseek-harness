@@ -3,7 +3,7 @@
  * floats. A tab's ancestors stay identical across selection, pane moves, and
  * floating, so bodies — webviews above all — keep their DOM position.
  */
-import { Component, Mount } from '@effect/ui'
+import { Component, Mount, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -277,7 +277,7 @@ const TabHost = Html.component({
  * @returns the horizontal layout.
  * @throws if the docked tree is not one pane or two horizontal panes.
  */
-export function TabLayout<Msg>(h: Html.H<Msg>, props: TabLayoutProps) {
+export function TabLayout<Msg>(h: Html.H<Msg>, props: TabLayoutProps): View.Content<Msg> {
   const { state, callbacks, preview } = props
   const root = getNode(state, state.rootId)
   if (root.kind === 'split' && (root.axis !== 'row' || root.children.length !== 2)) {

@@ -1,5 +1,6 @@
 /** Historical message images: bounded thumbnails, retryable loading, and the original-image lightbox. */
 import { Component, Mount, UiSchema } from '@effect/ui'
+import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -292,7 +293,7 @@ export function ImageGallery<Msg>(h: Html.H<Msg>, props: {
   fileDrag: FileDragActions
   labels: MessageImageLabels
   contextMenuPart?: ContextMenuPartFactory | undefined
-}) {
+}): View.Content<Msg> {
   if (props.images.length === 0) return h.span.attr('hidden', '')
   let variant: 'thumbnail' | 'tile' | 'single'
   if (props.thumbnail) variant = 'thumbnail'

@@ -1,4 +1,5 @@
 /** "Message" or "Step N" row with optional description. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import css from './TrajectoryGroupHeader.module.css'
 
@@ -14,7 +15,7 @@ export interface TrajectoryGroupHeaderProps {
  * @param props - title and optional description.
  * @returns the group header.
  */
-export function TrajectoryGroupHeader<Msg>(h: Html.H<Msg>, props: TrajectoryGroupHeaderProps) {
+export function TrajectoryGroupHeader<Msg>(h: Html.H<Msg>, props: TrajectoryGroupHeaderProps) : View.Content<Msg> {
   return h.div.class(css.root).children(
     h.span.class(css.title).children(props.title),
     props.description !== undefined && props.description !== ''

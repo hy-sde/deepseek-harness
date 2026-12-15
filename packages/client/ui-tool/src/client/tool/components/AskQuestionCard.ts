@@ -1,4 +1,5 @@
 /** Ask-user transcript rendering from validated plain card data. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import css from './AskQuestionCard.module.css'
@@ -9,7 +10,7 @@ import css from './AskQuestionCard.module.css'
  * @param card - localized transcript card data.
  * @returns the readable answered or unanswered question list.
  */
-export function AskQuestionCard<Msg>(h: Html.H<Msg>, card: AskQuestionCardModel) {
+export function AskQuestionCard<Msg>(h: Html.H<Msg>, card: AskQuestionCardModel): View.Content<Msg> {
   if (card.kind === 'unanswered') {
     return h.div.class(css.card).children(
       h.p.class(css.verdict).children(card.verdict),

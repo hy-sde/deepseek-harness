@@ -2,7 +2,7 @@
 import { Mount } from '@effect/ui'
 import { Dismissal } from '@effect/ui-kit'
 import { Effect, Queue, Stream } from 'effect'
-import type { MenuProps } from './Menu.tsx'
+import type { MenuEntry, MenuProps } from './Menu.tsx'
 import { componentProps } from './props.ts'
 import { submenuNeedsPage } from './menu-submenu-position.ts'
 import { createPointerGrace } from './pointer-grace.ts'
@@ -31,21 +31,32 @@ function eventElement(event: MouseEvent): Element | null {
   return event.target instanceof Node ? event.target.parentElement : null
 }
 
+/**
+ * Whether pointer hover may open a submenu for this pointer modality.
+ * @param event - pointer event carrying `pointerType`.
+ * @returns true for non-touch pointers on hover-capable devices.
+ */
 export function menuHoverAllowed(event: { pointerType: string }): boolean {
   return event.pointerType !== 'touch' && window.matchMedia('(any-hover: hover)').matches
 }
+
+/** State of the one menu entry whose submenu is expanded. */
 export interface MenuExpanded {
   readonly id: string
   readonly trigger: HTMLButtonElement
   readonly activated: boolean
   readonly needsPage: boolean | null
 }
+
+/** Messages the menu component handles for selection, search, expansion, and layout. */
 export type MenuMessage =
   | { readonly _tag: 'Close' }
   | { readonly _tag: 'Select'; readonly id: string }
   | { readonly _tag: 'Search'; readonly value: string }
   | { readonly _tag: 'Expand'; readonly expanded: MenuExpanded | null }
   | { readonly _tag: 'Layout'; readonly needsPage: boolean }
+
+/** Mutable DOM handles and message sink the menu trackers write. */
 export interface MenuDom {
   trigger: HTMLElement | null
   popup: HTMLElement | null
@@ -55,19 +66,41 @@ export interface MenuDom {
   /** Re-anchor after a trigger mounts or changes; set by the popup owner. */
   sync: (() => void) | null
 }
+
+/** Lifetime arguments shared by the menu and submenu trackers. */
 export interface MenuLifetimeArgs {
   readonly props: MenuProps
   readonly dom: MenuDom
   readonly expanded: MenuExpanded | null
   readonly menuId: string
 }
+
 const buttons = (node: HTMLElement | null): HTMLButtonElement[] =>
   Array.from(node?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
-export const submenuEntry = (props: MenuProps, expanded: MenuExpanded | null) =>
+
+/**
+ * Find the enabled menu entry whose submenu is expanded.
+ * @param props - menu entries and footer entries.
+ * @param expanded - currently expanded submenu state.
+ * @returns the matching entry, or undefined when none carries a submenu.
+ */
+export const submenuEntry = (props: MenuProps, expanded: MenuExpanded | null): MenuEntry | undefined =>
   [...(props.items ?? []), ...(props.footer ?? [])].find(entry => !('type' in entry) && entry.id === expanded?.id && !entry.disabled && entry.submenu?.length)
+
+/**
+ * Whether the expanded submenu renders as its own page.
+ * @param expanded - currently expanded submenu state.
+ * @returns true when the submenu is activated and needs a page.
+ */
 export function submenuPage(expanded: MenuExpanded | null): boolean {
   return expanded?.activated === true && expanded.needsPage === true
 }
+
+/**
+ * Whether the expanded submenu stays hidden pending its page decision.
+ * @param expanded - currently expanded submenu state.
+ * @returns true while no submenu is expanded, its page need is unknown, or it awaits activation.
+ */
 export function submenuHidden(expanded: MenuExpanded | null): boolean {
   return expanded === null || expanded.needsPage === null || (expanded.needsPage && !expanded.activated)
 }
@@ -334,6 +367,7 @@ export const TrackMenu = Mount.makeStream('TrackMenu', {
   yield* Effect.never
 }))))
 
+/** Submenu tracker that measures panel layout and reports when it needs a page. */
 export const TrackSubmenu = Mount.makeStream('TrackSubmenu', {
   args: { value: componentProps<MenuLifetimeArgs>() },
 }, (panel: HTMLElement, initial, changes) => Stream.callback<MenuMessage>(queue => Effect.scoped(Effect.gen(function* () {

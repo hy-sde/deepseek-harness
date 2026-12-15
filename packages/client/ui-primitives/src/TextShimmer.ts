@@ -32,9 +32,10 @@ export interface TextShimmerProps {
  */
 export function TextShimmer<Msg, R = never>(
   h: Html.H<Msg>,
-  { text, active = false, className, contentClassName }: TextShimmerProps,
+  props: TextShimmerProps,
   ...children: View.Input<Msg, R>[]
 ): View.Content<Msg, R> {
+  const { text, active = false, className, contentClassName } = props
   const content = (decorative: boolean): View.Content<Msg, R> => {
     if (text === undefined) return h.span.class(css.text).children(...children)
     return h.span.class(css.text).children(

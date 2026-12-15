@@ -16,7 +16,8 @@ export interface UserTextRunProps {
  * @param props - Text retained verbatim from the caller's document.
  * @returns One inline run without Markdown or reference recognition.
  */
-export function UserTextRun<Msg>(h: Html.H<Msg>, { text }: UserTextRunProps) {
+export function UserTextRun<Msg>(h: Html.H<Msg>, props: UserTextRunProps): View.Content<Msg> {
+  const { text } = props
   return h.span.class(css.plainRun).children(text)
 }
 
@@ -40,9 +41,8 @@ export interface ReferenceChipProps {
  * @param props - Resolved visual fields and optional action from the owning renderer.
  * @returns An inline label, or a keyboard-accessible button when activation is supplied.
  */
-export function ReferenceChip<Msg>(h: Html.H<Msg>, {
-  appearance, label, title, onActivate,
-}: ReferenceChipProps): View.Content<Msg> {
+export function ReferenceChip<Msg>(h: Html.H<Msg>, props: ReferenceChipProps): View.Content<Msg> {
+  const { appearance, label, title, onActivate } = props
   const slash = appearance === 'skill' || appearance === 'command'
   const className = slash ? [css.refChip, css.slashChip].filter(Boolean).join(' ') : css.refChip
   const contents = [

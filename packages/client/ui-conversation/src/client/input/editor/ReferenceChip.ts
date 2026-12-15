@@ -6,12 +6,14 @@ import type { ReferenceIconKind } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './ReferenceChip.module.css'
 import referenceCss from './composer-editor.module.css'
 
+/** Inputs of one reference chip body. */
 export interface ReferenceChipProps {
   readonly label: string
   readonly appearance?: ReferenceIconKind | undefined
   readonly invalid: boolean
 }
 
+/** Visual body of one atomic reference chip. */
 export const ReferenceChip = Html.component({
   name: 'ReferenceChip', props: componentProps<ReferenceChipProps>(),
   model: Schema.Void, message: Schema.Never,

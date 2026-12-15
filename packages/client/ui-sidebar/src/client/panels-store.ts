@@ -21,7 +21,10 @@ const panelsStore: EffectStoreHandle<PanelsState, PanelsActions> = defineEffectS
   },
 })
 
-/** A fresh panel-metadata source over the Effect engine. */
+/**
+ * A fresh panel-metadata source over the Effect engine.
+ * @returns the live panel list snapshot and its setter.
+ */
 export function createPanels(): {
   panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
   setPanels(panels: readonly SidebarPanelMetadata[]): void

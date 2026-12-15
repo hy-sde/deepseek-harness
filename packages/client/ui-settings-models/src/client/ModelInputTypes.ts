@@ -1,4 +1,5 @@
 /** Input-type declarations shared by the DeepSeek and pi-ai catalog editors. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.ts'
 import type { ModelsKey } from './locales.ts'
@@ -21,7 +22,7 @@ export interface ModelInputTypesProps<Msg = never> {
  * @param props - model declaration and row replacement action.
  * @returns the labeled text and image checkboxes.
  */
-export function ModelInputTypes<Msg>(h: Html.H<Msg>, props: ModelInputTypesProps<Msg>) {
+export function ModelInputTypes<Msg>(h: Html.H<Msg>, props: ModelInputTypesProps<Msg>): View.Content<Msg> {
   const modalities = props.model[props.field]
   const selected = Array.isArray(modalities) && modalities.length > 0 ? modalities : props.fallback ?? ['text']
   return h.fieldset.class(styles['modelInputTypes']).attr('aria-label', `${props.t('modelInputTypes')} ${String(props.position)}`).children(

@@ -136,10 +136,12 @@ interface SiteGlyphProps {
 
 /**
  * Render the site mark for a known external destination.
+ * @param h - The owning component's native HTML helper.
  * @param props - The destination and the icon sizing seat.
  * @returns The site's mark riding currentColor, or undefined for an unknown site.
  */
-export function siteGlyph<Msg>(h: Html.H<Msg>, { href, size, className }: SiteGlyphProps): View.Content<Msg> | undefined {
+export function siteGlyph<Msg>(h: Html.H<Msg>, props: SiteGlyphProps): View.Content<Msg> | undefined {
+  const { href, size, className } = props
   const icon = href === undefined ? undefined : siteIcon(href)
   if (icon === undefined) return undefined
   return (

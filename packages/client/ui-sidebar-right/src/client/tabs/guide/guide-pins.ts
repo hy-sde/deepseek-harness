@@ -33,6 +33,7 @@ const guidePinsStore = defineEffectStore<GuidePinsState, GuidePinsActions>({
   },
 })
 
+/** Unpinned guide card ids and the pin mutation exposed to the guide UI. */
 export interface GuidePins {
   /** Unpinned `kind:id` card ids; ids of cards that are not registered stay listed. */
   readonly unpinned: ObservableSnapshot<readonly string[]>

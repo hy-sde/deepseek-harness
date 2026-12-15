@@ -73,7 +73,11 @@ export interface DeepSeekModelsValidationFailure {
   | 'modelMaxTokensInvalid'
 }
 
-/** Convert a schema-validated catalog value into records without dropping hidden fields. */
+/**
+ * Convert a schema-validated catalog value into records without dropping hidden fields.
+ * @param value - user-owned `models` value.
+ * @returns the model records, or an empty list when the value is not an array.
+ */
 export function modelDrafts(value: unknown): DeepSeekModelDraft[] {
   if (!Array.isArray(value)) return []
   return value.map(entry =>

@@ -1,4 +1,5 @@
 /** Text-area presentation over the InputBar's borrowed editor. */
+import type { Scope } from 'effect'
 import { Html } from '@effect/ui/html'
 import type { LexicalEditor } from 'lexical'
 import { HoverCardGroup } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -36,7 +37,7 @@ export interface DraftEditorProps {
  * @param props - borrowed editor, presentation values and placeholder slot renderer.
  * @returns the existing text-area DOM without an additional wrapper.
  */
-export function DraftEditor<Msg>(h: Html.H<Msg>, props: DraftEditorProps) {
+export function DraftEditor<Msg>(h: Html.H<Msg>, props: DraftEditorProps): Html.Element<Msg, Scope.Scope, Html.Events, HTMLDivElement, 'div'> {
   const css = props.classNames
   const editor = props.workspaceTrigger ? null : props.editor
   let ariaExpanded: 'true' | 'false' | undefined

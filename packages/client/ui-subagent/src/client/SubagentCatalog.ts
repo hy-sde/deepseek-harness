@@ -221,6 +221,13 @@ function dotStateOf(activity: string, completed: boolean): 'ongoing' | 'done' | 
   return completed ? 'done' : 'idle'
 }
 
+/**
+ * Combine each Session's projected subagent catalog with live Session status.
+ * @param projections - projections held by the Client, by Session id.
+ * @param summaries - Session list rows by Session id.
+ * @param statuses - latest Session status snapshot.
+ * @returns the catalog map keyed by parent Session id.
+ */
 export function deriveCatalogs(
   projections: SessionListState['projectionsBySession'],
   summaries: SessionListState['byId'],

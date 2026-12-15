@@ -210,7 +210,7 @@ export interface ComposerEditorHostProps {
  * @param props - editor binding and editability.
  * @returns the resident contenteditable builder.
  */
-export function ComposerEditorHost<Msg>(h: Html.H<Msg>, props: ComposerEditorHostProps) {
+export function ComposerEditorHost<Msg>(h: Html.H<Msg>, props: ComposerEditorHostProps): Html.Element<Msg, Scope.Scope, Html.Events, HTMLDivElement, 'div'> {
   return h.div
     // Lexical's setRootElement never writes contenteditable; the binding does.
     .attr('contenteditable', props.editor !== null && props.editable ? 'true' : 'false')

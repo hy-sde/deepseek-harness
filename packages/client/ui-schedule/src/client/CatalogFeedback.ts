@@ -1,4 +1,5 @@
 /** Catalog query states shared by the task list, the detail, and the task tab. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { Button, IconWarningOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -31,7 +32,8 @@ export interface CatalogFeedbackProps {
  * @param props - Query state, whether content is shown, the retry action, and localized copy.
  * @returns The applicable states, or nothing while the catalog is ready.
  */
-export function CatalogFeedback<Msg>(h: Html.H<Msg>, { status, populated, onRetry, t }: CatalogFeedbackProps) {
+export function CatalogFeedback<Msg>(h: Html.H<Msg>, props: CatalogFeedbackProps): View.Content<Msg> {
+  const { status, populated, onRetry, t } = props
   const failure = (() => {
     if (status !== 'error') return null
     if (populated) {

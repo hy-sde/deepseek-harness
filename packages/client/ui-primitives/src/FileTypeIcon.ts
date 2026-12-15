@@ -133,6 +133,8 @@ function basename(path: string): string {
 /**
  * Extract the final suffix from a file path without changing its case.
  * A leading dot starts a suffix, while a missing or trailing dot returns an empty string.
+ * @param path - file path or name to inspect.
+ * @returns the suffix after the final dot, or an empty string when none exists.
  */
 export function fileExtension(path: string): string {
   const name = basename(path)
@@ -144,6 +146,9 @@ export function fileExtension(path: string): string {
  * Classify a file path or name for file-card presentation.
  * Matching is case-insensitive and applies code filename rules before extension rules;
  * unknown names fall back to `other`.
+ * @param path - file path or name to classify.
+ * @param context - optional language context for code filenames.
+ * @returns the classified file type.
  */
 export function classifyFileType(
   path: string,

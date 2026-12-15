@@ -13,6 +13,7 @@ export interface DeveloperToolsRowInjected {
   setEnabled: (enabled: boolean) => Promise<void>
 }
 
+/** Props the renderer binds for the Developer tools row. */
 export type DeveloperToolsRowProps = ComposedProps<
   'settings.general.item', string, never, undefined, DeveloperToolsRowInjected, never, 'settings'
 >

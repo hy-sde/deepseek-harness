@@ -97,11 +97,13 @@ export interface AppFrameDragHandleProps {
   readonly onEnd: () => void
 }
 
+/** Pointer events one drag handle processes with the pointer's coalesced x travel. */
 export type AppFrameDragHandleMessage =
   | { readonly _tag: 'Start'; readonly pointerId: number; readonly x: number }
   | { readonly _tag: 'Move'; readonly pointerId: number; readonly x: number }
   | { readonly _tag: 'End'; readonly pointerId: number; readonly x: number | null }
 
+/** Drag state one handle keeps while the pointer is captured. */
 export interface AppFrameDragHandleModel {
   readonly dragging: boolean
   readonly pointerId: number | null
@@ -195,6 +197,7 @@ export const AppFrameDragHandle = Html.component({
   },
 })
 
+/** Messages the AppFrame twin handles for toggles and bar drag deltas. */
 export type AppFrameEffectMessage =
   | { readonly _tag: 'ToggleSidebar' }
   | { readonly _tag: 'SidebarDragStart' }

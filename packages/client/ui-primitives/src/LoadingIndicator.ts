@@ -12,8 +12,9 @@ import css from './LoadingIndicator.module.css'
  */
 export function LoadingIndicator<Msg>(
   h: Html.H<Msg>,
-  { label, inline = false }: { label: string; inline?: boolean },
+  props: { label: string; inline?: boolean },
 ): View.Content<Msg> {
+  const { label, inline = false } = props
   return h.span
     .class(css.loading, inline && css.inline)
     .attr('role', 'status')

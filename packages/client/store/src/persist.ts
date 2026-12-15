@@ -20,7 +20,11 @@ export interface PersistenceSource<T> extends ObservableSnapshot<T> {
   set(next: T): void
 }
 
-/** Deep-freeze draftable wholesale state outside production: set() paths bypass immer's freeze. */
+/**
+ * Deep-freeze draftable wholesale state outside production: set() paths bypass immer's freeze.
+ * @param value - state value to freeze in non-production runs.
+ * @returns the frozen value, or the unchanged input in production.
+ */
 export function devFreeze<T>(value: T): T {
   if (process.env.NODE_ENV === 'production') return value
   return freeze(value, true)

@@ -31,6 +31,7 @@ import { ToolDetails, type ToolDetailsModel } from './ToolDetails.ts'
 import { ExitCodeBadge } from './ExitCodeBadge.ts'
 import css from './ToolRow.module.css'
 
+/** Props of one localized tool summary and expandable result card. */
 export interface ToolRowProps {
   t: TranslateNS<'conversation'>
   variant: ToolRowVariant

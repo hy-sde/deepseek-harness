@@ -40,7 +40,12 @@ export interface ProjectChoices {
   readonly defaultCwd: string
 }
 
-/** Label Workspaces as the Workspace list does and select the directory a new destination starts with. */
+/**
+ * Label Workspaces as the Workspace list does and select the directory a new destination starts with.
+ * @param workspaces - registered Workspace items.
+ * @param defaultName - default Workspace name.
+ * @returns labeled Workspace choices and the directory a new destination starts with.
+ */
 export function projectChoices(workspaces: WorkspaceSnapshot['items'], defaultName: string): ProjectChoices {
   return {
     items: workspaces.map(workspace => ({ value: workspace.path, label: workspaceDisplayTitle(workspace.title, defaultName) })),
@@ -48,12 +53,19 @@ export function projectChoices(workspaces: WorkspaceSnapshot['items'], defaultNa
   }
 }
 
-/** Initialize a new task without creating or activating a Session. */
+/**
+ * Initialize a new task without creating or activating a Session.
+ * @returns a blank draft with default timing.
+ */
 export function newTaskDraft(): TaskEditorDraft {
   return { ...defaultTiming(), title: '', prompt: '', target: 'new_once', sessionId: '', cwd: '' }
 }
 
-/** Seed an edit without normalizing unsupported stored rules. */
+/**
+ * Seed an edit without normalizing unsupported stored rules.
+ * @param task - catalog entry to edit.
+ * @returns the draft seeded from the task.
+ */
 export function taskDraft(task: ScheduleCatalogEntry): TaskEditorDraft {
   return {
     ...timingFromRecord(task), title: task.title, prompt: task.prompt,
@@ -88,7 +100,13 @@ export function taskDraftIssue(draft: TaskEditorDraft, changes?: SchedulePatch):
   return draft.frequency === 'advanced' ? 'rule.invalid' : 'rule.invalidTime'
 }
 
-/** Only meaningful field changes enter the CAS edit; untouched timing is never rewritten. */
+/**
+ * Only meaningful field changes enter the CAS edit; untouched timing is never rewritten.
+ * @param draft - current form values.
+ * @param original - stored catalog entry before editing.
+ * @param intervalFromNow - whether a new timing starts from now.
+ * @returns the minimal patch of changed field groups.
+ */
 export function taskDraftPatch(draft: TaskEditorDraft, original: ScheduleCatalogEntry, intervalFromNow = false): SchedulePatch {
   const seeded = taskDraft(original)
   const timingChanged = JSON.stringify(timingFromDraft(draft)) !== JSON.stringify(timingFromDraft(seeded))
@@ -101,7 +119,13 @@ export function taskDraftPatch(draft: TaskEditorDraft, original: ScheduleCatalog
   }
 }
 
-/** Reapply changed field groups only after the user chooses to review a newer revision. */
+/**
+ * Reapply changed field groups only after the user chooses to review a newer revision.
+ * @param draft - the user's current form values.
+ * @param latest - newer stored catalog entry.
+ * @param changes - field groups the user chose to keep.
+ * @returns the merged draft.
+ */
 export function reapplyTaskDraft(draft: TaskEditorDraft, latest: ScheduleCatalogEntry, changes: SchedulePatch): TaskEditorDraft {
   const { title, prompt, target, sessionId, cwd, ...timing } = draft
   const { title: latestTitle, prompt: latestPrompt, target: latestTarget,
@@ -114,7 +138,12 @@ export function reapplyTaskDraft(draft: TaskEditorDraft, latest: ScheduleCatalog
   }
 }
 
-/** Resolve the explicit destination, preserving an existing preset when the project is unchanged. */
+/**
+ * Resolve the explicit destination, preserving an existing preset when the project is unchanged.
+ * @param draft - current form values.
+ * @param original - stored entry whose preset is preserved when the project is unchanged.
+ * @returns the destination request.
+ */
 export function draftTarget(draft: TaskEditorDraft, original?: ScheduleCatalogEntry): ScheduleTargetRequest {
   if (draft.target === 'session') return { kind: 'session', sessionId: draft.sessionId as SessionId }
   const previous = original?.target.kind === 'session' ? undefined : original?.target.create

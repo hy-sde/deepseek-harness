@@ -1,4 +1,5 @@
 /** Shared rule controls taken from the existing task detail. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, Pill,
@@ -34,7 +35,8 @@ export interface RuleWeekdayRowProps {
  * @param props - Selected days, disabled state, copy, id builder, and toggle callback.
  * @returns The labelled Weekday row.
  */
-export function RuleWeekdayRow<Msg>(h: Html.H<Msg>, { weekdays, disabled, t, rowId, onToggle }: RuleWeekdayRowProps) {
+export function RuleWeekdayRow<Msg>(h: Html.H<Msg>, props: RuleWeekdayRowProps): View.Content<Msg> {
+  const { weekdays, disabled, t, rowId, onToggle } = props
   return h.div.class(css.ruleRow ?? false).children(
     h.span.id(rowId('weekday')).class(css.ruleLabel ?? false).children(t('rule.weekday')),
     h.div
@@ -84,9 +86,8 @@ export interface RuleStepperProps {
  * @param props - Bounds, staged value, blocking state, arrow labels, and callback.
  * @returns The stepper pill.
  */
-export function RuleStepper<Msg>(h: Html.H<Msg>, {
-  id, min, max, value, disabled, increaseLabel, decreaseLabel, onChange,
-}: RuleStepperProps) {
+export function RuleStepper<Msg>(h: Html.H<Msg>, props: RuleStepperProps): View.Content<Msg> {
+  const { id, min, max, value, disabled, increaseLabel, decreaseLabel, onChange } = props
   const clamp = (next: number): number => Math.min(max, Math.max(min, next))
   return h.span
     .class(css.ruleIntervalStepper ?? false)

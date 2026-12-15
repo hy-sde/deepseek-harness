@@ -13,7 +13,10 @@ export const modalSelector = `[role="dialog"][aria-modal="true"], ${menuPopupSel
 
 const layers = new WeakMap<Document, { element: HTMLElement; close: () => void }[]>()
 
-/** Request closure of the foreground registered modal, never the layer behind a newer popup. */
+/**
+ * Request closure of the foreground registered modal, never the layer behind a newer popup.
+ * @param document - document whose modal layer stack to inspect.
+ */
 export function closeTopModal(document: Document): void {
   const top = layers.get(document)?.at(-1)
   if (top === undefined) return
@@ -21,7 +24,11 @@ export function closeTopModal(document: Document): void {
   if (foreground === top.element) top.close()
 }
 
-/** Whether an anchor belongs behind the modal that currently owns keyboard input. */
+/**
+ * Whether an anchor belongs behind the modal that currently owns keyboard input.
+ * @param anchor - anchor element to check.
+ * @returns true when a top modal exists and does not contain the anchor.
+ */
 export function isBehindModal(anchor: HTMLElement | null): boolean {
   if (anchor === null) return false
   const top = layers.get(anchor.ownerDocument)?.at(-1)

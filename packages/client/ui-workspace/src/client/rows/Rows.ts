@@ -676,8 +676,13 @@ export const SessionNodeItem = Html.component({
   },
 })
 
-/** Render one Workspace group's rows, sharing the hover-card handoff. */
-export function WorkspaceCardGroup<Msg, R = never>(h: Html.H<Msg>, children: View.Input<Msg, R>) {
+/**
+ * Render one Workspace group's rows, sharing the hover-card handoff.
+ * @param h - the owning view's HTML helper.
+ * @param children - rows rendered inside the group.
+ * @returns the grouped content.
+ */
+export function WorkspaceCardGroup<Msg, R = never>(h: Html.H<Msg>, children: View.Input<Msg, R>): View.Content<Msg, R> {
   return HoverCardGroup(h, {
     props: {},
     view: (group: Component.Headless.Parts<typeof HoverCardGroup>) => group.root(h.div.style({ display: 'contents' }).children(children)),

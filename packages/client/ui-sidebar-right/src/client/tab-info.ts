@@ -40,7 +40,11 @@ export interface SidebarRightTabInjected {
 
 const cache = new WeakMap<TabContext, ObservableSnapshot<SidebarRightTabInfo | undefined>>()
 
-/** Project committed tab information; never throws while the tab is not yet committed. */
+/**
+ * Project committed tab information; never throws while the tab is not yet committed.
+ * @param context - stable per-occurrence inputs for one tab.
+ * @returns the committed tab information, or undefined while uncommitted.
+ */
 export function projectTabInfo(context: TabContext): SidebarRightTabInfo | undefined {
   const surface = context.surface.getSnapshot()
   const navigation = context.navigation.getSnapshot()
@@ -85,7 +89,12 @@ export const tabInfoSource: TabInfoSource = (_standard, context) => {
   return source
 }
 
-/** Guide children consume the enclosing tab's already-resolved information. */
+/**
+ * Guide children consume the enclosing tab's already-resolved information.
+ * @param _standard - framework session identity, unused by the fixed source.
+ * @param info - already-resolved tab information, or undefined when uncommitted.
+ * @returns a source yielding the supplied information.
+ */
 export const guideTabInfoSource = (
   _standard: unknown, info: SidebarRightTabInfo | undefined,
 ): ObservableSnapshot<SidebarRightTabInfo | undefined> => ({

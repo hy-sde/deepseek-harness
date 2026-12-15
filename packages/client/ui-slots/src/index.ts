@@ -239,12 +239,17 @@ export interface GlobalStandardProps {}
 
 /** Snapshot value maps extended by standard source owners. */
 export interface GlobalStandardSources {}
+/** Snapshot value maps for session-scoped slots, extended by their owners. */
 export interface SessionStandardSources {}
+/** Snapshot value maps for session-optional slots, resolved only while a session is current. */
 export interface SessionMaybeStandardSources {}
 /** Exact atom-returning keyed resolver maps extended by their owners. */
 export interface GlobalStandardKeyedSources {}
+/** Keyed resolver maps for session-scoped slots, extended by their owners. */
 export interface SessionStandardKeyedSources {}
+/** Keyed resolver maps for session-optional slots, extended by their owners. */
 export interface SessionMaybeStandardKeyedSources {}
+/** Atom-backed snapshot for each named source in `S`. */
 export type SourceAtoms<S> = { readonly [K in keyof S]: Atom.Atom<S[K]> }
 
 /**
@@ -414,6 +419,7 @@ export interface SessionAreaBody {
   readonly children: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
   readonly empty?: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
 }
+/** Component rendering a session area with an explicit owner and scoped render capabilities. */
 export type SessionAreaComponent<S extends keyof SlotMap & string> =
   <Msg, Owner extends object>(h: Html.H<Msg>, props: SessionAreaProps<S, Owner>) => View.Content<Msg>
 
@@ -596,7 +602,9 @@ export type Sources = Record<string, HostObservable<unknown>>
 
 /** Observable handle and root-source contribution contracts consumers name through this package. */
 export type { HostObservable, RootStandardSourceContribution }
+/** Keyed standard-source resolvers by source name. */
 export type KeyedSources = Record<string, KeyedStandardSource>
+/** Standard props delivered to slots of key `K`'s scope. */
 export type StandardPropsOf<K extends keyof SlotMap & string> = ScopeStandardProps<ScopeOf<K>>
 /** Resolve a contextual source for this dispatch's standard kit and owner context. */
 export type SlotSourceFactory<K extends keyof SlotMap & string, Snapshot> =
@@ -604,9 +612,11 @@ export type SlotSourceFactory<K extends keyof SlotMap & string, Snapshot> =
 type BoundSourceOf<Definition> =
   Definition extends HostObservable<infer Snapshot> ? Atom.Atom<Snapshot>
     : Definition extends (...args: never[]) => HostObservable<infer Snapshot> ? Atom.Atom<Snapshot> : never
+/** Injected props exposing each observable source as an atom. */
 export type PropsSources<S extends object> = {
   readonly sources: { readonly [K in keyof S]: BoundSourceOf<S[K]> }
 }
+/** Injected props exposing each keyed observable source as an atom factory. */
 export type PropsKeyedSources<S extends KeyedSources> = {
   readonly keyedSources: {
     readonly [K in keyof S]: (key: string, member?: string) => Atom.Atom<
@@ -614,10 +624,12 @@ export type PropsKeyedSources<S extends KeyedSources> = {
     >
   }
 }
+/** Injected face with observable sources rebound to atoms and keyed resolvers to atom factories. */
 export type SlotInjectFace<I extends object> =
   Omit<I, 'sources' | 'keyedSources'>
   & (I extends { sources: infer S extends object } ? PropsSources<S> : object)
   & (I extends { keyedSources: infer S extends KeyedSources } ? PropsKeyedSources<S> : object)
+/** Registration injected face with its observable sources rebound to atoms. */
 export type InjectFace<I extends object> = SlotInjectFace<I>
 
 /**

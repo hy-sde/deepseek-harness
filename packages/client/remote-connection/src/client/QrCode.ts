@@ -4,6 +4,7 @@
  * turns the encoder's module matrix into native SVG, so the settings panel
  * keeps one rendering runtime and the QR stays dependency-light.
  */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import qrcode from 'qrcode-generator'
 
@@ -26,7 +27,8 @@ export interface QrCodeProps {
  * @param props - encoded value and presentation.
  * @returns the `role="img"` symbol.
  */
-export function QrCode<Msg>(h: Html.H<Msg>, { value, size, margin, level, label, className }: QrCodeProps) {
+export function QrCode<Msg>(h: Html.H<Msg>, props: QrCodeProps): View.Content<Msg> {
+  const { value, size, margin, level, label, className } = props
   const qr = qrcode(0, level)
   qr.addData(value)
   qr.make()

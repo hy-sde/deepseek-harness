@@ -44,6 +44,7 @@ const DiscardOnLeave = Mount.make('ShellCard.discardOnLeave', {
   return Component.noop
 }))
 
+/** Shell executor settings page bound to the shell form snapshot. */
 export const ShellCard = Html.component({
   name: 'ShellCard',
   props: componentProps<ShellCardProps>(),

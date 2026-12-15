@@ -1,4 +1,5 @@
 /** The `schedule_create` transcript card: one created task's title, rule, and open action. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { Button, IconClockOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -36,9 +37,8 @@ export interface ScheduleCreateCardInput {
  * @param props - The settled card payload, injected task navigation, and copy.
  * @returns The created task's transcript card.
  */
-export function ScheduleCreateCard<Msg>(h: Html.H<Msg>, {
-  block, toolName, openTaskDetail, t, currentTask,
-}: ScheduleCreateCardInput) {
+export function ScheduleCreateCard<Msg>(h: Html.H<Msg>, props: ScheduleCreateCardInput): View.Content<Msg> {
+  const { block, toolName, openTaskDetail, t, currentTask } = props
   const model = scheduleCreateCardModel(block, toolName)
   const task = currentTask ?? model.task
   const deleted = currentTask === null

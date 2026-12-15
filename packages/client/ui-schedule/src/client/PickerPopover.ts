@@ -28,7 +28,7 @@ export function PickerPopover<Msg>(
   h: Html.H<Msg>,
   props: PickerPopoverProps,
   ...children: ReadonlyArray<View.Input<Msg, unknown>>
-) {
+): Html.Element<Msg, unknown, Html.Events, HTMLDivElement, 'div'> {
   return h.div
     .class(css.panel ?? false)
     .class(props.className ?? false)

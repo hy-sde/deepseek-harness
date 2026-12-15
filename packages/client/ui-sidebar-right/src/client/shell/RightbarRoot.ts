@@ -10,6 +10,7 @@ import type { SidebarSessionViewSnapshot } from '../session-views.ts'
 import type {} from '../contract/slots.ts'
 import css from './SidebarRight.module.css'
 
+/** Registration-side session views and view-mount capability of the rightbar root. */
 export interface RightbarRootInjected {
   readonly sources: { readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]> }
   readonly mountView: (reference: SessionReference) => () => void
@@ -23,6 +24,7 @@ const RetainView = Mount.make('RightbarRoot.retainView', {
   Effect.sync(() => mountView(reference)), release => Effect.sync(release),
 ).pipe(Effect.as(Component.noop)))
 
+/** Rightbar root retaining one authorized render subtree per visible session view. */
 export const RightbarRoot = Html.component({
   name: 'RightbarRoot', props: componentProps<RootProps>(), model: Schema.Null, message: Schema.Never,
   reads: {

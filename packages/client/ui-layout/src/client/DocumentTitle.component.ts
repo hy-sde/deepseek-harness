@@ -28,10 +28,12 @@ export interface DocumentTitleEffectProps {
   readonly productTitle: string
 }
 
+/** Title updates the DocumentTitle twin writes to `document.title`. */
 export type DocumentTitleEffectMessage =
   | { readonly _tag: 'SetTitle'; readonly title: string | undefined; readonly productTitle: string }
   | { readonly _tag: 'RestoreProductTitle'; readonly productTitle: string }
 
+/** Title state the DocumentTitle twin currently applies. */
 export interface DocumentTitleEffectModel {
   /** Title text currently applied to `document.title`; `undefined` when the product title is shown. */
   readonly applied: string | undefined

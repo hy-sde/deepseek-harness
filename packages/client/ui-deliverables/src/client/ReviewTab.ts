@@ -187,15 +187,15 @@ const ReviewEffects = Mount.make('ReviewTab.effects', { args: { effects: compone
     return Component.noop
   }))
 
-/**
- * The review type's body, registered under `sidebar.right.pane.tab` as `changes-review`.
- * @returns the selected file's comparison behind the file selector, or the state that stands in for it.
- */
 const ReviewTabMessage = Schema.Struct({
   _tag: Schema.Literals(['ToggleMenu', 'CloseMenu', 'Select', 'ToggleSplit', 'ToggleWrap']),
   id: Schema.optional(Schema.String),
 })
 
+/**
+ * The review type's body, registered under `sidebar.right.pane.tab` as `changes-review`.
+ * @returns the selected file's comparison behind the file selector, or the state that stands in for it.
+ */
 export const ReviewTab = Html.component({
   name: 'ReviewTab',
   props: componentProps<ReviewTabProps>(),

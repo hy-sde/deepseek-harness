@@ -34,6 +34,8 @@ interface WeightedLinkIconProps extends LinkIconProps {
 /**
  * Derive a file path's link-icon category from its extension. Unknown and
  * missing extensions fall to `other` (the plain-paper glyph).
+ * @param path - file path to classify.
+ * @returns the link-icon category.
  */
 export function classifyLinkPath(path: string): LinkIconKind {
   const type = classifyFileType(path)

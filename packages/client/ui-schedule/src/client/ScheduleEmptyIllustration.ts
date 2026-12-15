@@ -1,4 +1,5 @@
 /** Decorative document-and-clock artwork with theme-owned colors. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 
 /** Inputs of the empty-state illustration. */
@@ -13,7 +14,8 @@ export interface ScheduleEmptyIllustrationProps {
  * @param props - Optional CSS class applied to the root SVG.
  * @returns The decorative inline SVG element.
  */
-export function ScheduleEmptyIllustration<Msg>(h: Html.H<Msg>, { className }: ScheduleEmptyIllustrationProps = {}) {
+export function ScheduleEmptyIllustration<Msg>(h: Html.H<Msg>, props: ScheduleEmptyIllustrationProps = {}): View.Content<Msg> {
+  const { className } = props
   return h.svg
     .class(className ?? false)
     .attrs({

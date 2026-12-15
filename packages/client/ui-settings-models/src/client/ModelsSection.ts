@@ -190,14 +190,23 @@ function targetOf(row: ProviderRow): EditorTarget {
   }
 }
 
-/** Stable visible and accessible identity for one provider target. */
+/**
+ * Stable visible and accessible identity for one provider target.
+ * @param target - provider identity to label.
+ * @returns the provider name, qualified by display name when they differ.
+ */
 export function providerTargetLabel(target: ProviderIdentity): string {
   return target.provider === target.displayName
     ? target.provider
     : `${target.displayName} (${target.provider})`
 }
 
-/** Replace the one provider placeholder in localized destructive-action copy. */
+/**
+ * Replace the one provider placeholder in localized destructive-action copy.
+ * @param template - localized copy containing `{provider}`.
+ * @param target - provider identity that fills the placeholder.
+ * @returns the localized copy with the provider label substituted.
+ */
 export function providerCopy(template: string, target: ProviderIdentity): string {
   return template.replace('{provider}', () => providerTargetLabel(target))
 }

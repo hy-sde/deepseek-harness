@@ -337,17 +337,17 @@ function buildSummary(session: DapSession): DapSessionSummary {
   }
 }
 
-/**
- * Coordinates every debug session for one `ctx.dap` instance. One active
- * session at a time; launch/attach, breakpoints, stepping, inspection, and
- * teardown all funnel through here.
- */
 /** The reported execution state of one resolved session. */
 function sessionStateOf(status: DapSessionStatus): 'stopped' | 'terminated' | 'running' {
   if (status === 'stopped') return 'stopped'
   return status === 'terminated' ? 'terminated' : 'running'
 }
 
+/**
+ * Coordinates every debug session for one `ctx.dap` instance. One active
+ * session at a time; launch/attach, breakpoints, stepping, inspection, and
+ * teardown all funnel through here.
+ */
 export class DapSessionManager {
   #sessions = new Map<string, DapSession>()
   #activeSessionId: string | null = null

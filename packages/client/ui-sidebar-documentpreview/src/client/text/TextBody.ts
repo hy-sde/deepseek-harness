@@ -6,7 +6,10 @@ import type { DocumentPreviewProps } from '../contract/document.ts'
 import { linesOf } from '../contract/lines.ts'
 import css from '../TextPreview.module.css'
 
-/** @param props - document contents and the tab's navigation. */
+/**
+ * Render plain text documents with stable line numbers and navigation targets.
+ * @param props - document contents and the tab's navigation.
+ */
 export const TextBody = Html.component({
   name: 'TextBody',
   props: componentProps<DocumentPreviewProps>(),

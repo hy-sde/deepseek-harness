@@ -542,6 +542,7 @@ function pendingOrder(order: readonly string[] | null): { readonly order: readon
   return order === null ? null : { order }
 }
 
+/** Workspace and Session browser for the sidebar, with search and drag ordering. */
 export const WorkspaceBrowser = Html.component({
   name: 'WorkspaceBrowser',
   props: componentProps<WorkspaceBrowserProps>(),

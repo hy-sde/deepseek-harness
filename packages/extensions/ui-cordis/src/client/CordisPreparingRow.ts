@@ -21,7 +21,7 @@ export interface CordisPreparingRowProps<Msg = never> extends PropsLocale<'cordi
  * @param props - Cordis prefix, styling, and locale.
  * @returns the preparation row.
  */
-export function CordisPreparingRow<Msg>(h: Html.H<Msg>, props: CordisPreparingRowProps<Msg>) {
+export function CordisPreparingRow<Msg>(h: Html.H<Msg>, props: CordisPreparingRowProps<Msg>): View.Content<Msg> {
   const { toolName, t, icon, title, className, rowClassName, titleClassName } = props
   return h.div.attr('data-tool', toolName).attr('data-state', 'preparing').attr('aria-label', t('a11y.preparing')).children(
     DisclosureRow(h, {

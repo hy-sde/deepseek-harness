@@ -1,4 +1,5 @@
 /** Sticky per-turn bar with Input/Output/Think/Time labels. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import css from './TrajectoryTurnHeader.module.css'
 import type { TrajectoryKey, TrajectoryTranslate } from './locales.ts'
@@ -17,7 +18,7 @@ export interface TrajectoryTurnHeaderProps {
  * @param props - turn index and locale seat.
  * @returns the sticky header.
  */
-export function TrajectoryTurnHeader<Msg>(h: Html.H<Msg>, props: TrajectoryTurnHeaderProps) {
+export function TrajectoryTurnHeader<Msg>(h: Html.H<Msg>, props: TrajectoryTurnHeaderProps) : View.Content<Msg> {
   const { turn, t } = props
   return h.div.class(css.root).children(
     h.div.class(css.inner).children(

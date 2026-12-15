@@ -13,6 +13,7 @@ export interface UserMessageBubbleProps {
  * @param props - Optional placement class for the message surface.
  * @returns A themed div builder; append content and native attributes on it.
  */
-export function UserMessageBubble<Msg>(h: Html.H<Msg>, { className }: UserMessageBubbleProps = {}) {
+export function UserMessageBubble<Msg>(h: Html.H<Msg>, props: UserMessageBubbleProps = {}): Html.Element<Msg, never, Html.Events, HTMLDivElement, 'div'> {
+  const { className } = props
   return h.div.class(css.bubble, className ?? false)
 }

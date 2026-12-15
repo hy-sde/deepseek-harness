@@ -34,6 +34,7 @@ export interface ScheduleCatalogActionInjected {
   readonly openTaskDetail: (id: ScheduleId) => void
 }
 
+/** Props the renderer binds for the Session-header Schedule catalog action. */
 export type ScheduleCatalogActionProps = ComposedProps<
   'conversation.session.header.utilities',
   string,

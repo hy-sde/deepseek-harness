@@ -333,6 +333,12 @@ export function normalizeCodeActions(payload: unknown): LspCodeAction[] {
   return actions
 }
 
+/** The code-action list a payload names: empty for null, the array itself, or undefined when it is neither. */
+function codeActionsOf(value: unknown): readonly unknown[] | undefined {
+  if (value === null) return []
+  return Array.isArray(value) ? value : undefined
+}
+
 /**
  * Merge the two `textDocument/codeAction` responses a listing sends: the unfiltered request's
  * actions first, then the `context.only: ["source"]` request's actions that do not already appear
@@ -345,12 +351,6 @@ export function normalizeCodeActions(payload: unknown): LspCodeAction[] {
  * @returns the merged raw payload for normalization; `null` contributes nothing, and a non-array
  *   response is returned as-is so normalization reports the malformed payload.
  */
-/** The code-action list a payload names: empty for null, the array itself, or undefined when it is neither. */
-function codeActionsOf(value: unknown): readonly unknown[] | undefined {
-  if (value === null) return []
-  return Array.isArray(value) ? value : undefined
-}
-
 export function mergeCodeActions(base: unknown, extra: unknown): unknown {
   const baseActions = codeActionsOf(base)
   if (baseActions === undefined) return base

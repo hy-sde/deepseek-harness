@@ -35,7 +35,7 @@ export interface PresentedFileCardProps<Msg = never> {
  * @param props - durable file metadata, Sidebar preview, Host capabilities, gesture status, and localized copy.
  * @returns the file card and its anchored action menu.
  */
-export function PresentedFileCard<Msg>(h: Html.H<Msg>, props: PresentedFileCardProps<Msg>) {
+export function PresentedFileCard<Msg>(h: Html.H<Msg>, props: PresentedFileCardProps<Msg>): View.Content<Msg> {
   const { file, cwd, phase, host, onPreview, menuTarget, contextMenuPart, actions, t } = props
   const reveal = host?.fileManager ?? 'directory'
   const name = basename(file.path)

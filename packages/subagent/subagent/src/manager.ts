@@ -931,7 +931,11 @@ export class SubagentManager {
     activation.lastProgress = Date.now()
   }
 
-  /** Mark/unmark one child's live llm/stream call for wedge supervision. */
+  /**
+   * Mark/unmark one child's live llm/stream call for wedge supervision.
+   * @param childId - child session id.
+   * @param active - whether a stream call is active.
+   */
   noteStream(childId: SessionId, active: boolean): void {
     const activation = this.resident.get(childId)
     if (activation === undefined) return
@@ -939,7 +943,10 @@ export class SubagentManager {
     if (active) activation.lastProgress = Date.now()
   }
 
-  /** Mark one child's raised wedge decision as answered. */
+  /**
+   * Mark one child's raised wedge decision as answered.
+   * @param childId - child session id.
+   */
   markWedgeResolved(childId: SessionId): void {
     const activation = this.resident.get(childId)
     if (activation === undefined) return
@@ -947,14 +954,20 @@ export class SubagentManager {
     activation.wedgeResolvedAt = Date.now()
   }
 
-  /** Mark one child's wedge decision as raised and outstanding. */
+  /**
+   * Mark one child's wedge decision as raised and outstanding.
+   * @param childId - child session id.
+   */
   markWedgeOutstanding(childId: SessionId): void {
     const activation = this.resident.get(childId)
     if (activation === undefined) return
     activation.wedgeOutstanding = true
   }
 
-  /** Detached per-child liveness probes for supervision. */
+  /**
+   * Detached per-child liveness probes for supervision.
+   * @returns one probe per live resident child.
+   */
   probeActivations(): WedgeProbe[] {
     const probes: WedgeProbe[] = []
     for (const activation of this.resident.values()) {
@@ -1013,7 +1026,11 @@ export class SubagentManager {
     }
   }
 
-  /** Wake one parent immediately with a single supervised decision notice. */
+  /**
+   * Wake one parent immediately with a single supervised decision notice.
+   * @param parent - live parent agent to wake.
+   * @param notice - durable user message carrying the decision.
+   */
   wakeParentForDecision(parent: Agent, notice: UserMessage): void {
     this.sendWaking(parent, notice, 'steer')
   }

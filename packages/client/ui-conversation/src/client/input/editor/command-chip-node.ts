@@ -100,7 +100,10 @@ export class CommandChipNode extends DecoratorNode<ComposerDecorator> {
     return this.__claim.token.trimEnd()
   }
 
-  /** The claim this chip anchors. */
+  /**
+   * The claim this chip anchors.
+   * @returns the anchored command claim.
+   */
   getClaim(): CommandClaim {
     return this.getLatest().__claim
   }

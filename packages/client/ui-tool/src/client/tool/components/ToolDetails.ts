@@ -143,7 +143,7 @@ export function ToolDetails<Msg>(
   hasInspect: boolean,
   t: TranslateNS<'conversation'>,
   onOpenFile: DetailContentProps['onOpenFile'],
-) {
+): Html.Element<Msg, unknown, Html.Events, HTMLDivElement, 'div'> {
   const content = { t, onOpenFile }
   return h.div
     .class(css.root)

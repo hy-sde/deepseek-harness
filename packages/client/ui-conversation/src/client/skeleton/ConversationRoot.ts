@@ -4,6 +4,7 @@ import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConversationSlotProps } from '../contract/slots.ts'
 import { ConversationMainPanel } from './ConversationMainPanel.ts'
 
+/** Runtime props of the resident conversation root. */
 export type ConversationRootProps = ConversationSlotProps
 
 /** One resident conversation occurrence, including its composer, across Session changes. */

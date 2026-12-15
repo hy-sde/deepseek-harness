@@ -18,7 +18,7 @@ export interface TrajectoryTurnProps {
  * @param props - turn index, body content, and locale seat.
  * @returns the turn section.
  */
-export function TrajectoryTurn<Msg>(h: Html.H<Msg>, props: TrajectoryTurnProps) {
+export function TrajectoryTurn<Msg>(h: Html.H<Msg>, props: TrajectoryTurnProps): View.Content<Msg> {
   return h.section.class(css.root).attr('data-turn', String(props.turn)).children(
     TrajectoryTurnHeader(h, { turn: props.turn, t: props.t }),
     h.div.class(css.body).children(props.children as View.Input<Msg>),

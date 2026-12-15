@@ -7,6 +7,6 @@ import { Schema } from 'effect'
  * members; it is not an input parser or a wire encoder.
  * @returns An opaque props schema for callers and components compiled against the same interface.
  */
-export function componentProps<Props extends object>() {
+export function componentProps<Props extends object>(): Schema.declare<Props> {
   return Schema.declare<Props>((value): value is Props => typeof value === 'object' && value !== null)
 }

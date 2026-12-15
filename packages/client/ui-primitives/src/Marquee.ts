@@ -114,6 +114,7 @@ export const HoverMarquee = Html.component({
  * @param children - Text content that the travel carries.
  * @returns The clipping span builder.
  */
-export function MarqueeText<Msg, R = never>(h: Html.H<Msg>, { className }: MarqueeTextProps, ...children: View.Children<Msg, R>) {
+export function MarqueeText<Msg, R = never>(h: Html.H<Msg>, props: MarqueeTextProps, ...children: View.Children<Msg, R>): Html.Element<Msg, R, Html.Events, HTMLSpanElement, 'span'> {
+  const { className } = props
   return h.span.class(css.text, className ?? false).children(h.span.class(css.travel).children(...children))
 }

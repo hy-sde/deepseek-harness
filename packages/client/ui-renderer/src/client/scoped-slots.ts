@@ -52,6 +52,7 @@ const absent = Atom.make<undefined>(undefined)
 
 /** Renderer-instance adaptation and authority caches. No business snapshot is mirrored. */
 export class NativeSlots {
+  /** Snapshot atom cache shared by standard-source readers and locale revisions. */
   readonly atoms: SnapshotAtoms = new SnapshotAtoms()
   private readonly identities = new WeakMap<object, string>()
   private nextIdentity = 0
@@ -66,11 +67,21 @@ export class NativeSlots {
   private readonly versions = new Map<string, HostObservable<number>>()
   private readonly factoryVersions = new Map<string, HostObservable<number>>()
   constructor(readonly host: SlotRendererHost) {}
+  /**
+   * Stable identifier of one object identity within this renderer instance.
+   * @param value - object to identify.
+   * @returns the object's renderer-local id.
+   */
   id(value: object): string {
     let id = this.identities.get(value)
     if (id === undefined) { id = String(this.nextIdentity++); this.identities.set(value, id) }
     return id
   }
+  /**
+   * Cached atom of the live slot selection for one request signature.
+   * @param request - slot key, owner, and option signature.
+   * @returns the selection atom.
+   */
   selection(request: Request): Atom.Atom<Selection> {
     const signature = `${request.key}\u0000${request.options?.entryKey ?? ''}\u0000${scopeSignature(request.inherited)}`
     this.selectionRequests.set(signature, request)
@@ -95,6 +106,11 @@ export class NativeSlots {
     }
     return atom
   }
+  /**
+   * Cached atom of the live factory definition and binding for one request signature.
+   * @param request - factory name, caller, and options.
+   * @returns the factory selection atom.
+   */
   factorySelection(request: FactoryRequest): Atom.Atom<FactorySelection> {
     const signature = `${request.name}\u0000${scopeSignature(request.inherited)}`
     this.factoryRequests.set(signature, request)
@@ -132,6 +148,11 @@ export class NativeSlots {
     }
     return source
   }
+  /**
+   * Bind one standard source binding into cached atoms and keyed resolvers.
+   * @param binding - source binding to adapt.
+   * @returns the bound props carrying source atoms.
+   */
   bind(binding: StandardSourceBinding): Props {
     let bound = this.fixed.get(binding)
     if (bound !== undefined) return bound
@@ -151,6 +172,12 @@ export class NativeSlots {
     this.fixed.set(binding, bound)
     return bound
   }
+  /**
+   * Merge root standard sources with an optional scoped binding.
+   * @param root - root source binding.
+   * @param binding - scoped source binding; omitted for root scope.
+   * @returns the combined props.
+   */
   standard(root: StandardSourceBinding, binding: StandardSourceBinding | undefined): Props {
     return merge(this.bind(root), binding === undefined ? {} : this.bind(binding))
   }
@@ -180,6 +207,12 @@ export class NativeSlots {
     if (spec === undefined) throw new SlotOwnershipError(`slot '${key}' is not declared by this registration's children`)
     if ((spec.kind === 'chain') !== chain) throw new SlotOwnershipError(`slot '${key}' requires ${spec.kind === 'chain' ? 'renderSlotChain' : 'renderSlot'}`)
   }
+  /**
+   * Build slot-render capabilities authorized by one registration.
+   * @param authority - owning entry or factory.
+   * @param inherited - session scope source inherited from the parent, when present.
+   * @returns the capability props.
+   */
   capabilities(authority: Authority, inherited: ScopeSource | undefined): Props {
     // oxlint-disable-next-line typescript/no-this-alias -- capability closures capture the renderer instance
     const runtime = this
@@ -210,6 +243,16 @@ export class NativeSlots {
       },
     }
   }
+  /**
+   * Assemble the standard, injected, store, locale, and capability props one entry renders with.
+   * @param authority - owning entry or factory.
+   * @param scope - slot scope kind.
+   * @param root - root source binding.
+   * @param binding - scoped binding, when the slot has one.
+   * @param inherited - inherited session scope source.
+   * @param occurrence - optional component occurrence identity.
+   * @returns the merged entry props.
+   */
   kit(
     authority: Authority, scope: SlotScope, root: StandardSourceBinding,
     binding: StandardSourceBinding | undefined, inherited: ScopeSource | undefined, occurrence?: object,
@@ -231,6 +274,13 @@ export class NativeSlots {
     }
     return props
   }
+  /**
+   * Resolve the spec's injected face and observable sources around the standard props.
+   * @param spec - slot definition supplying the injected face.
+   * @param standard - standard props already bound for the entry.
+   * @param context - hook context passed to selector-style sources.
+   * @returns the common injected props.
+   */
   common(spec: SlotSpec<SlotEntryDef>, standard: Props, context: unknown): Props {
     const face = spec.inject as Props | undefined
     if (face === undefined) return {}
@@ -326,6 +376,7 @@ function adopt(previous: Incarnation, binding: StandardSourceBinding | undefined
   if (previous.adopted === next) return previous
   return { adopted: next, epoch: previous.adopted === undefined && next !== undefined ? previous.epoch : previous.epoch + 1 }
 }
+/** Effect component that renders one slot key's live elected entry or fallback. */
 export const SlotOutlet = Html.component({
   name: '@dsh/ui-renderer/slot-outlet', props: componentProps<Request>(),
   model: componentProps<Incarnation>(), message: Message,
@@ -467,6 +518,7 @@ const FactoryMessage = UiSchema.TaggedEnum({
   BindingChanged: { binding: Schema.Unknown },
   Failed: { error: Schema.Unknown, registration: Schema.Unknown },
 })
+/** Effect component that renders one factory slot from its live definition. */
 export const FactoryOutlet = Html.component({
   name: '@dsh/ui-renderer/factory', props: componentProps<FactoryRequest>(),
   model: componentProps<Incarnation & { readonly occurrence: object }>(), message: FactoryMessage,

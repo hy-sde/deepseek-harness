@@ -10,6 +10,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AgentPresetSettingsKey } from './locales.ts'
 import css from './PresetGuideDialog.module.css'
 
+/** The two pages of read-only help for one shipped preset. */
 export type PresetGuidePage = 'explanation' | 'usage'
 
 /** Locale references for one known, shipped preset. */

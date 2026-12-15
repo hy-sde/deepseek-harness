@@ -44,6 +44,7 @@ const DiscardOnLeave = Mount.make('AgentLoopCard.discardOnLeave', {
   return Component.noop
 }))
 
+/** Agent loop settings page bound to the agent-loop form snapshot. */
 export const AgentLoopCard = Html.component({
   name: 'AgentLoopCard',
   props: componentProps<AgentLoopCardProps>(),

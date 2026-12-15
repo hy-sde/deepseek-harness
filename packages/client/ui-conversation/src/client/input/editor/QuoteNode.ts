@@ -37,6 +37,7 @@ export interface QuoteNodeViewProps {
   readonly labels: QuoteNodeLabels
 }
 
+/** Effect UI view of one quote occurrence inside the composer. */
 export const QuoteNodeView = Html.component({
   name: 'QuoteNodeView', props: componentProps<QuoteNodeViewProps>(),
   model: Schema.Void, message: Schema.Never,
@@ -55,8 +56,11 @@ export const QuoteNodeView = Html.component({
 
 /** One selected transcript range represented as an atomic inline decorator. */
 export class QuoteNode extends DecoratorNode<ComposerDecorator> {
+  /** Selected quote text. */
   __text: string
+  /** Readable display shown instead of the text, when supplied. */
   __summary: QuoteSummary | undefined
+  /** Runtime-only localized labels applied by the owning input shell. */
   __labels: QuoteNodeLabels
 
   /** Lexical node registry type tag. */
@@ -136,17 +140,26 @@ export class QuoteNode extends DecoratorNode<ComposerDecorator> {
     return formatQuoteText(this.__text)
   }
 
-  /** Selected visible quote text. */
+  /**
+   * Selected visible quote text.
+   * @returns the quote text.
+   */
   getQuoteText(): string {
     return this.getLatest().__text
   }
 
-  /** Readable display the inserting owner supplied, if any. */
+  /**
+   * Readable display the inserting owner supplied, if any.
+   * @returns the readable display, or undefined when none was supplied.
+   */
   getQuoteSummary(): QuoteSummary | undefined {
     return this.getLatest().__summary
   }
 
-  /** Update the localized remove label without changing persisted quote data. */
+  /**
+   * Update the localized remove label without changing persisted quote data.
+   * @param labels - current localized labels.
+   */
   setLabels(labels: QuoteNodeLabels): void {
     if (this.getLatest().__labels.remove !== labels.remove) this.getWritable().__labels = labels
   }
@@ -161,6 +174,7 @@ export class QuoteNode extends DecoratorNode<ComposerDecorator> {
 }
 
 /**
+ * Create a fresh quote decorator node.
  * @param text - selected quote text.
  * @param labels - runtime labels.
  * @param summary - readable display shown instead of the text.
@@ -170,7 +184,11 @@ export function $createQuoteNode(text: string, labels: QuoteNodeLabels, summary?
   return new QuoteNode(text, labels, summary)
 }
 
-/** @param node - possible Lexical node. @returns whether it is a QuoteNode. */
+/**
+ * Check whether a Lexical node is a QuoteNode.
+ * @param node - possible Lexical node.
+ * @returns true when the node is a QuoteNode.
+ */
 export function $isQuoteNode(node: LexicalNode | null | undefined): node is QuoteNode {
   return node instanceof QuoteNode
 }

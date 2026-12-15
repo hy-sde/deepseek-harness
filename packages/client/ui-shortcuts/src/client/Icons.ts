@@ -1,4 +1,5 @@
 /** Supplied shortcut-control and feedback artwork, colored by the owning UI. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { IconCheckCircleOutlineRegular, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 
@@ -10,7 +11,8 @@ const EDIT_PATH = 'M7.4553 1.01221C8.02829 0.676881 8.73746 0.676959 9.31048 1.0
  * @param props - glyph kind and semantic color class.
  * @returns an ornamental SVG hidden from assistive technology.
  */
-export function ShortcutIcon<Msg>(h: Html.H<Msg>, { kind, className }: { kind: 'edit' | 'error' | 'success'; className?: string | undefined }) {
+export function ShortcutIcon<Msg>(h: Html.H<Msg>, props: { kind: 'edit' | 'error' | 'success'; className?: string | undefined }): View.Content<Msg> {
+  const { kind, className } = props
   if (kind === 'error') return IconWarningOutlineRegular(h, { props: { size: 16, className } })
   if (kind === 'success') return IconCheckCircleOutlineRegular(h, { props: { size: 16, className } })
   const size = 12

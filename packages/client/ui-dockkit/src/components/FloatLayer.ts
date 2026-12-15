@@ -7,7 +7,7 @@
  * place is a click and raises the panel; a drag records the move or resize, and
  * that operation raises the panel itself, so one gesture is one intent.
  */
-import { Component, Mount } from '@effect/ui'
+import { Component, Mount, type View } from '@effect/ui'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Html } from '@effect/ui/html'
 import { Effect, Queue, Schema, Stream } from 'effect'
@@ -52,7 +52,12 @@ export function floatBounds(): FloatBounds {
   return { top: windows ? captionTop + 20 : 0, width: window.innerWidth, height: window.innerHeight }
 }
 
-/** Inline position of a floating panel. */
+/**
+ * Inline position of a floating panel.
+ * @param rect - floating panel rectangle.
+ * @param lifted - whether to position with left/top/width/height instead of CSS variables.
+ * @returns the inline style.
+ */
 export function floatStyle(rect: FloatRect, lifted: boolean): Html.Style {
   if (lifted) return { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` }
   return {
@@ -198,7 +203,12 @@ const FocusBody = Mount.make('DockFloatFocusBody', { args: { paneId: Schema.Unkn
     return Component.noop
   })))
 
-/** A panel header: the chip's title and the send-back/close controls. */
+/**
+ * A panel header: the chip's title and the send-back/close controls.
+ * @param h - the owning component's native HTML helper.
+ * @param options - pane id, tab, labels, intents, title renderer, close check, and drag decorator.
+ * @returns the floating panel header.
+ */
 export function FloatHeader<Msg>(h: Html.H<Msg>, options: {
   readonly paneId: PaneId
   readonly tab: TabRecord
@@ -207,7 +217,7 @@ export function FloatHeader<Msg>(h: Html.H<Msg>, options: {
   readonly renderTabTitle: TabRenderer | undefined
   readonly canCloseTab: (tabId: TabId) => boolean
   readonly drag: ((builder: Html.Element<unknown, never, Html.EventsOf<'div'>, HTMLDivElement, 'div'>) => Html.Element<unknown, never, Html.EventsOf<'div'>, HTMLDivElement, 'div'>) | undefined
-}) {
+}): View.Content<Msg> {
   const { paneId, tab, labels, intents, renderTabTitle, canCloseTab, drag } = options
   let header = h.div.class(css.floatHeader).attr('data-window-drag-exclude', '')
     .attr('data-dockkit-float-grip', paneId)

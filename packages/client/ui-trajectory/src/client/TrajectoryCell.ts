@@ -1,4 +1,5 @@
 /** Compact trajectory cell retained for direct consumers and specs. */
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { formatElapsedSeconds, type TrajectoryCellKind, type TrajectoryCellProps } from './trajectory-record.ts'
 import type { TrajectoryKey, TrajectoryTranslate } from './locales.ts'
@@ -27,7 +28,7 @@ export type TrajectoryCellViewProps = TrajectoryCellProps & { readonly t: Trajec
  * @param props - index, kind, text, time, and optional Message metrics.
  * @returns the cell element.
  */
-export function TrajectoryCell<Msg>(h: Html.H<Msg>, props: TrajectoryCellViewProps) {
+export function TrajectoryCell<Msg>(h: Html.H<Msg>, props: TrajectoryCellViewProps) : View.Content<Msg> {
   const { t, index, kind, text, timeSeconds, input, output, think, selected = false } = props
   const showMetrics = kind === 'message'
   const metrics = (() => {

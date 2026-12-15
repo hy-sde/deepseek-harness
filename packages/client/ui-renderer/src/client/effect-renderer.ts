@@ -311,10 +311,10 @@ export class EffectRenderer implements EffectRendererService {
    * Test-only observation of a slot's live mount record (the fiber, for
    * simulating a component crash in specs). Not part of the public mount
    * service; specs use it instead of reaching into the private record map.
+   * @internal
    * @param key - mounted slot key.
    * @returns the live record, or undefined while the slot is pending.
    */
-  /** @internal */
   mountRecord(key: string): { fiber: unknown } | undefined {
     return this.mounts.get(key)
   }

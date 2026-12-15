@@ -88,7 +88,7 @@ export function installDraftWheel(el: HTMLElement | null): (() => void) | undefi
  * Bind this view's file dialog through the existing keyboard face.
  * @param keyboard - the Session-owned composer operations.
  * @param gate - live intake availability retained by InputBar.
- * @param fileInputRef - the view's native file input.
+ * @param fileInput - the view's native file input.
  * @returns the picker unbind disposer.
  */
 export function installDraftFilePicker(

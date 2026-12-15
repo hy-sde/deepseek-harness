@@ -59,7 +59,11 @@ const CatalogRead = atomRead('MenuOverlay.catalog', (catalog: readonly ShortcutC
 const forwardVoid = (name: string, run: () => void) =>
   Command.make(name, { args: {} }, () => Effect.as(Effect.sync(run), Component.noop)).make({})
 
-/** @param props - registered state, target-specific legacy rows, and resolved actions. @returns one menu and persistent feedback. */
+/**
+ * Context menu overlay bound to the registered popup state, catalog, and resolved actions.
+ * @param props - registered state, target-specific legacy rows, and resolved actions.
+ * @returns one menu and persistent feedback.
+ */
 export const MenuOverlay = Html.component({
   name: 'MenuOverlay',
   props: componentProps<Props>(),

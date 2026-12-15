@@ -16,9 +16,14 @@ export const grammarRevision = Atom.readable((get) => {
   return grammarLoadCount()
 })
 
+/** Shared atom of the loaded grammar revision that code surfaces read to repaint. */
 export const GrammarRevision = UiAtom.share(grammarRevision, { name: 'CodeGrammarRevision' })
 
-/** Select a grammar; callers declare a GrammarRevision read to repaint after lazy loading. */
+/**
+ * Select a grammar; callers declare a GrammarRevision read to repaint after lazy loading.
+ * @param language - language id to highlight, or undefined for plain text.
+ * @returns a highlighter for that language.
+ */
 export function codeHighlighter(language: string | undefined): CodeHighlighter {
   return code => highlightLines(code, language)
 }

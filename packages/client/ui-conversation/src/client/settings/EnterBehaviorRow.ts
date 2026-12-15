@@ -13,6 +13,7 @@ export interface EnterBehaviorRowInjected {
   sources: { busyEnter: SnapshotStore<BusyEnterBehavior> }
   setBusyEnter: (behavior: BusyEnterBehavior) => void
 }
+/** Runtime props of the busy-state Enter preference row. */
 export type EnterBehaviorRowProps = PropsRuntime<'settings.general.item'> & PropsRenderFactories & PropsRenderSlots<never> & PropsLocale<'conversation'> & InjectFace<EnterBehaviorRowInjected>
 const Behavior = atomRead('EnterBehaviorRow.behavior', (value: BusyEnterBehavior) => value)
 const Message = UiSchema.TaggedEnum({ Toggle: {}, Close: {}, Select: { behavior: Schema.Literals(['queue', 'steer']) } })

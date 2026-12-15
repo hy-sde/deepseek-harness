@@ -558,7 +558,7 @@ function rootChip(tabId: TabId): HTMLElement | null {
  * @param props - layout, gestures, and limits.
  * @returns the docked surface.
  */
-export function DockSurface<Msg>(h: Html.H<Msg>, props: DockSurfaceProps) {
+export function DockSurface<Msg>(h: Html.H<Msg>, props: DockSurfaceProps): View.Content<Msg> {
   return Surface(h, { key: 'dock-surface', props: { ...props, mode: 'tree' } })
 }
 
@@ -568,6 +568,6 @@ export function DockSurface<Msg>(h: Html.H<Msg>, props: DockSurfaceProps) {
  * @param props - layout, gestures, and body-retention policy.
  * @returns the horizontal surface; the containing ancestors must not establish a fixed-position containing block.
  */
-export function DockLayout<Msg>(h: Html.H<Msg>, props: DockLayoutProps) {
+export function DockLayout<Msg>(h: Html.H<Msg>, props: DockLayoutProps): View.Content<Msg> {
   return Surface(h, { key: 'dock-layout', props: { ...props, mode: 'tabs' } })
 }

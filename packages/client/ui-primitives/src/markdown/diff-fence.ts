@@ -7,17 +7,17 @@ import type { HighlightSpan } from './highlight.ts'
 /** Fence info strings rendered as a unified diff instead of grammar-highlighted code. */
 export const DIFF_FENCE_LANGUAGES = new Set(['diff', 'patch'])
 
-/**
- * Whether a fence info string selects diff row rendering.
- * @param lang - the fence info string, case-insensitively compared.
- * @returns whether the fence is a unified diff.
- */
 /** The sides a diff row contributes to: a deletion leaves the new side, an addition the old one. */
 function diffSides(kind: DiffRow['kind']): Array<'old' | 'new'> {
   if (kind === 'del') return ['old']
   return kind === 'add' ? ['new'] : ['old', 'new']
 }
 
+/**
+ * Whether a fence info string selects diff row rendering.
+ * @param lang - the fence info string, case-insensitively compared.
+ * @returns whether the fence is a unified diff.
+ */
 export function isDiffFenceLanguage(lang: string | undefined): boolean {
   return lang !== undefined && DIFF_FENCE_LANGUAGES.has(lang.toLowerCase())
 }

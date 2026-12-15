@@ -41,8 +41,12 @@ class HighlightViewport {
 
 const highlightViewport = new HighlightViewport()
 
-/** Observe a native mounted code surface until its first viewport intersection.
+/**
+ * Observe a native mounted code surface until its first viewport intersection.
  * The mounting component owns the returned cleanup through its Effect scope.
+ * @param element - mounted code surface to watch.
+ * @param activate - called once when the element first intersects the viewport.
+ * @returns cleanup that unregisters the observation.
  */
 export function observeHighlightViewport(element: Element, activate: () => void): () => void {
   return highlightViewport.observe(element, activate)

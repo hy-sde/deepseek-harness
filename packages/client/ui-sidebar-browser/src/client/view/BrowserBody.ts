@@ -17,6 +17,7 @@ import type { SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-rig
 import css from './Browser.module.css'
 
 const EMPTY_FRAME = emptyBrowserFrame()
+/** Runtime props of the Browser tab body. */
 export type BrowserBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsStore<BrowserStore> & PropsLocale<'sidebarBrowser'> & InjectFace<BrowserInjected>
 type ContentProps = BrowserBodyProps & { readonly tab: SidebarRightTabInfo['tab'] }
 const TabRead = atomRead('Browser.Tab', (info: SidebarRightTabInfo | undefined) => info?.tab)
@@ -37,6 +38,7 @@ const AttachBrowser = Mount.make('Browser.Attach', { args: { props: componentPro
   return Message.Mounted()
 }))
 
+/** Browser tab body hosting the browser chrome and its persisted page mount. */
 export const BrowserBody = Html.component({ name: 'BrowserBody', props: componentProps<BrowserBodyProps>(), model: Schema.Void, message: Schema.Never,
   reads: { tab: { owner: TabRead, select: (_model, props) => props.sources.tabInfo } },
 }).make({ init: () => undefined, update: $ => $.model,
