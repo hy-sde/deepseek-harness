@@ -281,11 +281,11 @@ export const SettingsRoot = Html.component({
     const sessions = h.reads.sessions
     const main = Object.values(sessions.byId).find(session => (session.retainedBy?.mainView ?? 0) > 0)
     const onboardingActive = sessions.phase === 'ready' && (main === undefined || main.blank === true)
-    const step = requested !== null
-      ? h.reads.onboardingSteps.find(entry => entry.id === requested)
-      : onboardingActive
-        ? h.reads.onboardingSteps.find(entry => !model.completed.includes(entry.id))
-        : undefined
+    const step = (() => {
+      if (requested !== null) return h.reads.onboardingSteps.find(entry => entry.id === requested)
+      if (onboardingActive) return h.reads.onboardingSteps.find(entry => !model.completed.includes(entry.id))
+      return undefined
+    })()
     let connectionIndicator: ConnectionIndicatorState | undefined
     if (connectionState === 'connecting' || model.holdConnecting) connectionIndicator = 'connecting'
     else if (connectionState === 'disconnected') connectionIndicator = 'disconnected'

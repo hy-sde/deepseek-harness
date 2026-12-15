@@ -91,9 +91,10 @@ export const DesktopChannelRow = Html.component({
               .attr('aria-expanded', open ? 'true' as const : 'false' as const)
               .on('click', ChannelMessage.Toggle())
               .children(
-                channel === undefined || channel === null
-                  ? t('desktop.channel.unavailable')
-                  : t(channel === 'stable' ? 'desktop.channel.stable' : 'desktop.channel.nightly'),
+                (() => {
+                  if (channel === undefined || channel === null) return t('desktop.channel.unavailable')
+                  return t(channel === 'stable' ? 'desktop.channel.stable' : 'desktop.channel.nightly')
+                })(),
                 busy
                   ? IconLoadingOutlineRegular(h, { props: { className: css.spinner } })
                   : IconChevronDownOutlineRegular(h, { props: { className: css.chevron } }),
