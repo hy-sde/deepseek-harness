@@ -308,7 +308,8 @@ function bench(options: BenchOptions = {}) {
     snapshot: () => ({}) as never,
     callbacks: () => ({}) as never,
     subscribe: () => () => {},
-  } as unknown as FrameMachine)
+    setViewport: vi.fn<(width: number) => void>(),
+  } as Partial<FrameMachine> as FrameMachine)
   const selectPanel = vi.spyOn(layout, 'selectPanel')
   ctx.provide('layout', layout)
   ctx.effect(() => () => { layout.dispose() })

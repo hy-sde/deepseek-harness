@@ -25,7 +25,7 @@ export const ToastEntry = Html.component({
   update: $ => $.model,
   view: (h) => {
     const { dismissToast, display, t, renderFactorySlot, seq } = h.props
-    const props = h.props as unknown as PropsRuntime<'workspace.toast'>
+    const props = h.props as PropsRuntime<'workspace.toast'>
     return renderFactorySlot(h, 'workspace.toast.content', {
       ...display(props, t, dismissToast), seq, onDone: dismissToast,
     })
