@@ -232,6 +232,8 @@ describe('SlotOutlet', () => {
     const keyedScope = (await mountSlot(runtime, 't.outlet.keyed', { container: keyedContainer, renderOptions: { entryKey: 'goal' } })).scope
     try {
       expect(listContainer.querySelectorAll('p.shares, b.label')).toHaveLength(2)
+      expect(listContainer.querySelectorAll('[data-slot-item]')).toHaveLength(0)
+      expect(listContainer.querySelector('[data-slot="t.outlet.list"]')?.children).toHaveLength(2)
       expect(onlyContainer.querySelectorAll('p.shares, b.label')).toHaveLength(1)
       expect(keyedContainer.querySelectorAll('p.shares, b.label')).toHaveLength(1)
     } finally {

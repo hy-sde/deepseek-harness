@@ -281,6 +281,8 @@ describe('factory outlet', () => {
       registerFactory({ name: 't.hero', scope: 'root', slots: { icon: { scope: 'root' } } }, Hero)
       await tick()
       expect(container.querySelector('div.hero')?.textContent).toContain('HERO')
+      expect(container.querySelector('div.hero')?.parentElement).toBe(container)
+      expect(container.querySelector('[data-slot-factory], [data-slot-factory-children]')).toBeNull()
       expect(container.querySelector('i.icon-fallback')).not.toBeNull()
     } finally {
       await close(scope, container)

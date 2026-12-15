@@ -462,7 +462,11 @@ describe('hoc layers', () => {
       const inner = container.querySelector('[data-layer="inner"]')
       expect(outer).not.toBeNull()
       expect(inner).not.toBeNull()
+      expect(container.querySelectorAll('[data-slot-children]')).toHaveLength(0)
+      expect(container.querySelector('[data-slot="k.hoc"]')?.firstElementChild).toBe(outer)
       expect(outer!.contains(inner)).toBe(true)
+      expect(outer!.firstElementChild).toBe(inner)
+      expect(inner!.firstElementChild).toBe(container.querySelector('b.content'))
       expect(container.querySelector('b.content')?.textContent).toBe('content')
     } finally {
       await close(scope, container)

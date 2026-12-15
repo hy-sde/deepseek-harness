@@ -29,16 +29,6 @@
   line-clamp: 6;
 }
 
-.body {
-  min-width: 0;
-}
-
-.body:empty,
-.body:has(> [data-slot]:empty),
-.body:has(> [data-slot] > [data-slot-item]:empty:only-child) {
-  display: none;
-}
-
 .status,
 .facts {
   display: flex;
