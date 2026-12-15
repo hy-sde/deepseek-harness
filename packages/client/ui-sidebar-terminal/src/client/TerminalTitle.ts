@@ -85,18 +85,31 @@ const TerminalTitleInner = Html.component({
     const title = state?.info?.title ?? h.props.title
     const agentControl = state?.info?.origin === 'agent' && state.info.control === 'agent'
     const sandboxMode = state?.info?.origin === 'agent' ? state.info.sandboxMode : undefined
-    const sandboxHint = sandboxMode === 'read-only' ? t('badge.readOnlyHint') : sandboxMode === 'workspace-write' ? t('badge.workspaceWriteHint') : undefined
-    const badge = agentControl
-      ? h.span.class(css.badge).attr('title', sandboxHint === undefined ? t('badge.agentHint') : `${t('badge.agentHint')} ${sandboxHint}`)
+    let sandboxHint: string | undefined
+    if (sandboxMode === 'read-only') sandboxHint = t('badge.readOnlyHint')
+    else if (sandboxMode === 'workspace-write') sandboxHint = t('badge.workspaceWriteHint')
+    let badge
+    if (agentControl) {
+      const agentHint = sandboxHint === undefined ? t('badge.agentHint') : `${t('badge.agentHint')} ${sandboxHint}`
+      badge = h.span.class(css.badge).attr('title', agentHint)
         .children(Tag(h, { tone: 'info' }).children(t('badge.agent')))
-      : sandboxHint === undefined ? null : h.span.class(css.badge).attr('title', sandboxHint).children(Tag(h, { tone: 'neutral' }).children(t('badge.sandbox')))
+    } else if (sandboxHint !== undefined) {
+      badge = h.span.class(css.badge).attr('title', sandboxHint).children(Tag(h, { tone: 'neutral' }).children(t('badge.sandbox')))
+    } else {
+      badge = null
+    }
     return h.span.style({ display: 'contents' }).children(
       IconApiOutlineRegular(h, { props: { size: 16 } }),
       badge,
       model.editing
         ? h.input.class(css.name).attr('maxlength', '120').attr('aria-label', t('rename')).value(model.text)
           .on('input', ({ value }) => ({ _tag: 'Text' as const, value }))
-          .on('keydown', ({ key, composing }) => composing ? undefined : key === 'Escape' ? { _tag: 'Cancel' as const } : key === 'Enter' ? { _tag: 'Commit' as const } : undefined)
+          .on('keydown', ({ key, composing }) => {
+            if (composing) return undefined
+            if (key === 'Escape') return { _tag: 'Cancel' as const }
+            if (key === 'Enter') return { _tag: 'Commit' as const }
+            return undefined
+          })
           .on('blur', () => ({ _tag: 'Commit' as const }))
           .onMount(FocusEditor())
         : h.span.class(css.title).onMount(RenameGesture({ active: !model.editing })).children(h.text(title)),
