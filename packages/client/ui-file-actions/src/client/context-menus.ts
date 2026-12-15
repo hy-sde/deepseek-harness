@@ -27,11 +27,16 @@ export function registerFileMenus(ctx: Context, actions: FileActions, t: (key: F
     const result = await actions.save(source, mode)
     lifetime.signal.throwIfAborted()
     if (result.status === 'cancelled') return
+    let messageKey: 'menu.downloadStarted' | 'menu.downloaded' | 'menu.saved'
+    if (result.status === 'requested') messageKey = 'menu.downloadStarted'
+    else if (mode === 'download') messageKey = 'menu.downloaded'
+    else messageKey = 'menu.saved'
+    const finderLabelKey = document.documentElement.dataset.platform === 'darwin' ? 'menu.finder' : 'menu.reveal'
     ctx.contextMenus.notify(
-      t(result.status === 'requested' ? 'menu.downloadStarted' : mode === 'download' ? 'menu.downloaded' : 'menu.saved'),
+      t(messageKey),
       true,
       result.status !== 'saved' ? undefined : {
-        label: t(document.documentElement.dataset.platform === 'darwin' ? 'menu.finder' : 'menu.reveal'),
+        label: t(finderLabelKey),
         failureLabel: t('path.revealError'),
         run: async () => {
           lifetime.signal.throwIfAborted()
