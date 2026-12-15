@@ -9,11 +9,12 @@
  * Node flags.
  *
  * `DSH_TSC` selects the compiler: unset, empty, or `tsrs` uses tsrs; `stock` or
- * `typescript` forces the pinned compiler; `tsfork` requires the parked binary; any
- * other value names a fork binary path directly. An explicit selection never silently
- * degrades — a missing forced compiler is an error. Keep one compiler selection per
- * `.tsbuildinfo` directory: the builder tags its incremental state with the compiler
- * version, so alternating selections make every run cold.
+ * `typescript` forces the pinned TypeScript 6 compiler; `typescript7` uses the official
+ * TypeScript 7 compiler; `tsfork` requires the parked binary; any other value names a
+ * fork binary path directly. An explicit selection never silently degrades — a missing
+ * forced compiler is an error. Keep one compiler selection per `.tsbuildinfo` directory:
+ * the builder tags its incremental state with the compiler version, so alternating
+ * selections make every run cold.
  *
  * A gate that compiles a temporary consumer project of the workspace's own packages
  * does not follow the selection: it starts the pinned compiler by name through
@@ -31,7 +32,7 @@ import { fileURLToPath } from 'node:url'
 /** Spawn specification of one resolved TypeScript compiler. */
 export interface TscCompiler {
   /** Which compiler family the spawn runs. */
-  readonly kind: 'tsfork' | 'tsrs' | 'typescript'
+  readonly kind: 'tsfork' | 'tsrs' | 'typescript' | 'typescript7'
   /** Executable to spawn: the Go binary itself, or Node running the stock JS entry. */
   readonly command: string
   /** Arguments before the caller's tsc arguments: Node flags and the JS entry for stock, empty for tsfork. */
@@ -58,6 +59,7 @@ export function resolveTscCompiler(options: TscSpawnOptions = {}): TscCompiler {
   const home = options.home ?? homedir()
   const selection = (options.env ?? process.env).DSH_TSC
   if (selection === 'stock' || selection === 'typescript') return stockCompiler()
+  if (selection === 'typescript7') return typescript7Compiler()
   if (selection === undefined || selection === '' || selection === 'tsrs') return tsrsCompiler()
   const fork = selection === 'tsfork' ? join(home, '.dsh', 'tsfork', 'tsc') : expandHome(selection, home)
   if (isExecutableFile(fork)) return { kind: 'tsfork', command: fork, args: [] }
@@ -76,7 +78,9 @@ export function resolveTscCompiler(options: TscSpawnOptions = {}): TscCompiler {
  */
 export function tscSpawn(tscArgs: readonly string[], options: TscSpawnOptions = {}): TscCompiler {
   const compiler = resolveTscCompiler(options)
-  if (compiler.kind === 'tsfork' || compiler.kind === 'tsrs') return { ...compiler, args: [...compiler.args, ...tscArgs] }
+  if (compiler.kind === 'tsfork' || compiler.kind === 'tsrs' || compiler.kind === 'typescript7') {
+    return { ...compiler, args: [...compiler.args, ...tscArgs] }
+  }
   const heap = options.heapOldSpaceMb === undefined ? [] : [`--max-old-space-size=${String(options.heapOldSpaceMb)}`]
   return { ...compiler, args: [...heap, ...compiler.args, ...tscArgs] }
 }
@@ -107,6 +111,24 @@ export function readTsforkStamp(binary: string): string | null {
  */
 export function consumerGateTscSpawn(tscArgs: readonly string[]): TscCompiler {
   return tscSpawn(tscArgs, { env: { DSH_TSC: 'stock' }, heapOldSpaceMb: 8192 })
+}
+
+/**
+ * Select the official compiler of the other TypeScript major than the one that builds on this
+ * machine: the official TypeScript 7 compiler when stock TypeScript 6 builds, and TypeScript 6 for
+ * the TypeScript 7 implementations (`typescript7`, `tsrs`, `tsfork`, and a fork path).
+ * @param options - Environment and home-directory overrides for the compiler that builds.
+ * @returns The `DSH_TSC` selection a cross-check command writes into its environment before it
+ *   resolves its steps.
+ * @throws If `DSH_TSC` names a compiler that is missing.
+ */
+export function crossCheckTscSelection(options: TscSpawnOptions = {}): 'stock' | 'typescript7' {
+  return resolveTscCompiler(options).kind === 'typescript' ? 'typescript7' : 'stock'
+}
+
+function typescript7Compiler(): TscCompiler {
+  const manifest = fileURLToPath(import.meta.resolve('typescript7/package.json'))
+  return { kind: 'typescript7', command: process.execPath, args: [join(dirname(manifest), 'bin', 'tsc')] }
 }
 
 function tsrsCompiler(): TscCompiler {
@@ -146,6 +168,7 @@ if (import.meta.main) {
 
 function selectionNotice(compiler: TscCompiler): string {
   if (compiler.kind === 'typescript') return 'tsc-compiler: stock typescript (node_modules/typescript)'
+  if (compiler.kind === 'typescript7') return 'tsc-compiler: typescript7 (node_modules/typescript7)'
   if (compiler.kind === 'tsrs') return 'tsc-compiler: tsrs (node_modules/tsrs)'
   const stamp = readTsforkStamp(compiler.command)
   return `tsc-compiler: tsfork${stamp === null ? '' : ` ${stamp}`} (${compiler.command})`

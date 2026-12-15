@@ -7,6 +7,11 @@
  * aggregate checks overlap the remaining artifact steps. `--scope typecheck` (`pnpm run typecheck`)
  * generates Typert declarations before package compilation, then type-checks every package project
  * and both aggregate programs without bundling.
+ *
+ * `--cross-check`, with `--scope typecheck` (`pnpm run typecheck:cross-check`), type-checks with the
+ * official compiler of the other TypeScript major than the one that builds on this machine. That
+ * compiler does not accept the build's incremental state, so it compiles every project, and the
+ * next build compiles every project again.
  */
 
 import { rmSync } from 'node:fs'
@@ -25,6 +30,7 @@ import type { LibraryStep } from './compile-referenced-projects.ts'
 import { pnpmCommand } from './process.ts'
 import { defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
 import { runAggregate } from './run-gates.ts'
+import { crossCheckTscSelection } from './tsc-compiler.ts'
 import type { Gate } from './run-gates.ts'
 
 /**
@@ -40,6 +46,8 @@ export interface BuildArguments {
   readonly profile: string | undefined
   /** Run build steps without overlap, including when a concurrency override is set. */
   readonly serial: boolean
+  /** Type-check with the official compiler of the other TypeScript major; `typecheck` scope only. */
+  readonly crossCheck: boolean
 }
 
 /**
@@ -47,12 +55,14 @@ export interface BuildArguments {
  * @param args - Arguments after the script path.
  * @returns The selected scope and requested client build profile.
  * @throws If an option is unknown, the scope is not `artifacts`, `check`, or `typecheck`,
- *   or `--profile` accompanies `--scope check` or `--scope typecheck`.
+ *   `--profile` accompanies `--scope check` or `--scope typecheck`, or `--cross-check`
+ *   accompanies any scope other than `typecheck`.
  */
 export function parseBuildArguments(args: readonly string[]): BuildArguments {
   const { values } = parseArgs({
     args: [...args],
     options: {
+      'cross-check': { type: 'boolean', default: false },
       profile: { type: 'string' },
       scope: { type: 'string' },
       serial: { type: 'boolean', default: false },
@@ -66,7 +76,10 @@ export function parseBuildArguments(args: readonly string[]): BuildArguments {
   if ((scope === 'check' || scope === 'typecheck') && values.profile !== undefined) {
     throw new Error(`build: --profile selects artifact values and does not apply to --scope ${scope}`)
   }
-  return { scope, profile: values.profile, serial: values.serial }
+  if (values['cross-check'] && scope !== 'typecheck') {
+    throw new Error('build: --cross-check type-checks with the other TypeScript major and applies only to --scope typecheck')
+  }
+  return { scope, profile: values.profile, serial: values.serial, crossCheck: values['cross-check'] }
 }
 
 /**
@@ -168,7 +181,10 @@ async function main(): Promise<number> {
   if (!process.features.typescript) {
     throw new Error('build: Node.js TypeScript type stripping is unavailable in this Node.js process; remove --no-experimental-strip-types from NODE_OPTIONS or use a Node.js build with TypeScript support')
   }
-  const { scope, profile, serial } = parseBuildArguments(process.argv.slice(2))
+  const { scope, profile, serial, crossCheck } = parseBuildArguments(process.argv.slice(2))
+  // Resolve the other major before any step reads the selection; every step then resolves the
+  // cross-check compiler from the environment this command passes down.
+  if (crossCheck) process.env.DSH_TSC = crossCheckTscSelection()
   const root = resolve(import.meta.dirname, '..')
   const name = scope === 'complete' ? 'build' : scope === 'typecheck' ? 'typecheck' : `build:${scope}`
   const budget = defaultParallelism()

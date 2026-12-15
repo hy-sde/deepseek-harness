@@ -1,14 +1,15 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { removeFixtureSafely } from './test-fixture-cleanup.ts'
-import { consumerGateTscSpawn, readTsforkStamp, resolveTscCompiler, tscSpawn } from './tsc-compiler.ts'
+import { consumerGateTscSpawn, crossCheckTscSelection, readTsforkStamp, resolveTscCompiler, tscSpawn } from './tsc-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const stockEntry = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
+const typescript7Entry = join(dirname(fileURLToPath(import.meta.resolve('typescript7/package.json'))), 'bin', 'tsc')
 
 /** Create a throwaway home directory whose parked fork binary exists as described, or not. */
 function fakeHome(fork: 'executable' | 'plain-file' | 'absent'): string {
@@ -69,6 +70,14 @@ describe('resolveTscCompiler', () => {
     expect(compiler.args[0]).toMatch(/[\\/]tsrs[\\/]bin[\\/]tsrs$/u)
   })
 
+  it('resolves the official TypeScript 7 launcher under DSH_TSC=typescript7', () => {
+    expect(resolveTscCompiler({ env: { DSH_TSC: 'typescript7' }, home: fakeHome('absent') })).toEqual({
+      kind: 'typescript7',
+      command: process.execPath,
+      args: [typescript7Entry],
+    })
+  })
+
   it('treats an empty DSH_TSC like the tsrs default', () => {
     expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('executable') }).kind).toBe('tsrs')
     expect(resolveTscCompiler({ env: { DSH_TSC: '' }, home: fakeHome('absent') }).kind).toBe('tsrs')
@@ -99,6 +108,31 @@ describe('tscSpawn', () => {
     const spawn = tscSpawn(['-b', 'tsconfig.client.json'], { env: { DSH_TSC: 'tsfork' }, heapOldSpaceMb: 8192, home: fakeHome('executable') })
     expect(spawn.kind).toBe('tsfork')
     expect(spawn.args).toEqual(['-b', 'tsconfig.client.json'])
+  })
+
+  it('omits the heap flag for the official TypeScript 7 compiler', () => {
+    const spawn = tscSpawn(['-b', 'tsconfig.client.json'], { env: { DSH_TSC: 'typescript7' }, heapOldSpaceMb: 8192, home: fakeHome('absent') })
+    expect(spawn).toEqual({ kind: 'typescript7', command: process.execPath, args: [typescript7Entry, '-b', 'tsconfig.client.json'] })
+  })
+})
+
+describe('crossCheckTscSelection', () => {
+  it('selects the official TypeScript 7 compiler when stock TypeScript 6 builds', () => {
+    expect(crossCheckTscSelection({ env: { DSH_TSC: 'stock' }, home: fakeHome('absent') })).toBe('typescript7')
+  })
+
+  it.each([
+    { name: 'default tsrs', env: {} },
+    { name: 'tsrs', env: { DSH_TSC: 'tsrs' } },
+    { name: 'typescript7', env: { DSH_TSC: 'typescript7' } },
+    { name: 'parked fork', env: { DSH_TSC: 'tsfork' } },
+  ] as const)('selects stock TypeScript 6 when %s builds', ({ env }) => {
+    expect(crossCheckTscSelection({ env, home: fakeHome('executable') })).toBe('stock')
+  })
+
+  it('rejects a missing explicit compiler instead of silently falling back', () => {
+    expect(() => crossCheckTscSelection({ env: { DSH_TSC: join(fakeHome('absent'), 'missing', 'tsc') }, home: fakeHome('absent') }))
+      .toThrow('tsc-compiler: DSH_TSC names a missing binary')
   })
 })
 
@@ -157,6 +191,15 @@ describe('tsc-compiler CLI', () => {
     })
     expect(result.status, result.stderr).toBe(0)
     expect(result.stderr).toContain('tsc-compiler: tsrs (node_modules/tsrs)')
+  })
+
+  it('prints the typescript7 selection notice', () => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx/esm', resolve(root, 'scripts', 'tsc-compiler.ts'), '--version'], {
+      encoding: 'utf8',
+      env: { ...process.env, DSH_TSC: 'typescript7' },
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stderr).toContain('tsc-compiler: typescript7 (node_modules/typescript7)')
   })
 
   it('fails when an explicit DSH_TSC selection is missing', () => {

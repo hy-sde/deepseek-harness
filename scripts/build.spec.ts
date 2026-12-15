@@ -52,9 +52,20 @@ describe('repository build CLI', () => {
     expect(result.stderr).toContain("Unknown option '--artifacts-only'")
   })
 
+  it('resolves the cross-check compiler before any build step', () => {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx/esm', resolve(root, 'scripts/build.ts'), '--scope', 'typecheck', '--cross-check'],
+      { cwd: root, encoding: 'utf8', env: { ...buildScriptEnvironment(), DSH_TSC: resolve(root, 'no-such-compiler') } },
+    )
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('tsc-compiler: DSH_TSC names a missing binary')
+  })
+
   it.each([
-    { name: 'build', expected: { scope: 'complete', profile: undefined, serial: false } },
-    { name: 'build:official', expected: { scope: 'complete', profile: 'official', serial: false } },
+    { name: 'build', expected: { scope: 'complete', profile: undefined, serial: false, crossCheck: false } },
+    { name: 'build:official', expected: { scope: 'complete', profile: 'official', serial: false, crossCheck: false } },
+    { name: 'typecheck:cross-check', expected: { scope: 'typecheck', profile: undefined, serial: false, crossCheck: true } },
   ] as const)('parses the manifest $name script with the build argument parser', ({ name, expected }) => {
     const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     const tokens = manifest.scripts[name]?.split(/\s+/u) ?? []
@@ -63,10 +74,11 @@ describe('repository build CLI', () => {
   })
 
   it('selects the complete build by default and one step set by scope', () => {
-    expect(parseBuildArguments([])).toEqual({ scope: 'complete', profile: undefined, serial: false })
-    expect(parseBuildArguments(['--scope', 'artifacts', '--profile', 'official'])).toEqual({ scope: 'artifacts', profile: 'official', serial: false })
-    expect(parseBuildArguments(['--scope', 'check'])).toEqual({ scope: 'check', profile: undefined, serial: false })
-    expect(parseBuildArguments(['--scope', 'typecheck'])).toEqual({ scope: 'typecheck', profile: undefined, serial: false })
+    expect(parseBuildArguments([])).toEqual({ scope: 'complete', profile: undefined, serial: false, crossCheck: false })
+    expect(parseBuildArguments(['--scope', 'artifacts', '--profile', 'official'])).toEqual({ scope: 'artifacts', profile: 'official', serial: false, crossCheck: false })
+    expect(parseBuildArguments(['--scope', 'check'])).toEqual({ scope: 'check', profile: undefined, serial: false, crossCheck: false })
+    expect(parseBuildArguments(['--scope', 'typecheck'])).toEqual({ scope: 'typecheck', profile: undefined, serial: false, crossCheck: false })
+    expect(parseBuildArguments(['--scope', 'typecheck', '--cross-check'])).toEqual({ scope: 'typecheck', profile: undefined, serial: false, crossCheck: true })
   })
 
   it.each([
@@ -74,6 +86,9 @@ describe('repository build CLI', () => {
     [['--scope', 'lib'], '--scope must be artifacts, check, or typecheck'],
     [['--scope', 'check', '--profile', 'official'], '--profile selects artifact values and does not apply to --scope check'],
     [['--scope', 'typecheck', '--profile', 'official'], '--profile selects artifact values and does not apply to --scope typecheck'],
+    [['--cross-check'], '--cross-check type-checks with the other TypeScript major and applies only to --scope typecheck'],
+    [['--scope', 'artifacts', '--cross-check'], '--cross-check type-checks with the other TypeScript major and applies only to --scope typecheck'],
+    [['--scope', 'check', '--cross-check'], '--cross-check type-checks with the other TypeScript major and applies only to --scope typecheck'],
   ])('rejects %j', (args, message) => {
     expect(() => parseBuildArguments(args)).toThrow(message)
   })
@@ -81,7 +96,7 @@ describe('repository build CLI', () => {
 
 describe('repository build steps', () => {
   it('parses the explicit serial build option', () => {
-    expect(parseBuildArguments(['--profile', 'official', '--serial'])).toEqual({ scope: 'complete', profile: 'official', serial: true })
+    expect(parseBuildArguments(['--profile', 'official', '--serial'])).toEqual({ scope: 'complete', profile: 'official', serial: true, crossCheck: false })
   })
 
   it.each(['complete', 'artifacts', 'check', 'typecheck'] as const)('chains every %s step when serial execution is selected', (scope) => {
