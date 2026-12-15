@@ -233,7 +233,11 @@ describe('standard sources', () => {
       key: undefined,
       sources: {},
       keyedSources: {
-        badges: (key: string) => (key === 'first' ? first : key === 'second' ? second : undefined),
+        badges: (key: string) => {
+          if (key === 'first') return first
+          if (key === 'second') return second
+          return undefined
+        },
         names: (key: string, member?: string) => member === undefined ? undefined : members.get(key),
       },
       props: {},

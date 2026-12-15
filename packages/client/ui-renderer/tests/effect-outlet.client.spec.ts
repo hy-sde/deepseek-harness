@@ -78,7 +78,7 @@ const CRASH = Html.component({
 })
 
 const C = Html.component({ name: 'SlotC', props: componentProps<object>(), model: Empty, message: Never })
-  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') }) as unknown
+  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') })
 
 type ErasedRegisterOptions = {
   name: string
