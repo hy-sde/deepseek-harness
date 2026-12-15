@@ -72,10 +72,10 @@ describe('Sidebar chat registration', () => {
     const release = vi.fn()
     const reference = {
       sessionId: CHILD,
-      ready: Promise.resolve(),
+      ready: Promise.resolve(undefined as never),
       release,
       [Symbol.dispose]: release,
-    } as unknown as SessionReference
+    } as Partial<SessionReference> as SessionReference
     const retain = vi.fn(() => reference)
     const refreshProjections = vi.fn(() => Promise.resolve())
     const list = {
