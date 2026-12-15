@@ -258,7 +258,7 @@ it('reports a failed access stream without leaving its reading follower open', a
   await nextFrame(iterator)
   await expect(iterator.next()).rejects.toMatchObject({
     code: 'session-status/unavailable',
-    message: expect.stringContaining('could not be updated: Error: access stream failed.') as string,
+    message: 'Reading state could not be updated. Try the operation again; reload the page if synchronization is unavailable.',
   })
 })
 
