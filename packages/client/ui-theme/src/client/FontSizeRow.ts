@@ -77,6 +77,7 @@ export const FontSizeRow = Html.component({
   },
   view: (h) => {
     const { t, role, expander } = h.props
+    const expanderExpanded = expander?.open === true ? 'true' : 'false'
     const fontSize = h.reads.sizes[role]
     const { min, max } = FONT_SIZE_SPECS[role]
     return h.div.class(css.row).children(
@@ -104,7 +105,7 @@ export const FontSizeRow = Html.component({
         expander !== undefined
           ? h.button.attr('type', 'button').class(css.expander)
             .attr('aria-label', t('fontSize.more')).attr('title', t('fontSize.more'))
-            .attr('aria-expanded', expander.open ? 'true' : 'false')
+            .attr('aria-expanded', expanderExpanded)
             .attr('aria-controls', expander.controls)
             .on('click', { _tag: 'ToggleExpand' })
             .children(IconChevronDownOutlineRegular(h, { key: 'expander', props: { size: 12 } }))
