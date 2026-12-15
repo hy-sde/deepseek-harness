@@ -236,7 +236,11 @@ export class Rar5Decoder {
         }
         let count = ((symbol - 16) & 1) * 4
         count += count + 3 + bits.read(count + 3)
-        const value = symbol < 18 ? (i === 0 ? fail('invalid Huffman repeat') : lengthsCompact[i - 1]) : 0
+        const value = (() => {
+          if (symbol >= 18) return 0
+          if (i === 0) return fail('invalid Huffman repeat')
+          return lengthsCompact[i - 1]
+        })()
         const end = Math.min(tableLength, i + count)
         lengthsCompact.fill(value, i, end)
         i = end

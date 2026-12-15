@@ -376,7 +376,11 @@ function applyFilter(bytes: Uint8Array, filter: XzFilter): void {
   if (filter.properties.byteLength !== 0 && filter.properties.byteLength !== 4)
     throw new ArchiveError(`Invalid XZ BCJ filter 0x${filter.id.toString(16)} properties`)
   const startOffset = filter.properties.byteLength === 4 ? read32LE(filter.properties, 0) : 0
-  const alignment = filter.id === 6 ? 16 : filter.id === 8 || filter.id === 11 ? 2 : filter.id === 4 ? 1 : 4
+  let alignment: number
+  if (filter.id === 6) alignment = 16
+  else if (filter.id === 8 || filter.id === 11) alignment = 2
+  else if (filter.id === 4) alignment = 1
+  else alignment = 4
   if ((startOffset & (alignment - 1)) !== 0)
     throw new ArchiveError(`Invalid XZ BCJ filter 0x${filter.id.toString(16)} start offset`)
   switch (filter.id) {

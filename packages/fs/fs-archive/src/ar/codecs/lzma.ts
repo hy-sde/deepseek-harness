@@ -236,7 +236,9 @@ class LzmaDecoder {
           throw new ArchiveError('LZMA output exceeds its size limit before the end marker')
         this.#output[this.#outputPos++] = symbol & 0xff
         this.#processed++
-        this.#state = this.#state < 4 ? 0 : this.#state < 10 ? this.#state - 3 : this.#state - 6
+        if (this.#state < 4) this.#state = 0
+        else if (this.#state < 10) this.#state = this.#state - 3
+        else this.#state = this.#state - 6
         continue
       }
 
