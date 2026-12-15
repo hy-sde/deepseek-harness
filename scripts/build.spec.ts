@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildGates, parseBuildArguments } from './build.ts'
@@ -40,6 +41,16 @@ describe('repository build CLI', () => {
     )
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain("Unknown option '--artifacts-only'")
+  })
+
+  it.each([
+    { name: 'build', expected: { scope: 'complete', profile: undefined, serial: false } },
+    { name: 'build:official', expected: { scope: 'complete', profile: 'official', serial: false } },
+  ] as const)('parses the manifest $name script with the build argument parser', ({ name, expected }) => {
+    const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    const tokens = manifest.scripts[name]?.split(/\s+/u) ?? []
+    expect(tokens.slice(0, 2)).toEqual(['tsx', 'scripts/build.ts'])
+    expect(parseBuildArguments(tokens.slice(2))).toEqual(expected)
   })
 
   it('selects the complete build by default and one step set by scope', () => {
