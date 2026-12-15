@@ -206,6 +206,8 @@
 
 .searchIcon {
   flex: none;
+  width: 11px;
+  height: 11px;
 }
 
 .searchInput {

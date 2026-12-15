@@ -146,6 +146,63 @@ describe('Conversation skeleton', () => {
     expect(header.container.querySelectorAll('[role="tab"]')[0]!.getAttribute('aria-selected')).toBe('true')
   })
 
+  it('measures the full View row and folds tabs only after its width arrives', async () => {
+    class RowObserver {
+      static readonly observed: RowObserver[] = []
+      target: Element | null = null
+      constructor(private readonly callback: ResizeObserverCallback) { RowObserver.observed.push(this) }
+      observe(target: Element): void { this.target = target }
+      unobserve(): void {}
+      disconnect(): void {}
+      emit(width: number): void {
+        this.callback([{
+          target: this.target,
+          borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
+        } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver)
+      }
+    }
+    vi.stubGlobal('ResizeObserver', RowObserver)
+    const instance = createConversationStore().create('wide')
+    instance.actions.setView('trajectory')
+    const header = await mount(ConversationSessionHeader, {
+      sessionId: SID,
+      hideChrome: false,
+      store: instance.store,
+      actions: instance.actions,
+      sources: {
+        session: createSnapshotStore(session()),
+        sessions: createSnapshotStore(sessions({ [SID]: { displayTitle: 'Parent session' } })),
+        conversationViews: createSnapshotStore([
+          { id: 'chat', label: 'Chat' },
+          { id: 'trajectory', label: 'Trajectory' },
+        ]),
+        entryPins: createSnapshotStore<readonly string[]>([]),
+        entryActions: createSnapshotStore(true),
+      },
+      keyedSources: {},
+      renderSlot,
+      renderFactorySlot,
+      contextMenuPart,
+      t,
+      setPinned: vi.fn(),
+      open: vi.fn(),
+      selectView: instance.actions.setView,
+    })
+    const tabs = (): (string | null)[] => [...header.container.querySelectorAll('[data-conversation-tabs] [role="tab"]')]
+      .map(node => node.textContent)
+    // The first paint is already complete when every preferred View fits.
+    expect(tabs()).toEqual(['Chat', 'Trajectory'])
+    const row = RowObserver.observed.find(observer => observer.target?.classList.contains(css.tabs!))
+    expect(row).toBeDefined()
+    expect(RowObserver.observed.some(observer => observer.target?.classList.contains(css.viewTabs!))).toBe(false)
+    row!.emit(800)
+    await settle()
+    expect(tabs()).toEqual(['Chat', 'Trajectory'])
+    row!.emit(100)
+    await settle()
+    expect(tabs()).toEqual(['Chat'])
+  })
+
   it('suppresses chrome in the blank Session header', async () => {
     const instance = createConversationStore().create('blank')
     const header = await mount(ConversationSessionHeader, {

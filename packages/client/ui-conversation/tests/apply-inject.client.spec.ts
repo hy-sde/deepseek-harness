@@ -448,8 +448,10 @@ describe('Conversation inject API', () => {
     activate.mockClear()
 
     const body = b.conversationApi(ROOT)
+    const activeView = b.residentApi(ROOT).sources.activeView
     body.injected.openView('trajectory', 'call-1')
     expect(activate).toHaveBeenLastCalledWith('trajectory')
+    expect(activeView.getSnapshot()).toBe('trajectory')
     expect(body.instance.store.getSnapshot()).toMatchObject({
       view: 'trajectory',
       viewRequest: { view: 'trajectory', focus: 'call-1' },
@@ -458,6 +460,7 @@ describe('Conversation inject API', () => {
     const header = b.headerApi(ROOT)
     header.injected.selectView('chat')
     expect(activate).toHaveBeenLastCalledWith('chat')
+    expect(activeView.getSnapshot()).toBe('chat')
     expect(header.instance.store.getSnapshot().view).toBe('chat')
 
     removeTrajectory()

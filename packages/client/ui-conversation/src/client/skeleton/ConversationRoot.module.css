@@ -649,7 +649,7 @@
   scrollbar-gutter: auto;
 }
 
-.scrollBody:has([data-conversation-composer-overlay]) > :global([data-slot='conversation.session']) > .viewArea {
+.scrollBody:has([data-conversation-composer-overlay]) > :global([data-slot='conversation.session']) .viewArea {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;

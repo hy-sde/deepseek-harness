@@ -7,7 +7,7 @@ import type { ConversationConfig } from '../types.ts'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { IconPaperclipOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type BoundActions, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -98,6 +98,10 @@ const ABSENT_FILE_UPLOADS = {
 }
 const ABSENT_PENDING = {
   getSnapshot: (): SessionPendingInteraction | undefined => undefined,
+  subscribe: () => () => {},
+}
+const ABSENT_ACTIVE_VIEW = {
+  getSnapshot: (): string | null => null,
   subscribe: () => () => {},
 }
 
@@ -234,8 +238,19 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     }
     return tabs
   }
+  const activeViews = new Map<SessionId, SnapshotStore<string | null>>()
+  const activeViewFor = (sessionId: SessionId): SnapshotStore<string | null> => {
+    const existing = activeViews.get(sessionId)
+    if (existing !== undefined) return existing
+    const created = createSnapshotStore<string | null>(null)
+    activeViews.set(sessionId, created)
+    return created
+  }
   const activateView = (sessionId: SessionId, preferred: string | null): void => {
     const active = resolveActiveView(viewTabs(), preferred)
+    const current = activeViewFor(sessionId)
+    const next = active?.id ?? null
+    if (current.getSnapshot() !== next) current.set(next)
     if (active !== undefined) uiConversation.binding(sessionId).activate(active.id)
   }
   const restoreView = (sessionId: SessionId): void => {
@@ -381,6 +396,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       sources: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+        activeView: sessionId === undefined ? ABSENT_ACTIVE_VIEW : activeViewFor(sessionId),
         workspaces: workspaces.list,
         pendingInteraction: sessionId === undefined ? ABSENT_PENDING : pendingInteractionFor(sessionId),
       },

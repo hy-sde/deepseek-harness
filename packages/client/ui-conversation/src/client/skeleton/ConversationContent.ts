@@ -10,6 +10,7 @@ import { atomRead } from '@deepseek-ai/dsh-client-store'
 import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerBarOwnerProps, ConversationContentProps, ConversationWidthControlsProps, InputZone } from '../contract/slots.ts'
 import { ownerContent } from '../owner-content.ts'
+import { DEFAULT_VIEW_ID } from '../view-selection.ts'
 import type { InputState } from '../contract/input.ts'
 import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -25,6 +26,7 @@ const InputReading = atomRead('ConversationContent.input', (input: InputState | 
 const SessionsReading = atomRead('ConversationContent.sessions', (sessions: SessionListState) => sessions)
 const WorkspacesReading = atomRead('ConversationContent.workspaces', (workspaces: WorkspacesSource) => workspaces)
 const ComposerBlockReading = atomRead('ConversationContent.composerBlock', (block: ComposerBlock | undefined) => block)
+const ActiveViewReading = atomRead('ConversationContent.activeView', (view: string | null) => view)
 const PendingInteractionReading = atomRead('ConversationContent.pendingInteraction', (interaction: SessionPendingInteraction | undefined) => interaction)
 
 /** Observer publishing the composer seat's height and the scrollport's width. */
@@ -202,6 +204,7 @@ export const ConversationContent = Html.component({
     sessions: { owner: SessionsReading, select: (_model, props) => props.sources.sessions },
     workspaces: { owner: WorkspacesReading, select: (_model, props) => props.sources.workspaces },
     composerBlock: { owner: ComposerBlockReading, select: (_model, props) => props.sources.composerBlock },
+    activeView: { owner: ActiveViewReading, select: (_model, props) => props.sources.activeView },
     pendingInteraction: { owner: PendingInteractionReading, select: (_model, props) => props.sources.pendingInteraction },
   },
 }).make({
@@ -239,6 +242,7 @@ export const ConversationContent = Html.component({
     const inputState = h.reads.input
     const workspaces = h.reads.workspaces
     const composerBlock = h.reads.composerBlock
+    const activeView = h.reads.activeView
     const sessionId = props.sessionId
     const cwd = sessionId === undefined ? undefined : h.reads.sessions.byId[sessionId]?.cwd
     const sessionWorkspace = sessionId === undefined
@@ -264,6 +268,8 @@ export const ConversationContent = Html.component({
     const hero = props.hero
     // The placeholder chip and the Workspace-trigger input travel together.
     const inert = sessionId === undefined || (hero && chipTitle === undefined)
+    // Ledger and inspection Views sit over the transcript; only Chat can accept input.
+    const viewInactive = !inert && activeView !== null && activeView !== DEFAULT_VIEW_ID
     const blocked = !inert && composerBlock !== undefined
     const inputBarState = (() => {
       if (inert) {
@@ -274,6 +280,7 @@ export const ConversationContent = Html.component({
           onRequestWorkspace: () => { model.bus.send(Message.TogglePicker()) },
         }
       }
+      if (viewInactive) return { disabled: true, placeholder: t('placeholder.unavailable') }
       if (blocked) return { blocked: composerBlock, placeholder: composerBlock.reason }
       if (hero) return { placeholder: t('placeholder.hero') }
       return {}
@@ -318,6 +325,7 @@ export const ConversationContent = Html.component({
     )
     return h.div.class(css.body, props.variant === 'embedded' && css.embeddedBody)
       .attr('data-conversation-content', '')
+      .attr('data-conversation-variant', props.variant)
       .attr('data-conversation-session', sessionId)
       .attr('data-conversation-region', 'chat')
       .attr('data-content-phase', props.phase)

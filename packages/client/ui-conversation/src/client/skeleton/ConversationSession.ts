@@ -203,7 +203,6 @@ const ObserveTabRow = Mount.makeStream('ConversationSessionHeader.TabLimit', {},
     const update = (width: number): void => {
       Queue.offerUnsafe(queue, HeaderMessage.Limit({ value: Math.max(1, Math.floor((width - 48) / 120)) }))
     }
-    update(node.clientWidth)
     if (typeof ResizeObserver === 'undefined') return
     // The row has padding but no border or scrollbar; the delivered border-box
     // width, rounded like clientWidth, preserves the tab thresholds.
@@ -233,7 +232,10 @@ export const ConversationSessionHeader = Html.component({
     selection: { owner: HeaderViewSelection, select: (_model, props) => props.store },
   },
 }).make({
-  init: () => ({ visibleViewLimit: 1, menuOpen: false }),
+  // Until the row reports its width every preferred View stays visible; that
+  // is already correct when they fit, and a narrow row folds them after the
+  // first delivery instead of showing only Chat.
+  init: () => ({ visibleViewLimit: Number.POSITIVE_INFINITY, menuOpen: false }),
   update: ($, message) => {
     switch (message._tag) {
       case 'Limit': return $.evolve({ visibleViewLimit: message.value })
@@ -261,9 +263,7 @@ export const ConversationSessionHeader = Html.component({
     const currentInMore = moreTabs.some(tab => tab.id === active?.id)
     const tabsRow = (() => {
       if (!showTabs) return null
-      const tabsView = hasEntryActions
-        ? h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '').onMount(ObserveTabRow({}))
-        : h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '')
+      const tabsView = h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '')
       const tabsContent = tabsView.children(visibleTabs.map(viewTab => h.button.key(viewTab.id)
         .class(css.tab, viewTab.id === active?.id && css.tabActive)
         .attr('type', 'button').attr('role', 'tab')
@@ -286,7 +286,8 @@ export const ConversationSessionHeader = Html.component({
           onClose: () => HeaderMessage.CloseMenu(),
         })
         : null
-      return h.div.class(css.tabs).children(tabsContent, moreMenu)
+      const tabsRowElement = h.div.class(css.tabs)
+      return (hasEntryActions ? tabsRowElement.onMount(ObserveTabRow({})) : tabsRowElement).children(tabsContent, moreMenu)
     })()
     const chrome = (() => {
       if (hideChrome) return null

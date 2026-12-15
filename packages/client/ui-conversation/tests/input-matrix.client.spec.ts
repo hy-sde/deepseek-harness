@@ -45,6 +45,7 @@ async function bench(input: InputState, options: {
   readonly blocked?: { readonly reason: string }
 } = {}) {
   const atoms = new SnapshotAtoms()
+  const sessionStore = createSnapshotStore(options.session ?? session())
   const constant = <T>(value: T) => atoms.of(createSnapshotStore(value))
   const owners = options.owners ?? []
   const submit = vi.fn()
@@ -70,7 +71,7 @@ async function bench(input: InputState, options: {
     // ConversationContent pairs a block with its reason as the placeholder copy.
     ...options.blocked === undefined ? {} : { blocked: options.blocked, placeholder: options.blocked.reason },
     sources: {
-      session: constant(options.session ?? session()), input: constant(input), notices: constant(null),
+      session: atoms.of(sessionStore), input: constant(input), notices: constant(null),
       busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
     },
     keyedSources: {
@@ -104,7 +105,7 @@ async function bench(input: InputState, options: {
     t,
   })
   mounts.push(mounted)
-  return { mount: mounted, owners, submit }
+  return { mount: mounted, owners, submit, sessionStore }
 }
 
 describe('composer phase matrix', () => {
@@ -146,6 +147,16 @@ describe('composer phase matrix', () => {
     const b = await bench({ ...INPUT, draft: 'kept' }, { keyboard: false })
     expect(b.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('false')
     expect(b.mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.send')}"]`)!.disabled).toBe(true)
+  })
+
+  it('removed: the composer locks with the unavailable placeholder', async () => {
+    const b = await bench({ ...INPUT })
+    expect(b.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('true')
+    b.sessionStore.set({ ...b.sessionStore.getSnapshot(), removed: true })
+    await settle()
+    expect(b.mount.container.querySelector('[data-composer-input]')!.getAttribute('contenteditable')).toBe('false')
+    expect(b.mount.container.querySelector<HTMLButtonElement>(`button[aria-label="${t('input.send')}"]`)!.disabled).toBe(true)
+    expect(b.mount.container.querySelector('[data-composer-placeholder]')?.textContent).toBe(t('placeholder.unavailable'))
   })
 
   it('running does not lock: typing and Send stay live', async () => {

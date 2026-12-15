@@ -501,6 +501,8 @@ export interface ConversationInjected {
   /** Session-addressed composer block source, or the stable absent source. */
   sources: {
     readonly composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    /** Active Conversation View id for this Session, or null before Views resolve. */
+    readonly activeView: ObservableSnapshot<string | null>
     /** Registry-global Workspace list and arrival phase. */
     readonly workspaces: ObservableSnapshot<WorkspaceSnapshot>
     /** Effective pending interaction for this occurrence's current Session. */
