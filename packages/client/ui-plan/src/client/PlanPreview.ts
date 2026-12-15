@@ -66,8 +66,12 @@ export const PlanPreview = Html.component({
     const { temporary, plan, status, failure } = documentOf(h.reads.preview)
     if (plan === undefined) {
       return h.div.class(css.message).attr('role', 'status').children(
-        temporary ? t('preview.expired') : status === 'none' ? t('preview.unavailable')
-          : status === 'failed' ? t('preview.failed') : t('preview.loading'),
+        (() => {
+          if (temporary) return t('preview.expired')
+          if (status === 'none') return t('preview.unavailable')
+          if (status === 'failed') return t('preview.failed')
+          return t('preview.loading')
+        })(),
         !temporary && failure !== undefined ? h.p.children(planFailureLine(t, failure)) : undefined,
       )
     }
