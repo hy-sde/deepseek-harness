@@ -148,22 +148,25 @@ describe('official home whale in the default web profile', () => {
   it('loads from the default composition without a separately enabled bundle', async () => {
     await page.reload()
     await page.locator('[data-home-whale]').waitFor()
-    const facts = await page.locator('[data-home-whale]').evaluate(node => ({
-      count: document.querySelectorAll('[data-home-whale]').length,
-      hiddenFromAssistiveTech: node.getAttribute('aria-hidden'),
-      pointerEvents: getComputedStyle(node).pointerEvents,
-      nativeComposer: document.querySelectorAll('[data-composer-seat]').length,
-      scrollInChildrenOutlet: node.parentElement?.querySelector(
-        ':scope > [data-slot-children="conversation.hero.frame"] > [data-conversation-scroll]',
-      ) != null,
-    }))
+    const facts = await page.locator('[data-home-whale]').evaluate((node) => {
+      const layer = node.parentElement
+      return {
+        count: document.querySelectorAll('[data-home-whale]').length,
+        hiddenFromAssistiveTech: node.getAttribute('aria-hidden'),
+        pointerEvents: getComputedStyle(node).pointerEvents,
+        nativeComposer: document.querySelectorAll('[data-composer-seat]').length,
+        scrollInFrameLayer: layer !== null
+          && layer.matches('[data-slot="conversation.hero.frame"] > *')
+          && layer.querySelector(':scope > [data-conversation-scroll]') !== null,
+      }
+    })
     expect(facts).toMatchInlineSnapshot(`
       {
         "count": 1,
         "hiddenFromAssistiveTech": "true",
         "nativeComposer": 1,
         "pointerEvents": "none",
-        "scrollInChildrenOutlet": true,
+        "scrollInFrameLayer": true,
       }
     `)
     expect(consoleState.pageErrors).toEqual([])
