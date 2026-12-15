@@ -87,7 +87,7 @@ const applyAction = <T>(
   action: (draft: T, ...params: never[]) => void,
   msg: StoreMessage,
 ): T => produce(state, (draft) => {
-  ; (action as (draft: T, ...params: unknown[]) => void)(draft as unknown as T, ...actionParams(msg))
+  ; (action as (draft: T, ...params: unknown[]) => void)(draft as T, ...actionParams(msg))
 })
 
 /** Action parameters from a message: the `argN` fields, in declaration order. */
@@ -182,12 +182,15 @@ class EffectSnapshotStore<T, A extends ActionsDecl<T>> implements StoreInstance<
     scopeKey: string | undefined,
   ) {
     this.effect = effect
-    this.#update = effect.update as unknown as StoreUpdateFace
+    const update = effect.update
+    this.#update = (model, msg, props) => update(model, msg as never, props)
     // Seed through the component's own init face — the Effect-native lane.
     this.#model = (effect.init as StoreInitFace)(undefined).model as T
-    this.#persistKey = spec.persist === undefined
-      ? undefined
-      : scopeKey === undefined ? spec.persist : `${spec.persist}.${scopeKey}`
+    this.#persistKey = (() => {
+      if (spec.persist === undefined) return undefined
+      if (scopeKey === undefined) return spec.persist
+      return `${spec.persist}.${scopeKey}`
+    })()
     const baked = {} as Record<string, (...params: unknown[]) => void>
     for (const tag of tags) {
       baked[tag] = (...params: unknown[]) => {
