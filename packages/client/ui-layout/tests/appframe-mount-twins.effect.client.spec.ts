@@ -369,7 +369,41 @@ describe('AppFrameDragHandle', () => {
     expect(onStart).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
-    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
+    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null, moved: false })
+  })
+
+  it('forwards no drag delta when a press never moves', async () => {
+    const onDrag = vi.fn()
+    const onStart = vi.fn()
+    const onEnd = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const mount = await mountEffect(container, AppFrameDragHandle, { side: 'rightbar', left: 0, onDrag, onStart, onEnd })
+    const handle = container.querySelector(`.${cssFrame.handle}`) as Element
+    pointer(handle, 'pointerdown', 100)
+    pointer(handle, 'pointermove', 100)
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    pointer(handle, 'pointerup', 100)
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    expect(onStart).toHaveBeenCalledTimes(1)
+    expect(onDrag).not.toHaveBeenCalled()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(handle.hasAttribute('data-dragging')).toBe(false)
+    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null, moved: false })
+  })
+
+  it('forwards a drag delta that first moves on pointerup', async () => {
+    const onDrag = vi.fn()
+    const onEnd = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    await mountEffect(container, AppFrameDragHandle, { side: 'rightbar', left: 0, onDrag, onEnd })
+    const handle = container.querySelector(`.${cssFrame.handle}`) as Element
+    pointer(handle, 'pointerdown', 100)
+    pointer(handle, 'pointerup', 140)
+    await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
+    expect(onDrag).toHaveBeenCalledWith(40)
+    expect(onEnd).toHaveBeenCalledTimes(1)
   })
 
   it('resets the model without forwarding a delta on pointercancel', async () => {
@@ -386,7 +420,7 @@ describe('AppFrameDragHandle', () => {
     expect(onDrag).not.toHaveBeenCalled()
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
-    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
+    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null, moved: false })
   })
 
   it('ignores a second pointer while a drag is already active', async () => {
@@ -410,7 +444,7 @@ describe('AppFrameDragHandle', () => {
     expect(onDrag).toHaveBeenCalledTimes(2)
     expect(onDrag).toHaveBeenNthCalledWith(1, 20)
     expect(onDrag).toHaveBeenNthCalledWith(2, 60)
-    expect(mount.model()).toEqual({ dragging: true, pointerId: 1, origin: 100 })
+    expect(mount.model()).toEqual({ dragging: true, pointerId: 1, origin: 100, moved: true })
     expect(handle?.hasAttribute('data-dragging')).toBe(true)
   })
 
@@ -423,6 +457,6 @@ describe('AppFrameDragHandle', () => {
     pointer(handle as Element, 'pointerup', 140)
     await new Promise(resolve => setTimeout(() => { resolve(undefined) }, 50))
     expect(handle?.hasAttribute('data-dragging')).toBe(false)
-    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null })
+    expect(mount.model()).toEqual({ dragging: false, pointerId: null, origin: null, moved: false })
   })
 })

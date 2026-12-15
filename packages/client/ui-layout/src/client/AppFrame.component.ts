@@ -86,11 +86,14 @@ export interface AppFrameEffectProps {
 export interface AppFrameDragHandleProps {
   readonly side: 'sidebar' | 'rightbar'
   readonly left: number
-  /** Drag delta from the start snapshot; one call per coalesced flush. */
+  /** Drag delta from the start snapshot; one call per coalesced flush after the pointer moves. */
   readonly onDrag: (dx: number) => void
   /** Drag begin, before any delta is forwarded. */
   readonly onStart: () => void
-  /** Drag end: final commit is `onDrag`'s caller; release and cancel end without a delta. */
+  /**
+   * Drag end: releases forward the final delta when the pointer moved; a cancel
+   * or a press without travel ends without one.
+   */
   readonly onEnd: () => void
 }
 
@@ -103,6 +106,8 @@ export interface AppFrameDragHandleModel {
   readonly dragging: boolean
   readonly pointerId: number | null
   readonly origin: number | null
+  /** Whether the pointer has left the press origin during this drag. */
+  readonly moved: boolean
 }
 
 /** Runs a void owner callback as a silent side-effect Command. */
@@ -128,6 +133,7 @@ export const AppFrameDragHandle = Html.component({
     dragging: Schema.Boolean,
     pointerId: Schema.NullOr(Schema.Number),
     origin: Schema.NullOr(Schema.Number),
+    moved: Schema.Boolean,
   }),
   message: Schema.Union([
     Schema.Struct({ _tag: Schema.Literals(['Start']), pointerId: Schema.Number, x: Schema.Number }),
@@ -135,7 +141,7 @@ export const AppFrameDragHandle = Html.component({
     Schema.Struct({ _tag: Schema.Literals(['End']), pointerId: Schema.Number, x: Schema.NullOr(Schema.Number) }),
   ]),
 }).make({
-  init: () => ({ dragging: false, pointerId: null, origin: null }),
+  init: () => ({ dragging: false, pointerId: null, origin: null, moved: false }),
   update: ($, message) => {
     const onDrag = $.props.onDrag as ((dx: number) => void) | undefined
     const onStart = $.props.onStart as (() => void) | undefined
@@ -144,23 +150,29 @@ export const AppFrameDragHandle = Html.component({
       // A second pointer mid-drag must not clobber the tracked pointer
       // (React guards `capture.current !== null` at AppFrame.tsx:87).
       if ($.model.dragging) return $.model
-      if (onStart === undefined) return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
-      return $.set({ dragging: true, pointerId: message.pointerId, origin: message.x })
-        .run(forwardVoid('ForwardDragStart', onStart))
+      const start = { dragging: true, pointerId: message.pointerId, origin: message.x, moved: false }
+      if (onStart === undefined) return $.set(start)
+      return $.set(start).run(forwardVoid('ForwardDragStart', onStart))
     }
     if (message._tag === 'Move' && message.pointerId === $.model.pointerId) {
-      if (onDrag === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
-      return $.run(forwardDrag(onDrag, message.x - ($.model.origin ?? message.x)))
+      if (onDrag === undefined) return $.set({ dragging: false, pointerId: null, origin: null, moved: false })
+      const origin = $.model.origin ?? message.x
+      // A press that never leaves its origin reports nothing, so it cannot replace a width
+      // preference with the rendered drag base.
+      if (!$.model.moved && message.x === origin) return $.model
+      const moved = { dragging: true, pointerId: $.model.pointerId, origin: $.model.origin, moved: true }
+      return $.set(moved).run(forwardDrag(onDrag, message.x - origin))
     }
     if (message._tag === 'End' && message.pointerId === $.model.pointerId) {
       const dx = message.x === null ? undefined : message.x - ($.model.origin ?? message.x)
-      if (onDrag === undefined || dx === undefined) {
-        if (onEnd === undefined) return $.set({ dragging: false, pointerId: null, origin: null })
-        return $.set({ dragging: false, pointerId: null, origin: null }).run(forwardVoid('ForwardDragEnd', onEnd))
+      const reset = { dragging: false, pointerId: null, origin: null, moved: false }
+      if (dx === undefined || onDrag === undefined || (!$.model.moved && dx === 0)) {
+        if (onEnd === undefined) return $.set(reset)
+        return $.set(reset).run(forwardVoid('ForwardDragEnd', onEnd))
       }
-      const commit = $.set({ dragging: false, pointerId: null, origin: null })
-      if (onEnd === undefined) return commit.run(forwardDrag(onDrag, dx))
-      return commit.run(forwardDrag(onDrag, dx)).run(forwardVoid('ForwardDragEnd', onEnd))
+      const commit = $.set(reset).run(forwardDrag(onDrag, dx))
+      if (onEnd === undefined) return commit
+      return commit.run(forwardVoid('ForwardDragEnd', onEnd))
     }
     return $.model
   },
