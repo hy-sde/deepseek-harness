@@ -5,6 +5,7 @@ import { Atom } from 'effect/reactivity'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { Html } from '@effect/ui/html'
 import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
@@ -93,13 +94,27 @@ describe('Workspace project rows', () => {
 describe('Session rows', () => {
   it('opens on click, Enter, and Space while descendant actions stay separate', async () => {
     const onOpen = vi.fn()
-    const mount = await mountComponent(SessionNodeItem as never, sessionProps({ onOpen }) as never)
+    const action = vi.fn()
+    const renderSlot = ((h: Html.H<never>, slot: string) => {
+      if (slot !== 'sidebar.workspaces.session.row.action') return null
+      return h.button.attr('type', 'button')
+        .on('click', () => { action(); return undefined })
+        .children('Pin')
+    }) as never
+    const mount = await mountComponent(SessionNodeItem as never, sessionProps({ onOpen, renderSlot }) as never)
     const row = mount.container.querySelector<HTMLElement>('[data-row-key="session:one"]')!
     row.click()
     expect(onOpen).toHaveBeenLastCalledWith(sid('one'))
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
     await settle()
+    expect(onOpen).toHaveBeenCalledTimes(3)
+    const button = row.querySelector<HTMLButtonElement>('button')!
+    button.click()
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    await settle()
+    expect(action).toHaveBeenCalledOnce()
     expect(onOpen).toHaveBeenCalledTimes(3)
     await mount.dispose()
   })

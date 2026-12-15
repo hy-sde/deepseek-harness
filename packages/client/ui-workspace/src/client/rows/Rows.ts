@@ -14,7 +14,7 @@ import { Component, Mount, UiSchema } from '@effect/ui'
 import type { View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import type { Atom } from 'effect/reactivity'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import type { ContextMenuPartFactory, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -195,37 +195,35 @@ const RenameArm = Mount.make('WorkspaceSessionRow.RenameArm', {
     yield* Effect.never
   })) as never)
 
-/** Mount that opens only on the row itself, not on a descendant control's key press. */
-const RowKeys = Mount.make('WorkspaceSessionRow.Keys', {
-  args: { onOpen: componentProps<() => void>() },
-}, (node: HTMLElement, initial: { readonly onOpen: () => void }, changes) => Effect.scoped(Effect.gen(function*() {
-  let current = initial
-  const key = (event: KeyboardEvent) => {
-    if (event.target !== node || (event.key !== 'Enter' && event.key !== ' ')) return
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    event.preventDefault()
-    current.onOpen()
-  }
-  node.addEventListener('keydown', key)
-  yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('keydown', key) }))
-  yield* Stream.runForEach(changes, next => Effect.sync(() => { current = next }))
-  return Component.noop
-})))
-
-/** Reveal a row when the reveal request first names it, and on a later re-reveal. */
-const Reveal = Mount.makeStream('WorkspaceSessionRow.Reveal', {
-  args: { reveal: Schema.Boolean },
-}, (node: HTMLElement, initial, changes) => Stream.concat(
-  Stream.succeed(initial.reveal),
-  changes.pipe(Stream.map(next => next.reveal)),
-).pipe(
-  Stream.changes,
-  Stream.filter(reveal => reveal),
-  Stream.map(() => {
-    node.scrollIntoView({ block: 'nearest' })
-    return SessionRowEvents.Revealed()
-  }),
-))
+/**
+ * Mount that opens the row on its own unmodified Enter or Space, never on a
+ * descendant control's key press, and reports each reveal request.
+ */
+const RowLifecycle = Mount.makeStream('WorkspaceSessionRow.Lifecycle', {
+  args: { onOpen: componentProps<() => void>(), reveal: Schema.Boolean },
+}, (node: HTMLElement, initial: { readonly onOpen: () => void; readonly reveal: boolean }, changes) =>
+  Stream.callback<typeof SessionRowEvents.Type>(queue => Effect.scoped(Effect.gen(function*() {
+    let current = initial
+    let handedReveal = initial.reveal
+    const reveal = () => {
+      node.scrollIntoView({ block: 'nearest' })
+      Queue.offerUnsafe(queue, SessionRowEvents.Revealed())
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.target !== node || (event.key !== 'Enter' && event.key !== ' ')) return
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      event.preventDefault()
+      current.onOpen()
+    }
+    node.addEventListener('keydown', key)
+    yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('keydown', key) }))
+    if (handedReveal) reveal()
+    yield* Stream.runForEach(changes, next => Effect.sync(() => {
+      current = next
+      if (next.reveal && !handedReveal) reveal()
+      handedReveal = next.reveal
+    }))
+  }))))
 
 /* v8 ignore next 3 -- closed-union backstop; only reached if the status is forged */
 function assertNever(value: never): never {
@@ -582,9 +580,11 @@ export const SessionNodeItem = Html.component({
         .attr('aria-description', row.archived ? t('toast.archivedNotOpenable') : undefined)
         .attr('tabindex', '0')
         .on('click', () => { h.props.onOpen(row.id); return undefined })
+        .onMount(RowLifecycle({
+          onOpen: () => { h.props.onOpen(row.id) },
+          reveal: h.props.reveal === true,
+        }) as never)
         .children(
-          h.span.key('row-keys').style({ display: 'contents' })
-            .onMount(RowKeys({ onOpen: () => { h.props.onOpen(row.id) } }) as never),
           // Pending interaction and own or descendant activity outrank the
           // unread reminder, which returns after activity stops
           // and clears after the visible content is acknowledged. Archived rows keep the slot
@@ -614,9 +614,6 @@ export const SessionNodeItem = Html.component({
           .dropTarget({ accepts: [SESSION_DRAG_TYPE], dropEffect: 'move' })
           .on('dragover', ({ y, height }) => drag.active ? SessionRowEvents.DragOver({ half: sameHalf(y, height) }) : undefined)
           .on('drop', ({ y, height }) => drag.active ? SessionRowEvents.Drop({ half: sameHalf(y, height) }) : undefined)
-      }
-      if (h.props.reveal === true) {
-        decorated = decorated.onMount(Reveal({ reveal: true }) as never)
       }
       return decorated
     }
