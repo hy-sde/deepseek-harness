@@ -63,7 +63,9 @@ type NavigatorMode = 'push' | 'overlay' | 'fill'
 /** The layout a preview's navigator takes in a row. */
 function navigatorMode(rowWidth: number | undefined): NavigatorMode {
   if (rowWidth === undefined) return 'overlay'
-  return rowWidth >= PUSH_FROM ? 'push' : rowWidth >= FILL_BELOW ? 'overlay' : 'fill'
+  if (rowWidth >= PUSH_FROM) return 'push'
+  if (rowWidth >= FILL_BELOW) return 'overlay'
+  return 'fill'
 }
 
 type FinderKey = string
@@ -82,19 +84,20 @@ function emptyHint(result: SearchFilters): FinderKey | undefined {
 /** What the results area shows below a search's result tree. */
 function SearchNotes<Msg>(h: Html.H<Msg>, result: Extract<FilesSearchResult, { kind: 'found' }>, t: TranslateNS<'sidebarFiles'>): View.Content<Msg> {
   const hint = result.count > 0 ? undefined : emptyHint(result)
+  const hintButton = hint === undefined ? null : Tooltip(h, {
+    props: { label: (t as (key: string) => string)(hint), side: 'bottom', delayMs: 300, maxWidth: 300, portal: true, openOnClick: true },
+    view: tip => h.span.style({ display: 'contents' }).children(
+      tip.trigger(Button(h, { variant: 'ghost', size: 'sm', className: css.infoButton })
+        .attr('aria-label', t('search.emptyHint.label')).attr('data-files-search-hint', '')
+        .children(IconInfoOutlineRegular(h, { props: { size: 11 } }))),
+      tip.open ? tip.popup(h.span) : null,
+    ),
+  })
   return h.span.style({ display: 'contents' }).children(
     result.count === 0
       ? h.p.class(css.note, css.emptyNote).attr('data-files-row', 'search-empty').children(
         h.span.children(t('search.empty')),
-        hint === undefined ? null : Tooltip(h, {
-          props: { label: (t as (key: string) => string)(hint), side: 'bottom', delayMs: 300, maxWidth: 300, portal: true, openOnClick: true },
-          view: tip => h.span.style({ display: 'contents' }).children(
-            tip.trigger(Button(h, { variant: 'ghost', size: 'sm', className: css.infoButton })
-              .attr('aria-label', t('search.emptyHint.label')).attr('data-files-search-hint', '')
-              .children(IconInfoOutlineRegular(h, { props: { size: 11 } }))),
-            tip.open ? tip.popup(h.span) : null,
-          ),
-        }),
+        hintButton,
       )
       : null,
     result.truncated ? h.p.class(css.note).attr('data-files-row', 'search-truncated').children(t('search.truncated', { count: String(result.count) })) : null,
@@ -248,11 +251,11 @@ const ResizeEdge = Mount.makeStream('FilesNavigatorResize', { args: { config: Sc
         Queue.offerUnsafe(queue, { _tag: 'Dragging', dragging: false })
       }
       const key = (event: KeyboardEvent): void => {
-        const next = event.key === 'ArrowLeft' ? current.width + RESIZE_STEP
-          : event.key === 'ArrowRight' ? current.width - RESIZE_STEP
-            : event.key === 'Home' ? current.minimum
-              : event.key === 'End' ? current.maximum
-                : undefined
+        let next: number | undefined
+        if (event.key === 'ArrowLeft') next = current.width + RESIZE_STEP
+        else if (event.key === 'ArrowRight') next = current.width - RESIZE_STEP
+        else if (event.key === 'Home') next = current.minimum
+        else if (event.key === 'End') next = current.maximum
         if (next === undefined) return
         event.preventDefault()
         current.resize(clamp(next))
@@ -341,7 +344,8 @@ const NavigatorShell = Mount.make('FilesNavigator.shell', {
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const stops = [...node.querySelectorAll<HTMLElement>('[data-files-search], [data-files-body] [data-files-path] > div > button')]
       const at = stops.findIndex(stop => stop === event.target)
-      const next = at === -1 ? undefined : stops[at + (event.key === 'ArrowDown' ? 1 : -1)]
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      const next = at === -1 ? undefined : stops[at + step]
       if (next !== undefined) { event.preventDefault(); next.focus() }
       return
     }
@@ -529,42 +533,46 @@ const FileNavigatorBody = Html.component({
         ? { kind: 'directory', value: { sessionId: props.sessionId, path: entry.path } }
         : { kind: 'file', value: { sessionId: props.sessionId, path: entry.path, paneId } }) ?? (builder => builder)),
     })
-    const treeBody = tree === undefined
-      ? h.p.class(css.note).attr('data-files-row', 'loading').children(t('loading'))
-      : search !== undefined
-        ? result?.kind === 'failed'
-          ? SearchFailure(h, result.failure, () => { props.retrySearch(paneId) }, t)
-          : found !== undefined
-            ? h.span.style({ display: 'contents' }).children(
-              resultTree === undefined
-                ? null
-                : props.renderTree(h as never, treeInput(
-                  resultTree.expanded, workspaceEntries(resultTree.levels, prefs.showHidden), searchDirectories(resultTree), resultCurrent,
-                  (entry) => { props.toggleSearch(paneId, entry.path) },
-                  (entry) => { props.onOpen(fileAddressFor(props.sessionId, resultTree.root, entry.path)) },
-                  found.query,
-                )),
-              SearchNotes(h, found, t),
-            )
-            : null
-        : props.renderTree(h as never, treeInput(
-          tree.expanded, workspaceEntries(tree.levels, prefs.showHidden),
-          workspaceDirectories({ root: tree.root, levels: tree.levels, expanded: tree.expanded }, t, prefs.showHidden),
-          location?.current,
-          (entry, _expanded) => { props.toggle(paneId, parentOf(tree, entry.path), entry.path, tree.expanded) },
-          (entry) => { props.onOpen(fileAddressFor(props.sessionId, tree.root, entry.path)) },
-        ))
-    const settings = model.settingsOpen
-      ? h.section.class(css.settings).attr('role', 'dialog').attr('tabindex', '-1').attr('data-files-search-settings', '')
+    const treeBody = (() => {
+      if (tree === undefined) return h.p.class(css.note).attr('data-files-row', 'loading').children(t('loading'))
+      if (search !== undefined) {
+        if (result?.kind === 'failed') return SearchFailure(h, result.failure, () => { props.retrySearch(paneId) }, t)
+        if (found === undefined) return null
+        const resultTreeView = resultTree === undefined
+          ? null
+          : props.renderTree(h as never, treeInput(
+            resultTree.expanded, workspaceEntries(resultTree.levels, prefs.showHidden), searchDirectories(resultTree), resultCurrent,
+            (entry) => { props.toggleSearch(paneId, entry.path) },
+            (entry) => { props.onOpen(fileAddressFor(props.sessionId, resultTree.root, entry.path)) },
+            found.query,
+          ))
+        return h.span.style({ display: 'contents' }).children(resultTreeView, SearchNotes(h, found, t))
+      }
+      return props.renderTree(h as never, treeInput(
+        tree.expanded, workspaceEntries(tree.levels, prefs.showHidden),
+        workspaceDirectories({ root: tree.root, levels: tree.levels, expanded: tree.expanded }, t, prefs.showHidden),
+        location?.current,
+        (entry, _expanded) => { props.toggle(paneId, parentOf(tree, entry.path), entry.path, tree.expanded) },
+        (entry) => { props.onOpen(fileAddressFor(props.sessionId, tree.root, entry.path)) },
+      ))
+    })()
+    const settings = (() => {
+      if (!model.settingsOpen) return null
+      const restoreButton = !isDefaultRules(model.draft)
+        ? h.button.attr('type', 'button').class(css.tool).attr('aria-label', t('settings.restore'))
+          .attr('data-files-settings-restore', '').on('click', () => ({ _tag: 'Restore' as const }))
+          .children(IconRefreshOutlineRegular(h, { props: {} }))
+        : null
+      const invalidAttr = model.invalid === undefined ? undefined : 'true'
+      const invalidError = model.invalid === undefined
+        ? null
+        : h.p.class(css.settingsError).attr('role', 'alert').children((t as (key: string) => string)(`settings.invalid.${model.invalid}`))
+      return h.section.class(css.settings).attr('role', 'dialog').attr('tabindex', '-1').attr('data-files-search-settings', '')
         .onMount(SettingsFocus({}))
         .children(
           h.div.class(css.settingsHeader).children(
             h.span.class(css.settingsTitle).children(t('settings.title')),
-            !isDefaultRules(model.draft)
-              ? h.button.attr('type', 'button').class(css.tool).attr('aria-label', t('settings.restore'))
-                .attr('data-files-settings-restore', '').on('click', () => ({ _tag: 'Restore' as const }))
-                .children(IconRefreshOutlineRegular(h, { props: {} }))
-              : null,
+            restoreButton,
             h.button.attr('type', 'button').class(css.tool).attr('aria-label', t('settings.close'))
               .on('click', () => ({ _tag: 'CloseSettings' as const, refocus: true }))
               .children(IconCloseOutlineRegular(h, { props: {} })),
@@ -582,13 +590,13 @@ const FileNavigatorBody = Html.component({
             IconPlusOutlineRegular(h, { props: { className: css.icon } }),
             h.input.class(css.ruleInput).attr('type', 'text').attr('data-files-rule-input', '')
               .attr('placeholder', t('settings.add')).attr('aria-label', t('settings.add'))
-              .attr('aria-invalid', model.invalid === undefined ? undefined : 'true')
+              .attr('aria-invalid', invalidAttr)
               .value(model.text)
               .onMount(SettingsField({}))
               .on('input', ({ value }) => ({ _tag: 'Text' as const, value }))
               .on('keydown', ({ key }) => key === 'Enter' ? ({ _tag: 'AddRule' as const }) : undefined),
           ),
-          model.invalid === undefined ? null : h.p.class(css.settingsError).attr('role', 'alert').children((t as (key: string) => string)(`settings.invalid.${model.invalid}`)),
+          invalidError,
           h.ul.class(css.rules).children(...model.draft.map(rule => h.li.key(rule.path).class(css.rule, !rule.enabled && css.ruleOff).attr('data-files-rule', rule.path).children(
             h.label.class(css.ruleLabel).children(
               h.input.attr('type', 'checkbox').class(css.ruleCheck).checked(rule.enabled)
@@ -601,7 +609,7 @@ const FileNavigatorBody = Html.component({
               .children(IconTrashOutlineRegular(h, { key: `trash-${rule.path}`, props: {} })),
           ))),
         )
-      : null
+    })()
     return h.aside
       .class(css.navigator, shown === undefined ? css.wholePage : css[shown], model.dragging && css.dragging)
       .style((props.page ? {} : { '--files-navigator-width': `${geometry.width}px` }) as Html.Style)
@@ -625,8 +633,22 @@ const FileNavigatorBody = Html.component({
             .onMount(ResizeEdge({ config: { width: geometry.width, minimum: geometry.minimum, maximum: geometry.maximum,
               resize: (width: number) => { props.actions.resized(paneId, clamp(width)) } } }))
           : null,
-        searchBarOpen
-          ? h.div.class(css.searchBar).children(h.div.class(css.searchField).children(
+        (() => {
+          if (!searchBarOpen) return null
+          const clearButton = query !== ''
+            ? Tooltip(h, {
+              key: 'search-clear',
+              props: { label: t('search.clear'), side: 'bottom', portal: true },
+              view: tip => h.span.style({ display: 'contents' }).children(
+                tip.trigger(h.button.attr('type', 'button').class(css.tool, css.searchTool).attr('aria-label', t('search.clear'))
+                  .attr('data-files-search-clear', '')
+                  .on('click', () => ({ _tag: 'Clear' as const }))
+                  .children(IconCloseOutlineRegular(h, { props: {} }))),
+                tip.open ? tip.popup(h.span) : null,
+              ),
+            })
+            : null
+          return h.div.class(css.searchBar).children(h.div.class(css.searchField).children(
             Tooltip(h, {
               key: 'search-settings',
               props: { label: t('search.settings'), side: 'bottom', portal: true },
@@ -657,21 +679,9 @@ const FileNavigatorBody = Html.component({
                 tip.open ? tip.popup(h.span) : null,
               ),
             }),
-            query !== ''
-              ? Tooltip(h, {
-                key: 'search-clear',
-                props: { label: t('search.clear'), side: 'bottom', portal: true },
-                view: tip => h.span.style({ display: 'contents' }).children(
-                  tip.trigger(h.button.attr('type', 'button').class(css.tool, css.searchTool).attr('aria-label', t('search.clear'))
-                    .attr('data-files-search-clear', '')
-                    .on('click', () => ({ _tag: 'Clear' as const }))
-                    .children(IconCloseOutlineRegular(h, { props: {} }))),
-                  tip.open ? tip.popup(h.span) : null,
-                ),
-              })
-              : null,
+            clearButton,
           ))
-          : null,
+        })(),
         h.p.class(css.searchStatus, search === undefined && css.searchStatusIdle).attr('aria-live', 'polite').attr('data-files-search-status', '')
           .children(
             found !== undefined ? h.span.class(css.searchStatusLine).children(t('search.results', { count: String(found.count) })) : null,

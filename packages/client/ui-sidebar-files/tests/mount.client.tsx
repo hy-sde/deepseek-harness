@@ -28,7 +28,6 @@ import { filesFace } from '../src/client/face.ts'
 import type { FilesInjected } from '../src/client/face.ts'
 import { FileNavigator } from '../src/client/FileNavigator.ts'
 import { FilesBody } from '../src/client/FilesBody.ts'
-import type { FilesBodyProps } from '../src/client/FilesBody.ts'
 import { NavigatorToggle } from '../src/client/NavigatorToggle.ts'
 import { zh } from '../src/client/locales.ts'
 import type { WorkspaceSearchPreferenceBook } from '../src/client/search-preferences.ts'
@@ -42,7 +41,7 @@ import { memoryBook, scriptedSearch, type ScriptedSearch } from './search-fixtur
 // by id; without it every anchored tooltip fails its mount in these specs.
 globalThis.CSS ??= {
   escape: (value: string) => value.replace(/[^\w-]/g, character => `\\${character}`),
-} as unknown as typeof CSS
+} as typeof CSS
 
 export const SESSION = 's-test' as SessionId
 export const ROOT = '/work/app'
@@ -213,7 +212,7 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
     // The navigator draws its tree through the Factory renderer, over the input it hands the occurrence.
     renderFactorySlot: (ih: never, name: string, input: object) => name === 'sidebar.files.tree'
       ? TreeFixture(ih, { props: { ...input as FileTreeInput, t } } as never)
-      : (ih as unknown as Html.H<never>).text(''),
+      : (ih as Html.H<never>).text(''),
     sources,
     keyedSources,
     store: atoms.of(instance),
@@ -251,7 +250,7 @@ const PageRoot = Html.component({
       ...h.props.body,
       renderFactorySlot: (ih: never, name: string, input: object) => name === 'sidebar.files.navigator'
         ? FileNavigator(ih, { props: { ...h.props.navigator, ...input } } as never) as never
-        : (ih as unknown as Html.H<never>).text(''),
+        : (ih as Html.H<never>).text(''),
     },
   } as never) as never,
 })
@@ -385,7 +384,7 @@ async function mount(
     ...within(mountHandle.container),
     container,
     unmount: () => mountHandle.dispose(),
-  } as unknown as Mounted['view']
+  } as Mounted['view']
   const mounted: Mounted = {
     ...hands, ...view, shared: hands.shared, view, placement, row, viewport,
     rerender: async () => {
@@ -419,7 +418,7 @@ export async function mountBody(cwd: string | null = ROOT, placement: Partial<Pl
       ...hands.shared,
       // The page draws the tab's external actions through a slot this harness leaves empty.
       renderSlot: (ih: Html.H<never>) => ih.text(''),
-    } as unknown as FilesBodyProps,
+    } as never,
     navigator: hands.shared,
   }))
 }
