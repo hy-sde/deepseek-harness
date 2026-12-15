@@ -97,7 +97,7 @@ async function view(
     ...(startCreatorDraft === undefined ? {} : { startCreatorDraft }),
     sources: { agentPresetSection: store, developerTools },
     t: (key: string) => translations.get(key) ?? key,
-  } as unknown as AgentPresetSectionProps as never)
+  } as AgentPresetSectionProps as never)
   mounts.push(mount)
   await flush()
   return { ...actions, developerTools, mount, store }

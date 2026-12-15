@@ -113,7 +113,8 @@ export const AgentPresetSection = Html.component({
     const developerTools = h.reads.developerTools
     const viewed = state.view
     const viewedRow = viewed === null ? undefined : state.rows.find(row => row.id === viewed.id)
-    const viewedTitle = viewed === null ? '' : viewedRow === undefined ? viewed.title : presetDisplayText(viewedRow, t).name
+    let viewedTitle = ''
+    if (viewed !== null) viewedTitle = viewedRow === undefined ? viewed.title : presetDisplayText(viewedRow, t).name
     const creator = h.props.startCreatorDraft !== undefined && state.rows.some(row => row.id === 'cordis')
       ? h.props.startCreatorDraft
       : undefined
@@ -123,9 +124,11 @@ export const AgentPresetSection = Html.component({
         t('creatorDraft'),
       )
     const guideRow = model.guide === null ? undefined : state.rows.find(row => row.id === model.guide?.id)
-    const guideContent: PresetGuide | undefined = model.guide === null || guideRow === undefined
-      ? undefined
-      : presetGuide(guideRow.id, isBuiltInPreset(guideRow) ? 'system' : 'user')
+    let guideContent: PresetGuide | undefined
+    if (model.guide !== null && guideRow !== undefined) {
+      const guideKind = isBuiltInPreset(guideRow) ? 'system' : 'user'
+      guideContent = presetGuide(guideRow.id, guideKind)
+    }
     return h.section.class(css.section).onMount(Load({ load: h.props.load })).children(
       h.span.key('close-view-on-leave').style({ display: 'contents' })
         .onMount(CloseViewOnLeave({ closeView: h.props.closeView })),
@@ -147,8 +150,9 @@ export const AgentPresetSection = Html.component({
           rows.length > 0 && h.ul.class(css.cards).children(rows.map((row) => {
             const display = presetDisplayText(row, t)
             const help = presetGuide(row.id, builtIn ? 'system' : 'user')
-            const selectionAction = row.broken !== undefined ? t('brokenBadge')
-              : t(row.isDefault ? 'inUse' : 'setDefault')
+            let selectionAction: string
+            if (row.broken !== undefined) selectionAction = t('brokenBadge')
+            else selectionAction = t(row.isDefault ? 'inUse' : 'setDefault')
             return h.li.key(row.id).attr('data-agent-preset-id', row.id)
               .class(css.card, row.broken === undefined ? undefined : css.cardBroken, row.isDefault ? css.cardActive : undefined)
               .children(
@@ -166,9 +170,12 @@ export const AgentPresetSection = Html.component({
                           t('brokenBadge'),
                           h.span.class(css.brokenTip).attr('aria-hidden', 'true').children(row.broken),
                         ),
-                        Tag(h, { tone: row.isDefault ? 'solid' : 'outline' }).children(
-                          row.isDefault ? t('inUse') : t(builtIn ? 'builtInGroup' : 'customGroup'),
-                        ),
+                        (() => {
+                          let groupLabel: string
+                          if (row.isDefault) groupLabel = t('inUse')
+                          else groupLabel = t(builtIn ? 'builtInGroup' : 'customGroup')
+                          return Tag(h, { tone: row.isDefault ? 'solid' : 'outline' }).children(groupLabel)
+                        })(),
                       ),
                       h.code.class(css.cardId).attr('title', row.id).children(row.id),
                     ),
