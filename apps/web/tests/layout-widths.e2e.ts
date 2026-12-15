@@ -5,7 +5,8 @@ import { chromium, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { acknowledgeReloadConnectionLoss, launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
 
-const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
+// The scenario drags frame handles only, so any closed recording with a Session header serves as its seed.
+const SEED = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
 
 /** Rendered widths of the sidebar and right columns. */
 async function widths(page: Page): Promise<{ sidebar: number; rightbar: number }> {
