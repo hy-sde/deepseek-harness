@@ -115,9 +115,8 @@ export class FrameMachine {
     const rightbarShown = layoutInfo.rightbarShown
     const rightbarFullscreen = layoutInfo.rightbarFullscreen
     const rightbarInstant = layoutInfo.rightbarInstant
-    const sidebarPreference = sidebarCollapsed
-      ? 0
-      : (layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar)
+    const sidebarBase = layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
+    const sidebarPreference = sidebarCollapsed ? 0 : sidebarBase
     const rightbarPreference = layoutInfo.rightbar ?? Math.round(viewport * RIGHTBAR_DEFAULT_RATIO)
     const collapsedWidth = drawer || darwin || windowsTitlebar ? 0 : SIDEBAR_COLLAPSED
     const normal = computeColumns(

@@ -165,7 +165,7 @@ export const AppFrameDragHandle = Html.component({
     return $.model
   },
   view: (h, model) => {
-    const props = h.props as unknown as AppFrameDragHandleProps
+    const props = h.props as AppFrameDragHandleProps
     return h
       .div
       .class(css.handle)
@@ -272,7 +272,7 @@ export const AppFrameEffect = Html.component({
     return $.run(forwardDrag(onDrag, dx))
   },
   view: (h) => {
-    const props = h.props as unknown as AppFrameEffectProps
+    const props = h.props as AppFrameEffectProps
     const cols = props.cols
     const normal = props.normal
     const rightbarMax = cols.rightbar === 0
@@ -320,6 +320,7 @@ export const AppFrameEffect = Html.component({
         // never arrive. `normal` solves the column the panel would occupy.
         canShow: normal.rightbar > 0,
       }) as never)
+    const leadingInert = props.drawerOpen ? '' : undefined
     const frame = h
       .div
       .class(css.frame)
@@ -349,7 +350,7 @@ export const AppFrameEffect = Html.component({
         h.div.class(css.overlayLayer).attr('data-shell-overlay', '')
           .children(props.renderOverlay(h) as never),
         props.leadingMounted
-          ? h.div.class(css.leadingSeat).attr('data-shell-leading', '').attr('inert', props.drawerOpen ? '' : undefined)
+          ? h.div.class(css.leadingSeat).attr('data-shell-leading', '').attr('inert', leadingInert)
             .children(props.renderLeading(h) as never)
           : undefined,
         sidebarHandle

@@ -7,10 +7,11 @@ import type { MainPanelId, PanelActions } from '../src/client/service.ts'
 /** Frame-machine stub: the controller only reads its snapshot, callbacks and subscription. */
 function fakeFrame(): FrameMachine {
   return {
-    snapshot: () => ({ width: 0, dragging: false, transition: 'idle' }),
-    callbacks: () => ({}),
+    snapshot: () => ({ width: 0, dragging: false, transition: 'idle' } as never),
+    callbacks: () => ({} as never),
     subscribe: () => () => {},
-  } as unknown as FrameMachine
+    setViewport: vi.fn<(width: number) => void>(),
+  } as Partial<FrameMachine> as FrameMachine
 }
 
 function fakePanels(): PanelActions {
