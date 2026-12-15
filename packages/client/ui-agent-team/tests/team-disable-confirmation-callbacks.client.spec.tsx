@@ -21,7 +21,7 @@ it('keeps one disable operation pending despite repeated callbacks without optio
   const disableTeam = vi.fn<TeamDisableConfirmationProps['disableTeam']>(() => pending.promise)
   const cancelDisable = vi.fn<TeamDisableConfirmationProps['cancelDisable']>()
   const disableRequest = createSnapshotStore<TeamDisableRequest | null>({ sessionId })
-  const props = { sources: { disableRequest }, disableTeam, cancelDisable, t: makeTranslate(zh) } as unknown as TeamDisableConfirmationProps
+  const props = { sources: { disableRequest }, disableTeam, cancelDisable, t: makeTranslate(zh) } as TeamDisableConfirmationProps
   const mount = await mountComponent(TeamDisableConfirmation as never, props as never)
   const confirm = button(mount.container, zh['disable.confirm'])!
   confirm.click()
