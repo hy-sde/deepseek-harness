@@ -1475,9 +1475,14 @@ describe('scope-aware web guidance', () => {
     try {
       const assembly = await ctx.systemPrompt.assemble({ scope: key })
       expect(assembly.tools.map(tool => tool.name)).toEqual([...allow].sort())
-      expect(renderPrompt(assembly)).toBe(withPersona(...allow.map(name => name === 'web_search'
-        ? (allow.includes('web_fetch') ? originalWebGuidance.searchWithFetch : originalWebGuidance.searchOnly)
-        : (allow.includes('web_search') ? originalWebGuidance.fetch : originalWebGuidance.fetch.replace(' (for example a result from web_search)', '')))))
+      expect(renderPrompt(assembly)).toBe(withPersona(...allow.map((name) => {
+        if (name === 'web_search') {
+          if (allow.includes('web_fetch')) return originalWebGuidance.searchWithFetch
+          return originalWebGuidance.searchOnly
+        }
+        if (allow.includes('web_search')) return originalWebGuidance.fetch
+        return originalWebGuidance.fetch.replace(' (for example a result from web_search)', '')
+      })))
       expect(renderPrompt(await ctx.systemPrompt.assemble())).toBe(baseline)
       release()
       expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: key }))).toBe(baseline)
