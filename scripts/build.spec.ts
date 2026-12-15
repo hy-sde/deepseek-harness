@@ -7,6 +7,15 @@ import { resolveTscCompiler } from './tsc-compiler.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
+// Vitest workers set NODE_OPTIONS to a resolution hook that marks unknown entry points, including
+// `.ts`, as CommonJS. With `--no-experimental-strip-types` tsx then transpiles build.ts as
+// CommonJS, so esbuild rejects its top-level await before the type-stripping guard runs.
+function buildScriptEnvironment(): NodeJS.ProcessEnv {
+  const environment = { ...process.env }
+  Reflect.deleteProperty(environment, 'NODE_OPTIONS')
+  return environment
+}
+
 const artifactGraph = {
   'native': [],
   'host-typert': [],
@@ -27,7 +36,7 @@ describe('repository build CLI', () => {
     const result = spawnSync(
       process.execPath,
       ['--no-experimental-strip-types', '--import', 'tsx/esm', resolve(root, 'scripts/build.ts'), '--spec-sentinel'],
-      { cwd: root, encoding: 'utf8' },
+      { cwd: root, encoding: 'utf8', env: buildScriptEnvironment() },
     )
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('build: Node.js TypeScript type stripping is unavailable')
@@ -37,7 +46,7 @@ describe('repository build CLI', () => {
     const result = spawnSync(
       process.execPath,
       ['--import', 'tsx/esm', resolve(root, 'scripts/build.ts'), '--artifacts-only'],
-      { cwd: root, encoding: 'utf8' },
+      { cwd: root, encoding: 'utf8', env: buildScriptEnvironment() },
     )
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain("Unknown option '--artifacts-only'")
