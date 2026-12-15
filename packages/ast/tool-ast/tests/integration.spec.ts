@@ -16,6 +16,9 @@ import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
@@ -69,8 +72,13 @@ describe('ast tools over the real subprocess service + the packaged ast-grep', (
     await writeFile(join(dir, 'src', 'note.md'), 'nothing structural here\n')
 
     ctx = new Context()
+    // SystemPrompt injects sessionProjections and ToolRuntime injects systemPrompt
+    // and a tool registry; the pipeline otherwise reads an undefined tools service.
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(LocalSubprocessRuntime)
     await ctx.plugin(LocalFileSystem, { cwd: dir })
     await ctx.plugin(FsPolicy)
@@ -78,6 +86,7 @@ describe('ast tools over the real subprocess service + the packaged ast-grep', (
   })
 
   afterEach(async () => {
+    await ctx?.fiber.dispose()
     await rm(dir, { recursive: true, force: true })
   })
 
@@ -180,8 +189,11 @@ describe('ast tools over the real subprocess service + the packaged ast-grep', (
       try {
         await writeFile(join(sandboxDir, 'a.ts'), 'run(1,2)\n')
         const sandboxCtx = new Context()
+        await sandboxCtx.plugin(PersistedSessionDataService)
+        await sandboxCtx.plugin(SessionProjectionRegistry)
         await sandboxCtx.plugin(SystemPrompt)
         await sandboxCtx.plugin(ToolRuntime)
+        await sandboxCtx.plugin(NativeToolRegistry)
         await sandboxCtx.plugin(LocalSubprocessRuntime)
         await sandboxCtx.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: sandboxDir })
         await sandboxCtx.plugin(SandboxedFileSystem, { cwd: sandboxDir })
