@@ -98,12 +98,14 @@ export const MenuOverlay = Html.component({
     const content = target === null
       ? h.text('')
       : h.props.renderSlot(h, 'contextMenu.content', { target, dismiss: h.props.close }, { entryKey: target.kind })
+    let exiting: 'replace' | 'dismiss' | undefined
+    if (state.closing) exiting = state.replacing ? 'replace' : 'dismiss'
     const menu = Menu(h, {
       key: `menu:${state.occurrence}`,
       props: {
         open: target !== null, portal: true, autoFocus: true, contextual: true,
         submenuBackLabel: h.props.t('back'), isExternalTrigger: isContextMenuTrigger,
-        exiting: state.closing ? state.replacing ? 'replace' : 'dismiss' : undefined,
+        exiting,
         anchorPoint: state.point, returnFocus: h.props.returnFocus,
         items: menuEntries(h, items, h.reads.catalog, h.props.renderSlot, icons),
         footer: menuEntries(h, footer, h.reads.catalog, h.props.renderSlot, icons),
@@ -119,14 +121,16 @@ export const MenuOverlay = Html.component({
       })),
     })
     const notice = state.notice
+    const noticeToneProp = notice?.success === true ? { tone: 'success' as const } : {}
+    const noticeActionsProp = notice?.action === undefined ? {} : { actions: [notice.action] }
     return h.span.style({ display: 'contents' }).children(
       menu,
       notice === null ? null : Toast(h, {
         key: `notice:${notice.id}`,
         props: {
           text: notice.text,
-          ...(notice.success ? { tone: 'success' as const } : {}),
-          ...(notice.action === undefined ? {} : { actions: [notice.action] }),
+          ...noticeToneProp,
+          ...noticeActionsProp,
         },
         onEmit: { Done: () => ({ _tag: 'NoticeDone' as const }) },
       }),
