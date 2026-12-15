@@ -195,28 +195,32 @@ const RenameArm = Mount.make('WorkspaceSessionRow.RenameArm', {
     yield* Effect.never
   })) as never)
 
+/** Events the row lifecycle mount reports back to its owning component. */
+const RowLifecycleEvents = UiSchema.TaggedEnum({ Revealed: {} })
+
 /**
  * Mount that opens the row on its own unmodified Enter or Space, never on a
  * descendant control's key press, and reports each reveal request.
  */
 const RowLifecycle = Mount.makeStream('WorkspaceSessionRow.Lifecycle', {
   args: { onOpen: componentProps<() => void>(), reveal: Schema.Boolean },
-}, (node: HTMLElement, initial: { readonly onOpen: () => void; readonly reveal: boolean }, changes) =>
-  Stream.callback<typeof SessionRowEvents.Type>(queue => Effect.scoped(Effect.gen(function*() {
+}, (node: unknown, initial: { readonly onOpen: () => void; readonly reveal: boolean }, changes) =>
+  Stream.callback<typeof RowLifecycleEvents.Type>(queue => Effect.scoped(Effect.gen(function*() {
+    const row = node as HTMLElement
     let current = initial
     let handedReveal = initial.reveal
     const reveal = () => {
-      node.scrollIntoView({ block: 'nearest' })
-      Queue.offerUnsafe(queue, SessionRowEvents.Revealed())
+      row.scrollIntoView({ block: 'nearest' })
+      Queue.offerUnsafe(queue, RowLifecycleEvents.Revealed())
     }
     const key = (event: KeyboardEvent) => {
-      if (event.target !== node || (event.key !== 'Enter' && event.key !== ' ')) return
+      if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       event.preventDefault()
       current.onOpen()
     }
-    node.addEventListener('keydown', key)
-    yield* Effect.addFinalizer(() => Effect.sync(() => { node.removeEventListener('keydown', key) }))
+    row.addEventListener('keydown', key)
+    yield* Effect.addFinalizer(() => Effect.sync(() => { row.removeEventListener('keydown', key) }))
     if (handedReveal) reveal()
     yield* Stream.runForEach(changes, next => Effect.sync(() => {
       current = next
@@ -224,6 +228,28 @@ const RowLifecycle = Mount.makeStream('WorkspaceSessionRow.Lifecycle', {
       handedReveal = next.reveal
     }))
   }))))
+
+/**
+ * Owns the row lifecycle mount as an element part: the shipped Web
+ * composition already gives the row element's own mount to the context-menu
+ * trigger, and an element takes one own mount.
+ */
+const RowLifecycleHost = Html.component({
+  name: 'WorkspaceSessionRowLifecycle',
+  props: componentProps<{ onOpen: () => void; reveal: boolean }>(),
+  model: Schema.Null,
+  message: RowLifecycleEvents,
+  events: RowLifecycleEvents,
+}).make({
+  init: () => null,
+  update: ($, message) => $.emit(message),
+  parts: p => ({
+    row: p.part(builder => builder.onMount(RowLifecycle({
+      onOpen: p.props.onOpen,
+      reveal: p.props.reveal,
+    }))),
+  }),
+})
 
 /* v8 ignore next 3 -- closed-union backstop; only reached if the status is forged */
 function assertNever(value: never): never {
@@ -580,10 +606,6 @@ export const SessionNodeItem = Html.component({
         .attr('aria-description', row.archived ? t('toast.archivedNotOpenable') : undefined)
         .attr('tabindex', '0')
         .on('click', () => { h.props.onOpen(row.id); return undefined })
-        .onMount(RowLifecycle({
-          onOpen: () => { h.props.onOpen(row.id) },
-          reveal: h.props.reveal === true,
-        }) as never)
         .children(
           // Pending interaction and own or descendant activity outrank the
           // unread reminder, which returns after activity stops
@@ -634,15 +656,22 @@ export const SessionNodeItem = Html.component({
         })) : null,
       ),
     }) as View.Content<never>
-    return HoverMarquee(h, {
-      props: { hold: menuOpen },
-      view: (marquee: Component.Headless.Parts<typeof HoverMarquee>) => withCard(marquee.row(buildRow(
-        marquee.text(MarqueeText(h, { className: css.title }, title)
-          .onMount(RenameArm({
-            enabled: !row.blank && renamable,
-            onRename: () => { h.props.onRenameRequest(row.id, row.title) },
-          }) as never) as never),
-      ) as never)),
+    return RowLifecycleHost(h, {
+      props: {
+        onOpen: () => { h.props.onOpen(row.id) },
+        reveal: h.props.reveal === true,
+      },
+      onEmit: { Revealed: () => SessionRowEvents.Revealed() },
+      view: (lifecycle: Component.Headless.Parts<typeof RowLifecycleHost>) => HoverMarquee(h, {
+        props: { hold: menuOpen },
+        view: (marquee: Component.Headless.Parts<typeof HoverMarquee>) => withCard(marquee.row(lifecycle.row(buildRow(
+          marquee.text(MarqueeText(h, { className: css.title }, title)
+            .onMount(RenameArm({
+              enabled: !row.blank && renamable,
+              onRename: () => { h.props.onRenameRequest(row.id, row.title) },
+            }) as never) as never),
+        ) as never))),
+      }),
     })
   },
 })

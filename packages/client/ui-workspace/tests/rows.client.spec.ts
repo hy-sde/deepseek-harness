@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 /** Native Workspace row behavior: grouping headers, Session rows, search results. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Schema } from 'effect'
 import { Atom } from 'effect/reactivity'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { Html } from '@effect/ui/html'
-import { makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
+import { Html } from '@effect/ui/html'
+import { componentProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import { contextMenuHook, makeTranslate, mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
-import { ProjectRowItem, SearchResultItem, SessionNodeItem } from '../src/client/rows/Rows.ts'
+import { ProjectRowItem, SearchResultItem, SessionNodeItem, SessionRowEvents } from '../src/client/rows/Rows.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../src/client/tree.ts'
 
 const t = makeTranslate(en, commonEn) as never
@@ -91,24 +93,51 @@ describe('Workspace project rows', () => {
   })
 })
 
+const RevealHost = Html.component({
+  name: 'SessionRowRevealHost',
+  props: componentProps<{ reveal: boolean; onReveal: () => void; onOpen: () => void }>(),
+  model: Schema.Null,
+  message: SessionRowEvents,
+}).make({
+  init: () => null,
+  update: ($, message) => {
+    if (message._tag === 'Revealed') $.props.onReveal()
+    return $.model
+  },
+  view: h => SessionNodeItem(h, {
+    key: 'row',
+    props: sessionProps({ reveal: h.props.reveal, onOpen: h.props.onOpen }) as never,
+    onEmit: event => event._tag === 'Revealed' ? SessionRowEvents.Revealed() : undefined,
+  }),
+})
+
 describe('Session rows', () => {
-  it('opens on click, Enter, and Space while descendant actions stay separate', async () => {
+  it('opens on click, Enter, and Space with its context menu while descendant actions stay separate', async () => {
     const onOpen = vi.fn()
     const action = vi.fn()
+    const openMenu = vi.fn()
     const renderSlot = ((h: Html.H<never>, slot: string) => {
       if (slot !== 'sidebar.workspaces.session.row.action') return null
       return h.button.attr('type', 'button')
         .on('click', () => { action(); return undefined })
         .children('Pin')
     }) as never
-    const mount = await mountComponent(SessionNodeItem as never, sessionProps({ onOpen, renderSlot }) as never)
+    const mount = await mountComponent(SessionNodeItem as never, sessionProps({
+      onOpen, renderSlot, contextMenuPart: contextMenuHook(openMenu),
+    }) as never)
     const row = mount.container.querySelector<HTMLElement>('[data-row-key="session:one"]')!
+    expect(row.getAttribute('tabindex')).toBe('0')
     row.click()
     expect(onOpen).toHaveBeenLastCalledWith(sid('one'))
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
     await settle()
     expect(onOpen).toHaveBeenCalledTimes(3)
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 34 }))
+    expect(openMenu).toHaveBeenCalledWith(
+      { kind: 'session', value: { sessionId: sid('one'), displayTitle: 'First prompt' } },
+      { x: 12, y: 34 },
+    )
     const button = row.querySelector<HTMLButtonElement>('button')!
     button.click()
     button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -117,6 +146,36 @@ describe('Session rows', () => {
     expect(action).toHaveBeenCalledOnce()
     expect(onOpen).toHaveBeenCalledTimes(3)
     await mount.dispose()
+  })
+
+  it('scrolls a revealed row into view and reports both the first and a later reveal', async () => {
+    const scrollIntoView = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scrollIntoView })
+    const onReveal = vi.fn()
+    const onOpen = vi.fn()
+    const mount = await mountComponent(RevealHost as never, { reveal: true, onReveal, onOpen })
+    try {
+      await settle()
+      expect(scrollIntoView).toHaveBeenCalledOnce()
+      expect(onReveal).toHaveBeenCalledOnce()
+      scrollIntoView.mockClear()
+      onReveal.mockClear()
+      mount.setProps({ reveal: true, onReveal, onOpen })
+      await settle()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      expect(onReveal).not.toHaveBeenCalled()
+      mount.setProps({ reveal: false, onReveal, onOpen })
+      await settle()
+      mount.setProps({ reveal: true, onReveal, onOpen })
+      await settle()
+      expect(scrollIntoView).toHaveBeenCalledOnce()
+      expect(onReveal).toHaveBeenCalledOnce()
+    } finally {
+      await mount.dispose()
+      if (original === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+      else Object.defineProperty(Element.prototype, 'scrollIntoView', original)
+    }
   })
 
   it('marks selected, pinned, and archived rows without opening archived rows from search', async () => {
