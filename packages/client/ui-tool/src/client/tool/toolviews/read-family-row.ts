@@ -1,6 +1,4 @@
 // Shared assembly for the read-family toolview rows (`read`, `read_image`).
-import type { View } from '@effect/ui'
-import type { Scope } from 'effect'
 import type { Html } from '@effect/ui/html'
 import { IconBrowseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ToolFileInjected } from '../file-menu.ts'
@@ -26,7 +24,7 @@ export type ReadFamilyCard = Pick<ToolRowProps, 'read' | 'image' | 'renderSlot' 
  * @param card - the card props this row owns.
  * @returns the assembled ToolRow.
  */
-export function readFamilyRow<Msg>(h: Html.H<Msg>, props: ReadFamilyRowProps, card: ReadFamilyCard): View.Child<Msg, Scope.Scope> {
+export function readFamilyRow<Msg>(h: Html.H<Msg>, props: ReadFamilyRowProps, card: ReadFamilyCard): ReturnType<typeof ToolRow<Msg>> {
   const { toolName, block, cwd, home, openFile, resolveFilePath, sessionId, inspect, contextMenuPart, t } = props
   const model = toolRowModel(toolName, block, cwd, home)
   const path = model.filePath

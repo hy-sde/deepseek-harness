@@ -1,6 +1,4 @@
 /** Generic tool card derived from one call stage and its recorded result. */
-import type { View } from '@effect/ui'
-import type { Scope } from 'effect'
 import type { Html } from '@effect/ui/html'
 import type { ContextMenuPart } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
@@ -42,7 +40,7 @@ export type GenericToolCardProps = ToolCallOwnerProps & {
  * @param props - current tool stage, locale, and file gestures.
  * @returns its preparation or dispatched card.
  */
-export function GenericToolCard<Msg>(h: Html.H<Msg>, props: GenericToolCardProps): View.Child<Msg, Scope.Scope> {
+export function GenericToolCard<Msg>(h: Html.H<Msg>, props: GenericToolCardProps): ReturnType<typeof ToolRow<Msg>> {
   const { toolName, block, cwd, home, openFile, getFileTriggerProps, inspect, t } = props
   const model = toolRowModel(toolName, block, cwd, home, (image) => {
     if (typeof image !== 'object' || image === null || Array.isArray(image)) return undefined
