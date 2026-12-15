@@ -143,7 +143,9 @@ const Keys = Mount.makeStream('ModelSelect.keys', {
     const items = rows()
     if (items.length === 0) return
     const active = items.findIndex(item => item === document.activeElement)
-    const next = active === -1 ? (offset > 0 ? 0 : items.length - 1) : (active + offset + items.length) % items.length
+    let next: number
+    if (active === -1) next = offset > 0 ? 0 : items.length - 1
+    else next = (active + offset + items.length) % items.length
     items[next]?.focus()
   }
   const keydown = (event: KeyboardEvent): void => {
@@ -395,28 +397,32 @@ export const ModelSelect = Html.component({
     const currentChoice = choices[selectedIndex]
     const reasoning = currentChoice?.model.reasoning
     const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
-    const effortLabel = currentChoice === undefined
-      ? undefined
-      : reasoning === undefined
-        ? state.retainedEffort
-        : effectiveEffort === undefined
-          ? t('effort.providerDefault')
-          : reasoning.efforts.find((level: ModelReasoningEffort) => level.id === effectiveEffort)?.name ?? effectiveEffort
-    const effortChoices: readonly EffortChoice[] = reasoning === undefined ? [] : [
-      ...reasoning.defaultEffort === undefined
+    let effortLabel: string | undefined
+    if (currentChoice !== undefined) {
+      if (reasoning === undefined) effortLabel = state.retainedEffort
+      else if (effectiveEffort === undefined) effortLabel = t('effort.providerDefault')
+      else effortLabel = reasoning.efforts.find((level: ModelReasoningEffort) => level.id === effectiveEffort)?.name ?? effectiveEffort
+    }
+    const effortChoices: readonly EffortChoice[] = (() => {
+      if (reasoning === undefined) return []
+      const defaultChoice: readonly EffortChoice[] = reasoning.defaultEffort === undefined
         ? [{ key: 'provider-default', effort: undefined, label: t('effort.providerDefault') }]
-        : [],
-      ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({ key: `effort:${effort.id}`, effort: effort.id, label: effort.name })),
-    ]
+        : []
+      return [
+        ...defaultChoice,
+        ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({ key: `effort:${effort.id}`, effort: effort.id, label: effort.name })),
+      ]
+    })()
     const pending = state.pending
     const busy = pending !== null
     const waiting = currentChoice === undefined && state.status === 'loading'
     const modelLabel = waiting ? t('trigger.loading') : currentChoice?.model.name ?? t('trigger.fallback')
     const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
-    const triggerAria = waiting ? t('trigger.loading')
-      : currentChoice === undefined ? t('trigger.selectAria')
-        : effortLabel === undefined ? t('trigger.aria', { model: modelLabel })
-          : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
+    let triggerAria: string
+    if (waiting) triggerAria = t('trigger.loading')
+    else if (currentChoice === undefined) triggerAria = t('trigger.selectAria')
+    else if (effortLabel === undefined) triggerAria = t('trigger.aria', { model: modelLabel })
+    else triggerAria = t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
     const interaction = model.interaction
     const controls: ModelMenuControls & { openPane: (pane: ModelMenuPaneRef) => void } = {
       locked: h.props.locked || busy,
@@ -444,6 +450,7 @@ export const ModelSelect = Html.component({
         )) as never,
       }),
     )
+    const chevronClass = open ? `${css.chevron} ${css.chevronOpen}` : css.chevron
     return h.div.class(css.root)
       .onMount(Dismiss({ open, menuId }))
       .children(
@@ -469,7 +476,7 @@ export const ModelSelect = Html.component({
             effortLabel !== undefined && h.span.class(css.triggerEffort).children(effortLabel),
             busy
               ? StateDot(h, { key: 'trigger-state', props: { state: 'ongoing' } })
-              : IconChevronDownOutlineRegular(h, { props: { className: open ? `${css.chevron} ${css.chevronOpen}` : css.chevron } }),
+              : IconChevronDownOutlineRegular(h, { props: { className: chevronClass } }),
           ),
         open && menuSurface(h, {
           id: menuId,
@@ -534,6 +541,14 @@ export const ModelSelect = Html.component({
                         rows: group.models.map((entry) => {
                           const index = visibleModels.findIndex(v => v.provider === group.id && v.model === entry.id)
                           const selected = state.current?.provider === group.id && state.current.model === entry.id
+                          let rowCheck
+                          if (pending?.provider === group.id && pending.model === entry.id) {
+                            rowCheck = StateDot(h, { key: 'model-row-state', props: { state: 'ongoing' } })
+                          } else if (selected) {
+                            rowCheck = IconCheckOutlineRegular(h, {})
+                          } else {
+                            rowCheck = null
+                          }
                           return h.button.key(entry.id).attr('type', 'button').attr('role', 'menuitemradio')
                             .attr('aria-checked', selected ? 'true' as const : 'false' as const)
                             .attr('id', `${id}-model-${index}`).attr('tabindex', showSearch ? '-1' : '0')
@@ -547,11 +562,7 @@ export const ModelSelect = Html.component({
                               h.span.class(css.optionCopy).children(
                                 h.span.class(css.modelName).children(renderModelLabel(group.provider, entry, 'option', selected)),
                               ),
-                              h.span.class(css.check).children(
-                                pending?.provider === group.id && pending.model === entry.id
-                                  ? StateDot(h, { key: 'model-row-state', props: { state: 'ongoing' } })
-                                  : selected ? IconCheckOutlineRegular(h, {}) : null,
-                              ),
+                              h.span.class(css.check).children(rowCheck),
                             )
                         }),
                       },
@@ -569,20 +580,26 @@ export const ModelSelect = Html.component({
               h.div.class(css.groups, 'scrollable').children(
                 effortChoices.length === 0
                   ? h.div.class(css.empty).children(t('empty.efforts'))
-                  : effortChoices.map(level => h.button.key(level.key).attr('type', 'button').attr('role', 'menuitemradio')
-                    .attr('aria-checked', effectiveEffort === level.effort ? 'true' as const : 'false' as const)
-                    .class(css.option, effectiveEffort === level.effort ? css.selected : undefined)
-                    .prop('disabled', busy)
-                    .on('click', { _tag: 'ChooseEffort', effort: level.effort })
-                    .children(
-                      h.span.class(css.optionCopy).children(h.span.class(css.modelName).children(level.label)),
-                      h.span.class(css.check).children(
-                        pending !== null && pending.provider === state.current?.provider
-                          && pending.model === state.current.model && pending.reasoningEffort === level.effort
-                          ? StateDot(h, { key: 'effort-row-state', props: { state: 'ongoing' } })
-                          : effectiveEffort === level.effort ? IconCheckOutlineRegular(h, {}) : null,
-                      ),
-                    )),
+                  : effortChoices.map((level) => {
+                    let effortCheck
+                    if (pending !== null && pending.provider === state.current?.provider
+                      && pending.model === state.current.model && pending.reasoningEffort === level.effort) {
+                      effortCheck = StateDot(h, { key: 'effort-row-state', props: { state: 'ongoing' } })
+                    } else if (effectiveEffort === level.effort) {
+                      effortCheck = IconCheckOutlineRegular(h, {})
+                    } else {
+                      effortCheck = null
+                    }
+                    return h.button.key(level.key).attr('type', 'button').attr('role', 'menuitemradio')
+                      .attr('aria-checked', effectiveEffort === level.effort ? 'true' as const : 'false' as const)
+                      .class(css.option, effectiveEffort === level.effort ? css.selected : undefined)
+                      .prop('disabled', busy)
+                      .on('click', { _tag: 'ChooseEffort', effort: level.effort })
+                      .children(
+                        h.span.class(css.optionCopy).children(h.span.class(css.modelName).children(level.label)),
+                        h.span.class(css.check).children(effortCheck),
+                      )
+                  }),
               ),
             ),
             pane === 'detail' && h.div.class(css.groups, 'scrollable').children(
