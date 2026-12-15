@@ -213,7 +213,7 @@ async function bench(
     'sidebar.right.tab.guide.actions': { kind: 'list', scope: 'root' },
   })
   const plugin = await runtime.mount({ inject: [...inject], apply })
-  const face = (seat: Seat) => (runtime.slots.entries(seat)[0]!.inject as unknown as () => {
+  const face = (seat: Seat) => (runtime.slots.entries(seat)[0]!.inject as () => {
     createPlugin: () => void
   })()
   return { runtime, startSession, track, plugin, face }
