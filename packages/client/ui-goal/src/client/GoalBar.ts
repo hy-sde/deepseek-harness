@@ -63,9 +63,13 @@ const RunGoalAction = Command.make('GoalBar.action', {
   },
 }, ({ kind, run, clearedId }) => Effect.match(Effect.tryPromise(run), {
   onFailure: (): typeof Message.Type => Message.Settled({ kind, ok: false, error: 'transport' }),
-  onSuccess: (result): typeof Message.Type => result.ok
-    ? Message.Settled({ kind, ok: true, ...clearedId === undefined ? {} : { clearedId } })
-    : Message.Settled({ kind, ok: false, error: `${result.error.message} (${result.error.code})` }),
+  onSuccess: (result): typeof Message.Type => {
+    if (result.ok) {
+      const clearedPart = clearedId === undefined ? {} : { clearedId }
+      return Message.Settled({ kind, ok: true, ...clearedPart })
+    }
+    return Message.Settled({ kind, ok: false, error: `${result.error.message} (${result.error.code})` })
+  },
 }))
 
 /** Tooltip-wrapped icon control used by both strip states. */
