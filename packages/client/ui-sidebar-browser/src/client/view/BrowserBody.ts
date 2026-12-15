@@ -70,6 +70,13 @@ view: (h, model) => {
   const sandboxed = frame.sandboxEnabled
   const viewportId = h.id('viewport')
   const tool = (label: string) => h.button.attr('type', 'button').class(css.tool).attr('aria-label', label).attr('title', label)
+  const frameErrorMessage = frame.error !== undefined && frame.error.code !== undefined && frame.error.description !== undefined
+    ? t('load.failed.detail', { code: String(frame.error.code), description: frame.error.description })
+    : t('load.failed')
+  const placeholderKey: 'start' | 'loading' = target === undefined ? 'start' : 'loading'
+  const placeholder = restoreTarget === undefined && (target === undefined || frame.loading) && frame.error === undefined
+    ? h.div.class(css.placeholder).children(h.div.class(css.start).children(t(placeholderKey)))
+    : undefined
   return h.div.class(css.root).children(
     h.form.class(css.toolbar).on('submit', () => { props.loadUrl(tab.id, draft) }).children(
       tool(t('back')).prop('disabled', !frame.canGoBack).on('click', () => { props.goBack(tab.id) }).children(IconChevronLeftOutlineRegular(h, { props: {} })),
@@ -86,16 +93,23 @@ view: (h, model) => {
         h.button.attr('type', 'submit').class(css.tool, css.addressGo).attr('aria-label', t('go')).attr('title', t('go')).children(IconLinkOutlineRegular(h, { props: {} })),
       ),
       tool(t('external')).prop('disabled', externalUrl === undefined).on('click', () => { if (externalUrl !== undefined) window.open(externalUrl, '_blank', 'noopener,noreferrer') }).children(IconRightUpOutlineRegular(h, { props: { size: 14 } })),
-      sandboxed === undefined ? undefined : tool(t(sandboxed ? 'sandbox.disable' : 'sandbox.enable')).class(!sandboxed && css.sandboxOff).attr('aria-pressed', !sandboxed ? 'true' : 'false')
-        .on('click', () => { props.setSandbox(tab.id, !sandboxed) }).children(
-          h.svg.attr('width', '15').attr('height', '15').attr('viewBox', '0 0 16 16').attr('fill', 'none').attr('aria-hidden', 'true').children(
-            h.path.attr('d', SHIELD_OUTLINE_PATH).attr('stroke', 'currentColor').attr('stroke-width', String(ICON_REGULAR_STROKE)).attr('stroke-linejoin', 'round'),
-            sandboxed ? h.path.attr('d', 'M12.1654 5.7552L8.9447 9.41475C8.73044 9.65816 8.53628 9.8804 8.35774 10.0423C8.1713 10.2114 7.94235 10.3717 7.64016 10.4254C7.48207 10.4535 7.32 10.4552 7.16151 10.4294C6.85843 10.3801 6.62728 10.2223 6.43836 10.0559C6.25752 9.89653 6.06037 9.67732 5.84264 9.43705L4.72925 8.20897L5.63557 7.38707L6.74897 8.61594C6.98603 8.87755 7.12974 9.03533 7.24673 9.13839C7.31033 9.19443 7.34485 9.21476 7.35823 9.22122C7.38068 9.22484 7.40352 9.22515 7.42593 9.22122C7.40522 9.22502 7.42893 9.23294 7.53583 9.136C7.65132 9.03126 7.79316 8.87139 8.02643 8.60638L11.2479 4.94763L12.1654 5.7552Z').attr('fill', 'currentColor')
-              : h.path.attr('d', 'M10.6074 4.40278L8.00975 6.99973L10.6074 9.59739L9.59736 10.6074L6.9997 8.00978L4.40274 10.6074L3.3927 9.59739L5.98966 6.99973L3.3927 4.40278L4.40274 3.39273L6.9997 5.98969L9.59736 3.39273L10.6074 4.40278Z').attr('fill', 'currentColor').attr('transform', 'translate(1.2 0.8)'),
-          )),
+      (() => {
+        if (sandboxed === undefined) return undefined
+        const sandboxLabel = sandboxed ? t('sandbox.disable') : t('sandbox.enable')
+        const pressedAttr = !sandboxed ? 'true' : 'false'
+        const iconPath = sandboxed
+          ? h.path.attr('d', 'M12.1654 5.7552L8.9447 9.41475C8.73044 9.65816 8.53628 9.8804 8.35774 10.0423C8.1713 10.2114 7.94235 10.3717 7.64016 10.4254C7.48207 10.4535 7.32 10.4552 7.16151 10.4294C6.85843 10.3801 6.62728 10.2223 6.43836 10.0559C6.25752 9.89653 6.06037 9.67732 5.84264 9.43705L4.72925 8.20897L5.63557 7.38707L6.74897 8.61594C6.98603 8.87755 7.12974 9.03533 7.24673 9.13839C7.31033 9.19443 7.34485 9.21476 7.35823 9.22122C7.38068 9.22484 7.40352 9.22515 7.42593 9.22122C7.40522 9.22502 7.42893 9.23294 7.53583 9.136C7.65132 9.03126 7.79316 8.87139 8.02643 8.60638L11.2479 4.94763L12.1654 5.7552Z').attr('fill', 'currentColor')
+          : h.path.attr('d', 'M10.6074 4.40278L8.00975 6.99973L10.6074 9.59739L9.59736 10.6074L6.9997 8.00978L4.40274 10.6074L3.3927 9.59739L5.98966 6.99973L3.3927 4.40278L4.40274 3.39273L6.9997 5.98969L9.59736 3.39273L10.6074 4.40278Z').attr('fill', 'currentColor').attr('transform', 'translate(1.2 0.8)')
+        return tool(sandboxLabel).class(!sandboxed && css.sandboxOff).attr('aria-pressed', pressedAttr)
+          .on('click', () => { props.setSandbox(tab.id, !sandboxed) }).children(
+            h.svg.attr('width', '15').attr('height', '15').attr('viewBox', '0 0 16 16').attr('fill', 'none').attr('aria-hidden', 'true').children(
+              h.path.attr('d', SHIELD_OUTLINE_PATH).attr('stroke', 'currentColor').attr('stroke-width', String(ICON_REGULAR_STROKE)).attr('stroke-linejoin', 'round'),
+              iconPath,
+            ))
+      })(),
     ),
     sandboxed === false ? h.div.class(css.sandboxWarning).attr('role', 'status').children(t('sandbox.warning')) : undefined,
-    frame.error === undefined ? undefined : h.div.class(css.failure).attr('role', 'status').children(frame.error.code !== undefined && frame.error.description !== undefined ? t('load.failed.detail', { code: String(frame.error.code), description: frame.error.description }) : t('load.failed')),
+    frame.error === undefined ? undefined : h.div.class(css.failure).attr('role', 'status').children(frameErrorMessage),
     state?.addressFailure === undefined ? undefined : h.div.class(css.failure).attr('role', 'alert').children(t(`error.${state.addressFailure}`)),
     // The mounted page keeps its node: an unkeyed element matches by position, so the
     // notices above it would re-create it and reload the page.
@@ -105,7 +119,7 @@ view: (h, model) => {
         h.p.class(css.restoreLabel).children(t('restore.previous')), h.p.class(css.restoreTitle).children(restoreTarget.title), h.p.class(css.restoreUrl).children(restoreTarget.url),
         Button(h, { variant: 'primary', size: 'sm' }).prop('disabled', !model.mounted).on('click', () => { props.restore(tab.id) }).children(t('restore.action')),
       ),
-      restoreTarget === undefined && (target === undefined || frame.loading) && frame.error === undefined ? h.div.class(css.placeholder).children(h.div.class(css.start).children(t(target === undefined ? 'start' : 'loading'))) : undefined,
+      placeholder,
     ),
     unknown ? h.p.class(css.limit).children(t('address.unknown')) : undefined,
   )
