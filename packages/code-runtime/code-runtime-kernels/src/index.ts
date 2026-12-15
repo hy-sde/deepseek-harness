@@ -426,13 +426,17 @@ export class KernelManager {
         ...request.cwd !== undefined ? { cwd: request.cwd } : {},
         ...request.env !== undefined ? { env: request.env } : {},
       }
-      const outcome: KernelExecResult = sessionId !== undefined && sessionId.length > 0
-        ? await registry.executeOnSession(sessionId, request.code, bindings, {
-          ...request.reset !== undefined ? { reset: request.reset } : {},
+      let outcome: KernelExecResult
+      if (sessionId !== undefined && sessionId.length > 0) {
+        const resetProp = request.reset !== undefined ? { reset: request.reset } : {}
+        outcome = await registry.executeOnSession(sessionId, request.code, bindings, {
+          ...resetProp,
           ...shared,
           signal: controller.signal,
         })
-        : await this.#runOneShot(request.language, request.code, bindings, controller.signal, shared)
+      } else {
+        outcome = await this.#runOneShot(request.language, request.code, bindings, controller.signal, shared)
+      }
       return await this.finalize(outcome, timedOut, onOutputLimit)
     } finally {
       clearTimeout(timer)
