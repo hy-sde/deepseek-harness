@@ -89,9 +89,10 @@ const RailGeometry = Mount.makeStream('AttachmentRail.Geometry', {
   // that keeps a fast wheel followable. A purely horizontal pan stays native.
   const onWheel = (event: globalThis.WheelEvent): void => {
     if (event.deltaY === 0) return
-    const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-      ? WHEEL_LINE_PX
-      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rail.clientWidth : 1
+    let scale: number
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) scale = WHEEL_LINE_PX
+    else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) scale = rail.clientWidth
+    else scale = 1
     event.preventDefault()
     rail.scrollBy({
       left: event.deltaX !== 0

@@ -46,10 +46,14 @@ function singleFit(
   const ratio = Math.min(4, Math.max(0.25, natural))
   const box = ratio >= 1 ? { width: 240, height: 240 / ratio } : { width: 240 * ratio, height: 240 }
   const scale = Math.min(1, dimensions.width / box.width, dimensions.height / box.height)
+  let objectPosition: string
+  if (natural < 0.25) objectPosition = 'center top'
+  else if (natural > 4) objectPosition = 'left center'
+  else objectPosition = 'center'
   return {
     width: Math.max(1, Math.round(box.width * scale)),
     height: Math.max(1, Math.round(box.height * scale)),
-    objectPosition: natural < 0.25 ? 'center top' : natural > 4 ? 'left center' : 'center',
+    objectPosition,
   }
 }
 
@@ -186,29 +190,34 @@ export const MessageImage = Html.component({
     const preview = 'preview' in props.image ? props.image.preview : undefined
     const attachment = 'attachment' in props.image ? props.image.attachment : undefined
     const dimensions = dimensionsOf(props.image)
-    const fit = props.variant !== 'single'
-      ? undefined
-      : dimensions === undefined
-        // A preview whose intake probe has not resolved sizes as a square crop;
-        // the durable replacement restores the exact fit.
+    let fit: { width: number; height: number; objectPosition: string } | undefined
+    if (props.variant === 'single') {
+      // A preview whose intake probe has not resolved sizes as a square crop;
+      // the durable replacement restores the exact fit.
+      fit = dimensions === undefined
         ? { width: 240, height: 240, objectPosition: 'center' }
         : singleFit(dimensions)
+    }
     const src = preview?.url ?? model.loaded
     const label = ('attachment' in props.image ? props.image.label : undefined)
       ?? preview?.name ?? attachment?.name ?? props.labels.image
+    const mediaTypeProp = attachment === undefined ? {} : { mediaType: attachment.mediaType }
     const target = src === null
       ? undefined
       : {
         kind: 'image' as const,
         value: {
           url: src, name: label,
-          ...(attachment === undefined ? {} : { mediaType: attachment.mediaType }),
+          ...mediaTypeProp,
         },
       }
     // The feature factory and the primitive decorator type the same builder but
     // expose different requirement generics; this is the one bridge between them.
     const lightboxPart = props.contextMenuPart as ImageLightboxProps['contextMenuPart']
     const loadingThumbnail = props.variant === 'thumbnail' && src === null
+    const loadingAttr = loadingThumbnail ? 'true' : undefined
+    const loadingContent = loadingThumbnail ? IconLoadingOutlineRegular(h, { props: { className: css.spinner } }) : props.labels.loading
+    const frameStyle = fit === undefined ? {} : { objectPosition: fit.objectPosition }
     if (model.error) {
       return h.button
         .class(css.error)
@@ -233,13 +242,11 @@ export const MessageImage = Html.component({
       .on('click', MessageImageEvents.Open())
       .children(
         src === null
-          ? h.span.class(css.loading).attr('aria-hidden', loadingThumbnail ? 'true' : undefined).children(
-            loadingThumbnail ? IconLoadingOutlineRegular(h, { props: { className: css.spinner } }) : props.labels.loading,
-          )
+          ? h.span.class(css.loading).attr('aria-hidden', loadingAttr).children(loadingContent)
           : DraggableImage(h, {
             fileDrag: props.fileDrag, src, alt: label,
             name: preview?.name ?? attachment?.name ?? 'image',
-          }).style(fit === undefined ? {} : { objectPosition: fit.objectPosition }),
+          }).style(frameStyle),
       )
     const decorate: ContextMenuPart | undefined = props.contextMenuPart?.(target)
     const frame = decorate === undefined ? rawFrame : decorate(rawFrame)
@@ -287,7 +294,10 @@ export function ImageGallery<Msg>(h: Html.H<Msg>, props: {
   contextMenuPart?: ContextMenuPartFactory | undefined
 }) {
   if (props.images.length === 0) return h.span.attr('hidden', '')
-  const variant = props.thumbnail ? 'thumbnail' : props.compact === true || props.images.length > 1 ? 'tile' : 'single'
+  let variant: 'thumbnail' | 'tile' | 'single'
+  if (props.thumbnail) variant = 'thumbnail'
+  else if (props.compact === true || props.images.length > 1) variant = 'tile'
+  else variant = 'single'
   return h.div.class(css.gallery).attr('data-align', props.align).children(
     ...props.images.map((image, index) => MessageImage(h, {
       key: `${'attachment' in image ? image.attachment.attachmentId : image.preview.url}:${String(index)}`,

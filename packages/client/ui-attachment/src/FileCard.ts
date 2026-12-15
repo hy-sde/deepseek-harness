@@ -40,13 +40,15 @@ export function FileCard<Msg>(h: Html.H<Msg>, props: {
 }): View.Content<Msg> {
   const { identity, name, bytes, state, progress, labels, onRemove, onRetry } = props
   const extension = fileExtension(name).toUpperCase().slice(0, 8)
-  const meta = state === 'uploading'
-    ? labels.uploading
-    : state === 'error'
-      ? labels.failed
-      : [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
+  let meta: string
+  if (state === 'uploading') meta = labels.uploading
+  else if (state === 'error') meta = labels.failed
+  else meta = [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
   const retryable = state === 'error'
   const progressBar = h.span.class(css.progressBar)
+  const progressChild = progress === undefined
+    ? progressBar
+    : progressBar.style({ width: `${String(Math.min(1, Math.max(0, progress)) * 100)}%` })
   return h.div
     .class(css.card, retryable && css.failed)
     .attr('title', name)
@@ -77,11 +79,7 @@ export function FileCard<Msg>(h: Html.H<Msg>, props: {
         .on('click', () => { onRemove(); return undefined })
         .children(IconCloseFillRegular(h, { key: `${identity}:remove`, props: { size: 12 } })),
       state === 'uploading'
-        ? h.span.class(css.progressTrack).attr('aria-hidden', 'true').children(
-          progress === undefined
-            ? progressBar
-            : progressBar.style({ width: `${String(Math.min(1, Math.max(0, progress)) * 100)}%` }),
-        )
+        ? h.span.class(css.progressTrack).attr('aria-hidden', 'true').children(progressChild)
         : null,
     )
 }

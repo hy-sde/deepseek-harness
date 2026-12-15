@@ -75,26 +75,28 @@ const ComposerImageItem = Html.component({
     const props = h.props
     const { attachment, upload, name, refusal, labels } = props
     const uploading = upload?.status === 'uploading'
-    const thumbnail = refusal !== undefined
-      ? Tooltip(h, {
-        key: 'thumbnail',
-        props: { label: refusal, side: 'top', delayMs: 300, portal: true, openOnClick: true },
-        view: tip => h.span.style({ display: 'contents' }).children(
-          tip.trigger(h.button
-            .class(css.thumbnail, css.thumbnailFailed, css.thumbnailRefused)
-            .attr('type', 'button')
-            .attr('aria-label', refusal)
-            .children(
-              h.img.attr('src', attachment.previewUrl).attr('alt', ''),
-              h.span.class(css.failureGlyph).attr('aria-hidden', 'true').children(
-                IconWarningOutlineRegular(h, { props: { size: 16 } }),
-              ),
-            )),
-          tip.open ? tip.popup(h.span) : null,
-        ),
-      })
-      : upload?.status === 'error'
-        ? Tooltip(h, {
+    const thumbnail = (() => {
+      if (refusal !== undefined) {
+        return Tooltip(h, {
+          key: 'thumbnail',
+          props: { label: refusal, side: 'top', delayMs: 300, portal: true, openOnClick: true },
+          view: tip => h.span.style({ display: 'contents' }).children(
+            tip.trigger(h.button
+              .class(css.thumbnail, css.thumbnailFailed, css.thumbnailRefused)
+              .attr('type', 'button')
+              .attr('aria-label', refusal)
+              .children(
+                h.img.attr('src', attachment.previewUrl).attr('alt', ''),
+                h.span.class(css.failureGlyph).attr('aria-hidden', 'true').children(
+                  IconWarningOutlineRegular(h, { props: { size: 16 } }),
+                ),
+              )),
+            tip.open ? tip.popup(h.span) : null,
+          ),
+        })
+      }
+      if (upload?.status === 'error') {
+        return Tooltip(h, {
           key: 'thumbnail',
           props: { label: labels.uploadFailed, side: 'top', delayMs: 300, portal: true },
           view: tip => h.span.style({ display: 'contents' }).children(
@@ -112,27 +114,27 @@ const ComposerImageItem = Html.component({
             tip.open ? tip.popup(h.span) : null,
           ),
         })
-        : h.button
-          .key('thumbnail')
-          .class(css.thumbnail)
-          .attr('type', 'button')
-          .attr('title', labels.openOriginal)
-          .attr('aria-busy', uploading ? 'true' : 'false')
-          .on('click', ImageItemEvents.Open())
-          .children(h.img.attr('src', attachment.previewUrl).attr('alt', name))
-    const progress = upload?.status !== 'uploading'
-      ? undefined
-      : upload.total === undefined || upload.total <= 0
-        ? undefined
-        : Math.min(1, upload.loaded / upload.total)
+      }
+      return h.button
+        .key('thumbnail')
+        .class(css.thumbnail)
+        .attr('type', 'button')
+        .attr('title', labels.openOriginal)
+        .attr('aria-busy', uploading ? 'true' : 'false')
+        .on('click', ImageItemEvents.Open())
+        .children(h.img.attr('src', attachment.previewUrl).attr('alt', name))
+    })()
+    let progress: number | undefined
+    if (upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0) {
+      progress = Math.min(1, upload.loaded / upload.total)
+    }
+    const progressBar = progress === undefined
+      ? h.span.class(css.progressBar)
+      : h.span.class(css.progressBar).style({ width: `${String(progress * 100)}%` })
     return h.div.class(css.imageItem).children(
       thumbnail,
       uploading
-        ? h.span.key('progress').class(css.progressTrack).attr('aria-hidden', 'true').children(
-          progress === undefined
-            ? h.span.class(css.progressBar)
-            : h.span.class(css.progressBar).style({ width: `${String(progress * 100)}%` }),
-        )
+        ? h.span.key('progress').class(css.progressTrack).attr('aria-hidden', 'true').children(progressBar)
         : null,
       h.button
         .key('remove')
@@ -253,13 +255,15 @@ export const ComposerAttachments = Html.component({
                   if (attachment === undefined) return rail.span.attr('hidden', '')
                   if (attachment.kind === 'file') {
                     const upload = props.uploads[attachment.id]
+                    let fileState: 'uploading' | 'ready' | 'error'
+                    if (upload === undefined || upload.status === 'uploading') fileState = 'uploading'
+                    else if (upload.status === 'ready') fileState = 'ready'
+                    else fileState = 'error'
                     return FileCard(rail, {
                       identity: attachment.id,
                       name: attachment.file.name || t('file.label'),
                       bytes: attachment.file.size,
-                      state: upload === undefined || upload.status === 'uploading'
-                        ? 'uploading'
-                        : upload.status === 'ready' ? 'ready' : 'error',
+                      state: fileState,
                       ...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
                         ? { progress: upload.loaded / upload.total }
                         : {},

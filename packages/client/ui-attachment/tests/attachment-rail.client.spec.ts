@@ -64,10 +64,10 @@ function stubGeometry(instance: HTMLElement, { scrollWidth, clientWidth }: { scr
     get: () => scrollLeft,
     set: (value: number) => { scrollLeft = value },
   })
-  const scrollBy = vi.fn((options: { left: number }) => {
-    scrollLeft = Math.max(0, Math.min(scrollWidth - clientWidth, scrollLeft + options.left))
+  const scrollBy = vi.fn((options: ScrollToOptions) => {
+    scrollLeft = Math.max(0, Math.min(scrollWidth - clientWidth, scrollLeft + (options.left ?? 0)))
   })
-  instance.scrollBy = scrollBy as unknown as typeof instance.scrollBy
+  Object.defineProperty(instance, 'scrollBy', { value: scrollBy, configurable: true, writable: true })
   return { scrollBy, setScrollLeft: (value: number) => { scrollLeft = value } }
 }
 
