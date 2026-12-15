@@ -128,12 +128,11 @@ describe('web e2e: composer paste routing', () => {
       version: 0, childId: siblingId, childCreatedAt: siblingAt, mode: 'continuable', label: siblingLabel,
     })
     const subagents = (await showSessionPanel(page)).locator('[data-session-panel-section="subagents"]')
-    await subagents.locator('[data-activity-row]').getByRole('button').filter({ hasText: siblingLabel }).click()
+    await subagents.getByRole('treeitem', { name: new RegExp(siblingLabel) }).click()
     const switcher = page.getByRole('button', { name: `Switch subagent: ${siblingLabel}`, exact: true })
     await switcher.waitFor({ timeout: 15_000 })
     await switcher.click()
-    await page.locator('[data-subagent-panel]').getByRole('treeitem', { name: new RegExp(LABEL) })
-      .getByRole('button', { name: `Open ${LABEL} in sidebar`, exact: true }).click()
+    await page.getByRole('button', { name: `Open ${LABEL} in sidebar`, exact: true }).click()
     await page.locator('[data-sidebar-chat] [data-composer-card]').waitFor({ timeout: 15_000 })
   })
 

@@ -3,8 +3,10 @@
   - navigation:
     - button "General"
     - button "Models"
-    - button "Built-in plugins"
+    - button "Subagent"
     - button "Agent presets"
+    - button "Agent loop"
+    - button "Shell"
   - button "Open configuration file"
   - button "Close"
   - text: Permission Choose the default permission mode for new sessions
@@ -35,6 +37,4 @@
   - button "Queue"
   - text: Performance & usage Choose how much performance and usage information to show
   - button "Detailed"
-  - text: Upload Session Log when using the official model API Help improve DeepSeek models and products.
-  - switch "Upload Session Log when using the official model API"
   - text: "Current version: {{version}}"

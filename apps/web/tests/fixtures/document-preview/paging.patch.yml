@@ -1,6 +1,0 @@
-# Page long files at 64 lines and turn off the shipped Office viewer for file-preview scenarios.
-- id: workspace-files
-  config:
-    maxLines: 64
-- id: office-kit
-  disabled: true
