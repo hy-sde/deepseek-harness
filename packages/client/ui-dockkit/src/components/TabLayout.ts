@@ -238,14 +238,17 @@ const TabHost = Html.component({
       .style(floatStyle(rect ?? { x: 0, y: 0, width: 0, height: 0 }, model.preview !== undefined))
       .onMount(HostSync({ visible }))
       .children(
-        h.div.class(css.tabHostHeader).children(floating
-          ? FloatHeader(h, {
-            paneId: pane.id, tab, labels: callbacks.labels, intents,
-            renderTabTitle: callbacks.renderTabTitle, canCloseTab: callbacks.canCloseTab,
-            drag: builder => builder.onMount(MovePanel({ paneId: pane.id, rect: recorded ?? { x: 0, y: 0, width: 0, height: 0 },
-              intents })) as never,
-          })
-          : selected ? TabStrip(h, state, pane, callbacks) : null),
+        (() => {
+          if (floating) {
+            return h.div.class(css.tabHostHeader).children(FloatHeader(h, {
+              paneId: pane.id, tab, labels: callbacks.labels, intents,
+              renderTabTitle: callbacks.renderTabTitle, canCloseTab: callbacks.canCloseTab,
+              drag: builder => builder.onMount(MovePanel({ paneId: pane.id, rect: recorded ?? { x: 0, y: 0, width: 0, height: 0 },
+                intents })) as never,
+            }))
+          }
+          return h.div.class(css.tabHostHeader).children(selected ? TabStrip(h, state, pane, callbacks) : null)
+        })(),
         h.div
           .class(css.tabHostBody, floating ? css.floatBody : css.paneBody)
           .attr('data-dockkit-pane-body', floating ? undefined : '')
@@ -281,7 +284,9 @@ export function TabLayout<Msg>(h: Html.H<Msg>, props: TabLayoutProps) {
     throw new Error('DockLayout requires one pane or two horizontally split panes')
   }
   const panes = root.kind === 'pane' ? [root] : root.children.map(id => getPane(state, id))
-  const sizes = root.kind === 'split' ? preview?.splitId === root.id ? preview.sizes : root.sizes : [1]
+  let sizes
+  if (root.kind === 'split') sizes = preview?.splitId === root.id ? preview.sizes : root.sizes
+  else sizes = [1]
   const columns = sizes.map(size => `minmax(0, ${size}fr)`).join(' 0px ')
   return h.div
     .class(css.tabLayout)
