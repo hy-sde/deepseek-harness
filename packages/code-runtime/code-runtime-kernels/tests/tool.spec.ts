@@ -10,7 +10,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { cleanTempSnapshotDirs, tempSnapshotDir } from './test-util.ts'
 import {
@@ -102,8 +105,13 @@ describe('presentation projectors (pure)', () => {
 describe('run_kernel_code over the real tool runtime', () => {
   beforeEach(async () => {
     ctx = new Context()
+    // SystemPrompt needs sessionProjections (which needs sessionData), ToolRuntime
+    // needs systemPrompt, and executeToolFixture resolves tools through a selected root.
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime, {})
+    await ctx.plugin(NativeToolRegistry)
     kernelsFiber = ctx.plugin(Kernels, { languages: ['python', 'typescript'], snapshotDir: tempSnapshotDir() })
     await kernelsFiber
   })
