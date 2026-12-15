@@ -166,6 +166,7 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
     slowBase = `http://127.0.0.1:${(slowServer.address() as AddressInfo).port}`
 
     tctx = new Context()
+    await tctx.plugin(MemorySessionDataService)
     await tctx.plugin(SessionProjectionRegistry)
     await tctx.plugin(SystemPrompt)
     await tctx.plugin(ToolRuntime)
