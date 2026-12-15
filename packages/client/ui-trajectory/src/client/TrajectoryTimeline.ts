@@ -104,13 +104,14 @@ function timelineTooltipLabel(
   const duration = detail.durationMs === undefined
     ? null
     : t('timeline.total', { duration: formatTimelineOffset(detail.durationMs, t) })
-  const range = detail.startedAt === undefined
-    ? null
-    : detail.durationMs === undefined
+  let range: string | null = null
+  if (detail.startedAt !== undefined) {
+    range = detail.durationMs === undefined
       ? t('timeline.started', { time: formatRecordedTime(detail.startedAt) })
       : `${formatRecordedTime(detail.startedAt)} → ${formatRecordedTime(
         detail.startedAt + detail.durationMs,
       )}`
+  }
   const segments = detail.ttftMs === undefined || detail.decodingMs === undefined
     ? null
     : t('timeline.ttftDecoding', {
@@ -453,7 +454,9 @@ export const TrajectoryTimeline = Html.component({
               const rect = element.getBoundingClientRect()
               const localX = event.x - rect.left
               const edgeWidth = Math.min(MAXIMUM_EDGE_PAN_PX, Math.max(1, rect.width * EDGE_PAN_ZONE_FRACTION))
-              const direction = localX < edgeWidth ? -1 : localX > rect.width - edgeWidth ? 1 : 0
+              let direction = 0
+              if (localX < edgeWidth) direction = -1
+              else if (localX > rect.width - edgeWidth) direction = 1
               if (direction !== 0) {
                 const edgeDistance = direction < 0 ? edgeWidth - localX : localX - (rect.width - edgeWidth)
                 const strength = clampFraction(edgeDistance / edgeWidth)
@@ -488,16 +491,19 @@ export const TrajectoryTimeline = Html.component({
             if (clickedSpan !== undefined) {
               return { _tag: 'ClickRecord', index: clickedSpan.index }
             }
+            const selectedCenter = click ? selected.start : (selected.start + selected.end) / 2
             const committedRange = selected.end - selected.start < minimumSelectionDuration
-              ? centeredRange(click ? selected.start : (selected.start + selected.end) / 2, minimumSelectionDuration, derived.start,
-                derived.end)
+              ? centeredRange(selectedCenter, minimumSelectionDuration, derived.start, derived.end)
               : selected
             let focusIndex: number | null = null
             if (click && derived.spans.length > 0) {
               const nearest = derived.spans.reduce((candidate, span) => {
                 const point = selected.start
-                const distance = (target: typeof span): number => point < target.start ? target.start - point : point > target.end
-                  ? point - target.end : 0
+                const distance = (target: typeof span): number => {
+                  if (point < target.start) return target.start - point
+                  if (point > target.end) return point - target.end
+                  return 0
+                }
                 return distance(span) < distance(candidate) ? span : candidate
               }, derived.spans[0] as (typeof derived.spans)[number])
               focusIndex = nearest.index
@@ -514,14 +520,16 @@ export const TrajectoryTimeline = Html.component({
               ? h.div.class(css.hoverLine).attr('data-timeline-hover-line', '').attr('aria-hidden', 'true')
                 .style({ '--trajectory-hover-left': `${model.hover.fraction * 100}%` })
               : undefined,
-            visibleRange === null
-              ? undefined
-              : [
-                h.div.class(css.selection).attr('data-dragging', model.draft === null ? undefined : 'true').attr('aria-hidden', 'true')
+            (() => {
+              if (visibleRange === null) return undefined
+              const dragging = model.draft === null ? undefined : 'true'
+              return [
+                h.div.class(css.selection).attr('data-dragging', dragging).attr('aria-hidden', 'true')
                   .style({ '--trajectory-selection-left': `${visibleRange.start * 100}%`, '--trajectory-selection-width': `${(visibleRange.end - visibleRange.start) * 100}%` }),
-                h.div.class(css.selectionEdges).attr('data-dragging', model.draft === null ? undefined : 'true').attr('aria-hidden', 'true')
+                h.div.class(css.selectionEdges).attr('data-dragging', dragging).attr('aria-hidden', 'true')
                   .style({ '--trajectory-selection-left': `${visibleRange.start * 100}%`, '--trajectory-selection-width': `${(visibleRange.end - visibleRange.start) * 100}%` }),
-              ],
+              ]
+            })(),
             h.div.class(css.turnBoundaries).attr('data-animate-viewport', model.animateViewport ? '' : undefined).attr('aria-hidden', 'true').style(projectedStyle).children(
               derived.turnBoundaries
                 .filter(boundary => boundary.time > derived.start && boundary.time >= domainStart
@@ -541,6 +549,14 @@ export const TrajectoryTimeline = Html.component({
                     || detail.ttftMs + detail.decodingMs <= 0
                     ? null
                     : detail.ttftMs / (detail.ttftMs + detail.decodingMs)
+                  let searchMatch: 'true' | 'false' | undefined
+                  if (searchMatchIndexes !== null) {
+                    searchMatch = searchMatchIndexes.has(span.index) ? 'true' : 'false'
+                  }
+                  let selectedAttr: 'true' | 'false' | undefined
+                  if (activeRange !== null) {
+                    selectedAttr = span.start <= activeRange.end && span.end >= activeRange.start ? 'true' : 'false'
+                  }
                   return Tooltip(h, {
                     key: String(span.index),
                     props: { label: timelineTooltipLabel(span.kind, detail, t), side: 'bottom', delayMs: TIMELINE_TOOLTIP_DELAY_MS },
@@ -555,10 +571,8 @@ export const TrajectoryTimeline = Html.component({
                         .attr('data-equal-duration', props.mode === 'time' ? '' : undefined)
                         .attr('data-current', span.index === selectedIndex ? '' : undefined)
                         .attr('data-hovered', model.hover?.recordIndex === span.index ? '' : undefined)
-                        .attr('data-search-match', searchMatchIndexes === null ? undefined : searchMatchIndexes.has(span.index) ? 'true' : 'false')
-                        .attr('data-selected', activeRange === null
-                          ? undefined
-                          : span.start <= activeRange.end && span.end >= activeRange.start ? 'true' : 'false')
+                        .attr('data-search-match', searchMatch)
+                        .attr('data-selected', selectedAttr)
                         .style({
                           '--trajectory-span-left': `${left * 100}%`,
                           '--trajectory-span-width': `${widthPercent}%`,

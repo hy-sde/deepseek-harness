@@ -355,8 +355,9 @@ export const TrajectoryTable = Html.component({
     const virtualScrollMargin =  p.hasOlderRecords ? HISTORY_LOAD_ROW_HEIGHT_PX : 0
     const ledgerScrollTop = Math.max(0, model.scrollTop - virtualScrollMargin)
     const ledger = trajectoryLedger(projectedVirtualRows)
+    const fallbackViewportHeight = typeof globalThis.window === 'undefined' ? 600 : globalThis.window.innerHeight
     const viewportWindow = virtualizationEnabled
-      ? trajectoryLedgerWindow(ledger, ledgerScrollTop, p.viewportHeight ?? (typeof globalThis.window === 'undefined' ? 600 : globalThis.window.innerHeight), projectedVirtualRows.length)
+      ? trajectoryLedgerWindow(ledger, ledgerScrollTop, p.viewportHeight ?? fallbackViewportHeight, projectedVirtualRows.length)
       : ({ startIndex: 0, endIndex: -1 } satisfies LedgerWindow)
     const renderedRows: readonly WindowRow[] = virtualizationEnabled
       ? windowRange(projectedVirtualRows, viewportWindow)
@@ -432,8 +433,9 @@ export const TrajectoryTable = Html.component({
                 h.col.class(css.contentColumn),
               ),
               h.tbody.children(
-                ...(p.hasOlderRecords
-                  ? [
+                ...(() => {
+                  if (!p.hasOlderRecords) return []
+                  return [
                     h.tr
                       .class(css.historyLoadRow)
                       .attr('data-history-load', '')
@@ -461,7 +463,7 @@ export const TrajectoryTable = Html.component({
                         ),
                       ),
                   ]
-                  : []),
+                })(),
                 ...(virtualizationEnabled && virtualTop > 0
                   ? [
                     h.tr
@@ -620,11 +622,12 @@ function detailTabs(record: TableRecord): readonly DetailTabItem[] {
     ]
   }
   const program = codeProgram(record.cell)
+  const inputLabelKey = program === undefined ? 'tab.payload' : 'code.source'
   return [
     { id: 'overview', labelKey: 'tab.summary' },
     ...(record.cell.inputDetail === undefined
       ? []
-      : [{ id: 'input', labelKey: program === undefined ? 'tab.payload' : 'code.source' } as const]),
+      : [{ id: 'input', labelKey: inputLabelKey } as const]),
     ...(record.cell.outputDetail !== undefined || program !== undefined
       ? [{ id: 'output', labelKey: 'tab.result' } as const]
       : []),
@@ -714,13 +717,21 @@ function detailsPanel(h: TableViewHelper, args: {
         .children(copied ? t('copied') : label),
     ),
   })
-  const codePanel = (withJsonToggle: boolean) => h.div.class(css.programContent).children(
-    withJsonToggle
+  const codePanel = (withJsonToggle: boolean) => {
+    const wrapPressed = args.wrap ? 'true' : 'false'
+    const jsonPressed = args.showJson ? 'true' : 'false'
+    const copySource = program === undefined
+      ? undefined
+      : h.span.key('copy-source').style({ display: 'contents' }).children(copyButton(program.source, t('code.copySource')))
+    const copyJson = program === undefined || !args.showJson
+      ? undefined
+      : h.span.key('copy-json').style({ display: 'contents' }).children(copyButton(program.rawInput, t('copy.json')))
+    const toolbar = withJsonToggle
       ? h.div.class(css.programToolbar).children(
         h.button
           .class(css.wrapToggle)
           .attr('type', 'button')
-          .attr('aria-pressed', args.wrap ? 'true' : 'false')
+          .attr('aria-pressed', wrapPressed)
           .attr('aria-label', t('record.wrapLines'))
           .on('click', (): TrajectoryTableMessage => {
             args.stringWrapping?.setDefault(!args.wrap)
@@ -731,28 +742,33 @@ function detailsPanel(h: TableViewHelper, args: {
           .class(css.programToggle)
           .attr('type', 'button')
           .attr('aria-label', t('code.originalJson'))
-          .attr('aria-pressed', args.showJson ? 'true' : 'false')
+          .attr('aria-pressed', jsonPressed)
           .on('click', (): TrajectoryTableMessage => ({ _tag: 'ShowJson', shown: !args.showJson }))
           .children(t('code.originalJson')),
-        program === undefined ? undefined : h.span.key('copy-source').style({ display: 'contents' }).children(copyButton(program.source, t('code.copySource'))),
-        program === undefined || !args.showJson ? undefined : h.span.key('copy-json').style({ display: 'contents' }).children(copyButton(program.rawInput, t('copy.json'))),
+        copySource,
+        copyJson,
       )
-      : undefined,
-    withJsonToggle && args.showJson && program !== undefined
-      ? JsonTree(h, {
-        props: {
-          data: program.arguments,
-          label: t('record.parametersJson'),
-          labels: jsonLabels,
-          stringWrapping: args.stringWrapping,
-          copyable: true,
-          expandTopLevel: true,
-        },
-      })
-      : program !== undefined
-        ? h.div.attr('data-line-numbers', '').children(h.pre.class(css.programSource).children(program.source.trimEnd()))
-        : h.pre.class(css.detailPre).children(cell.inputDetail ?? ''),
-  )
+      : undefined
+    const content = (() => {
+      if (withJsonToggle && args.showJson && program !== undefined) {
+        return JsonTree(h, {
+          props: {
+            data: program.arguments,
+            label: t('record.parametersJson'),
+            labels: jsonLabels,
+            stringWrapping: args.stringWrapping,
+            copyable: true,
+            expandTopLevel: true,
+          },
+        })
+      }
+      if (program !== undefined) {
+        return h.div.attr('data-line-numbers', '').children(h.pre.class(css.programSource).children(program.source.trimEnd()))
+      }
+      return h.pre.class(css.detailPre).children(cell.inputDetail ?? '')
+    })()
+    return h.div.class(css.programContent).children(toolbar, content)
+  }
   const metrics = assistantTimingFacts(cell.assistantMetrics)
   const durationMs = cell.timeSeconds === null ? null : cell.timeSeconds * 1_000
   const timing = h.dl.class(css.overview).children(
@@ -770,64 +786,75 @@ function detailsPanel(h: TableViewHelper, args: {
         h.dd.children(t('unit.tokensPerSecond', { value: metrics.throughput.toFixed(1) })),
       ),
   )
-  const tokenRows = cell.kind === 'message'
-    ? h.div.children(
+  const tokenRows = (() => {
+    if (cell.kind !== 'message') return undefined
+    return h.div.children(
       cell.input !== undefined ? h.div.children(h.dt.children(t('column.input')), h.dd.children(t('unit.tokens', { value: cell.input }))) : undefined,
       cell.output !== undefined ? h.div.children(h.dt.children(t('column.output')), h.dd.children(t('unit.tokens', { value: cell.output }))) : undefined,
       cell.think !== undefined ? h.div.children(h.dt.children(t('usage.reasoning')), h.dd.children(t('unit.tokens', { value: cell.think }))) : undefined,
       cell.output !== undefined ? h.div.children(h.dt.children(t('usage.content')), h.dd.children(t('unit.tokens', { value: cell.output }))) : undefined,
     )
-    : undefined
+  })()
   const cardDescription = program?.description
   const summaryOutput = cell.isError === true ? undefined : recordedJson(cell.outputDetail)
   const summaryInput = recordedJson(cell.inputDetail)
+  const summaryStatus = (() => {
+    if (cell.isError === true) return t('status.failed')
+    if (cell.timeSeconds === null && cell.kind === 'tool') return t('code.running')
+    return t('status.completed')
+  })()
+  const summaryWrapPressed = args.wrap ? 'true' : 'false'
+  const sourcePanel = (() => {
+    if (program !== undefined) {
+      return h.div.attr('data-line-numbers', '').children(
+        h.pre.class(css.programSource).children(program.source.trimEnd()),
+        h.div.class(css.programToolbar).children(
+          h.button
+            .class(css.wrapToggle)
+            .attr('type', 'button')
+            .attr('aria-pressed', summaryWrapPressed)
+            .attr('aria-label', t('record.wrapLines'))
+            .on('click', (): TrajectoryTableMessage => {
+              args.stringWrapping?.setDefault(!args.wrap)
+              return { _tag: 'Wrap', wrap: !args.wrap }
+            })
+            .children(t('record.wrapLines')),
+          copyButton(program.source, t('code.copySource')),
+        ),
+      )
+    }
+    if (summaryInput === undefined) return undefined
+    return h.div.class(css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
+      JsonTree(h, {
+        props: {
+          data: summaryInput, label: t('record.payloadJson'), labels: jsonLabels,
+          stringWrapping: args.stringWrapping, copyable: true, expandTopLevel: true,
+        },
+      }),
+    )
+  })()
+  const outputContent = summaryOutput === undefined
+    ? h.pre.class(css.detailPre).children(cell.outputDetail)
+    : JsonTree(h, {
+      props: {
+        data: summaryOutput, label: t('record.resultJson'), labels: jsonLabels,
+        stringWrapping: args.stringWrapping, copyable: true,
+      },
+    })
   const summary = h.div.class(css.detailBody, css.detailBodySummary).attr('role', 'tabpanel').attr('id', 'trajectory-detail-panel').children(
     h.dl.class(css.overview, css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
       h.div.children(h.dt.children(t('details.status')), h.dd.class(cell.isError ? css.error : '').children(
-        cell.isError === true ? t('status.failed') : cell.timeSeconds === null && cell.kind === 'tool' ? t('code.running') : t('status.completed'),
+        summaryStatus,
       )),
       request?.startedAt === undefined
         ? undefined
         : h.div.children(h.dt.children(t('details.provider')), h.dd.children(request.provider ?? '—')),
-      program !== undefined
-        ? h.div.attr('data-line-numbers', '').children(
-          h.pre.class(css.programSource).children(program.source.trimEnd()),
-          h.div.class(css.programToolbar).children(
-            h.button
-              .class(css.wrapToggle)
-              .attr('type', 'button')
-              .attr('aria-pressed', args.wrap ? 'true' : 'false')
-              .attr('aria-label', t('record.wrapLines'))
-              .on('click', (): TrajectoryTableMessage => {
-                args.stringWrapping?.setDefault(!args.wrap)
-                return { _tag: 'Wrap', wrap: !args.wrap }
-              })
-              .children(t('record.wrapLines')),
-            copyButton(program.source, t('code.copySource')),
-          ),
-        )
-        : summaryInput === undefined
-          ? undefined
-          : h.div.class(css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
-            JsonTree(h, {
-              props: {
-                data: summaryInput, label: t('record.payloadJson'), labels: jsonLabels,
-                stringWrapping: args.stringWrapping, copyable: true, expandTopLevel: true,
-              },
-            }),
-          ),
+      sourcePanel,
       cell.timeSeconds === null ? undefined : h.div.children(h.dt.children(t('timing.duration')), h.dd.children(formatDurationMillis(durationMs, t))),
       tokenRows,
       cell.outputDetail !== undefined
         ? h.div.class(css.summaryScrollRegion).attr('data-summary-scroll-region', '').children(
-          summaryOutput === undefined
-            ? h.pre.class(css.detailPre).children(cell.outputDetail)
-            : JsonTree(h, {
-              props: {
-                data: summaryOutput, label: t('record.resultJson'), labels: jsonLabels,
-                stringWrapping: args.stringWrapping, copyable: true,
-              },
-            }),
+          outputContent,
           copyButton(cell.outputDetail, t('code.copyOutput')),
         )
         : undefined,
@@ -968,27 +995,25 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
     : args.sessionRequestNumbers?.find(candidate => candidate.number === request)
   const requestStatus = requestInfo?.status ?? (cell.isError === true ? 'error' : undefined)
   const requestRunIndex = args.requestBoundaryRuns.get(cell.index) ?? 0
+  const requestLabelKey = requestInfo?.purpose === 'compaction' ? 'request.labelCompaction' : 'request.label'
   const requestLabel = request === undefined
     ? undefined
-    : args.t(
-      requestInfo?.purpose === 'compaction' ? 'request.labelCompaction' : 'request.label',
-      { request },
-    )
+    : args.t(requestLabelKey, { request })
   const displayText = recordDisplayText(cell, args.t)
   const resultText = recordResultText(cell)
   const toolCallOnly = isToolCallOnly(cell, args.t)
   const toolCallText = toolCallTextParts(cell, displayText)
-  const listDisplayText = toolCallOnly
-    ? args.t('record.toolCallOnly')
-    : toolCallText === undefined
-      ? displayText
-      : [toolCallText.name, toolCallText.args].filter(Boolean).join(' ')
+  let listDisplayText: string
+  if (toolCallOnly) listDisplayText = args.t('record.toolCallOnly')
+  else if (toolCallText === undefined) listDisplayText = displayText
+  else listDisplayText = [toolCallText.name, toolCallText.args].filter(Boolean).join(' ')
   const state = stateOf(record)
   const rowKey = trajectoryVirtualRecordKey(record)
   const selectedCell = args.selected === cell.index && !isCollapsedSummary && !isRequestOnly
-  const timelineFocus = isCollapsedSummary || args.timelineFocusIndexes === null
-    ? undefined
-    : args.timelineFocusIndexes.has(cell.index) ? 'inside' : 'outside'
+  let timelineFocus: 'inside' | 'outside' | undefined
+  if (!isCollapsedSummary && args.timelineFocusIndexes !== null) {
+    timelineFocus = args.timelineFocusIndexes.has(cell.index) ? 'inside' : 'outside'
+  }
   const selectAction = { _tag: 'Select', index: cell.index } as const
   // React keeps context rows carrying exactly one tool-addition/tool-removal
   // block non-interactive: they display a notice, not a selectable record.
@@ -997,9 +1022,23 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
     && cell.sourceBlocks.length === 1
     && (cell.sourceBlocks[0]?.type === 'tool-addition' || cell.sourceBlocks[0]?.type === 'tool-removal')
   const interactive = !isRequestOnly && !singleToolNotice
-  const clickAction = interactive
-    ? isCollapsedSummary ? expandAction(summaryKind, record) : selectAction
-    : undefined
+  const interactiveAction = isCollapsedSummary ? expandAction(summaryKind, record) : selectAction
+  const clickAction = interactive ? interactiveAction : undefined
+  const rowAriaLabel = (() => {
+    if (isCollapsedSummary) {
+      return args.t('request.collapsedSummary', {
+        kind: args.t(COLLAPSED_SUMMARY_LABEL_KEY[summaryKind]),
+        summary: record.collapsedSummary,
+      })
+    }
+    if (isRequestOnly) return args.t('request.rowAriaCompaction', { request: request ?? '' })
+    const prefix = request === undefined ? '' : args.t('request.rowPrefix', { request })
+    return args.t('request.rowAria', {
+      request: prefix,
+      kind: args.t(KIND_LABEL_KEY[cell.kind]),
+      content: listDisplayText || args.t('request.noContent'),
+    })
+  })()
   const keyMessage = (payload: { key: string }) => {
     if (!interactive || (payload.key !== 'Enter' && payload.key !== ' ')) return undefined
     return isCollapsedSummary ? expandAction(summaryKind, record) : selectAction
@@ -1010,18 +1049,7 @@ function recordRow(h: TableViewHelper, args: RowArgs): View.Input<TrajectoryTabl
     .class('')
     .attr('tabindex', interactive ? '0' : '-1')
     .attr('aria-rowindex', `${args.position + 1 + args.historyRowOffset}`)
-    .attr('aria-label', isCollapsedSummary
-      ? args.t('request.collapsedSummary', {
-        kind: args.t(COLLAPSED_SUMMARY_LABEL_KEY[summaryKind]),
-        summary: record.collapsedSummary,
-      })
-      : isRequestOnly
-        ? args.t('request.rowAriaCompaction', { request: request ?? '' })
-        : args.t('request.rowAria', {
-          request: request === undefined ? '' : args.t('request.rowPrefix', { request }),
-          kind: args.t(KIND_LABEL_KEY[cell.kind]),
-          content: listDisplayText || args.t('request.noContent'),
-        }))
+    .attr('aria-label', rowAriaLabel)
     .attr('aria-selected', `${selectedCell}`)
     .attr('data-kind', cell.kind)
     .attr('data-trajectory-row-key', rowKey)
@@ -1066,6 +1094,14 @@ function eventCell(
     ? args.activeSection === args.record.section
     : args.activeTurn === args.record.turn
   const isInitialSystem = cell.kind === 'system' && cell.index === args.allRecords[0]?.cell.index
+  const turnLabel = (() => {
+    if (args.record.turn === null) return sectionLabel(args.record.turn, args.t)
+    return [
+      h.span.class(css.turnLabelFull).children(sectionLabel(args.record.turn, args.t)),
+      h.span.class(css.turnLabelCompact).children(`#${args.record.turn}`),
+    ]
+  })()
+  const turnLabelClass = sectionActive ? css.turnLabelActive : css.turnLabel
   return h.td.class(css.event).children(
     derived.request === undefined
       ? undefined
@@ -1087,16 +1123,9 @@ function eventCell(
       : undefined,
     !derived.isCollapsedSummary && !derived.isRequestOnly && args.record.turnStart
       ? h.span
-        .class(sectionActive ? css.turnLabelActive : css.turnLabel)
+        .class(turnLabelClass)
         .attr('aria-label', sectionLabel(args.record.turn, args.t))
-        .children(
-          args.record.turn === null
-            ? sectionLabel(args.record.turn, args.t)
-            : [
-              h.span.class(css.turnLabelFull).children(sectionLabel(args.record.turn, args.t)),
-              h.span.class(css.turnLabelCompact).children(`#${args.record.turn}`),
-            ],
-        )
+        .children(turnLabel)
       : undefined,
     h.div.class(css.eventInner).children(
       !derived.isCollapsedSummary && !derived.isRequestOnly
@@ -1143,6 +1172,8 @@ function contentCell(
   const title = derived.resultText === undefined
     ? derived.listDisplayText
     : `${derived.listDisplayText} → ${derived.resultText}`
+  const inlineResultClass = cell.isError === true ? `${css.inlineResult} ${css.error}` : css.inlineResult
+  const noOutputTextClass = cell.result === args.t('record.noOutput') ? css.noOutputText : css.inlineResultText
   return h.td.class(css.content).children(
     h.span
       .class(derived.resultText === undefined ? css.contentText : css.resultPreview)
@@ -1152,11 +1183,11 @@ function contentCell(
         derived.resultText === undefined
           ? undefined
           : h.span
-            .class(cell.isError === true ? `${css.inlineResult} ${css.error}` : css.inlineResult)
+            .class(inlineResultClass)
             .children(
               h.span.class(css.arrow).children('→'),
               h.span
-                .class(cell.result === args.t('record.noOutput') ? css.noOutputText : css.inlineResultText)
+                .class(noOutputTextClass)
                 .children(derived.resultText),
             ),
       ),
@@ -1175,13 +1206,15 @@ function recordListText(
 ): unknown {
   if (derived.toolCallOnly) return t('record.toolCallOnly')
   if (derived.toolCallText === undefined) return derived.displayText || '—'
+  const programBadge = derived.toolCallText.program ? programIcon(h) : undefined
+  const argsClass = derived.toolCallText.program ? css.programSummary : css.toolCallPayload
   return h.span.class(css.toolCallNameTypeface).children(
-    derived.toolCallText.program ? programIcon(h) : undefined,
+    programBadge,
     derived.toolCallText.name || '—',
     derived.toolCallText.args === undefined
       ? undefined
       : h.span
-        .class(derived.toolCallText.program ? css.programSummary : css.toolCallPayload)
+        .class(argsClass)
         .children(derived.toolCallText.args),
   )
 }

@@ -411,4 +411,4 @@ describe('TrajectoryTable windowed rendering', () => {
 
 // TrajectoryTableMessage is imported for the type surface; the twin's program messages are
 // driven through DOM events in these specs.
-void (undefined as unknown as TrajectoryTableMessage | undefined)
+void (undefined as TrajectoryTableMessage | undefined)
