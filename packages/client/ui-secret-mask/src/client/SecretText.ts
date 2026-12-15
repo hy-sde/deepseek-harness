@@ -43,16 +43,19 @@ export const SecretText = Html.component({
         : h.span.key(`text-${offset}`).children(part))
       offset += part.length
     }
+    const pressedAttr = revealed ? 'true' : 'false'
+    const toggleLabel = t(revealed ? 'secret.hide' : 'secret.reveal')
+    const eyePath = revealed ? EYE_OFF_PATH : EYE_PATH
     return h.span.class(css.secret).attr('data-secret', '').children(
       h.span.class(css.value).children(revealed ? raw : runs),
       interactive
         ? h.button.class(css.toggle).attr('type', 'button')
-          .attr('aria-pressed', revealed ? 'true' : 'false')
-          .attr('aria-label', t(revealed ? 'secret.hide' : 'secret.reveal'))
+          .attr('aria-pressed', pressedAttr)
+          .attr('aria-label', toggleLabel)
           .on('click', { _tag: 'Toggle' })
           .children(h.svg.class(css.icon).attr('viewBox', '0 0 16 16').attr('fill', 'none')
             .attr('stroke', 'currentColor').attr('stroke-width', '1.3').attr('stroke-linecap', 'round')
-            .attr('aria-hidden', 'true').children(h.path.attr('d', revealed ? EYE_OFF_PATH : EYE_PATH)))
+            .attr('aria-hidden', 'true').children(h.path.attr('d', eyePath)))
         : null,
     )
   },
