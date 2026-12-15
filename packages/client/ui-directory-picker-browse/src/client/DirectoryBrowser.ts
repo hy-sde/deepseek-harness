@@ -741,6 +741,8 @@ export const DirectoryBrowser = Html.component({
       ),
     )
 
+    const parentFilterPrefix = model.child === null ? typedPrefix : null
+    const createErrorView = model.createError === null ? null : h.div.class(css.error).attr('role', 'alert').children(model.createError)
     const content = h.div.class(css.content).children(
       h.div.class(css.millerRow)
         .onMount(ScrollChildPane({ path: model.child?.path ?? null }))
@@ -750,7 +752,7 @@ export const DirectoryBrowser = Html.component({
             selectedPath: model.selected?.path ?? null,
             busy: parentInert,
             showHidden: model.showHidden,
-            filterPrefix: model.child === null ? typedPrefix : null,
+            filterPrefix: parentFilterPrefix,
             pathEditing: draftPending,
             onPick: entry => Message.Pick({ entry }),
           }),
@@ -830,9 +832,11 @@ export const DirectoryBrowser = Html.component({
             .attr('data-modal-autofocus', '')
             .prop('disabled', model.creatingFolder)
             .on('input', ({ value }) => Message.FolderDraft({ value }))
-            .on('keydown', ({ key, composing }) =>
-              key === 'Enter' && !composing ? Message.ConfirmCreate() : undefined),
-          model.createError === null ? null : h.div.class(css.error).attr('role', 'alert').children(model.createError),
+            .on('keydown', ({ key, composing }) => {
+              if (key === 'Enter' && !composing) return Message.ConfirmCreate()
+              return undefined
+            }),
+          createErrorView,
           h.div.class(css.createActions).children(
             Button(h, { variant: 'outline' }).prop('disabled', model.creatingFolder)
               .on('click', () => Message.CloseCreate()).children(t('browser.cancel')),
