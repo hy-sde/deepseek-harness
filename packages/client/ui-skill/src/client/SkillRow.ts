@@ -57,11 +57,10 @@ function resultText(block: StartedToolCallViewProps['block']): string | null {
 function skillRowModel(block: StartedToolCallViewProps['block']): SkillRowModel {
   const settled = 'kind' in block
   const argsRaw = (settled ? block.call?.argsRaw : block.argsRaw) ?? ''
-  const state: SkillRowState = !settled
-    ? 'running'
-    : block.error?.code === 'interrupted'
-      ? 'stopped'
-      : block.isError ? 'error' : 'ok'
+  let state: SkillRowState
+  if (!settled) state = 'running'
+  else if (block.error?.code === 'interrupted') state = 'stopped'
+  else state = block.isError ? 'error' : 'ok'
   const output = resultText(block)
   return {
     name: skillName(argsRaw, block.callId),
@@ -107,9 +106,12 @@ export const SkillRow = Html.component({
     const status = stateStatus(derived.state, t)
     const running = derived.state === 'running'
     const summary = derived.state === 'stopped' ? t('row.stopped') : derived.errorSummary ?? derived.name
-    const summaryClass = derived.state === 'error' ? css.errorSummary : derived.state === 'stopped' ? css.stoppedSummary : undefined
+    let summaryClass: string | undefined
+    if (derived.state === 'error') summaryClass = css.errorSummary
+    else if (derived.state === 'stopped') summaryClass = css.stoppedSummary
     const role = expandable ? ('button' as const) : undefined
-    const ariaExpanded: 'true' | 'false' | undefined = expandable ? (open ? 'true' : 'false') : undefined
+    let ariaExpanded: 'true' | 'false' | undefined
+    if (expandable) ariaExpanded = open ? 'true' : 'false'
     return h.div.class(css.card).attr('data-tool', 'skill').attr('data-state', derived.state).children(
       h.div.class(css.row).attr('data-expandable', expandable ? '' : undefined)
         .attr('role', role).attr('tabindex', expandable ? '0' : undefined)
@@ -135,20 +137,23 @@ export const SkillRow = Html.component({
             h.span.class(css.summary, summaryClass ?? false).children(TextShimmer(h, { text: summary })),
           ),
         ),
-      open
-        ? h.div.class(css.bodyWrap).children(
+      (() => {
+        if (!open) return null
+        const errorAttr = derived.state === 'error' ? '' : undefined
+        const inspectButton = h.props.inspect !== undefined
+          ? h.button.attr('type', 'button').class(css.inspectButton)
+            .on('click', () => { h.props.inspect?.() })
+            .children(IconInspectOutlineRegular(h, { props: {} }), t('row.inspect'))
+          : null
+        return h.div.class(css.bodyWrap).children(
           h.section.class(css.instructionsCard).attr('aria-label', t('row.instructions')).children(
             h.div.class(css.instructionsHeader).children(t('row.instructions')),
-            h.pre.class(css.instructions).attr('data-error', derived.state === 'error' ? '' : undefined)
+            h.pre.class(css.instructions).attr('data-error', errorAttr)
               .children(derived.output ?? ''),
           ),
-          h.props.inspect !== undefined
-            ? h.button.attr('type', 'button').class(css.inspectButton)
-              .on('click', () => { h.props.inspect?.() })
-              .children(IconInspectOutlineRegular(h, { props: {} }), t('row.inspect'))
-            : null,
+          inspectButton,
         )
-        : null,
+      })(),
     )
   },
 })

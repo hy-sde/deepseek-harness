@@ -210,7 +210,7 @@ const SpineSystemPromptConfig = z.object({
   includeRuntimeContext: z.boolean().default(true),
   personaPrefix: z.string().default(''),
   personaSuffix: z.string().default(''),
-  toolOrder: z.array(z.string()).default(undefined as unknown as string[]),
+  toolOrder: (z.array(z.string()) as z<string[] | undefined>).default(undefined),
 }) as z<SpineSystemPromptShape>
 /* jscpd:ignore-end */
 

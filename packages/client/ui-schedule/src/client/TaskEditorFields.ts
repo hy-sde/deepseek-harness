@@ -79,8 +79,9 @@ export function taskDraftIssue(draft: TaskEditorDraft, changes?: SchedulePatch):
   // An untouched stored rule remains authoritative for a content-only edit.
   if (changes !== undefined && changes.timing === undefined) return undefined
   const timing = timingFromDraft(draft, true)
-  const parsed = timing.kind === 'cron' ? Cron.parse(timing.cron.expression, timing.cron.time_zone)
-    : timing.kind === 'rrule' ? RRule.parse(timing.rrule, { rejectIneffectiveSetPositions: true }) : undefined
+  let parsed: ReturnType<typeof Cron.parse> | ReturnType<typeof RRule.parse> | undefined
+  if (timing.kind === 'cron') parsed = Cron.parse(timing.cron.expression, timing.cron.time_zone)
+  else if (timing.kind === 'rrule') parsed = RRule.parse(timing.rrule, { rejectIneffectiveSetPositions: true })
   if (parsed?.kind !== 'rejected') return undefined
   if (parsed.reason === 'time_zone') return 'rule.invalidZone'
   if (parsed.reason === 'density') return 'rule.tooComplex'
@@ -242,10 +243,14 @@ export const TaskEditorFields = Html.component({
         const currentSessionId = $.props.original?.target.kind === 'session' ? $.props.original.target.sessionId : ''
         const value = message.value
         return $.evolve({ openRow: null }).run(Call.make({ run: () => {
+          let cwd: string
+          if (value === 'session') cwd = ''
+          else if (draft.target === 'session') cwd = $.props.projects.defaultCwd
+          else cwd = draft.cwd
           $.props.onChange({
             ...draft, target: value,
             sessionId: value === 'session' ? currentSessionId : draft.sessionId,
-            cwd: value === 'session' ? '' : draft.target === 'session' ? $.props.projects.defaultCwd : draft.cwd,
+            cwd,
           })
         } }))
       }
@@ -300,8 +305,13 @@ export const TaskEditorFields = Html.component({
     const change = (patch: Partial<TaskEditorDraft>): void => { onChange({ ...draft, ...patch }) }
     const clock = draft.frequency === 'daily' ? `${draft.dailyTime}:00` : draft.start.slice(11)
     const frequencyZone: FrequencyZone = { system: Intl.DateTimeFormat().resolvedOptions().timeZone, label: zone => zoneLabel(zone, t) }
-    const targetLabel = (target: TaskEditorDraft['target']): string =>
-      t(target === 'session' ? 'host.currentConversation' : target === 'new_once' ? 'host.targetNewOnce' : 'host.targetNew')
+    const targetLabel = (target: TaskEditorDraft['target']): string => {
+      let key: 'host.currentConversation' | 'host.targetNewOnce' | 'host.targetNew'
+      if (target === 'session') key = 'host.currentConversation'
+      else if (target === 'new_once') key = 'host.targetNewOnce'
+      else key = 'host.targetNew'
+      return t(key)
+    }
     const currentSessionId = original?.target.kind === 'session' ? original.target.sessionId : ''
     const weekdays = draft.frequency === 'weekly' && draft.weekdays.length === 5 && [1, 2, 3, 4, 5].every(day => draft.weekdays.includes(day))
     const frequencyItems: RuleMenuEntry[] = [
@@ -330,6 +340,38 @@ export const TaskEditorFields = Html.component({
     const anchorName = (name: string): string => `--dsh-schedule-${name}-${id.replaceAll(':', '')}`
     const dateAnchorName = anchorName('date')
     const clockAnchorName = anchorName('clock')
+    const workspaceMenuItems: RuleMenuEntry[] = workspaceItems.length === 0
+      ? [{ id: '', label: t('host.ungrouped'), disabled: true }]
+      : workspaceItems
+    const dateExpanded = model.picker === 'date' ? 'true' : 'false'
+    const datePicker = model.picker === 'date'
+      ? DatePicker(h, {
+        key: 'date-picker',
+        props: {
+          anchorName: dateAnchorName,
+          value: draft.start.slice(0, 10),
+          t,
+        },
+        onEmit: { Picked: ({ date }) => ({ _tag: 'PickDate' as const, date }) },
+      })
+      : null
+    const clockExpanded = model.picker === 'time' ? 'true' : 'false'
+    const clockPicker = model.picker === 'time'
+      ? ClockPicker(h, {
+        key: 'clock-picker',
+        props: {
+          anchorName: clockAnchorName,
+          value: clock,
+          seconds: draft.frequency !== 'daily',
+          t,
+        },
+        onEmit: { Picked: ({ time }) => ({ _tag: 'PickTime' as const, time }) },
+      })
+      : null
+    const originalFrequency = original !== undefined && original.kind !== 'rrule' && original.kind !== 'cron' && draft.rrule === ''
+      ? h.p.children(formatScheduleFrequency(original, t, frequencyZone))
+      : null
+
     return h.fieldset
       .class(css.taskEditor ?? false)
       .class(held && (css.editorHeld ?? false))
@@ -381,7 +423,7 @@ export const TaskEditorFields = Html.component({
                 label: t('host.project'), value: draft.cwd, disabled, open: model.openRow === 'project',
                 current: projects.items.find(choice => choice.value === draft.cwd)?.label ?? (draft.cwd || t('host.ungrouped')),
                 listClassName: css.workspaceMenu,
-                items: workspaceItems.length === 0 ? [{ id: '', label: t('host.ungrouped'), disabled: true }] : workspaceItems,
+                items: workspaceMenuItems,
               },
               onEmit: {
                 Toggled: () => ({ _tag: 'OpenRow', row: 'project' }),
@@ -449,24 +491,14 @@ export const TaskEditorFields = Html.component({
                   .class(css.pickerTrigger ?? false)
                   .attr('aria-label', t('timing.date'))
                   .attr('aria-haspopup', 'dialog')
-                  .attr('aria-expanded', model.picker === 'date' ? 'true' : 'false')
+                  .attr('aria-expanded', dateExpanded)
                   .on('click', () => ({ _tag: 'OpenPicker', picker: 'date' }))
                   .onMount(CaptureAnchorMount({ slot: 'date', anchors: model.anchors }))
                   .children(
                     h.span.children(draft.start.slice(0, 10).replaceAll('-', '/')),
                     IconCalendarOutlineRegular(h, { className: css.pickerIcon }),
                   ),
-                model.picker === 'date'
-                  ? DatePicker(h, {
-                    key: 'date-picker',
-                    props: {
-                      anchorName: dateAnchorName,
-                      value: draft.start.slice(0, 10),
-                      t,
-                    },
-                    onEmit: { Picked: ({ date }) => ({ _tag: 'PickDate', date }) },
-                  })
-                  : null,
+                datePicker,
               )
               : null,
             draft.frequency !== 'advanced' && draft.frequency !== 'minutely' && draft.frequency !== 'hourly'
@@ -482,25 +514,14 @@ export const TaskEditorFields = Html.component({
                   .class(css.pickerTrigger ?? false)
                   .attr('aria-label', t('timing.time'))
                   .attr('aria-haspopup', 'dialog')
-                  .attr('aria-expanded', model.picker === 'time' ? 'true' : 'false')
+                  .attr('aria-expanded', clockExpanded)
                   .on('click', () => ({ _tag: 'OpenPicker', picker: 'time' }))
                   .onMount(CaptureAnchorMount({ slot: 'clock', anchors: model.anchors }))
                   .children(
                     h.span.children(clock),
                     IconClockOutlineRegular(h, { props: { className: css.pickerIcon } }),
                   ),
-                model.picker === 'time'
-                  ? ClockPicker(h, {
-                    key: 'clock-picker',
-                    props: {
-                      anchorName: clockAnchorName,
-                      value: clock,
-                      seconds: draft.frequency !== 'daily',
-                      t,
-                    },
-                    onEmit: { Picked: ({ time }) => ({ _tag: 'PickTime', time }) },
-                  })
-                  : null,
+                clockPicker,
               )
               : null,
             (draft.frequency !== 'advanced' || draft.rrule.trim() !== '' && !draft.rrule.trimStart().startsWith('DTSTART'))
@@ -513,9 +534,7 @@ export const TaskEditorFields = Html.component({
         ),
         draft.frequency === 'advanced'
           ? h.div.class(css.editorField ?? false).children(
-            original !== undefined && original.kind !== 'rrule' && original.kind !== 'cron' && draft.rrule === ''
-              ? h.p.children(formatScheduleFrequency(original, t, frequencyZone))
-              : null,
+            originalFrequency,
             h.label.class(css.editorField ?? false).children(
               t('host.customRule'),
               h.textarea

@@ -393,17 +393,21 @@ export const TextPreview = Html.component({
       props.loadPage(tab.id, file, next, tab.signal, observedVersion)
     }
     const title = selected.title()
-    const banner = meta?.failure !== undefined && hasContent
-      ? h.p.class(css.changed).attr('data-textpreview-meta-failed', meta.failure.code).children(
-        h.span.children(failureLine(t, meta.failure)),
-        h.button.attr('type', 'button').class(css.action).attr('data-textpreview-reload-now', '').on('click', () => { reload() }).children(t('reloadNow')),
-      )
-      : changed
-        ? h.p.class(css.changed).attr('data-textpreview-changed', '').children(
+    const banner = (() => {
+      if (meta?.failure !== undefined && hasContent) {
+        return h.p.class(css.changed).attr('data-textpreview-meta-failed', meta.failure.code).children(
+          h.span.children(failureLine(t, meta.failure)),
+          h.button.attr('type', 'button').class(css.action).attr('data-textpreview-reload-now', '').on('click', () => { reload() }).children(t('reloadNow')),
+        )
+      }
+      if (changed) {
+        return h.p.class(css.changed).attr('data-textpreview-changed', '').children(
           h.span.children(t('changed')),
           h.button.attr('type', 'button').class(css.action).attr('data-textpreview-reload-now', '').on('click', () => { reload() }).children(t('reloadNow')),
         )
-        : undefined
+      }
+      return undefined
+    })()
     const viewerMenu = candidates.length > 1
       ? Menu(h, {
         props: {
@@ -429,25 +433,29 @@ export const TextPreview = Html.component({
         ] as never),
       })
       : undefined
-    const wrapToggle = selected.wrap === true
-      ? Tooltip(h, {
+    const wrapToggle = (() => {
+      if (selected.wrap !== true) return undefined
+      const wrapLabelKey = state.wrap ? 'wrap.disable' : 'wrap.enable'
+      const wrapPressed = state.wrap ? ('true' as const) : ('false' as const)
+      const wrapIcon = state.wrap ? IconNowrapFillRegular(h, { props: {} }) : IconWrapFillRegular(h, { props: {} })
+      return Tooltip(h, {
         key: 'wrap',
-        props: { label: t(state.wrap ? 'wrap.disable' : 'wrap.enable'), side: 'bottom', delayMs: 500 },
+        props: { label: t(wrapLabelKey), side: 'bottom', delayMs: 500 },
         view: tip => h.span.style({ display: 'contents' }).children(
           tip.trigger(
-            h.button.attr('type', 'button').class(css.tool).attr('aria-pressed', state.wrap ? ('true' as const) : ('false' as const))
+            h.button.attr('type', 'button').class(css.tool).attr('aria-pressed', wrapPressed)
               .attr('aria-label', t('wrap.aria')).attr('data-textpreview-tool', 'wrap')
               .on('click', () => {
                 props.actions.toggledWrap(tab.id)
                 const body = model.scroll.reported ?? model.scroll.body
                 if (body !== undefined) clearLineMark(body)
               })
-              .children(state.wrap ? IconNowrapFillRegular(h, { props: {} }) : IconWrapFillRegular(h, { props: {} })),
+              .children(wrapIcon),
           ),
           tip.open ? tip.popup(h.span) : undefined,
         ),
       })
-      : undefined
+    })()
     const autoLabel = t(state.autoRefresh ? 'autoRefresh.disable' : 'autoRefresh.enable')
     const autoRefresh = h.span.attr('hidden', '').children(
       Tooltip(h, {
@@ -515,31 +523,37 @@ export const TextPreview = Html.component({
               fallback: h.p.class(css.statusLine).children(t('rendererUnavailable', { name: title })) as never,
             })
             : undefined,
-          current?.failure !== undefined
-            ? hasContent
-              ? h.p.class(css.statusLine).attr('data-textpreview-failed', current.failure.code).children(
+          (() => {
+            if (current?.failure === undefined) return undefined
+            if (hasContent) {
+              return h.p.class(css.statusLine).attr('data-textpreview-failed', current.failure.code).children(
                 h.span.children(failureLine(t, current.failure)),
                 h.button.attr('type', 'button').class(css.action).attr('data-textpreview-retry', '').on('click', () => { loadNext() }).children(t('retry')),
               )
-              : h.div.class(css.empty).attr('data-textpreview-failed', current.failure.code).children(
-                FileTypeIcon(h, { props: { kind: classifyFileType(name), size: 36, className: css.emptyIcon } }),
-                h.p.class(css.emptyLine).children(failureLine(t, current.failure)),
-                emptyFailureRecourse(current.failure) === 'open' && fileOwner !== undefined
-                  ? props.renderSlot(h, 'sidebar.right.tab.document.unpreviewable', fileOwner)
-                  : undefined,
-                emptyFailureRecourse(current.failure) === 'retry'
-                  ? h.button.attr('type', 'button').class(css.retry).attr('data-textpreview-retry', '').on('click', () => { reload() }).children(
-                    IconRefreshOutlineRegular(h, { props: { size: 14 } }),
-                    t('retry'),
-                  )
-                  : undefined,
+            }
+            const openRecourse = emptyFailureRecourse(current.failure) === 'open' && fileOwner !== undefined
+              ? props.renderSlot(h, 'sidebar.right.tab.document.unpreviewable', fileOwner)
+              : undefined
+            const retryRecourse = emptyFailureRecourse(current.failure) === 'retry'
+              ? h.button.attr('type', 'button').class(css.retry).attr('data-textpreview-retry', '').on('click', () => { reload() }).children(
+                IconRefreshOutlineRegular(h, { props: { size: 14 } }),
+                t('retry'),
               )
-            : undefined,
-          mode === 'text-pages' && current !== undefined && loaded.length > 0 && !current.eof && current.failure === undefined
-            ? h.button.attr('type', 'button').class(css.more).prop('disabled', current.loading)
+              : undefined
+            return h.div.class(css.empty).attr('data-textpreview-failed', current.failure.code).children(
+              FileTypeIcon(h, { props: { kind: classifyFileType(name), size: 36, className: css.emptyIcon } }),
+              h.p.class(css.emptyLine).children(failureLine(t, current.failure)),
+              openRecourse,
+              retryRecourse,
+            )
+          })(),
+          (() => {
+            if (!(mode === 'text-pages' && current !== undefined && loaded.length > 0 && !current.eof && current.failure === undefined)) return undefined
+            const moreContent = current.loading ? LoadingIndicator(h, { inline: true, label: t('loading') }) : t('loadMore')
+            return h.button.attr('type', 'button').class(css.more).prop('disabled', current.loading)
               .attr('data-textpreview-more', '').on('click', () => { loadNext() })
-              .children(current.loading ? LoadingIndicator(h, { inline: true, label: t('loading') }) : t('loadMore'))
-            : undefined,
+              .children(moreContent)
+          })(),
         ),
     })
   },

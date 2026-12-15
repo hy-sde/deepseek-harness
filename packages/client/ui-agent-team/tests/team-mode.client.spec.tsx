@@ -14,8 +14,9 @@ type TestProps = TeamModePaneProps & TeamModeToggleProps
 
 function props(enabled: boolean | undefined, selectTeamMode = vi.fn(async () => null as string | null), child?: 'addressed' | 'listed', requestedModel: boolean | 'loading' = false): TestProps {
   const mode = createSnapshotStore(enabled === undefined ? undefined : { enabled, tasks: [] })
+  const lastUsed = requestedModel ? { provider: 'mock', model: 'mock' } : null
   const modelSelection = createSnapshotStore(requestedModel === 'loading' ? undefined : {
-    lastUsed: requestedModel ? { provider: 'mock', model: 'mock' } : null,
+    lastUsed,
     next: { provider: 'mock', model: 'mock' },
   })
   return {
@@ -28,7 +29,7 @@ function props(enabled: boolean | undefined, selectTeamMode = vi.fn(async () => 
     locked: false, openPane: vi.fn(), dismiss: vi.fn(), reportFailure: vi.fn(),
     selectTeamMode, requestDisableConfirmation: vi.fn(),
     t: makeTranslate(zh),
-  } as unknown as TestProps
+  } as TestProps
 }
 
 function mountToggle(input: TestProps, overrides: Partial<TestProps> = {}) {
@@ -219,7 +220,7 @@ it.each([
     const projection = vi.fn((): never => { throw new Error('Child must not read Team mode') })
     const sources = { ...input.sources }
     const mount = await mountView(
-      { ...input, keyedSources: { projection } } as unknown as TestProps,
+      { ...input, keyedSources: { projection } } as TestProps,
       { keyedSources: { projection } } as never,
     )
     expect(mount.container.textContent).toBe('')

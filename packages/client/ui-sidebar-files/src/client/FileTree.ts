@@ -251,13 +251,14 @@ function Level<Msg>(h: Html.H<Msg>, path: string, tree: TreeContext<Msg>): View.
   const state = input.directories?.[path]
   const level = tree.levels.get(path) ?? NO_ENTRIES
   if (state?.loading === true) return h.li.class(css.note).attr('data-files-row', 'loading').children(t('loading'))
+  const emptyNote = (() => {
+    if (!(level.length === 0 && state?.failure === undefined && state?.omitted !== 'unmatched')) return null
+    if (state?.omitted === 'hidden') return h.li.class(css.note).attr('data-files-row', 'hidden-only').children(t('emptyHidden'))
+    return h.li.class(css.note).attr('data-files-row', 'empty').children(t('empty'))
+  })()
   return h.span.style({ display: 'contents' }).children(
     state?.failure !== undefined ? h.li.class(css.note).attr('data-files-row', 'failed').children(state.failure) : null,
-    level.length === 0 && state?.failure === undefined && state?.omitted !== 'unmatched'
-      ? state?.omitted === 'hidden'
-        ? h.li.class(css.note).attr('data-files-row', 'hidden-only').children(t('emptyHidden'))
-        : h.li.class(css.note).attr('data-files-row', 'empty').children(t('empty'))
-      : null,
+    emptyNote,
     ...orderOf(level).map(index => level[index]).filter(node => node !== undefined).map(node => Entry(node, tree)),
     state?.truncated === true ? h.li.class(css.note).attr('data-files-row', 'truncated').children(t('truncated')) : null,
   )

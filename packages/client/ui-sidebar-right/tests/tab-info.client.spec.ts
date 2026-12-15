@@ -25,7 +25,7 @@ function harness() {
   domains.push(domain)
   const surface = createSnapshotStore(undefined as import('../src/client/stores.ts').SurfaceState | undefined)
   const navigation = createSnapshotStore<SidebarRightTabNavigation | undefined>(undefined)
-  const actions = { openResource: vi.fn(), openTab: vi.fn(), close: vi.fn(), bindCommands: vi.fn() } as unknown as SidebarRightTabActions
+  const actions = { openResource: vi.fn(), openTab: vi.fn(), close: vi.fn(), bindCommands: vi.fn() } as SidebarRightTabActions
   const sync = (): void => {
     const committed = instance.getSnapshot().bySession[SESSION]?.layout
     if (committed === undefined) throw new Error('expected the layout to commit')

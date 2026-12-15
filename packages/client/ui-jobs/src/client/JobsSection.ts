@@ -217,11 +217,15 @@ const JobItem = Html.component({
     if (message._tag === 'Disarm') return $.set({ ...$.model, killState: 'idle' })
     return $.set({ ...$.model, onStop: message.over })
   },
-  subscriptions: ({ model }) => model.killState === 'armed'
-    ? [Subscription.make('kill-arm', Stream.fromEffect(Effect.sleep('3 seconds').pipe(Effect.as(KillMessage.Disarm()))))]
-    : model.killState === 'failed'
-      ? [Subscription.make('kill-failed', Stream.fromEffect(Effect.sleep('4 seconds').pipe(Effect.as(KillMessage.Disarm()))))]
-      : [],
+  subscriptions: ({ model }) => {
+    if (model.killState === 'armed') {
+      return [Subscription.make('kill-arm', Stream.fromEffect(Effect.sleep('3 seconds').pipe(Effect.as(KillMessage.Disarm()))))]
+    }
+    if (model.killState === 'failed') {
+      return [Subscription.make('kill-failed', Stream.fromEffect(Effect.sleep('4 seconds').pipe(Effect.as(KillMessage.Disarm()))))]
+    }
+    return []
+  },
   view: (h, model) => {
     const { job, view, expanded, now, t, renderFactorySlot, observe, sessionId } = h.props
     const live = isLive(job)
@@ -233,7 +237,10 @@ const JobItem = Html.component({
     const summaryId = h.id('job-summary')
     const state = detail ?? status
     const kill = job.status === 'running' && h.props.mayKill && h.props.armedBy ? model.killState : 'idle'
-    const killTitle = kill === 'armed' ? t('kill.confirm') : kill === 'failed' ? t('kill.failed') : t('kill.stop')
+    let killTitle: string
+    if (kill === 'armed') killTitle = t('kill.confirm')
+    else if (kill === 'failed') killTitle = t('kill.failed')
+    else killTitle = t('kill.stop')
     const killName = kill === 'armed' || kill === 'failed' ? killTitle : t('kill.stopAria', { label: job.label })
     const body = (label: View.Content<typeof KillMessage.Type>) => [
       h.span.class(css.glyph).children(StateDot(h, { props: { state: dotState(job) } })),
@@ -241,10 +248,13 @@ const JobItem = Html.component({
       h.span.attr('id', summaryId).class(css.visuallyHidden).children(`${job.kind} · ${state}`),
       h.span.class(css.duration).children(duration),
     ]
+    const rowExpandedAttr = expanded ? 'true' : 'false'
+    const rowChevronClass = expanded ? css.chevronOpen : undefined
+    const rowAriaLabel = t(expanded ? 'row.collapseAria' : 'row.expandAria', { label: job.label })
     const row = (label: View.Content<typeof KillMessage.Type>) => observable
       ? h.button.attr('type', 'button').class(css.row)
-        .attr('aria-expanded', expanded ? 'true' : 'false')
-        .attr('aria-label', t(expanded ? 'row.collapseAria' : 'row.expandAria', { label: job.label }))
+        .attr('aria-expanded', rowExpandedAttr)
+        .attr('aria-label', rowAriaLabel)
         .attr('aria-describedby', summaryId)
         .on('click', () => { h.props.onToggle(); return undefined })
         .children(...body(label))
@@ -283,8 +293,7 @@ const JobItem = Html.component({
               row(marquee.text(MarqueeText(h, { className: css.label }, job.label).attr('data-job-label', ''))),
               stop,
               h.span.class(css.chevron).attr('aria-hidden', 'true').children(
-                observable ? IconChevronDownOutlineRegular(h, { props: { size: 14, className: expanded
-                  ? css.chevronOpen : undefined } }) : null,
+                observable ? IconChevronDownOutlineRegular(h, { props: { size: 14, className: rowChevronClass } }) : null,
               ),
             ))),
         }),
@@ -297,18 +306,20 @@ const JobItem = Html.component({
           : null,
       ),
     })
-    const panel = expanded && observable
-      ? h.div.class(css.panel).children(
-        view?.gapBefore ? h.div.class(css.notice).children(t('output.gap')) : null,
-        view?.error !== undefined ? h.div.class(css.notice, css.noticeError).children(t('output.error', { error: view.error })) : null,
-        view === undefined ? null : TerminalBlock(h, {
-          props: {
-            command: job.label, output: view.text, running: live, copyText: job.label,
-            runStateDot: false, maxLines: Number.POSITIVE_INFINITY, labels: terminalLabels(t),
-          },
-        }),
-      )
-      : null
+    const panel = (() => {
+      if (!(expanded && observable)) return null
+      const gapNotice = view?.gapBefore ? h.div.class(css.notice).children(t('output.gap')) : null
+      const errorNotice = view?.error !== undefined
+        ? h.div.class(css.notice, css.noticeError).children(t('output.error', { error: view.error }))
+        : null
+      const terminal = view === undefined ? null : TerminalBlock(h, {
+        props: {
+          command: job.label, output: view.text, running: live, copyText: job.label,
+          runStateDot: false, maxLines: Number.POSITIVE_INFINITY, labels: terminalLabels(t),
+        },
+      })
+      return h.div.class(css.panel).children(gapNotice, errorNotice, terminal)
+    })()
     return h.li.class(css.item).children(card, panel)
   },
 })
@@ -376,22 +387,26 @@ export const JobsSection = Html.component({
       actions.cleared(settledRows.map(job => String(job.id)))
       if (expandedKey !== null && settledRows.some(job => String(job.id) === expandedKey)) actions.expandedKey(null)
     }
+    const settledHeader = (() => {
+      if (settledRows.length === 0) return null
+      const expandedAttr = settledExpanded ? 'true' : 'false'
+      const chevronClass = settledExpanded ? `${css.sectionChevron} ${css.sectionChevronOpen}` : css.sectionChevron
+      return h.li.class(css.sectionHeader).children(
+        h.button.attr('type', 'button').class(css.sectionToggle).attr('aria-expanded', expandedAttr)
+          .on('click', () => { actions.settledOpened(!settledExpanded); return undefined })
+          .children(
+            t('section.settledCount', { count: settledRows.length }),
+            IconChevronDownOutlineRegular(h, { props: { size: 14, className: chevronClass } }),
+          ),
+        h.button.attr('type', 'button').class(css.sectionClear).on('click', () => { clearSettled(); return undefined }).children(t('section.clear')),
+      )
+    })()
     const list = HoverCardGroup(h, {
       view: group => group.root(h.ul.class(css.list).attr('data-jobs-section', '')
         .children(
           shownLive.map(item),
           liveFoldable ? fold('live', liveRows.length - FOLD_LIMIT) : null,
-          settledRows.length > 0
-            ? h.li.class(css.sectionHeader).children(
-              h.button.attr('type', 'button').class(css.sectionToggle).attr('aria-expanded', settledExpanded ? 'true' : 'false')
-                .on('click', () => { actions.settledOpened(!settledExpanded); return undefined })
-                .children(
-                  t('section.settledCount', { count: settledRows.length }),
-                  IconChevronDownOutlineRegular(h, { props: { size: 14, className: settledExpanded ? `${css.sectionChevron} ${css.sectionChevronOpen}` : css.sectionChevron } }),
-                ),
-              h.button.attr('type', 'button').class(css.sectionClear).on('click', () => { clearSettled(); return undefined }).children(t('section.clear')),
-            )
-            : null,
+          settledHeader,
           shownSettled.map(item),
           settledExpanded && settledFoldable ? fold('settled', settledRows.length - FOLD_LIMIT) : null,
         )),

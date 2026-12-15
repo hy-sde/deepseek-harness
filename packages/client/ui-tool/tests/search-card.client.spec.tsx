@@ -267,7 +267,7 @@ describe('SearchRow keyed card', () => {
     callId: 'c1', toolName,
     ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }),
     openFile: vi.fn(), t,
-  } as unknown as SearchRowProps)
+  } as SearchRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
     const mount = await mountComponent(SearchRow as never, rowProps(block, toolName) as never)

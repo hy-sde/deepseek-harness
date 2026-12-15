@@ -150,9 +150,9 @@ export const MenuView = Html.component({
                   .attr('aria-activedescendant', activeId === '' ? undefined : activeId)
                   .onMount(ShowHighlight({ read: activeId }))
                   .children(
-                    state.groups.map(group => (group.status === 'ready' && group.items.length === 0)
-                      ? null
-                      : h.span.key(group.source).style({ display: 'contents' }).children(
+                    state.groups.map((group) => {
+                      if (group.status === 'ready' && group.items.length === 0) return null
+                      return h.span.key(group.source).style({ display: 'contents' }).children(
                         group.showGroupTitle === false || group.items.some(item => item.section !== undefined)
                           ? null
                           : h.div.class(css.groupTitle).attr('role', 'presentation').attr('data-source', group.source)
@@ -176,13 +176,17 @@ export const MenuView = Html.component({
                                 .on('pointerdown', () => { h.props.onPick(group.source, index); return undefined }, { preventDefault: 'always' })
                                 .on('pointermove', () => { if (!active) h.props.onHover(group.source, index); return undefined })
                                 .children(
-                                  item.icon !== undefined
-                                    ? h.span.class(css.itemIcon).attr('aria-hidden', 'true').children(
-                                      typeof item.icon === 'string'
-                                        ? ReferenceIconRegular(h, { props: { kind: item.icon, size: 14 } })
-                                        : item.icon(h, { props: { size: 14 } }),
+                                  (() => {
+                                    if (item.icon === undefined) return null
+                                    if (typeof item.icon === 'string') {
+                                      return h.span.class(css.itemIcon).attr('aria-hidden', 'true').children(
+                                        ReferenceIconRegular(h, { props: { kind: item.icon, size: 14 } }),
+                                      )
+                                    }
+                                    return h.span.class(css.itemIcon).attr('aria-hidden', 'true').children(
+                                      item.icon(h, { props: { size: 14 } }),
                                     )
-                                    : null,
+                                  })(),
                                   h.span.class(css.itemName).children(item.label ?? item.name),
                                   item.label !== undefined && item.label.toLowerCase() !== item.name.toLowerCase()
                                     ? h.span.class(css.itemAlias).children(item.name) : null,
@@ -199,7 +203,8 @@ export const MenuView = Html.component({
                                 ),
                             ]
                           }),
-                      )),
+                      )
+                    }),
                   ),
               ),
           ),

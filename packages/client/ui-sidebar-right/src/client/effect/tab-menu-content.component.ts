@@ -44,7 +44,7 @@ export const TabMenuContentEffect = Html.component({
   init: () => ({}),
   update: ($, _message) => $.model,
   view: (h, _model) => {
-    const props = h.props as unknown as TabMenuContentEffectProps
+    const props = h.props as TabMenuContentEffectProps
     if (props.target.kind !== 'tab') return h.span
     const target = props.target as Extract<TabMenuContentEffectProps['target'], { readonly kind: 'tab' }>
     const view = props.views.find(candidate => candidate.sessionId === target.value.sessionId)

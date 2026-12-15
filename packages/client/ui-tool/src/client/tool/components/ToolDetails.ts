@@ -56,39 +56,43 @@ function DetailItem<Msg>(
 ): View.Input<Msg, unknown> {
   const { t, onOpenFile } = props
   const status = item.status
+  const heading = (() => {
+    if (item.title === undefined) return undefined
+    let statusGlyph
+    if (item.change?.value === 'added') statusGlyph = '+'
+    else if (item.change?.value === 'removed') statusGlyph = '−'
+    else if (status?.value === 'completed') statusGlyph = IconCheckOutlineRegular(h, { props: { size: 14 } })
+    else if (status?.value === 'in_progress') statusGlyph = IconPlayOutlineRegular(h, { props: { size: 14 } })
+    else statusGlyph = h.span.class(css.pending)
+    const previousStatus = item.previousStatus !== undefined
+      ? [h.span.class(css.previous).children(item.previousStatus), h.span.children(' → ')]
+      : undefined
+    const changeNotice = item.change?.value === 'updated' && item.previousStatus === undefined
+      ? h.span.children(` · ${item.change.label}`)
+      : undefined
+    return h.div.class(css.heading).attr('data-has-status', status === undefined ? undefined : '').children(
+      status !== undefined
+        ? h.span.class(css.status).attr('role', 'img').attr('aria-label', item.change?.label ?? status.label).children(statusGlyph)
+        : undefined,
+      item.location !== undefined && onOpenFile !== undefined
+        ? h.button.class(css.path).attr('type', 'button').on('click', () => {
+          const location = item.location
+          if (location !== undefined) onOpenFile(location.path, location.line === undefined ? undefined : { line: location.line })
+          return undefined
+        }).children(item.title)
+        : h.span.class(css.text).children(item.title),
+      item.badge !== undefined ? h.span.class(css.badge).attr('data-tone', item.badge.tone).children(item.badge.label) : undefined,
+      status !== undefined
+        ? h.span.class(css.statusText).children(
+          previousStatus,
+          h.span.children(status.label),
+          changeNotice,
+        )
+        : undefined,
+    )
+  })()
   return h.li.class(css.item).attr('data-change', item.change?.value).children(
-    item.title !== undefined
-      ? h.div.class(css.heading).attr('data-has-status', status === undefined ? undefined : '').children(
-        status !== undefined
-          ? h.span.class(css.status).attr('role', 'img').attr('aria-label', item.change?.label ?? status.label).children(
-            item.change?.value === 'added' ? '+'
-              : item.change?.value === 'removed' ? '−'
-                : status.value === 'completed' ? IconCheckOutlineRegular(h, { props: { size: 14 } })
-                  : status.value === 'in_progress' ? IconPlayOutlineRegular(h, { props: { size: 14 } })
-                    : h.span.class(css.pending),
-          )
-          : undefined,
-        item.location !== undefined && onOpenFile !== undefined
-          ? h.button.class(css.path).attr('type', 'button').on('click', () => {
-            const location = item.location
-            if (location !== undefined) onOpenFile(location.path, location.line === undefined ? undefined : { line: location.line })
-            return undefined
-          }).children(item.title)
-          : h.span.class(css.text).children(item.title),
-        item.badge !== undefined ? h.span.class(css.badge).attr('data-tone', item.badge.tone).children(item.badge.label) : undefined,
-        status !== undefined
-          ? h.span.class(css.statusText).children(
-            item.previousStatus !== undefined
-              ? [h.span.class(css.previous).children(item.previousStatus), h.span.children(' → ')]
-              : undefined,
-            h.span.children(status.label),
-            item.change?.value === 'updated' && item.previousStatus === undefined
-              ? h.span.children(` · ${item.change.label}`)
-              : undefined,
-          )
-          : undefined,
-      )
-      : undefined,
+    heading,
     item.subtitle !== undefined ? h.div.class(css.subtitle).children(item.subtitle) : undefined,
     item.description !== undefined ? h.p.class(css.description).children(item.description) : undefined,
     item.fields.length > 0

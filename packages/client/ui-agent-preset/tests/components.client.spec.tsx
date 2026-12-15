@@ -85,9 +85,12 @@ async function renderSeat(
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
-  const sessions = createSnapshotStore({
-    byId: session === undefined ? {} : { [session.id]: { retainedBy: { mainView: session.retainedByMain ? 1 : 0 } } },
-  })
+  let sessionById: Record<string, { retainedBy: { mainView: number } }> = {}
+  if (session !== undefined) {
+    const mainView = session.retainedByMain ? 1 : 0
+    sessionById = { [session.id]: { retainedBy: { mainView } } }
+  }
+  const sessions = createSnapshotStore({ byId: sessionById })
   const actions = {
     load: vi.fn(() => Promise.resolve()), select: vi.fn(select), introduced: vi.fn(),
     dismissRefusal: vi.fn((error: AgentPresetSeatState['error']) => {
@@ -101,7 +104,7 @@ async function renderSeat(
     sessionId: session === undefined ? undefined : brandString<SessionId>(session.id),
     sources: { agentPresetSeat: store, developerTools, sessions },
     t: translate,
-  } as unknown as AgentPresetSeatProps
+  } as AgentPresetSeatProps
   const mount = await mountComponent(AgentPresetSeat as never, props as never)
   mounts.push(mount)
   await flush()
@@ -123,7 +126,7 @@ async function renderLabel(
     sessionId: 's1',
     sources: { sessions, agentPresets: store },
     t: (key: keyof typeof en) => en[key],
-  } as unknown as AgentPresetLabelProps as never)
+  } as AgentPresetLabelProps as never)
   mounts.push(mount)
   await flush()
   return { load, mount }

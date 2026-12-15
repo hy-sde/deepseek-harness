@@ -118,6 +118,9 @@ function TaskRow(
     lines: [t('hover.owner', { name: owner }), ...task.description ? [task.description] : []],
     status: { state, label: status },
   }, { key: `team-details-${task.id}` })
+  const descriptionNode = task.description !== undefined && task.description !== ''
+    ? h.p.class(css.description).children(task.description)
+    : undefined
   // An expanded row already shows its details, so its hover card stays closed.
   return h.li
     .key(task.id)
@@ -153,9 +156,7 @@ function TaskRow(
       })(),
       expanded
         ? h.div.class(css.details).id(detailsId).attr('data-team-task-details', '').children(
-          task.description !== undefined && task.description !== ''
-            ? h.p.class(css.description).children(task.description)
-            : undefined,
+          descriptionNode,
           h.p.class(css.owner).attr('data-team-task-owner', '').children(
             h.span.class(css.ownerLabel).children(`${t('owner')}: `),
             Tooltip(h, {

@@ -46,6 +46,7 @@ export const CommandStatusRow = Html.component({
     const running = props.state === 'running'
     const expandable = props.body !== null
     const open = model.expanded && props.body !== null
+    const errorAttr = props.state === 'error' ? 'true' : undefined
     return h.div.class(css.root).attr('data-variant', 'others').attr('data-state', props.state).children(
       running ? h.span.class(a11yCss.visuallyHidden).children(props.t('row.running')) : undefined,
       props.state === 'error' ? h.span.class(a11yCss.visuallyHidden).children(props.t('row.failed')) : undefined,
@@ -62,12 +63,12 @@ export const CommandStatusRow = Html.component({
         onToggle: () => ({ _tag: 'Toggle' }),
         collapsedContent: [
           h.span.class(css.separator).attr('data-shimmer-decoration', '').attr('aria-hidden', 'true'),
-          h.span.class(css.summary).attr('data-error', props.state === 'error' ? 'true' : undefined).children(
+          h.span.class(css.summary).attr('data-error', errorAttr).children(
             TextShimmer(h, { text: props.summary, active: running }),
           ),
         ],
       }, open
-        ? h.pre.class(css.body).attr('data-error', props.state === 'error' ? 'true' : undefined).children(props.body ?? '')
+        ? h.pre.class(css.body).attr('data-error', errorAttr).children(props.body ?? '')
         : undefined),
     )
   },

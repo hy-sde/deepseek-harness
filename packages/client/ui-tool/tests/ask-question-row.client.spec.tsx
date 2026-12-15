@@ -80,7 +80,7 @@ function rowProps(block: ToolCallBlock, env: RowEnvironment = {}): AskQuestionRo
     },
     revealPanel: env.revealPanel ?? (() => true),
     reviewPanel: env.reviewPanel ?? (() => true),
-  } as unknown as AskQuestionRowProps
+  } as AskQuestionRowProps
 }
 
 /** The disclosure toggle: ToolRow puts it on the row, QuestionToolRow on its leading glyph. */

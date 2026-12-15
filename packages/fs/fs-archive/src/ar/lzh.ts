@@ -20,7 +20,7 @@ class MsbBitReader {
     this.#label = label
   }
 
-  /* jscpd:ignore-start -- the ARJ method-4 and LZH bit readers keep independent copies of this MSB-first bit-read and padding scaffolding */
+  /* jscpd:ignore-start -- the ARJ method-4 and LZH bit readers keep separate MSB-first bit-read and padding scaffolding */
   read(count: number): number {
     if (!Number.isInteger(count) || count < 0 || count > 24 || this.#position + count > this.#bytes.byteLength * 8) {
       throw new ArchiveError(`Invalid ${this.#label} compressed data: truncated bitstream`)
@@ -170,7 +170,10 @@ function readCommandTree(reader: MsbBitReader, temporary: CanonicalHuffman, labe
   while (index < encodedCount) {
     const code = temporary.decode(reader)
     if (code <= 2) {
-      const skipped = code === 0 ? 1 : code === 1 ? reader.read(4) + 3 : reader.read(9) + 20
+      let skipped: number
+      if (code === 0) skipped = 1
+      else if (code === 1) skipped = reader.read(4) + 3
+      else skipped = reader.read(9) + 20
       if (index + skipped > encodedCount) throw new ArchiveError(`Invalid ${label} command Huffman table`)
       index += skipped
     } else {

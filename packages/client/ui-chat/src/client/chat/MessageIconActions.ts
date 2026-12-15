@@ -54,12 +54,40 @@ export const MessageIconActions = Html.component({
     const clock = props.clock
     const branchUnavailable = props.branchUnavailable === true
     const reasonId = h.id('message-icon-actions-reason')
+    const clockClass = clock === 'start' ? css.timeStart : css.timeEnd
     const clockEl = props.time === undefined
       ? undefined
-      : h.span.class(clock === 'start' ? css.timeStart : css.timeEnd)
+      : h.span.class(clockClass)
         .onMount(CalendarDayTick({}).pipe(Mount.map((day: number) => ({ _tag: 'Day' as const, day }))))
         .children(formatMessageClock(props.time, t, model.day))
     const copyLabel = t('copy')
+    const branchAction = (() => {
+      if (props.onBranch === undefined) return undefined
+      const branchLabel = branchUnavailable ? t('message.branchUnavailable') : t('message.branch')
+      return Tooltip(h, {
+        props: {
+          label: branchLabel,
+          side: 'bottom',
+          openOnClick: branchUnavailable,
+        },
+        view: tip => h.span.style({ display: 'contents' }).children(
+          tip.trigger(h.button
+            .class(css.action)
+            .attr('type', 'button')
+            .attr('aria-label', t('message.branch'))
+            .attr('aria-disabled', branchUnavailable ? 'true' : undefined)
+            .attr('aria-describedby', branchUnavailable ? reasonId : undefined)
+            .attr('data-unavailable', branchUnavailable ? 'true' : undefined)
+            .on('click', () => {
+              if (branchUnavailable) return undefined
+              props.onBranch?.()
+              return undefined
+            }))
+            .children(IconBranchOutlineRegular(h, { props: { size: 14 } })),
+          tip.open ? tip.popup(h.span) : null,
+        ),
+      })
+    })()
     return h.div
       .class(props.className === undefined ? css.actions : `${css.actions} ${props.className}`)
       .attr('data-clock', clock)
@@ -82,31 +110,7 @@ export const MessageIconActions = Html.component({
           },
         }),
         props.extraActions,
-        props.onBranch === undefined
-          ? undefined
-          : Tooltip(h, {
-            props: {
-              label: branchUnavailable ? t('message.branchUnavailable') : t('message.branch'),
-              side: 'bottom',
-              openOnClick: branchUnavailable,
-            },
-            view: tip => h.span.style({ display: 'contents' }).children(
-              tip.trigger(h.button
-                .class(css.action)
-                .attr('type', 'button')
-                .attr('aria-label', t('message.branch'))
-                .attr('aria-disabled', branchUnavailable ? 'true' : undefined)
-                .attr('aria-describedby', branchUnavailable ? reasonId : undefined)
-                .attr('data-unavailable', branchUnavailable ? 'true' : undefined)
-                .on('click', () => {
-                  if (branchUnavailable) return undefined
-                  props.onBranch?.()
-                  return undefined
-                }))
-                .children(IconBranchOutlineRegular(h, { props: { size: 14 } })),
-              tip.open ? tip.popup(h.span) : null,
-            ),
-          }),
+        branchAction,
         props.onBranch !== undefined && branchUnavailable
           ? h.span.attr('id', reasonId).class(css.visuallyHidden).children(t('message.branchUnavailable'))
           : undefined,

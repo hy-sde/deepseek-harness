@@ -402,7 +402,7 @@ const bashRowProps = (block: ShellBlock, over: Partial<BashRowProps> = {}): Bash
   sessionId: SID,
   t,
   ...over,
-} as unknown as BashRowProps)
+} as BashRowProps)
 
 async function mountShell(
   name: 'bash' | 'pwsh',

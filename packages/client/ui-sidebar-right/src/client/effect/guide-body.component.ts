@@ -102,14 +102,17 @@ const ShippedGuide = <M>(h: Html.H<M>, props: GuideBodyEffectProps): unknown => 
   const hasEntryActions = props.entries.length > 0
   return h.div.class(guideCss.guide).attr('data-sidebar-right-guide', '').children(
     h.span.class(guideCss.hero).attr('aria-hidden', 'true').children(compassGlyph(h, 56) as never),
-    ...visibleEntries.map(entry => (props.renderEntry === undefined
-      ? EntryCell(h, entry, described, props.shortcuts.get(`${entry.kind}:${entry.id}`), (kind) => { props.open(kind) })
-      : props.renderEntry({
+    ...visibleEntries.map((entry) => {
+      if (props.renderEntry === undefined) {
+        return EntryCell(h, entry, described, props.shortcuts.get(`${entry.kind}:${entry.id}`), (kind) => { props.open(kind) })
+      }
+      return props.renderEntry({
         entryId: entry.id,
         kind: entry.kind,
         title: entry.title(),
         description: described ? entry.description?.() : undefined,
-      })) as never),
+      })
+    }) as never,
     hasEntryActions ? MoreMenu(h, props, visibleEntries) as never : undefined,
   )
 }
@@ -167,7 +170,7 @@ export const GuideBodyEffect = Html.component({
   init: () => ({}),
   update: ($, _message) => $.model,
   view: (h, _model) => {
-    const props = h.props as unknown as GuideBodyEffectProps
+    const props = h.props as GuideBodyEffectProps
     // Same box-free wrapper as the shipped body: the guide is the tab body's
     // flex child, so it measures the pane and scrolls inside it.
     return h.span.style({ display: 'contents' }).children(

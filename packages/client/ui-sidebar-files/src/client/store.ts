@@ -256,7 +256,8 @@ function underRoot(path: string, root: string): string | undefined {
   const prefix = `${root.replace(/\\/g, '/').replace(/\/+$/, '')}/`
   const head = path.slice(0, prefix.length)
   const caseless = windowsRoot(prefix)
-  return (caseless ? head.toLowerCase() === prefix.toLowerCase() : head === prefix) ? path.slice(prefix.length) : undefined
+  const matches = caseless ? head.toLowerCase() === prefix.toLowerCase() : head === prefix
+  return matches ? path.slice(prefix.length) : undefined
 }
 
 /**

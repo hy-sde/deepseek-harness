@@ -271,14 +271,15 @@ export const DeepSeekModelsEditor = Html.component({
       const value = numberOf(model, field)
       return value === undefined ? '' : formatCapacity(value)
     }
-    const capacityInput = (index: number, field: CapacityField, fallback: number | undefined) => ({
-      value: capacityText(props.models[index] ?? {}, index, field),
-      placeholder: fallback === undefined
-        ? props.t(field === 'contextWindow' ? 'contextWindowPlaceholder' : 'maxTokensPlaceholder')
-        : formatCapacity(fallback),
-      onChange: (text: string) => Message.Capacity({ index, field, text }),
-      onBlur: () => Message.SettleCapacity({ index, field }),
-    })
+    const capacityInput = (index: number, field: CapacityField, fallback: number | undefined) => {
+      const placeholderKey = field === 'contextWindow' ? 'contextWindowPlaceholder' : 'maxTokensPlaceholder'
+      return {
+        value: capacityText(props.models[index] ?? {}, index, field),
+        placeholder: fallback === undefined ? props.t(placeholderKey) : formatCapacity(fallback),
+        onChange: (text: string) => Message.Capacity({ index, field, text }),
+        onBlur: () => Message.SettleCapacity({ index, field }),
+      }
+    }
     return h.section.class(styles['modelCatalog']).attr('aria-label', props.t('models')).children(
       h.div.class(styles['modelListHead']).children(
         h.div.class(styles['modelCatalogHeading']).children(

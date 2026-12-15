@@ -68,9 +68,10 @@ export const ApprovalCard = Html.component({
       return $.props.canAnswer() ? false : $.model
     }
     if ($.model || !$.props.canAnswer()) return $.model
-    const send = message.decision === 'reject'
-      ? $.props.onReject
-      : message.always === true ? $.props.onAlways as () => Promise<void> : $.props.onAllow
+    let send: () => Promise<void>
+    if (message.decision === 'reject') send = $.props.onReject
+    else if (message.always === true) send = $.props.onAlways as () => Promise<void>
+    else send = $.props.onAllow
     return $.set(true).run(AnswerCommand.make({ send }))
   },
   view: (h, answered) => {

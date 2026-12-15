@@ -100,9 +100,11 @@ export const DesktopUpdateIndicator = Html.component({
             .attr('aria-disabled', disabled ? 'true' as const : 'false' as const)
             .on('click', () => { if (!disabled) onOpen() }).children(
               h.span.class(css.icon).attr('aria-hidden', 'true').children(
-                error ? h.span.class(css.errorDot)
-                  : busy ? IconLoadingOutlineRegular(h, { props: { className: css.spinner, size: 14 } })
-                    : IconDownloadOutlineRegular(h, { props: { size: 14 } }),
+                (() => {
+                  if (error) return h.span.class(css.errorDot)
+                  if (busy) return IconLoadingOutlineRegular(h, { props: { className: css.spinner, size: 14 } })
+                  return IconDownloadOutlineRegular(h, { props: { size: 14 } })
+                })(),
               ),
               h.span.class(!error && state?.phase === 'downloading' ? css.progress : undefined).children(label),
             ),

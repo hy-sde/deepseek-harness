@@ -572,7 +572,10 @@ function declareAbsent(
 }
 
 function claimStandardProp(kind: StandardMemberKind, name: string, finalProps: Set<string>): void {
-  const propName = kind === 'source' ? `sources.${name}` : kind === 'keyed source' ? `keyedSources.${name}` : name
+  let propName: string
+  if (kind === 'source') propName = `sources.${name}`
+  else if (kind === 'keyed source') propName = `keyedSources.${name}`
+  else propName = name
   if (finalProps.has(propName)) {
     throw new Error(`uiSession.provide: duplicate ${kind} '${name}' at prop '${propName}'`)
   }

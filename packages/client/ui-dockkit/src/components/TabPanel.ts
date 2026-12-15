@@ -45,11 +45,37 @@ export function TabStrip<Msg>(h: Html.H<Msg>, state: LayoutState, pane: PaneNode
   const block = callbacks.splitBlock(pane.id)
   const target = callbacks.dropTarget
   const stripIndex = target !== undefined && target.kind === 'strip' && target.paneId === pane.id ? target.index : undefined
+  const splitLabel = block === undefined ? callbacks.labels.splitPane : splitBlockedTitle(callbacks.labels, block)
+  const splitKeysProp = callbacks.labels.splitPaneKeys === undefined ? {} : { shortcutKeys: callbacks.labels.splitPaneKeys }
+  const splitOpenOnClickProp = block === undefined ? {} : { openOnClick: true }
+  const splitTabindex = block === undefined ? undefined : '0'
+  const splitAria = block === undefined ? undefined : splitBlockedTitle(callbacks.labels, block)
   const chips = pane.tabs.map((tabId, index) => {
     const tab = getTab(state, tabId)
     const selected = tabId === pane.activeTabId
     const closable = callbacks.canCloseTab(tabId)
     const quiet = !closable && pane.tabs.length === 1
+    const closeKeysProp = callbacks.labels.closeTabKeys === undefined ? {} : { shortcutKeys: callbacks.labels.closeTabKeys }
+    const tabMenuOpenProp = callbacks.tabMenuOpen === true ? { disabled: true } : {}
+    const closeControl = closable
+      ? Tooltip(h, {
+        key: `close:${tabId}`,
+        props: {
+          label: callbacks.labels.closeTab, side: 'bottom', delayMs: 500,
+          ...closeKeysProp,
+          ...tabMenuOpenProp,
+        },
+        view: tip => h.span.style({ display: 'contents' }).children(
+          tip.trigger(h.button
+            .attr('type', 'button').class(css.tabClose)
+            .attr('aria-label', callbacks.labels.closeTab)
+            .attr('aria-keyshortcuts', callbacks.labels.closeTabShortcut)
+            .attr('data-dockkit-tab-close', tabId)
+            .children(IconCloseFillRegular(h, { props: { size: 14 } }))),
+          tip.open ? tip.popup(h.span) : null,
+        ),
+      })
+      : null
     let chip = h.div
       .attr('role', 'tab')
       .attr('aria-selected', selected ? 'true' : 'false')
@@ -59,29 +85,12 @@ export function TabStrip<Msg>(h: Html.H<Msg>, state: LayoutState, pane: PaneNode
       .attr('data-dockkit-tab-quiet', quiet ? '' : undefined)
       .children(
         TabTitle(h, callbacks.renderTabTitle === undefined ? h.text(tab.title) : callbacks.renderTabTitle(h, tab)),
-        closable
-          ? Tooltip(h, {
-            key: `close:${tabId}`,
-            props: {
-              label: callbacks.labels.closeTab, side: 'bottom', delayMs: 500,
-              ...(callbacks.labels.closeTabKeys === undefined ? {} : { shortcutKeys: callbacks.labels.closeTabKeys }),
-              ...(callbacks.tabMenuOpen === true ? { disabled: true } : {}),
-            },
-            view: tip => h.span.style({ display: 'contents' }).children(
-              tip.trigger(h.button
-                .attr('type', 'button').class(css.tabClose)
-                .attr('aria-label', callbacks.labels.closeTab)
-                .attr('aria-keyshortcuts', callbacks.labels.closeTabShortcut)
-                .attr('data-dockkit-tab-close', tabId)
-                .children(IconCloseFillRegular(h, { props: { size: 14 } }))),
-              tip.open ? tip.popup(h.span) : null,
-            ),
-          })
-          : null,
+        closeControl,
       )
     chip = callbacks.tabTrigger?.(tab, pane.id)?.(chip) ?? chip
+    const caretIndex = stripIndex === index ? index : undefined
     return [
-      ...(index > 0 || stripIndex === index ? [caret(h, stripIndex === index ? index : undefined)] : []),
+      ...(index > 0 || stripIndex === index ? [caret(h, caretIndex)] : []),
       chip,
     ]
   })
@@ -112,16 +121,16 @@ export function TabStrip<Msg>(h: Html.H<Msg>, state: LayoutState, pane: PaneNode
         : Tooltip(h, {
           key: `split:${pane.id}`,
           props: {
-            label: block === undefined ? callbacks.labels.splitPane : splitBlockedTitle(callbacks.labels, block),
+            label: splitLabel,
             side: 'bottom', delayMs: 500,
-            ...(callbacks.labels.splitPaneKeys === undefined ? {} : { shortcutKeys: callbacks.labels.splitPaneKeys }),
-            ...(block === undefined ? {} : { openOnClick: true }),
+            ...splitKeysProp,
+            ...splitOpenOnClickProp,
           },
           view: tip => h.span.style({ display: 'contents' }).children(
             tip.trigger(h.span
               .attr('data-dockkit-split-control', '')
-              .attr('tabindex', block === undefined ? undefined : '0')
-              .attr('aria-label', block === undefined ? undefined : splitBlockedTitle(callbacks.labels, block))
+              .attr('tabindex', splitTabindex)
+              .attr('aria-label', splitAria)
               .children(h.button
                 .attr('type', 'button').class(css.iconButton)
                 .attr('aria-label', callbacks.labels.splitPane)

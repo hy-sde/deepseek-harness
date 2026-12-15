@@ -90,9 +90,12 @@ export const TerminalGuide = Html.component({
   init: () => ({ open: false, state: { phase: 'loading' }, attempt: 0 }),
   update: ($, message) => {
     switch (message._tag) {
-      case 'Open': return $.model.state.phase === 'failed'
-        ? { open: true, state: { phase: 'loading' }, attempt: $.model.attempt + 1 }
-        : { open: !$.model.open, state: $.model.open ? $.model.state : { phase: 'loading' }, attempt: $.model.attempt }
+      case 'Open': {
+        if ($.model.state.phase === 'failed') {
+          return { open: true, state: { phase: 'loading' }, attempt: $.model.attempt + 1 }
+        }
+        return { open: !$.model.open, state: $.model.open ? $.model.state : { phase: 'loading' }, attempt: $.model.attempt }
+      }
       case 'Close': return { ...$.model, open: false }
       case 'Loaded': return { open: true, state: { phase: 'ready', choices: message.choices as TerminalLaunchShells }, attempt: $.model.attempt }
       case 'Failed': return { open: true, state: { phase: 'failed', message: message.message }, attempt: $.model.attempt }
@@ -107,11 +110,11 @@ export const TerminalGuide = Html.component({
     const title = h.props.title
     const description = h.props.description
     const state = model.state
-    const items = state.phase === 'ready'
-      ? state.choices.shells.map(shell => ({ id: shell.path, label: shell.name }))
-      : state.phase === 'loading'
-        ? [{ id: 'loading', label: t('shellLoading'), disabled: true }]
-        : [{ id: 'error', label: t('failed', { message: state.message }), disabled: true }, { id: 'retry', label: t('retry') }]
+    const items = (() => {
+      if (state.phase === 'ready') return state.choices.shells.map(shell => ({ id: shell.path, label: shell.name }))
+      if (state.phase === 'loading') return [{ id: 'loading', label: t('shellLoading'), disabled: true }]
+      return [{ id: 'error', label: t('failed', { message: state.message }), disabled: true }, { id: 'retry', label: t('retry') }]
+    })()
     return h.div.class(css.entry).attr('data-sidebar-right-guide-entry', h.props.kind).children(
       Button(h, { variant: 'ghost', className: css.main })
         .attr('aria-label', description === undefined ? title : `${title} ${description}`)

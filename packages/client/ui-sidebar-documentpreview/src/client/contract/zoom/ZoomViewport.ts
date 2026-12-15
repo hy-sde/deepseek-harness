@@ -265,8 +265,10 @@ const Engine = Mount.makeStream('DocumentZoom.Engine', {
     event.preventDefault()
     const node = scrollport
     if (node === null) return
-    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? node.clientHeight : 1
+    let unit: number
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) unit = 16
+    else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) unit = node.clientHeight
+    else unit = 1
     const delta = Math.max(-40, Math.min(40, event.deltaY * unit))
     surface.gesture(surface.currentZoom() * Math.exp(-delta * 0.01), event.clientX, event.clientY)
   }

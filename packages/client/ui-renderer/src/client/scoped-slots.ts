@@ -216,9 +216,10 @@ export class NativeSlots {
   ): Props {
     if (scope !== 'root' && binding === undefined) throw new Error(`${scope} slot requires a scope adapter`)
     const scoped = binding?.key === undefined ? undefined : binding as ScopedStandardSourceBinding
-    const store = scope !== 'root' && scoped === undefined ? undefined : 'name' in authority
-      ? this.host.factoryStoreOf(authority, scoped, occurrence as object)
-      : this.host.storeOf(authority, scoped)
+    let store
+    if (scope !== 'root' && scoped === undefined) store = undefined
+    else if ('name' in authority) store = this.host.factoryStoreOf(authority, scoped, occurrence as object)
+    else store = this.host.storeOf(authority, scoped)
     const standard = this.standard(root, scope === 'root' ? undefined : binding)
     let props = merge(standard, this.inject(authority, scope === 'root' ? undefined : binding, store?.actions), this.capabilities(authority, inherited))
     if (store !== undefined) props = { ...props, store: this.atoms.of(store), actions: store.actions }
@@ -396,7 +397,13 @@ export const SlotOutlet = Html.component({
     // entry claimed the chain"; the child receives the selector's own value.
     const matchedValue = matched === undefined ? undefined : (matched as { readonly value: unknown }).value
     const render = (entry: StoredEntry, children?: View.Content<never>): View.Content<typeof Message.Type> => {
-      const key = `${runtime.id(entry)}:${spec.scope === 'root' ? 'root' : spec.scope === 'session-maybe' ? model.epoch : binding?.key + ':' + (identity(binding) === undefined ? '' : runtime.id(identity(binding) as object))}`
+      const scopeKey = (() => {
+        if (spec.scope === 'root') return 'root'
+        if (spec.scope === 'session-maybe') return String(model.epoch)
+        const bindingIdentity = identity(binding)
+        return `${binding?.key}:${bindingIdentity === undefined ? '' : runtime.id(bindingIdentity as object)}`
+      })()
+      const key = `${runtime.id(entry)}:${scopeKey}`
       return EntryOutlet(h, {
         key,
         props: identityEqual({
@@ -518,7 +525,12 @@ export const FactoryOutlet = Html.component({
         }) as never,
       }) as View.Content<Msg>
     }
-    const key = `${runtime.id(definition)}:${definition.scope === 'root' ? 'root' : definition.scope === 'session-maybe' ? model.epoch : binding?.key + ':' + runtime.id(identity(binding) as object)}`
+    const definitionScopeKey = (() => {
+      if (definition.scope === 'root') return 'root'
+      if (definition.scope === 'session-maybe') return String(model.epoch)
+      return `${binding?.key}:${runtime.id(identity(binding) as object)}`
+    })()
+    const key = `${runtime.id(definition)}:${definitionScopeKey}`
     return (definition.component as Component.Any)(h, {
       key, props: merge(kit, request.owner as Props, { factorySlot }),
       onFailure: error => FactoryMessage.Failed({ error, registration: definition }),

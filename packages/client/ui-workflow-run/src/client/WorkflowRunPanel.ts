@@ -48,15 +48,15 @@ function abnormal(status: WorkflowRunStatus): boolean {
 type DisclosureMode = 'clean' | 'running' | 'abnormal'
 
 function phaseMode(phase: WorkflowRunPhaseData): DisclosureMode {
-  return phase.members.some(member => abnormal(member.status))
-    ? 'abnormal'
-    : phase.members.some(member => member.status === 'running') ? 'running' : 'clean'
+  if (phase.members.some(member => abnormal(member.status))) return 'abnormal'
+  if (phase.members.some(member => member.status === 'running')) return 'running'
+  return 'clean'
 }
 
 function runMode(status: WorkflowRunStatus, phases: readonly WorkflowRunPhaseData[]): DisclosureMode {
-  return abnormal(status) || phases.some(phase => phaseMode(phase) === 'abnormal')
-    ? 'abnormal'
-    : status === 'running' || phases.some(phase => phaseMode(phase) === 'running') ? 'running' : 'clean'
+  if (abnormal(status) || phases.some(phase => phaseMode(phase) === 'abnormal')) return 'abnormal'
+  if (status === 'running' || phases.some(phase => phaseMode(phase) === 'running')) return 'running'
+  return 'clean'
 }
 
 function statusCount(status: WorkflowRunStatus, count: number, t: WorkflowRunPanelProps['t']): string {
@@ -377,7 +377,11 @@ export const WorkflowRunPanel = Html.component({
         .onMount(PendingFocusGuard({ pending: state.pending }))
         .children(
           DisclosureRow(h, {
-            title: phaseData.phase === null ? t('phase.unassigned') : phaseData.phase === '' ? t('phase.empty') : phaseData.phase,
+            title: (() => {
+              if (phaseData.phase === null) return t('phase.unassigned')
+              if (phaseData.phase === '') return t('phase.empty')
+              return phaseData.phase
+            })(),
             open: state.open, expandable: true,
             onToggle: () => ({
               _tag: 'TogglePhase' as const, key: phaseData.key,

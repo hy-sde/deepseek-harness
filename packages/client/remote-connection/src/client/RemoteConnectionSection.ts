@@ -32,7 +32,7 @@ function ConnectionNotice<Msg>(h: Html.H<Msg> & { props: { t: (key: never, param
   state: SectionState) {
   const deployment = state.connection.deployment
   if (deployment === null) return null
-  const t = h.props.t as unknown as (key: string) => string
+  const t = h.props.t as (key: string) => string
   if (deployment.availability === 'available') return h.p.class(css.intro).children(t('addressDescription'))
   const [message, ...steps] = t(deployment.availability).split('\n')
   return h.div.class(css.caution).attr('role', 'status').children(
@@ -47,7 +47,7 @@ function ConnectionNotice<Msg>(h: Html.H<Msg> & { props: { t: (key: never, param
 }
 
 function CredentialWarning<Msg>(h: Html.H<Msg> & { props: { t: (key: never) => string } }, http: boolean, method: 'qr' | 'link') {
-  const t = h.props.t as unknown as (key: string) => string
+  const t = h.props.t as (key: string) => string
   return h.div.class(css.caution).key(method).children(
     h.span.class(css.cautionIcon).attr('aria-hidden', 'true').children(IconWarningOutlineMedium(h, { key: method, props: {} })),
     h.div.class(css.cautionBody).children(
@@ -109,33 +109,47 @@ function QrLoginCard<Msg>(h: Html.H<Msg> & { props: RemoteConnectionSectionProps
           : null,
       ),
     ),
-    showQrBody ? h.div.class(css.cardBody).children(
-      showQrPreview ? h.div.class(css.symbol).children(
-        visibleTicket !== null
+    (() => {
+      if (!showQrBody) return null
+      const qrSymbol = (() => {
+        if (!showQrPreview) return null
+        const qr = visibleTicket !== null
           ? QrCode(h, { value: visibleTicket.url, size: 240, margin: 4, level: 'M', label: h.props.t('qr'), className: css.qr })
-          : null,
-        busy ? h.div.class(css.progress).attr('role', 'status').attr('aria-label', h.props.t(phase))
-          .children(StateDot(h, { props: { state: 'ongoing', size: 20 } })) : null,
-      ) : null,
-      h.div.class(css.field).children(
-        showQrPreview ? h.div.class(showDetails ? css.field : `${css.field} ${css.placeholder}`)
-          .attr('aria-hidden', showDetails ? undefined : 'true').children(
-            h.p.class(css.qrDetails).children(h.span.class(css.countdown).attr('role', 'timer').attr('aria-live', 'off')
-              .children(h.props.t('expires', { seconds: String(remainingSeconds) }))),
-            CredentialWarning(h, http, 'qr'),
+          : null
+        const progress = busy
+          ? h.div.class(css.progress).attr('role', 'status').attr('aria-label', h.props.t(phase))
+            .children(StateDot(h, { props: { state: 'ongoing', size: 20 } }))
+          : null
+        return h.div.class(css.symbol).children(qr, progress)
+      })()
+      const qrField = (() => {
+        if (!showQrPreview) return null
+        let fieldClass = css.field
+        if (!showDetails) fieldClass = `${css.field} ${css.placeholder}`
+        const ariaHidden = showDetails ? undefined : 'true'
+        return h.div.class(fieldClass).attr('aria-hidden', ariaHidden).children(
+          h.p.class(css.qrDetails).children(h.span.class(css.countdown).attr('role', 'timer').attr('aria-live', 'off')
+            .children(h.props.t('expires', { seconds: String(remainingSeconds) }))),
+          CredentialWarning(h, http, 'qr'),
+        )
+      })()
+      return h.div.class(css.cardBody).children(
+        qrSymbol,
+        h.div.class(css.field).children(
+          qrField,
+          phase === 'expired' ? h.div.class(css.caution).attr('role', 'status').children(
+            h.span.class(css.cautionIcon).attr('aria-hidden', 'true').children(IconWarningOutlineMedium(h, { props: {} })),
+            h.div.class(css.cautionBody).children(h.p.class(css.warning).children(h.props.t('expired'))),
           ) : null,
-        phase === 'expired' ? h.div.class(css.caution).attr('role', 'status').children(
-          h.span.class(css.cautionIcon).attr('aria-hidden', 'true').children(IconWarningOutlineMedium(h, { props: {} })),
-          h.div.class(css.cautionBody).children(h.p.class(css.warning).children(h.props.t('expired'))),
-        ) : null,
-        phase === 'used' || phase === 'replaced' ? h.p.class(css.notice).attr('role', 'status').children(h.props.t(phase)) : null,
-        error !== null ? h.p.class(css.error).attr('role', 'alert').children(h.props.t(error)) : null,
-        error === 'loadFailed' || error === 'statusFailed'
-          ? h.div.class(css.actions).children(Button(h, { variant: 'outline', size: 'sm' }).attr('type', 'button')
-            .on('click', () => { h.props.reload(); return undefined }).children(h.props.t('retry')))
-          : null,
-      ),
-    ) : null,
+          phase === 'used' || phase === 'replaced' ? h.p.class(css.notice).attr('role', 'status').children(h.props.t(phase)) : null,
+          error !== null ? h.p.class(css.error).attr('role', 'alert').children(h.props.t(error)) : null,
+          error === 'loadFailed' || error === 'statusFailed'
+            ? h.div.class(css.actions).children(Button(h, { variant: 'outline', size: 'sm' }).attr('type', 'button')
+              .on('click', () => { h.props.reload(); return undefined }).children(h.props.t('retry')))
+            : null,
+        ),
+      )
+    })(),
   )
 }
 

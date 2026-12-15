@@ -373,9 +373,9 @@ export const ChatView = Html.component({
     const steeringSource = latestSteering !== undefined && 'source' in latestSteering ? latestSteering.source : undefined
     const steeringRpcId = steeringSource?.kind === 'user' && 'rpcId' in steeringSource ? steeringSource.rpcId : undefined
     const steeringItemId = latestSteering !== undefined && 'id' in latestSteering ? latestSteering.id : undefined
-    const steeringId: string | null = typeof steeringRpcId === 'string'
-      ? steeringRpcId
-      : typeof steeringItemId === 'string' ? steeringItemId : null
+    let steeringId: string | null = null
+    if (typeof steeringRpcId === 'string') steeringId = steeringRpcId
+    else if (typeof steeringItemId === 'string') steeringId = steeringItemId
     const lastSubmission = visibleSubmissions.at(-1)
     const scrollInput: ChatScrollInput = {
       isOpen: session.openState === 'open',
@@ -450,16 +450,18 @@ export const ChatView = Html.component({
         },
       })
       : undefined
-    const openStateHint = session.openState === 'loading'
-      ? h.div.class(css.hint).children(t('chat.loadingHistory'))
-      : session.openState === 'error' && session.openError !== null
-        ? h.div.class(css.openError).children(
+    const openStateHint = (() => {
+      if (session.openState === 'loading') return h.div.class(css.hint).children(t('chat.loadingHistory'))
+      if (session.openState === 'error' && session.openError !== null) {
+        return h.div.class(css.openError).children(
           h.div.children(t('chat.loadError', { message: session.openError.message, code: session.openError.code })),
           h.div.class(css.openRetry).children(
             h.button.attr('type', 'button').on('click', () => { props.retryOpen(); return undefined }).children(t('retry')),
           ),
         )
-        : undefined
+      }
+      return undefined
+    })()
     const historyEdge = session.hasMore || session.historyWasPartial
       ? HistoryEdge(h, {
         key: 'history-edge',
@@ -520,6 +522,7 @@ export const ChatView = Html.component({
           .on('click', () => { state.handles.holder.controller?.returnToBottom(); return undefined })
           .children(IconChevronDownOutlineRegular(h, { props: { size: 16 } })),
       )
+    const busyAttr = state.file.busy ? 'true' : undefined
     const dialog = state.file.error === null
       ? undefined
       : Modal(h, {
@@ -535,7 +538,7 @@ export const ChatView = Html.component({
             Button(h, { variant: 'outline', className: css.modalAction })
               .on('click', { _tag: 'Close' }).children(t('cancel')),
             Button(h, { variant: 'primary', className: css.modalAction })
-              .attr('disabled', state.file.busy ? 'true' : undefined)
+              .attr('disabled', busyAttr)
               .on('click', () => { requestOpenFile(state.file.path) })
               .children(t('retry')),
           ],
@@ -592,17 +595,13 @@ const HistoryEdge = Html.component({
   update: $ => $.model,
   view: (h) => {
     const props = h.props
-    const current = !props.hasMore
-      ? 'start'
-      : props.loadingOlder
-        ? 'loading'
-        : props.historyLoadStatus === 'error'
-          ? 'error'
-          : props.historyInputHeld
-            ? 'more'
-            : props.historyProcessing
-              ? 'processing'
-              : 'more'
+    let current: 'start' | 'loading' | 'error' | 'more' | 'processing'
+    if (!props.hasMore) current = 'start'
+    else if (props.loadingOlder) current = 'loading'
+    else if (props.historyLoadStatus === 'error') current = 'error'
+    else if (props.historyInputHeld) current = 'more'
+    else if (props.historyProcessing) current = 'processing'
+    else current = 'more'
     const spans = [
       ['more', 'chat.loadOlder'],
       ['loading', 'chat.loadingOlder'],

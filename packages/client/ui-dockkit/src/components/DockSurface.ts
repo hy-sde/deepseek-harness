@@ -132,11 +132,11 @@ function hitTest(
       if (sourceIndex >= 0 && (index === sourceIndex || index === sourceIndex + 1)) return undefined
       return { kind: 'strip', paneId, index }
     }
-    const zone = dropZones === 'horizontal'
-      ? canSplit && fitOf(fits, paneId).row
-        ? x < rect.x + rect.width / 2 ? 'left' : 'right'
-        : 'center'
-      : zoneInRect(rect, x, y)
+    const zone = (() => {
+      if (dropZones !== 'horizontal') return zoneInRect(rect, x, y)
+      if (canSplit && fitOf(fits, paneId).row) return x < rect.x + rect.width / 2 ? 'left' : 'right'
+      return 'center'
+    })()
     if (zone !== 'center') {
       const fit = fitOf(fits, paneId)
       const room = zone === 'left' || zone === 'right' ? fit.row : fit.column
@@ -528,18 +528,20 @@ const Surface = Html.component({
           .onMount(ReportRoom({ fits: model.fits, onRoom: props.onRoom }))
           .children(
             body,
-            menuTab === undefined || menu === undefined
-              ? null
-              : TabMenu(h, {
+            (() => {
+              if (menuTab === undefined || menu === undefined) return null
+              const closeAction = canCloseTab(menuTab.id) ? { _tag: 'MenuCloseTab' as const, tabId: menuTab.id } : undefined
+              return TabMenu(h, {
                 open: true,
                 tab: menuTab,
                 point: menu.point,
                 labels,
                 dismiss: { _tag: 'MenuDismissed' as const },
-                close: canCloseTab(menuTab.id) ? { _tag: 'MenuCloseTab' as const, tabId: menuTab.id } : undefined,
+                close: closeAction,
                 returnFocus: () => rootChip(menuTab.id),
                 extras: props.renderTabMenuItems,
-              }),
+              })
+            })(),
           ),
       )
   },

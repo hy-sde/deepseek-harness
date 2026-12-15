@@ -476,9 +476,7 @@ describe('sessions', () => {
     const old = runtime.sessions.retain(id)
     await old.ready
     const oldBinding = old.binding
-    const generations = (runtime.sessions as unknown as {
-      generations: Map<SessionId, unknown>
-    }).generations
+    const generations: Map<SessionId, unknown> = Reflect.get(runtime.sessions, 'generations')
     generations.delete(id)
     const replacement = runtime.sessions.retain(id)
     await replacement.ready

@@ -716,12 +716,11 @@ async function readTarEntries(stream: TarCursor, payload: TarPayload, options: F
       const kind = typeFlag === '1' ? 'hard link' : 'symlink'
       const portableLinkName = linkName.replace(/\\/g, '/')
       assertArchivePathString(portableLinkName, 'link target', limits.maxPathBytes)
-      const targetPath =
-        typeFlag === '1'
-          ? normalizeArchiveEntryPath(portableLinkName)
-          : path.posix.isAbsolute(portableLinkName)
-            ? undefined
-            : normalizeArchiveLookupPath(path.posix.join(path.posix.dirname(normalizedPath), portableLinkName))
+      let targetPath: string | undefined
+      if (typeFlag === '1') targetPath = normalizeArchiveEntryPath(portableLinkName)
+      else if (!path.posix.isAbsolute(portableLinkName)) {
+        targetPath = normalizeArchiveLookupPath(path.posix.join(path.posix.dirname(normalizedPath), portableLinkName))
+      }
       const entry: ArchiveIndexEntry = {
         path: normalizedPath,
         isDirectory: false,

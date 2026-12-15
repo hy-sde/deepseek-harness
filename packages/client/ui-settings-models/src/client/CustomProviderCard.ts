@@ -267,7 +267,8 @@ export const CustomProviderCard = Html.component({
       && keyFailure === undefined
     // The one blocked gate worth a line under the form. A satisfied card says
     // nothing at all rather than printing an empty paragraph.
-    const hint = state.failure !== undefined || ready
+    let hint: string | undefined
+    const silent = state.failure !== undefined || ready
       // The key field prints its own failure directly beneath itself, so a card
       // blocked only by the key stays silent here rather than answering with the
       // next unmet gate — which is satisfied, and reads as a second, false fault.
@@ -276,12 +277,18 @@ export const CustomProviderCard = Html.component({
       // fallback arm below reads "no models yet", so an unmet route gate would
       // fall through to it and contradict the filled-in list right above.
       || state.route.length === 0 || routeInvalid || routeTaken || baseUrlInvalid
-      ? undefined
-      : normalizedBaseURL.length === 0
-        ? t('customNeedsBaseUrl')
-        : modelFailure !== undefined
-          ? `${t('model')} ${String(modelFailure.index + 1)}: ${t(modelFailure.key)}`
-          : t('customNeedsModels')
+    if (!silent) {
+      if (normalizedBaseURL.length === 0) hint = t('customNeedsBaseUrl')
+      else if (modelFailure !== undefined) hint = `${t('model')} ${String(modelFailure.index + 1)}: ${t(modelFailure.key)}`
+      else hint = t('customNeedsModels')
+    }
+    const routeErrorKey = routeInvalid ? 'customRouteInvalid' : 'customRouteTaken'
+    const keyFailureKey = keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure
+    const keyFailureClass = keyMissing ? 'advancedHint' : 'error'
+    const keyFailureCopy = keyFailureKey === undefined ? '' : t(keyFailureKey)
+    let probeBlocked: keyof typeof en | undefined = keyFailure
+    if (keyFailure === 'keyBlank') probeBlocked = 'keyBlankNew'
+    if (baseUrlInvalid) probeBlocked = 'customBaseUrlInvalid'
     return h.div.class(styles['editor']).children(
       h.div.class(styles['field']).children(
         h.span.class(styles['fieldLabel']).children(t('customRoute')),
@@ -293,7 +300,7 @@ export const CustomProviderCard = Html.component({
       // A rejected id reads as a fault, not as guidance — the same split the
       // key field below already makes between its failure and its hint.
       routeInvalid || routeTaken
-        ? h.p.class(styles['error']).children(t(routeInvalid ? 'customRouteInvalid' : 'customRouteTaken'))
+        ? h.p.class(styles['error']).children(t(routeErrorKey))
         : h.p.class(styles['advancedHint']).children(t('customRouteHint')),
       h.div.class(styles['field']).children(
         h.span.class(styles['fieldLabel']).children(t('customDisplayName')),
@@ -340,9 +347,7 @@ export const CustomProviderCard = Html.component({
         // protocol requires is a requirement still to meet, not a fault.
         keyFailure === undefined
           ? null
-          : h.p.class(styles[keyMissing ? 'advancedHint' : 'error']).children(
-            t(keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure),
-          ),
+          : h.p.class(styles[keyFailureClass]).children(keyFailureCopy),
       ),
       ModelListEditor(h, {
         onEmit: {
@@ -360,9 +365,7 @@ export const CustomProviderCard = Html.component({
             api: state.protocol,
             ...keyValue.length === 0 ? {} : { apiKey: keyValue },
           },
-          probeBlocked: baseUrlInvalid
-            ? 'customBaseUrlInvalid'
-            : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure,
+          probeBlocked,
           operations: props.operations,
           t,
           disabled: profileDisabled,

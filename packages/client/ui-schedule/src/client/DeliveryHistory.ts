@@ -126,6 +126,11 @@ const SavedPrompt = Html.component({
   view: (h, model) => {
     const id = h.id('saved-prompt')
     const { t, prompt } = h.props
+    const expandedAttr = model.expanded ? 'true' : 'false'
+    const toggleLabel = t(model.expanded ? 'delivery.collapse' : 'delivery.expand')
+    const toggleIcon = model.expanded
+      ? IconChevronUpOutlineRegular(h, { props: { size: 14 } })
+      : IconChevronDownOutlineRegular(h, { props: { size: 14 } })
     return h.span.style({ display: 'contents' }).children(
       h.p.id(id).class(css.savedPrompt ?? false).attr('data-expanded', model.expanded ? '' : undefined)
         .onMount(MeasurePrompt({ prompt, expanded: model.expanded }))
@@ -134,15 +139,10 @@ const SavedPrompt = Html.component({
         ? h.button
           .attr('type', 'button')
           .class(css.savedPromptToggle ?? false)
-          .attr('aria-expanded', model.expanded ? 'true' : 'false')
+          .attr('aria-expanded', expandedAttr)
           .attr('aria-controls', id)
           .on('click', () => ({ _tag: 'Toggle' }))
-          .children(
-            t(model.expanded ? 'delivery.collapse' : 'delivery.expand'),
-            model.expanded
-              ? IconChevronUpOutlineRegular(h, { props: { size: 14 } })
-              : IconChevronDownOutlineRegular(h, { props: { size: 14 } }),
-          )
+          .children(toggleLabel, toggleIcon)
         : null,
     )
   },
@@ -233,6 +233,56 @@ export const DeliveryHistory: Component.Any & SlotComponent<DeliveryHistoryProps
     const formatOccurrence = (value: string): string => formatScheduleNextRun(value, t('time.locale'), timeZone)
     const hasRecords = page !== undefined && page.records.length > 0
     const retentionId = `${h.id('retention')}-rule`
+    const failureContent = (() => {
+      if (failure === undefined) return null
+      const retryLabel = t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry')
+      if (hasRecords) {
+        return h.div.class(css.notice ?? false).children(
+          h.p.attr('role', 'alert').children(t(failure.key)),
+          Button(h, { variant: 'outline', size: 'sm' })
+            .on('click', () => ({ _tag: 'Retry', before: failure.before }))
+            .children(retryLabel),
+        )
+      }
+      return h.div.class(css.empty ?? false).children(
+        IconWarningOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
+        h.p.attr('role', 'alert').class(css.emptyTitle ?? false).children(t(failure.key)),
+        Button(h, { variant: 'outline', className: css.emptyAction })
+          .on('click', () => ({ _tag: 'Retry', before: failure.before }))
+          .children(retryLabel),
+      )
+    })()
+    const retentionFooter = (() => {
+      if (!(hasRecords && page.earlierRecordsPruned && page.nextBefore === undefined
+        && !loading && failure === undefined)) return null
+      const expandedAttr = model.retentionOpen ? 'true' : 'false'
+      const rule = model.retentionOpen
+        ? h.div.id(retentionId).class(css.retentionRule ?? false).children(
+          h.p.children(t('delivery.retentionBounds', { days: page.retention.days, records: page.retention.records })),
+          h.p.children(t('delivery.retentionExplanation')),
+        )
+        : null
+      return h.footer.class(css.retentionEnd ?? false).children(
+        h.div.class(css.retentionLine ?? false).children(
+          h.span.children(t('delivery.pruned')),
+          Tooltip(h, {
+            props: { label: t('delivery.retention'), side: 'top', portal: true },
+            view: tip => h.span.style({ display: 'contents' }).children(
+              tip.trigger(h.button
+                .attr('type', 'button')
+                .class(css.retentionInfo ?? false)
+                .attr('aria-label', t('delivery.retention'))
+                .attr('aria-expanded', expandedAttr)
+                .attr('aria-controls', retentionId)
+                .on('click', () => ({ _tag: 'ToggleRetention' }))
+                .children(IconInfoOutlineRegular(h, { props: { size: 14 } }))),
+              tip.open ? tip.popup(h.span) : null,
+            ),
+          }),
+        ),
+        rule,
+      )
+    })()
     return h.div
       .class(css.deliveryHistory ?? false)
       .attr('aria-busy', loading ? 'true' : 'false')
@@ -247,22 +297,7 @@ export const DeliveryHistory: Component.Any & SlotComponent<DeliveryHistoryProps
             : null,
           // The compact form concerns records already on screen; a failure with
           // nothing loaded centers itself in the panel.
-          failure !== undefined
-            ? hasRecords
-              ? h.div.class(css.notice ?? false).children(
-                h.p.attr('role', 'alert').children(t(failure.key)),
-                Button(h, { variant: 'outline', size: 'sm' })
-                  .on('click', () => ({ _tag: 'Retry', before: failure.before }))
-                  .children(t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry')),
-              )
-              : h.div.class(css.empty ?? false).children(
-                IconWarningOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
-                h.p.attr('role', 'alert').class(css.emptyTitle ?? false).children(t(failure.key)),
-                Button(h, { variant: 'outline', className: css.emptyAction })
-                  .on('click', () => ({ _tag: 'Retry', before: failure.before }))
-                  .children(t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry')),
-              )
-            : null,
+          failureContent,
           !loading && failure === undefined && (page?.records.length ?? 0) === 0
             ? h.div.class(css.empty ?? false).attr('role', 'status').children(
               IconClockOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
@@ -296,33 +331,7 @@ export const DeliveryHistory: Component.Any & SlotComponent<DeliveryHistoryProps
               .children(t('delivery.loadMore'))
             : null,
         ),
-        hasRecords && page.earlierRecordsPruned && page.nextBefore === undefined && !loading && failure === undefined
-          ? h.footer.class(css.retentionEnd ?? false).children(
-            h.div.class(css.retentionLine ?? false).children(
-              h.span.children(t('delivery.pruned')),
-              Tooltip(h, {
-                props: { label: t('delivery.retention'), side: 'top', portal: true },
-                view: tip => h.span.style({ display: 'contents' }).children(
-                  tip.trigger(h.button
-                    .attr('type', 'button')
-                    .class(css.retentionInfo ?? false)
-                    .attr('aria-label', t('delivery.retention'))
-                    .attr('aria-expanded', model.retentionOpen ? 'true' : 'false')
-                    .attr('aria-controls', retentionId)
-                    .on('click', () => ({ _tag: 'ToggleRetention' }))
-                    .children(IconInfoOutlineRegular(h, { props: { size: 14 } }))),
-                  tip.open ? tip.popup(h.span) : null,
-                ),
-              }),
-            ),
-            model.retentionOpen
-              ? h.div.id(retentionId).class(css.retentionRule ?? false).children(
-                h.p.children(t('delivery.retentionBounds', { days: page.retention.days, records: page.retention.records })),
-                h.p.children(t('delivery.retentionExplanation')),
-              )
-              : null,
-          )
-          : null,
+        retentionFooter,
       )
   },
 })

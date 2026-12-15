@@ -32,13 +32,17 @@ export const TurnProcessNodeView = Html.component({
     const duration = elapsedMs === undefined || stopped || reason === 'error' ? undefined
       : formatRunDuration(elapsedMs, t)
     // Other end reasons retain elapsed time; only stops and failure replace it.
-    const label = stopped ? t('message.stopped')
-      : reason === 'error' ? t('message.turnProcess.failed')
-        : duration === undefined ? t('message.turnProcess.worked')
-          : t('message.turnProcess.took')
-    const announcement = stopped ? t('message.stopped')
-      : reason === 'error' ? t('message.turnProcess.failed')
-        : t('message.turnProcess.worked')
+    let label: string
+    if (stopped) label = t('message.stopped')
+    else if (reason === 'error') label = t('message.turnProcess.failed')
+    else if (duration === undefined) label = t('message.turnProcess.worked')
+    else label = t('message.turnProcess.took')
+    let announcement: string
+    if (stopped) announcement = t('message.stopped')
+    else if (reason === 'error') announcement = t('message.turnProcess.failed')
+    else announcement = t('message.turnProcess.worked')
+    let ariaExpanded: 'true' | 'false' | undefined
+    if (turnProcess.hasContent) ariaExpanded = open ? 'true' : 'false'
     return h.span.style({ display: 'contents' }).children(
       h.span.class(a11yCss.visuallyHidden).attr('role', 'status').attr('aria-live', 'polite')
         .attr('aria-atomic', 'true').children(announcement),
@@ -51,7 +55,7 @@ export const TurnProcessNodeView = Html.component({
         .attr('data-turn-process-tool-calls', String(node.data.toolCallCount))
         .attr('data-turn-process-subagents', String(node.data.subagentCount))
         .attr('disabled', canCollapse ? undefined : 'true')
-        .attr('aria-expanded', turnProcess.hasContent ? (open ? 'true' : 'false') : undefined)
+        .attr('aria-expanded', ariaExpanded)
         .on('click', () => {
           turnProcess.setOpen(!open)
           return undefined

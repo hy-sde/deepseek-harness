@@ -155,6 +155,7 @@ export const ConnectorAccountSectionEntry = Html.component({
       })
       .children(labelOf(item))
     const details = display.failure?.details ?? []
+    const failureDetails = details.length === 0 ? null : ` ${h.props.t('failure.details', { details: details.join(' · ') })}`
     const confirm = model.confirming?.confirm
     return h.div.class(css.section).attr('data-connector-account', display.phase)
       .attr('data-connector-account-key', entry.key).children(
@@ -171,7 +172,7 @@ export const ConnectorAccountSectionEntry = Html.component({
         )),
         display.failure === undefined ? null : h.p.class(css.failure).attr('role', 'alert').children(
           h.props.resolveText(display.failure.text),
-          details.length === 0 ? null : ` ${h.props.t('failure.details', { details: details.join(' · ') })}`,
+          failureDetails,
         ),
         h.p.class(css.hint).children(h.props.resolveText(entry.copy.hint)),
         model.confirming === undefined || confirm === undefined ? h.span.attr('hidden', '') : Confirm(h, {
@@ -184,11 +185,12 @@ export const ConnectorAccountSectionEntry = Html.component({
           onConfirm: () => {
             const confirming = model.confirming
             if (confirming === undefined) return Message.CloseConfirm()
+            let operation: string | undefined
+            if (confirming.command.kind === 'cancel') operation = entry.operation?.id
+            else if (confirming.command.kind === 'start') operation = confirming.command.operation
             return Message.Confirm({
               key: entry.key, label: labelOf(confirming), kind: confirming.command.kind,
-              operation: confirming.command.kind === 'cancel'
-                ? entry.operation?.id
-                : confirming.command.kind === 'start' ? confirming.command.operation : undefined,
+              operation,
             })
           },
         }),

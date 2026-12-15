@@ -60,6 +60,7 @@ export const HeaderLeadingControls = Html.component({
     const desktop = document.documentElement.hasAttribute('data-platform')
     const shortcut = h.reads.shortcuts.find(row => row.id === 'sidebar.left.toggle')
     const newShortcut = h.reads.shortcuts.find(row => row.id === 'session.new')
+    const newShortcutProp = newShortcut?.keys === undefined ? {} : { shortcutKeys: newShortcut.keys }
     return h.div.class(css.controls).children(
       Tooltip(h, {
         key: 'open-sidebar',
@@ -79,7 +80,7 @@ export const HeaderLeadingControls = Html.component({
       desktop && h.reads.canStartSession
         ? Tooltip(h, {
           key: 'new-session',
-          props: { label: props.t('session.new.label'), delayMs: 500, ...(newShortcut?.keys === undefined ? {} : { shortcutKeys: newShortcut.keys }) },
+          props: { label: props.t('session.new.label'), delayMs: 500, ...newShortcutProp },
           view: tip => h.span.style({ display: 'contents' }).children(
             tip.trigger(h.button
               .attr('type', 'button')

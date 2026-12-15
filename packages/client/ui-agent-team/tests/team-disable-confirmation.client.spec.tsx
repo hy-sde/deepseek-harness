@@ -22,7 +22,7 @@ function props(
   const disableRequest = createSnapshotStore<TeamDisableRequest | null>(request)
   const cancelDisable = vi.fn<TeamDisableConfirmationProps['cancelDisable']>()
   return {
-    props: { sources: { disableRequest }, cancelDisable, disableTeam, t: makeTranslate(zh) } as unknown as TeamDisableConfirmationProps,
+    props: { sources: { disableRequest }, cancelDisable, disableTeam, t: makeTranslate(zh) } as TeamDisableConfirmationProps,
     disableRequest,
     cancelDisable,
     disableTeam,

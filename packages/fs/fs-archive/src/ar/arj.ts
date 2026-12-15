@@ -296,8 +296,8 @@ export const readArj: FormatReader = async (
       mode = (isDirectory ? 0x4000 : 0x8000) | (accessMode & 0x0fff)
     }
     const rawMtime = u32(bytes, block.bodyStart + 8)
-    const mtimeMs =
-      hostOs === 2 || hostOs === 8 ? (rawMtime === 0 ? undefined : rawMtime * 1000) : dosTimeToMs(rawMtime)
+    const hostMtime = rawMtime === 0 ? undefined : rawMtime * 1000
+    const mtimeMs = hostOs === 2 || hostOs === 8 ? hostMtime : dosTimeToMs(rawMtime)
     entries.push({
       path,
       isDirectory,

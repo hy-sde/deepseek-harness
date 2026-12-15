@@ -150,6 +150,7 @@ export const ClockPicker = Html.component({
     const columnIndices = COLUMN_INDICES.map(column => columnIndex(model.base, column))
     const cursorColumn = Math.min(model.column, columns.length - 1)
     const cursorIndex = Math.min(model.index, (columns[cursorColumn] as (typeof COLUMNS)[number]).options.length - 1)
+    const activeIndex = (at: number): number => cursorColumn === at ? cursorIndex : (columnIndices[at] ?? 0)
     return PickerPopover(
       h,
       { anchorName, label: t('timing.time'), className: css.clock },
@@ -169,7 +170,7 @@ export const ClockPicker = Html.component({
             .attr('data-clock-index', String(index))
             .attr('role', 'option')
             .attr('aria-selected', option === picked[at] ? 'true' : 'false')
-            .attr('tabindex', (cursorColumn === at ? cursorIndex : columnIndices[at]) === index ? '0' : '-1')
+            .attr('tabindex', activeIndex(at) === index ? '0' : '-1')
             .class(css.option ?? false)
             .class(option === picked[at] && (css.selected ?? false))
             .on('click', () => ({ _tag: 'Pick', column: at, index }))

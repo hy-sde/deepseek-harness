@@ -78,7 +78,7 @@ describe('OfficeRow', () => {
     openFile: vi.fn(), contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     cwd: '/w/app', t,
     ...over,
-  } as unknown as OfficeRowProps)
+  } as OfficeRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, over: Partial<OfficeRowProps> = {}) {
     const rowProps = props(block, over)

@@ -144,7 +144,10 @@ const CaptureElement = Mount.make(
   { args: { slot: Schema.Literals(['heading', 'clear', 'create']), dom: componentProps<PageDom>() } },
   (element: HTMLElement, initial) => Effect.acquireRelease(
     Effect.sync(() => {
-      const key = initial.slot === 'heading' ? 'heading' : initial.slot === 'clear' ? 'clearTrigger' : 'createTrigger'
+      let key: keyof PageDom
+      if (initial.slot === 'heading') key = 'heading'
+      else if (initial.slot === 'clear') key = 'clearTrigger'
+      else key = 'createTrigger'
       initial.dom[key] = element
       return () => { if (initial.dom[key] === element) initial.dom[key] = null }
     }),
@@ -267,6 +270,59 @@ export const TaskManagerPage = Html.component({
     const showRecommendations = status === 'ready' && rows.length === 0 && model.search.trim() === ''
       && (model.statusFilter === 'active' || model.statusFilter === 'all')
     const emptyTitle = emptyTitleKey(model.statusFilter, model.search.trim() !== '')
+    const clearLabel = props.t(model.clearing ? 'clear.pending' : 'clear.action')
+    const detailPanel = (() => {
+      if (model.manualOpen) {
+        return TaskDetail(h, {
+          key: 'new',
+          props: {
+            ...detailFaces,
+            id: detailId,
+            status,
+            deleting: h.reads.catalog.deleting,
+            tab: model.tab,
+            confirmId: model.confirmId,
+            closable: true,
+            onCreateTask,
+          },
+          onEmit: {
+            Closed: () => ({ _tag: 'CloseDetail' as const }),
+            Deleted: () => ({ _tag: 'CloseDetail' as const }),
+            Created: ({ task }) => ({ _tag: 'Created' as const, task }),
+            TabChanged: ({ tab }) => ({ _tag: 'SetTab' as const, tab }),
+            ConfirmRequested: ({ id }) => ({ _tag: 'SetConfirm' as const, id }),
+            ConfirmDismissed: () => ({ _tag: 'SetConfirm' as const, id: null }),
+            RetainChanged: ({ task }) => ({ _tag: 'SetRetained' as const, task }),
+          },
+        })
+      }
+      if (detail.task !== undefined) {
+        return TaskDetail(h, {
+          key: `task:${detail.task.id}`,
+          props: {
+            ...detailFaces,
+            id: detailId,
+            status,
+            deleting: h.reads.catalog.deleting,
+            tab: model.tab,
+            confirmId: model.confirmId,
+            closable: true,
+            task: detail.task,
+            authoritative: detail.record !== undefined,
+          },
+          onEmit: {
+            Closed: () => ({ _tag: 'CloseDetail' as const }),
+            Deleted: () => ({ _tag: 'CloseDetail' as const }),
+            Created: ({ task }) => ({ _tag: 'Created' as const, task }),
+            TabChanged: ({ tab }) => ({ _tag: 'SetTab' as const, tab }),
+            ConfirmRequested: ({ id }) => ({ _tag: 'SetConfirm' as const, id }),
+            ConfirmDismissed: () => ({ _tag: 'SetConfirm' as const, id: null }),
+            RetainChanged: ({ task }) => ({ _tag: 'SetRetained' as const, task }),
+          },
+        })
+      }
+      return null
+    })()
     return h.div.style({ display: 'contents' }).children(
       h.section
         .class(css.page ?? false)
@@ -357,7 +413,7 @@ export const TaskManagerPage = Html.component({
                         open: model.clearMenuOpen, align: 'end', portal: true,
                         items: [{
                           id: 'clear-inactive',
-                          label: props.t(model.clearing ? 'clear.pending' : 'clear.action'),
+                          label: clearLabel,
                           danger: true,
                           disabled: model.clearing || status !== 'ready',
                         }],
@@ -450,54 +506,7 @@ export const TaskManagerPage = Html.component({
               ),
             ),
           ),
-          model.manualOpen
-            ? TaskDetail(h, {
-              key: 'new',
-              props: {
-                ...detailFaces,
-                id: detailId,
-                status,
-                deleting: h.reads.catalog.deleting,
-                tab: model.tab,
-                confirmId: model.confirmId,
-                closable: true,
-                onCreateTask,
-              },
-              onEmit: {
-                Closed: () => ({ _tag: 'CloseDetail' }),
-                Deleted: () => ({ _tag: 'CloseDetail' }),
-                Created: ({ task }) => ({ _tag: 'Created', task }),
-                TabChanged: ({ tab }) => ({ _tag: 'SetTab', tab }),
-                ConfirmRequested: ({ id }) => ({ _tag: 'SetConfirm', id }),
-                ConfirmDismissed: () => ({ _tag: 'SetConfirm', id: null }),
-                RetainChanged: ({ task }) => ({ _tag: 'SetRetained', task }),
-              },
-            })
-            : detail.task !== undefined
-              ? TaskDetail(h, {
-                key: `task:${detail.task.id}`,
-                props: {
-                  ...detailFaces,
-                  id: detailId,
-                  status,
-                  deleting: h.reads.catalog.deleting,
-                  tab: model.tab,
-                  confirmId: model.confirmId,
-                  closable: true,
-                  task: detail.task,
-                  authoritative: detail.record !== undefined,
-                },
-                onEmit: {
-                  Closed: () => ({ _tag: 'CloseDetail' }),
-                  Deleted: () => ({ _tag: 'CloseDetail' }),
-                  Created: ({ task }) => ({ _tag: 'Created', task }),
-                  TabChanged: ({ tab }) => ({ _tag: 'SetTab', tab }),
-                  ConfirmRequested: ({ id }) => ({ _tag: 'SetConfirm', id }),
-                  ConfirmDismissed: () => ({ _tag: 'SetConfirm', id: null }),
-                  RetainChanged: ({ task }) => ({ _tag: 'SetRetained', task }),
-                },
-              })
-              : null,
+          detailPanel,
           Modal(h, ({
             props: {
               open: model.clearConfirm,

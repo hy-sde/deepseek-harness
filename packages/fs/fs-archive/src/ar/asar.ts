@@ -313,10 +313,10 @@ async function readAsarIndex(source: ByteSource, options: FormatReadOptions): Pr
     if (current.node.executable !== undefined && typeof current.node.executable !== 'boolean') {
       throw invalidAsar(`file '${entryLabel}' has a non-boolean executable flag`)
     }
-    const mode =
-      typeof current.node.executable === 'boolean'
-        ? ASAR_FILE_MODE | (current.node.executable ? 0o755 : 0o644)
-        : undefined
+    const executableMode = current.node.executable ? 0o755 : 0o644
+    const mode = typeof current.node.executable === 'boolean'
+      ? ASAR_FILE_MODE | executableMode
+      : undefined
     const integrity = parseIntegrity(current.node.integrity, entryPath, size)
 
     if (current.node.unpacked === true) {

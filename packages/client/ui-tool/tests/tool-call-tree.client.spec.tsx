@@ -50,7 +50,7 @@ function props(
   const renderSlot = ((h: never, _key: string, owner: ToolCallOwnerProps, options?: { fallback?: unknown }) => {
     owners?.push(owner)
     return SlotContent(h, { key: owner.callId, props: { content: { fallback: options?.fallback } } })
-  }) as unknown as ToolTreeProps['renderSlot']
+  }) as ToolTreeProps['renderSlot']
   const fixture: Partial<DirectTreeProps> = {
     renderSlot,
     node: {

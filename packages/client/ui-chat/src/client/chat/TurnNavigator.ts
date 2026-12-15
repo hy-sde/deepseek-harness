@@ -194,9 +194,13 @@ export const TurnNavigator = Html.component({
         .children('')]
     })
     const preview = previewIndex === undefined ? undefined : items[previewIndex]
-    const previewTooltip = preview === undefined || previewIndex === undefined
-      ? undefined
-      : h.div
+    const previewTooltip = (() => {
+      if (preview === undefined || previewIndex === undefined) return undefined
+      const previewPrompt = preview.prompt === '' ? t('chat.turnNavigation.turn', { turn: preview.turn }) : preview.prompt
+      const previewResponse = preview.response === ''
+        ? undefined
+        : h.div.class(css.previewResponse).children(preview.response)
+      return h.div
         .key('preview')
         .attr('id', 'turn-navigator-preview')
         .class(css.preview)
@@ -205,11 +209,10 @@ export const TurnNavigator = Html.component({
           '--turn-preview-center': `${String(previewIndex * TURN_SPACING_PX + TURN_SPACING_PX / 2 + RAIL_INSET_PX - top)}px`,
         })
         .children(
-          h.div.class(css.previewPrompt).children(
-            preview.prompt === '' ? t('chat.turnNavigation.turn', { turn: preview.turn }) : preview.prompt,
-          ),
-          preview.response === '' ? undefined : h.div.class(css.previewResponse).children(preview.response),
+          h.div.class(css.previewPrompt).children(previewPrompt),
+          previewResponse,
         )
+    })()
     const fadeClasses = [css.scroller]
     if (top > 1) fadeClasses.push(css.fadeTop)
     if (top < total - model.height - 1) fadeClasses.push(css.fadeBottom)

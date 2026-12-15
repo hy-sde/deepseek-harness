@@ -5,14 +5,15 @@ export { mountComponent, settle } from '@deepseek-ai/dsh-client-test-runtime'
 
 /** Match a role name and optional accessible-name text. */
 function matches(element: Element, role: string, name?: string | RegExp): boolean {
-  const explicit = element.getAttribute('role')
-  const roleName = explicit ?? (element instanceof HTMLButtonElement ? 'button'
-    : element instanceof HTMLAnchorElement ? 'link'
-      : element instanceof HTMLInputElement ? (element.type === 'checkbox' ? 'checkbox' : 'textbox')
-        : element instanceof HTMLHeadingElement ? 'heading'
-          : element.tagName === 'NAV' ? 'navigation'
-            : element.tagName === 'DIALOG' ? 'dialog'
-              : null)
+  let roleName = element.getAttribute('role')
+  if (roleName === null) {
+    if (element instanceof HTMLButtonElement) roleName = 'button'
+    else if (element instanceof HTMLAnchorElement) roleName = 'link'
+    else if (element instanceof HTMLInputElement) roleName = element.type === 'checkbox' ? 'checkbox' : 'textbox'
+    else if (element instanceof HTMLHeadingElement) roleName = 'heading'
+    else if (element.tagName === 'NAV') roleName = 'navigation'
+    else if (element.tagName === 'DIALOG') roleName = 'dialog'
+  }
   if (roleName !== role) return false
   if (name === undefined) return true
   const label = element.getAttribute('aria-label') ?? ''

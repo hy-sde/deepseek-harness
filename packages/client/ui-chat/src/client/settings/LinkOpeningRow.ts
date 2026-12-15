@@ -23,12 +23,17 @@ export const LinkOpeningRow = Html.component({
   },
 }).make({
   init: () => null, update: $ => $.model,
-  view: h => !h.reads.browserAvailable ? h.span.attr('hidden', '') : h.span.style({ display: 'contents' }).children(
-    PreferenceRow(h, { props: {
-      title: h.props.t('settings.links.title'), description: h.props.t('settings.links.description'),
-      value: h.reads.destination, selectedLabel: h.props.t(h.reads.destination === 'sidebar' ? 'settings.links.sidebar' : 'settings.links.newTab'),
-      options: [{ id: 'sidebar', label: h.props.t('settings.links.sidebar') }, { id: 'new-tab', label: h.props.t('settings.links.newTab') }],
-      onSelect: (value) =>{  h.props.setLinkOpening(value as LinkOpening) },
-    } }),
-  ),
+  view: (h) => {
+    const { t } = h.props
+    if (!h.reads.browserAvailable) return h.span.attr('hidden', '')
+    const selectedLabel = t(h.reads.destination === 'sidebar' ? 'settings.links.sidebar' : 'settings.links.newTab')
+    return h.span.style({ display: 'contents' }).children(
+      PreferenceRow(h, { props: {
+        title: t('settings.links.title'), description: t('settings.links.description'),
+        value: h.reads.destination, selectedLabel,
+        options: [{ id: 'sidebar', label: t('settings.links.sidebar') }, { id: 'new-tab', label: t('settings.links.newTab') }],
+        onSelect: (value) =>{ h.props.setLinkOpening(value as LinkOpening) },
+      } }),
+    )
+  },
 })

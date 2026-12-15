@@ -7,6 +7,12 @@ import type {
 
 type Block = ToolCallViewProps['block']
 
+function argsRawOf(block: Block): string {
+  if ('kind' in block) return block.call?.argsRaw ?? ''
+  if ('argsRaw' in block) return block.argsRaw ?? ''
+  return ''
+}
+
 /** Lifecycle of the tool call itself. */
 export type CordisToolState = 'running' | 'ok' | 'error' | 'stopped'
 
@@ -94,7 +100,7 @@ function metaObject(block: Block): Record<string, unknown> | null {
  */
 export function cordisDefineCard(block: Block): CordisDefineCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
+  const argsRaw = argsRawOf(block)
   const args = parseArgs(argsRaw)
   const code = args === null ? null : objectAt(args, 'code')
   const state = stateOf(block)
@@ -121,7 +127,7 @@ export function cordisDefineCard(block: Block): CordisDefineCard {
  */
 export function cordisRunCard(block: Block): CordisRunCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
+  const argsRaw = argsRawOf(block)
   const args = parseArgs(argsRaw)
   const meta = metaObject(block)
   const state = stateOf(block)
@@ -148,7 +154,7 @@ export function cordisRunCard(block: Block): CordisRunCard {
  */
 export function cordisActionCard(block: Block): CordisActionCard {
   const settled = 'kind' in block
-  const argsRaw = (settled ? block.call?.argsRaw : 'argsRaw' in block ? block.argsRaw : '') ?? ''
+  const argsRaw = argsRawOf(block)
   const args = parseArgs(argsRaw)
   const state = stateOf(block)
   const output = settled ? resultText(block) : null

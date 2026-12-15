@@ -489,15 +489,17 @@ export const ModelListEditor = Html.component({
       placeholder: CAPACITY_HINT[field],
       onChange: (text: string) => Message.Capacity({ index, field, text }),
     })
+    const overriddenLabel = props.overridden ? props.t('modelsCustomized') : props.t('modelsInherited')
+    let fetchTitle: string | undefined
+    if (props.probeBlocked !== undefined) fetchTitle = props.t(props.probeBlocked)
+    else if (!askable) fetchTitle = props.t('fetchNeedsBaseUrl')
     return h.section.class(styles['modelCatalog']).attr('aria-label', props.t('models')).children(
       h.div.class(styles['modelListHead']).children(
         h.div.class(styles['modelCatalogHeading']).children(
           h.span.class(styles['modelCatalogTitle']).children(props.t('models')),
           props.overridden === undefined
             ? null
-            : h.span.class(styles['modelCatalogMeta']).children(
-              props.overridden ? props.t('modelsCustomized') : props.t('modelsInherited'),
-            ),
+            : h.span.class(styles['modelCatalogMeta']).children(overriddenLabel),
         ),
         props.overridden === true
           ? h.button.attr('type', 'button').class(styles['linkButton']).prop('disabled', props.disabled)
@@ -505,9 +507,7 @@ export const ModelListEditor = Html.component({
           : null,
         h.button.attr('type', 'button').class(styles['linkButton'])
           .prop('disabled', props.disabled || state.busy || !askable || props.probeBlocked !== undefined)
-          .attr('title', props.probeBlocked !== undefined
-            ? props.t(props.probeBlocked)
-            : askable ? undefined : props.t('fetchNeedsBaseUrl'))
+          .attr('title', fetchTitle)
           .on('click', Message.Fetch())
           .children(state.busy ? props.t('fetching') : props.t('fetchModels')),
       ),

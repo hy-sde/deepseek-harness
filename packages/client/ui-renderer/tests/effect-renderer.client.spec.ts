@@ -156,8 +156,8 @@ describe('EffectRenderer', () => {
     type ErasedRegister = (options: { name: string; store?: unknown; children?: Record<string, unknown> }, component: unknown) => () => void
     // Method-call form keeps the cordis proxy's `this` intact: extracting the
     // function first detaches it from the service and loses the context.
-    ;(slots as unknown as { register: ErasedRegister }).register({ name: 'root', children: { 't.effect.store': { kind: 'single', scope: 'root' } } }, AppFrameStub)
-    ;(slots as unknown as { register: ErasedRegister }).register({ name: 't.effect.store', store: handle }, Counter)
+    ;(slots as { register: ErasedRegister }).register({ name: 'root', children: { 't.effect.store': { kind: 'single', scope: 'root' } } }, AppFrameStub)
+    ;(slots as { register: ErasedRegister }).register({ name: 't.effect.store', store: handle }, Counter)
     const renderer = new EffectRenderer(slots.effectHostFace())
     const container = await mountCounter(renderer, 't.effect.store')
     // The registry resolved the handle's instance: the mount derived the

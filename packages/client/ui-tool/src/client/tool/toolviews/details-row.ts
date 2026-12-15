@@ -71,11 +71,14 @@ export const DetailsRow = Html.component({
       ? { ...result, summary: taskSummary, expandedSummary: taskSummary }
       : result
     const operation = toolName === 'lsp' ? parsedToolCall(block)?.args.operation : undefined
-    const titleKey = typeof operation === 'string' && Object.hasOwn(LSP_TITLE_KEYS, operation)
-      ? LSP_TITLE_KEYS[operation as keyof typeof LSP_TITLE_KEYS]
-      : toolName === 'cordis_inspect'
-        ? parsedToolCall(block)?.args.query === undefined ? 'tool.title.inspectProviders' : 'tool.title.queryRuntime'
-        : model.titleKey
+    let titleKey: Parameters<typeof t>[0]
+    if (typeof operation === 'string' && Object.hasOwn(LSP_TITLE_KEYS, operation)) {
+      titleKey = LSP_TITLE_KEYS[operation as keyof typeof LSP_TITLE_KEYS]
+    } else if (toolName === 'cordis_inspect') {
+      titleKey = parsedToolCall(block)?.args.query === undefined ? 'tool.title.inspectProviders' : 'tool.title.queryRuntime'
+    } else {
+      titleKey = model.titleKey
+    }
     const isWait = toolName === 'wait_agent'
     return ToolRow(h, {
       props: {

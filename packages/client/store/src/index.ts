@@ -203,9 +203,11 @@ export function defineStore<T, A extends ActionsDecl<T>>(
   return {
     spec: decl,
     create(scopeKey?: string): EngineStoreInstance<T, A> {
-      const persistKey = decl.persist === undefined
-        ? undefined
-        : scopeKey === undefined ? decl.persist : `${decl.persist}.${scopeKey}`
+      const persistKey = (() => {
+        if (decl.persist === undefined) return undefined
+        if (scopeKey === undefined) return decl.persist
+        return `${decl.persist}.${scopeKey}`
+      })()
       const store = createSnapshotStore<T>(
         decl.init(),
         persistKey !== undefined ? { persist: { name: persistKey } } : undefined)

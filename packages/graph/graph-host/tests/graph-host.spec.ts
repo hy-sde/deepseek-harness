@@ -778,20 +778,20 @@ class StubContext {
       },
     }
     this.git = {
-      run: async (args: readonly string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
+      run: (async (args: readonly string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
         const argv = [...args]
         if (argv.includes('--is-inside-work-tree')) {
           return { exitCode: 0, stdout: 'true', stderr: '' }
         }
         return { exitCode: 0, stdout: join(process.cwd(), '.git'), stderr: '' }
-      },
+      }) as never,
       worktrees: {
         repoRoot: async () => process.cwd(),
         acquireOwned: async () => {
           throw new Error('stub: no worktree acquire in the smoke test')
         },
-      },
-    } as unknown as GitService
+      } as never,
+    } as Partial<GitService> as GitService
     for (const [key, value] of Object.entries(options.values ?? {})) {
       this.values.set(key, value)
     }

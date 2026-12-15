@@ -44,7 +44,7 @@ function entry(seq: number): SessionLiveEventEntry {
       time: seq,
       data: { seq },
       ignorable: true,
-    } as unknown as SessionLiveEventEntry['event'],
+    } as never,
   }
 }
 

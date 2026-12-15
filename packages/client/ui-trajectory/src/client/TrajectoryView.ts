@@ -381,18 +381,20 @@ export const TrajectoryView = Html.component({
       callSchemas: inspection.callSchemas,
     }, t)
     const lastIndex = lastCellIndex(finalized)
-    const timelinePartial = partial === null
-      ? null
-      : {
+    const timelinePartial = (() => {
+      if (partial === null) return null
+      const timing = partial.timing === undefined ? {} : { timing: partial.timing }
+      return {
         turn: partial.turn,
         step: partial.step,
         blocks: partial.blocks.map(block => timelineBlock(block)),
-        ...(partial.timing === undefined ? {} : { timing: partial.timing }),
+        ...timing,
       }
+    })()
     const timelineTurns = appendTrajectoryPartialLayout(finalized, timelinePartial, lastIndex, t)
-    const timelineMode: TrajectoryTimelineMode = actualDuration
-      ? model.actualTime ? 'actual' : 'duration'
-      : model.actualTime ? 'time' : 'sequence'
+    let timelineMode: TrajectoryTimelineMode
+    if (actualDuration) timelineMode = model.actualTime ? 'actual' : 'duration'
+    else timelineMode = model.actualTime ? 'time' : 'sequence'
     const partialSearchTurns = appendTrajectoryPartialLayout([], partial, lastIndex, t)
     const searchLayouts = [finalized, partialSearchTurns] as const
     model.searchIndex.update(searchLayouts)

@@ -226,7 +226,7 @@ export function apply(ctx: ClientContext): void {
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, frame)
     const disposePanelInfo = ctx.slots.provideRoot({ sources: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
-    const disposeRegistration = (ctx.slots as unknown as ErasedRegister).register({
+    const disposeRegistration = (ctx.slots as ErasedRegister).register({
       name: 'root',
       locale: 'common',
       children: {

@@ -199,7 +199,10 @@ const TerminalBodyInner = Html.component({
         ),
       )
     }
-    const error = state.phase === 'disconnected' ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
+    let error: string | undefined
+    if (state.phase !== 'disconnected') {
+      error = state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
+    }
     let status: string | undefined
     if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')
     else if (state.phase === 'creating' || state.phase === 'connecting' || state.phase === 'disconnected') status = t(state.phase)
@@ -209,29 +212,35 @@ const TerminalBodyInner = Html.component({
     const ended = state.info?.state === 'exited' || state.phase === 'closed'
     const retry = !ended && (state.phase === 'failed' || state.phase === 'disconnected')
     const readOnly = state.phase === 'connected' && state.info?.state === 'running' && !state.writable
+    const statusContent = (() => {
+      if (!(status !== undefined || retry || readOnly)) return null
+      const readOnlyPart = readOnly
+        ? h.span.style({ display: 'contents' }).children(
+          t('readonly'),
+          Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { props.model.connect(); return undefined }).children(t('control')),
+        )
+        : null
+      const retryPart = (() => {
+        if (!retry) return null
+        if (state.info === undefined) {
+          return Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { void props.model.refresh(); return undefined })
+            .children(t(state.phase === 'disconnected' ? 'reconnect' : 'retry'))
+        }
+        return Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { props.model.connect(); return undefined }).children(t('reconnect'))
+      })()
+      return h.div.class(css.status).attr('role', 'status').children(
+        status,
+        readOnlyPart,
+        retryPart,
+        ended ? newTerminal : null,
+      )
+    })()
     return h.section
       .class(css.root)
       .attr('data-sidebar-terminal', '')
       .onMount(MountModel({ model: props.model }))
       .children(
-        status !== undefined || retry || readOnly
-          ? h.div.class(css.status).attr('role', 'status').children(
-            status,
-            readOnly
-              ? h.span.style({ display: 'contents' }).children(
-                t('readonly'),
-                Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { props.model.connect(); return undefined }).children(t('control')),
-              )
-              : null,
-            retry
-              ? state.info === undefined
-                ? Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { void props.model.refresh(); return undefined })
-                  .children(t(state.phase === 'disconnected' ? 'reconnect' : 'retry'))
-                : Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { props.model.connect(); return undefined }).children(t('reconnect'))
-              : null,
-            ended ? newTerminal : null,
-          )
-          : null,
+        statusContent,
         state.info !== undefined
           ? h.div.class(css.screen).onMount(ScreenRuntime({ config: { state, model: props.model, visible: props.visible, label: t('title'), theme } }))
           : null,

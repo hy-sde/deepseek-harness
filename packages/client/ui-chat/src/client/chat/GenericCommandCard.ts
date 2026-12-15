@@ -35,13 +35,16 @@ export const GenericCommandCard = Html.component({
     const node = props.node as CommandRowOwnerProps['node']
     const t = props.t
     const text = node.outcome?.text
-    const summary = node.outcome === null
-      ? props.runningSummary ?? t('command.running')
-      : text ?? (node.outcome.kind === 'error' ? t('command.failed') : t('command.done'))
+    let summary: string
+    if (node.outcome === null) summary = props.runningSummary ?? t('command.running')
+    else if (text !== undefined) summary = text
+    else summary = node.outcome.kind === 'error' ? t('command.failed') : t('command.done')
     // The summary already carries the settlement text, so the title is the bare
     // command name.
     const title = node.name ?? t('command.title')
-    const state = node.outcome === null ? 'running' : node.outcome.kind === 'error' ? 'error' : 'ok'
+    let state: 'running' | 'error' | 'ok'
+    if (node.outcome === null) state = 'running'
+    else state = node.outcome.kind === 'error' ? 'error' : 'ok'
     const body = text !== undefined && text.includes('\n') ? text : null
     return CommandStatusRow(h, {
       key: String(node.seq),

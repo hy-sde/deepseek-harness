@@ -70,6 +70,7 @@ function EntryBox<Msg>(h: Html.H<Msg>, options: {
 }) {
   const { entry, described, shortcut, open } = options
   const description = described ? entry.description?.() : undefined
+  const iconSize = description === undefined ? 22 : 26
   return h.button
     .attr('type', 'button')
     .class(css.entry)
@@ -78,8 +79,8 @@ function EntryBox<Msg>(h: Html.H<Msg>, options: {
     .on('click', () => { open(entry.kind); return undefined })
     .children(
       h.span.class(css.entryIcon).children(entry.icon === undefined
-        ? CubeGlyph(h, description === undefined ? 22 : 26, css.placeholderInk)
-        : entry.icon(h, { props: { size: description === undefined ? 22 : 26 } })),
+        ? CubeGlyph(h, iconSize, css.placeholderInk)
+        : entry.icon(h, { props: { size: iconSize } })),
       h.span.class(css.entryText).children(
         h.span.class(css.entryTitle).children(entry.title()),
         description === undefined ? null : h.span.class(css.entryDescription).children(description),

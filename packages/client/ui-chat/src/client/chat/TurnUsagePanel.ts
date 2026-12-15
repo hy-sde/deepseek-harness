@@ -45,6 +45,23 @@ export const TurnUsagePanel = Html.component({
       : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
     const total = compactCount(usage.totalTokens, t)
     const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
+    const routeRow = routes !== ''
+      ? [h.dt.class('').children(t('message.turnUsage.model')), h.dd.class(dialogCss.route).children(routes)]
+      : undefined
+    const cacheRow = cacheHit !== null
+      ? [h.dt.class('').children(t('message.turnUsage.cacheHit')), h.dd.class('').children(`${cacheHit}%`)]
+      : undefined
+    const cacheReadRow = usage.cacheReadTokens !== undefined
+      ? [h.dt.class('').children(t('message.turnUsage.cacheRead')), h.dd.class('').children(exactCount(usage.cacheReadTokens, t))]
+      : undefined
+    const cacheWriteRow = usage.cacheWriteTokens !== undefined
+      ? [h.dt.class('').children(t('message.turnUsage.cacheWrite')), h.dd.class('').children(exactCount(usage.cacheWriteTokens, t))]
+      : undefined
+    const reasoning = usage.reasoningTokens !== undefined
+      ? h.span.class(dialogCss.reasoning).children(
+        t('message.turnUsage.reasoning', { tokens: exactCount(usage.reasoningTokens, t) }),
+      )
+      : undefined
     return StatDialog(h, {
       props: { label: title },
       view: dialog => dialog.anchor(h.span.class(css.root)).children(
@@ -61,29 +78,16 @@ export const TurnUsagePanel = Html.component({
             ),
             h.div.class(dialogCss.titleRule).attr('aria-hidden', 'true'),
             h.dl.class(dialogCss.details).attr('data-turn-usage-details', '').children(
-              routes !== ''
-                ? [h.dt.class('').children(t('message.turnUsage.model')),
-                  h.dd.class(dialogCss.route).children(routes)]
-                : undefined,
-              cacheHit !== null
-                ? [h.dt.class('').children(t('message.turnUsage.cacheHit')), h.dd.class('').children(`${cacheHit}%`)]
-                : undefined,
+              routeRow,
+              cacheRow,
               h.dt.class('').children(t('message.turnUsage.input')),
               h.dd.class('').children(exactCount(usage.uncachedInputTokens, t)),
-              usage.cacheReadTokens !== undefined
-                ? [h.dt.class('').children(t('message.turnUsage.cacheRead')), h.dd.class('').children(exactCount(usage.cacheReadTokens, t))]
-                : undefined,
-              usage.cacheWriteTokens !== undefined
-                ? [h.dt.class('').children(t('message.turnUsage.cacheWrite')), h.dd.class('').children(exactCount(usage.cacheWriteTokens, t))]
-                : undefined,
+              cacheReadRow,
+              cacheWriteRow,
               h.dt.class('').children(t('message.turnUsage.output')),
               h.dd.class('').children(
                 exactCount(usage.outputTokens, t),
-                usage.reasoningTokens !== undefined
-                  ? h.span.class(dialogCss.reasoning).children(
-                    t('message.turnUsage.reasoning', { tokens: exactCount(usage.reasoningTokens, t) }),
-                  )
-                  : undefined,
+                reasoning,
               ),
             ),
           )

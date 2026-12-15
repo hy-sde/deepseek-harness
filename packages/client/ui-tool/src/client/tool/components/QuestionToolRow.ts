@@ -39,6 +39,29 @@ export const QuestionToolRow = Html.component({
     const { t, summary, bodyRaw, output, askQuestion, state, inspect, openPanel, panelLabel } = h.props
     const expandable = bodyRaw != null || output != null || askQuestion != null
     const open = model.expanded === true && expandable
+    const inspectButton = inspect !== undefined
+      ? h.button.class(css.inspectButton).attr('type', 'button').on('click', () => { inspect(); return undefined })
+        .children(IconInspectOutlineRegular(h, {}), t('row.inspect'))
+      : undefined
+    const openBody = (() => {
+      if (!open) return undefined
+      if (askQuestion != null) return AskQuestionCard(h, askQuestion)
+      return h.div.class(css.ioCard).children(
+        bodyRaw != null
+          ? h.div.class(css.ioSection).children(
+            h.span.class(css.ioLabel).children(t('row.input')),
+            h.span.class(css.ioText).children(formatToolBody('others', bodyRaw)),
+          )
+          : undefined,
+        bodyRaw != null && output != null ? h.span.class(css.ioDivider).attr('aria-hidden', 'true') : undefined,
+        output != null
+          ? h.div.class(css.ioSection).children(
+            h.span.class(css.ioLabel).children(t('row.output')),
+            h.span.class(css.ioText).children(output),
+          )
+          : undefined,
+      )
+    })()
     return h.div.class(css.root).attr('data-variant', 'others').attr('data-tool', 'ask_user_question').attr('data-state', state).children(
       state === 'running' ? h.span.class(css.visuallyHidden).children(t('row.running')) : undefined,
       DisclosureRow(
@@ -73,29 +96,7 @@ export const QuestionToolRow = Html.component({
             .children(IconQuestionOutlineRegular(h, {}), panelLabel),
         },
         open
-          ? h.div.class(css.bodyWrap).children(
-            askQuestion != null
-              ? AskQuestionCard(h, askQuestion)
-              : h.div.class(css.ioCard).children(
-                bodyRaw != null
-                  ? h.div.class(css.ioSection).children(
-                    h.span.class(css.ioLabel).children(t('row.input')),
-                    h.span.class(css.ioText).children(formatToolBody('others', bodyRaw)),
-                  )
-                  : undefined,
-                bodyRaw != null && output != null ? h.span.class(css.ioDivider).attr('aria-hidden', 'true') : undefined,
-                output != null
-                  ? h.div.class(css.ioSection).children(
-                    h.span.class(css.ioLabel).children(t('row.output')),
-                    h.span.class(css.ioText).children(output),
-                  )
-                  : undefined,
-              ),
-            inspect !== undefined
-              ? h.button.class(css.inspectButton).attr('type', 'button').on('click', () => { inspect(); return undefined })
-                .children(IconInspectOutlineRegular(h, {}), t('row.inspect'))
-              : undefined,
-          )
+          ? h.div.class(css.bodyWrap).children(openBody, inspectButton)
           : undefined,
       ),
     )

@@ -159,9 +159,11 @@ export const PopupSelectView = Html.component({
     }
     const rows = filterOptions(state.options, state.search)
     const groups = groupOptions(rows)
-    const emptyLabel = state.searchLabels === null
-      ? h.props.t('status.empty')
-      : state.options.length === 0 ? state.searchLabels.empty : state.searchLabels.noResults
+    const emptyLabel = (() => {
+      if (state.searchLabels === null) return h.props.t('status.empty')
+      if (state.options.length === 0) return state.searchLabels.empty
+      return state.searchLabels.noResults
+    })()
     const renderOption = (option: SelectOption, index: number) => h.div.key(option.id)
       .attr('role', 'option').attr('aria-selected', index === state.active ? 'true' : 'false')
       .attr('aria-label', option.badge === undefined ? undefined : `${option.label} ${option.badge}`)
@@ -184,6 +186,10 @@ export const PopupSelectView = Html.component({
         props: { label: group.label },
         slots: { rows: groupRows.map(option => renderOption(option, optionIndex++)) },
       })])
+    const retryButton = state.status === 'failed'
+      ? h.button.attr('type', 'button').class(css.retry)
+        .on('click', () => { h.props.popup.retry(); return undefined }).children(h.props.t('retry'))
+      : null
     const content = h.div.attr('data-popup-card', '')
       .onMount(Shell({ popup: h.props.popup, signal: state }))
       .children(
@@ -194,10 +200,7 @@ export const PopupSelectView = Html.component({
           .on('input', (payload) => { h.props.popup.setSearch(payload.value); return undefined }),
         state.error !== null ? h.div.class(css.error).attr('role', 'alert').children(
           h.span.class(css.errorText).children(state.error),
-          state.status === 'failed'
-            ? h.button.attr('type', 'button').class(css.retry)
-              .on('click', () => { h.props.popup.retry(); return undefined }).children(h.props.t('retry'))
-            : null,
+          retryButton,
         ) : null,
         state.status === 'pending' ? h.div.class(css.status).children(h.props.t('status.loading')) : null,
         state.submitting ? h.div.class(css.status).children(h.props.t('status.applying')) : null,

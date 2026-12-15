@@ -78,9 +78,11 @@ export const ReasoningRow = Html.component({
   message: Schema.Struct({ _tag: Schema.Literal('Toggle') }),
 }).make({
   init: () => ({ expandedVersion: null }),
-  update: ($, message) => message._tag === 'Toggle'
-    ? $.set({ expandedVersion: $.model.expandedVersion === null ? -1 : null })
-    : $.model,
+  update: ($, message) => {
+    if (message._tag !== 'Toggle') return $.model
+    const nextVersion = $.model.expandedVersion === null ? -1 : null
+    return $.set({ expandedVersion: nextVersion })
+  },
   view: (h, model) => {
     const props = h.props
     const rawText = props.text
@@ -93,10 +95,11 @@ export const ReasoningRow = Html.component({
     const preview = props.preview
     const summaryText = running ? latestCompletedParagraphFirstLine(text) : firstLine(text)
     const summary = summaryText.replaceAll('**', '')
+    const textInteractionSourceAttr = props.textInteractionSource === true && !running ? '' : undefined
     const content = expanded
       ? h.div
         .class(css.thinkBody)
-        .attr('data-text-interaction-source', props.textInteractionSource === true && !running ? '' : undefined)
+        .attr('data-text-interaction-source', textInteractionSourceAttr)
         .children(props.body?.())
       : undefined
     return h.div

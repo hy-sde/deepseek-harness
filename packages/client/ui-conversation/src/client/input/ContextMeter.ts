@@ -119,6 +119,15 @@ export const ContextMeter = Html.component({
       ? [{ key: 'total', color: undefined, width: percent }]
       : ROWS.map(row => ({ key: row.key, color: row.color, width: percent * breakdown[row.key] / breakdownTotal }))
     const segments = parts.filter(part => part.width > 0)
+    const breakdownRows = breakdown === undefined
+      ? null
+      : h.dl.class(css.rows).children(ROWS.map(row => h.div.key(row.key).class(css.row).children(
+        h.dt.children(
+          h.span.class(css.swatch, row.color).attr('aria-hidden', 'true'),
+          t(row.label),
+        ),
+        h.dd.children(`~${formatTokens(breakdown[row.key], t)}`),
+      )))
     return h.span.class(css.root).style({ anchorName: model.anchor }).onMount(DismissPanel({ input: { open: model.open,
       unavailable: false } }))
       .children(
@@ -157,15 +166,7 @@ export const ContextMeter = Html.component({
               ),
               h.div.class(css.bar).children(segments.map(segment => h.div.key(segment.key)
                 .class(css.segment, segment.color ?? false).style({ width: `${segment.width}%` }))),
-              breakdown === undefined
-                ? null
-                : h.dl.class(css.rows).children(ROWS.map(row => h.div.key(row.key).class(css.row).children(
-                  h.dt.children(
-                    h.span.class(css.swatch, row.color).attr('aria-hidden', 'true'),
-                    t(row.label),
-                  ),
-                  h.dd.children(`~${formatTokens(breakdown[row.key], t)}`),
-                ))),
+              breakdownRows,
             )
           : null,
       )

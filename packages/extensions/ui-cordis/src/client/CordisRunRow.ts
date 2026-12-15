@@ -129,20 +129,20 @@ export const CordisRunRow = Html.component({
       && activity?.phase === 'awaiting-approval'
       && activity.packageId === card.packageId
       && (card.mode === null || activity.mode === card.mode))
-    const reading: RunReading = card.pluginId !== null && inventory.removed.has(card.pluginId)
-      ? 'removed'
-      : superseded
-        ? 'superseded'
-        : awaitingApproval
-          ? 'awaiting-approval'
-          : attempt?.status === 'failed'
-            ? 'failed'
-            : row !== undefined && card.packageId !== null
-              ? cordisVisibleStatus(row, card.packageId, loaded)
-              : 'idle'
-    const summary = card.errorSummary
-      ?? (card.pluginId === null ? callId : `${card.pluginId}${card.packageId === null ? '' : ` · ${card.packageId}`}`)
+    let reading: RunReading
+    if (card.pluginId !== null && inventory.removed.has(card.pluginId)) reading = 'removed'
+    else if (superseded) reading = 'superseded'
+    else if (awaitingApproval) reading = 'awaiting-approval'
+    else if (attempt?.status === 'failed') reading = 'failed'
+    else if (row !== undefined && card.packageId !== null) reading = cordisVisibleStatus(row, card.packageId, loaded)
+    else reading = 'idle'
+    let fallbackSummary: string
+    if (card.pluginId === null) fallbackSummary = callId
+    else if (card.packageId === null) fallbackSummary = card.pluginId
+    else fallbackSummary = `${card.pluginId} · ${card.packageId}`
+    const summary = card.errorSummary ?? fallbackSummary
     const showBusiness = reading === 'running' && key !== null
+    const businessFallback = card.output === null ? {} : { fallback: h.pre.class(css.output).children(card.output) }
     const business = showBusiness && card.pluginId !== null && card.packageId !== null && card.pluginRunId !== null
       ? h.div.class(css.business).attr('data-cordis-business-view', key).children(
         h.props.renderSlot(h, 'tool.view.cordis', {
@@ -151,7 +151,7 @@ export const CordisRunRow = Html.component({
           pluginRunId: card.pluginRunId,
         }, {
           entryKey: key,
-          ...(card.output === null ? {} : { fallback: h.pre.class(css.output).children(card.output) }),
+          ...businessFallback,
         }),
       )
       : null

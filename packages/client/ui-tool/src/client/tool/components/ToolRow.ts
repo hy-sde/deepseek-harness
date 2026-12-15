@@ -142,56 +142,60 @@ export const ToolRow = Html.component({
       // The row's own key handler owns expansion; link activation stays native.
     }
     const cardBody = variant === 'code' ? null : bodyText
-    const collapsedContent = summaryText === ''
-      ? undefined
-      : [
+    const collapsedContent = (() => {
+      if (summaryText === '') return undefined
+      let summaryLink
+      if (exitLabel === null && props.fileTargets !== undefined && openTarget !== undefined) {
+        summaryLink = h.span.class(css.fileLinks).children(
+          props.fileTargets.flatMap((target, index) => [
+            index > 0 ? FILE_TARGET_SEPARATOR : undefined,
+            target.from !== undefined ? `${target.from}${FILE_TARGET_MOVE}` : undefined,
+            target.filePath === undefined
+              ? h.span.children(target.label)
+              : (() => {
+                const part = props.fileTargetContextMenuPart?.(target.filePath)
+                const button = h.button
+                  .class(css.fileTargetLink)
+                  .attr('type', 'button')
+                  .on('click', () => { openTarget(target.filePath as string) })
+                  .on('keydown', () => {})
+                  .children(target.label)
+                return part === undefined ? button : part(button)
+              })(),
+          ]),
+        )
+      } else if (exitLabel === null && openFile !== undefined) {
+        summaryLink = (() => {
+          const button = h.button
+            .class(css.fileLink)
+            .attr('type', 'button')
+            .on('click', () => { openFile() })
+            .on('keydown', (event) => { summaryLinkKeyDown(event); return undefined })
+            .children(TextShimmer(h, { active: running, text: summaryText }))
+          const part = props.fileContextMenuPart
+          return part === undefined ? button : part(button)
+        })()
+      } else if (exitLabel === null && linkHref !== undefined) {
+        summaryLink = (() => {
+          const link = h.a
+            .class(css.fileLink)
+            .attr('href', linkHref)
+            .attr('target', '_blank')
+            .attr('rel', 'noopener noreferrer')
+            .on('click', () => {})
+            .on('keydown', (event) => { summaryLinkKeyDown(event); return undefined })
+            .children(TextShimmer(h, { active: running, text: summaryText }))
+          const part = props.urlContextMenuPart
+          return part === undefined ? link : part(link)
+        })()
+      } else {
+        summaryLink = h.span
+          .class(css.summary, exitLabel === null && state === 'error' && css.errorSummary, exitLabel === null && state === 'stopped' && css.stoppedSummary)
+          .children(TextShimmer(h, { active: running, text: summaryText }))
+      }
+      return [
         h.span.class(css.sep).attr('data-shimmer-decoration', '').attr('aria-hidden', 'true'),
-        exitLabel === null && props.fileTargets !== undefined && openTarget !== undefined
-          ? h.span.class(css.fileLinks).children(
-            props.fileTargets.flatMap((target, index) => [
-              index > 0 ? FILE_TARGET_SEPARATOR : undefined,
-              target.from !== undefined ? `${target.from}${FILE_TARGET_MOVE}` : undefined,
-              target.filePath === undefined
-                ? h.span.children(target.label)
-                : (() => {
-                  const part = props.fileTargetContextMenuPart?.(target.filePath)
-                  const button = h.button
-                    .class(css.fileTargetLink)
-                    .attr('type', 'button')
-                    .on('click', () => { openTarget(target.filePath as string) })
-                    .on('keydown', () => {})
-                    .children(target.label)
-                  return part === undefined ? button : part(button)
-                })(),
-            ]),
-          )
-          : exitLabel === null && openFile !== undefined
-            ? (() => {
-              const button = h.button
-                .class(css.fileLink)
-                .attr('type', 'button')
-                .on('click', () => { openFile() })
-                .on('keydown', (event) => { summaryLinkKeyDown(event); return undefined })
-                .children(TextShimmer(h, { active: running, text: summaryText }))
-              const part = props.fileContextMenuPart
-              return part === undefined ? button : part(button)
-            })()
-            : exitLabel === null && linkHref !== undefined
-              ? (() => {
-                const link = h.a
-                  .class(css.fileLink)
-                  .attr('href', linkHref)
-                  .attr('target', '_blank')
-                  .attr('rel', 'noopener noreferrer')
-                  .on('click', () => {})
-                  .on('keydown', (event) => { summaryLinkKeyDown(event); return undefined })
-                  .children(TextShimmer(h, { active: running, text: summaryText }))
-                const part = props.urlContextMenuPart
-                return part === undefined ? link : part(link)
-              })()
-              : h.span
-                .class(css.summary, exitLabel === null && state === 'error' && css.errorSummary, exitLabel === null && state === 'stopped' && css.stoppedSummary)
-                .children(TextShimmer(h, { active: running, text: summaryText })),
+        summaryLink,
         exitLabel !== null ? ExitCodeBadge(h, { props: { label: exitLabel } }) : undefined,
         suffix !== null ? TextShimmer(h, { active: running, className: css.summarySuffix, text: suffix }) : undefined,
         totals !== null
@@ -202,108 +206,121 @@ export const ToolRow = Html.component({
           ])
           : undefined,
       ]
-    const expandedContent = open
-      ? h.div.class(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap).children(
-        askQuestionBody !== null
-          ? AskQuestionCard(h, askQuestionBody)
-          : terminalBody !== null
-            ? TerminalBlock(h, {
-              props: {
-                ...terminalBody.card,
-                maxLines: Number.POSITIVE_INFINITY,
-                labels: terminalLabels,
-                className: css.terminalBody,
-              },
-            })
-            : diffBody !== null
-              ? [
-                DiffBlock(h, { props: { ...diffBody.card, labels: diffLabels, maxLines: CHAT_DIFF_MAX_LINES, className: css.diffBody } }),
-                state === 'error' && outputText !== null
-                  ? h.div.class(css.ioCard).children(
-                    h.div.class(css.ioSection).children(
-                      h.span.class(css.ioLabel).children(t('row.output')),
-                      h.span.class(css.ioText).attr('data-error', '').children(outputText),
-                    ),
-                  )
-                  : undefined,
-              ]
-              : readBody !== null
-                ? ReadBlock(h, { props: { ...readBody, labels: readLabels, maxLines: CHAT_READ_MAX_LINES, className: css.readBody } })
-                : imageBody !== null
-                  ? h.div.class(css.imageBody).children(
-                    props.renderSlot === undefined || props.loadImage === undefined
-                      ? undefined
-                      : props.renderSlot(h, 'tool.call.images', {
-                        images: imageBody.images,
-                        loadImage: props.loadImage,
-                        align: 'start',
-                      }),
-                    h.div.class(css.imageMeta).children(
-                      h.div.children(imageBody.path),
-                      imageBody.images.map(({ attachment }, index) => h.div.key(String(index)).children(
-                        attachment.originalDimensions === undefined
-                          ? t('row.imageSize', {
-                            width: attachment.width, height: attachment.height, bytes: attachment.bytes,
-                          })
-                          : t('row.imageSizeDownscaled', {
-                            width: attachment.width,
-                            height: attachment.height,
-                            originalWidth: attachment.originalDimensions.width,
-                            originalHeight: attachment.originalDimensions.height,
-                            bytes: attachment.bytes,
-                          }),
-                      )),
-                    ),
-                    imageBody.extraText !== null ? h.div.class(css.imageExtra).children(imageBody.extraText) : undefined,
-                  )
-                  : searchBody !== null
-                    ? [
-                      SearchBlock(h, {
-                        props: { ...searchBody.card, labels: searchLabels, maxLines: CHAT_SEARCH_MAX_LINES, className: css.searchBody },
-                      }),
-                      searchBody.recovery !== undefined
-                        ? h.div.class(css.searchRecovery).children(searchBody.recovery)
-                        : undefined,
-                    ]
-                    : webBody !== null
-                      ? WebBlock(h, { props: { ...webBody, labels: webLabels, className: css.webBody } })
-                      : detailsBody !== null
-                        ? ToolDetails(h, detailsBody, props.inspect !== undefined, t, props.onOpenFile)
-                        : [
-                          variant === 'code' && bodyText !== null
-                            ? h.div.class(css.bodyScroll).children(
-                              CodeBlock(h, {
-                                props: {
-                                  code: bodyText,
-                                  lang: 'typescript',
-                                  copyLabel: t('copy'),
-                                  copiedLabel: t('copied'),
-                                  toolbarLabels: codeToolbarLabels(t),
-                                  className: css.codeBody,
-                                },
-                              }),
-                            )
-                            : undefined,
-                          cardBody !== null || outputText !== null
-                            ? h.div.class(css.ioCard).children(
-                              cardBody !== null
-                                ? h.div.class(css.ioSection).children(
-                                  h.span.class(css.ioLabel).children(t('row.input')),
-                                  h.span.class(css.ioText).children(cardBody),
-                                )
-                                : undefined,
-                              cardBody !== null && outputText !== null
-                                ? h.span.class(css.ioDivider).attr('aria-hidden', 'true')
-                                : undefined,
-                              outputText !== null
-                                ? h.div.class(css.ioSection).children(
-                                  h.span.class(css.ioLabel).children(t('row.output')),
-                                  h.span.class(css.ioText).attr('data-error', state === 'error' ? '' : undefined).children(outputText),
-                                )
-                                : undefined,
-                            )
-                            : undefined,
-                        ],
+    })()
+    const expandedContent = (() => {
+      if (!open) return undefined
+      const content = (() => {
+        if (askQuestionBody !== null) return AskQuestionCard(h, askQuestionBody)
+        if (terminalBody !== null) {
+          return TerminalBlock(h, {
+            props: {
+              ...terminalBody.card,
+              maxLines: Number.POSITIVE_INFINITY,
+              labels: terminalLabels,
+              className: css.terminalBody,
+            },
+          })
+        }
+        if (diffBody !== null) {
+          return [
+            DiffBlock(h, { props: { ...diffBody.card, labels: diffLabels, maxLines: CHAT_DIFF_MAX_LINES, className: css.diffBody } }),
+            state === 'error' && outputText !== null
+              ? h.div.class(css.ioCard).children(
+                h.div.class(css.ioSection).children(
+                  h.span.class(css.ioLabel).children(t('row.output')),
+                  h.span.class(css.ioText).attr('data-error', '').children(outputText),
+                ),
+              )
+              : undefined,
+          ]
+        }
+        if (readBody !== null) {
+          return ReadBlock(h, { props: { ...readBody, labels: readLabels, maxLines: CHAT_READ_MAX_LINES, className: css.readBody } })
+        }
+        if (imageBody !== null) {
+          return h.div.class(css.imageBody).children(
+            props.renderSlot === undefined || props.loadImage === undefined
+              ? undefined
+              : props.renderSlot(h, 'tool.call.images', {
+                images: imageBody.images,
+                loadImage: props.loadImage,
+                align: 'start',
+              }),
+            h.div.class(css.imageMeta).children(
+              h.div.children(imageBody.path),
+              imageBody.images.map(({ attachment }, index) => h.div.key(String(index)).children(
+                attachment.originalDimensions === undefined
+                  ? t('row.imageSize', {
+                    width: attachment.width, height: attachment.height, bytes: attachment.bytes,
+                  })
+                  : t('row.imageSizeDownscaled', {
+                    width: attachment.width,
+                    height: attachment.height,
+                    originalWidth: attachment.originalDimensions.width,
+                    originalHeight: attachment.originalDimensions.height,
+                    bytes: attachment.bytes,
+                  }),
+              )),
+            ),
+            imageBody.extraText !== null ? h.div.class(css.imageExtra).children(imageBody.extraText) : undefined,
+          )
+        }
+        if (searchBody !== null) {
+          return [
+            SearchBlock(h, {
+              props: { ...searchBody.card, labels: searchLabels, maxLines: CHAT_SEARCH_MAX_LINES, className: css.searchBody },
+            }),
+            searchBody.recovery !== undefined
+              ? h.div.class(css.searchRecovery).children(searchBody.recovery)
+              : undefined,
+          ]
+        }
+        if (webBody !== null) {
+          return WebBlock(h, { props: { ...webBody, labels: webLabels, className: css.webBody } })
+        }
+        if (detailsBody !== null) {
+          return ToolDetails(h, detailsBody, props.inspect !== undefined, t, props.onOpenFile)
+        }
+        const ioCard = (() => {
+          if (cardBody === null && outputText === null) return undefined
+          const inputSection = cardBody !== null
+            ? h.div.class(css.ioSection).children(
+              h.span.class(css.ioLabel).children(t('row.input')),
+              h.span.class(css.ioText).children(cardBody),
+            )
+            : undefined
+          const divider = cardBody !== null && outputText !== null
+            ? h.span.class(css.ioDivider).attr('aria-hidden', 'true')
+            : undefined
+          const outputErrorAttr = state === 'error' ? '' : undefined
+          const outputSection = outputText !== null
+            ? h.div.class(css.ioSection).children(
+              h.span.class(css.ioLabel).children(t('row.output')),
+              h.span.class(css.ioText).attr('data-error', outputErrorAttr).children(outputText),
+            )
+            : undefined
+          return h.div.class(css.ioCard).children(inputSection, divider, outputSection)
+        })()
+        return [
+          variant === 'code' && bodyText !== null
+            ? h.div.class(css.bodyScroll).children(
+              CodeBlock(h, {
+                props: {
+                  code: bodyText,
+                  lang: 'typescript',
+                  copyLabel: t('copy'),
+                  copiedLabel: t('copied'),
+                  toolbarLabels: codeToolbarLabels(t),
+                  className: css.codeBody,
+                },
+              }),
+            )
+            : undefined,
+          ioCard,
+        ]
+      })()
+      return h.div.class(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap).children(
+        content,
         props.inspect !== undefined
           ? h.button
             .class(css.inspectButton)
@@ -312,7 +329,7 @@ export const ToolRow = Html.component({
             .children(IconInspectOutlineRegular(h, {}), t('row.inspect'))
           : undefined,
       )
-      : undefined
+    })()
     return h.div.class(css.root).attr('data-variant', variant).attr('data-tool', toolName).attr('data-state', state).children(
       status !== null ? h.span.class(css.visuallyHidden).children(status) : undefined,
       DisclosureRow(

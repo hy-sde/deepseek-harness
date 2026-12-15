@@ -52,12 +52,16 @@ export const SessionLogDownloadDialog = Html.component({
     if (pending === undefined) return h.span.attr('hidden', '')
     const [sessionId, entry] = pending
     const { status } = entry
-    const title = status === 'downloading'
-      ? h.props.t('dialog.preparingTitle')
-      : status === 'success' ? h.props.t('dialog.successTitle') : h.props.t('dialog.errorTitle')
-    const description = status === 'downloading'
-      ? h.props.t('dialog.preparingDescription')
-      : status === 'success' ? h.props.t('dialog.successDescription') : entry.error || h.props.t('dialog.commandFailed')
+    const title = (() => {
+      if (status === 'downloading') return h.props.t('dialog.preparingTitle')
+      if (status === 'success') return h.props.t('dialog.successTitle')
+      return h.props.t('dialog.errorTitle')
+    })()
+    const description = (() => {
+      if (status === 'downloading') return h.props.t('dialog.preparingDescription')
+      if (status === 'success') return h.props.t('dialog.successDescription')
+      return entry.error || h.props.t('dialog.commandFailed')
+    })()
     return Modal(h, {
       props: {
         open: true,

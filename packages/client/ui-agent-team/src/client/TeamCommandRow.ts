@@ -47,10 +47,14 @@ export const TeamCommandRow = Html.component({
     const summary = commandSummary(node, t)
     const body = node.outcome?.text
     const expandable = body !== undefined && body !== '' && (failed || body.includes('\n'))
+    let stateAttr: 'running' | 'error' | 'ok'
+    if (running) stateAttr = 'running'
+    else if (failed) stateAttr = 'error'
+    else stateAttr = 'ok'
     return h.div
       .class(css.root)
       .attr('data-team-command', '')
-      .attr('data-state', running ? 'running' : failed ? 'error' : 'ok')
+      .attr('data-state', stateAttr)
       .attr('aria-busy', running ? 'true' : undefined)
       .children(
         DisclosureRow(

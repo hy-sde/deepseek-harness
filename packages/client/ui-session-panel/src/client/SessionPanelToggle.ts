@@ -29,7 +29,10 @@ export const SessionPanelToggle = Html.component({
     const shown = presentationOf(dockable === true, h.reads.visibility, h.props.sessionId) !== 'hidden'
     const available = dockable !== undefined
     const open = available && shown
-    const label = available ? h.props.t(open ? 'toggle.hide' : 'toggle.show') : h.props.t('toggle.unavailable')
+    const label = (() => {
+      if (!available) return h.props.t('toggle.unavailable')
+      return h.props.t(open ? 'toggle.hide' : 'toggle.show')
+    })()
     const nameId = h.id('name')
     const indicatorsId = h.id('indicators')
     return Tooltip(h, {

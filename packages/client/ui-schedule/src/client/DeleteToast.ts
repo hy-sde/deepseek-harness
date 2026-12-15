@@ -130,20 +130,20 @@ export const ScheduleDeleteToast = Html.component({
         return Toast(h, {
           key, props: { text: t('toast.deleteFailed') }, slots: { icon: icon() }, onEmit: { Done: done },
         })
-      case 'cleared':
+      case 'cleared': {
         // A removal that found nothing states that instead of a zero count, and
         // without the success tone: the ended rows can leave between the
         // confirmation and the request.
-        return toast.count === 0
-          ? Toast(h, { key, props: { text: t('toast.clearedNone') }, onEmit: { Done: done } })
-          : Toast(h, {
-            key,
-            props: {
-              text: t(toast.count === 1 ? 'toast.cleared.one' : 'toast.cleared.other', { count: toast.count }),
-              tone: 'success',
-            },
-            onEmit: { Done: done },
-          })
+        const countKey = toast.count === 1 ? 'toast.cleared.one' : 'toast.cleared.other'
+        if (toast.count === 0) {
+          return Toast(h, { key, props: { text: t('toast.clearedNone') }, onEmit: { Done: done } })
+        }
+        return Toast(h, {
+          key,
+          props: { text: t(countKey, { count: toast.count }), tone: 'success' },
+          onEmit: { Done: done },
+        })
+      }
       case 'clearFailed':
         return Toast(h, {
           key, props: { text: t('toast.clearFailed') }, slots: { icon: icon() }, onEmit: { Done: done },

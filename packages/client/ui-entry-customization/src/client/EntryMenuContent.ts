@@ -40,9 +40,10 @@ export const EntryMenuContent = Html.component({
     const {
       entries, onOpen, onPinnedChange, region, onDismiss, createPlugin, t, renderFactorySlot,
     } = h.props
-    const moreEntries = region === 'sidebar'
-      ? entries.filter(entry => !entry.pinned)
-      : region === 'conversation' ? entries : []
+    let moreEntries: typeof entries
+    if (region === 'sidebar') moreEntries = entries.filter(entry => !entry.pinned)
+    else if (region === 'conversation') moreEntries = entries
+    else moreEntries = []
     return h.span.style({ display: 'contents' }).children(
       moreEntries.map(entry => h.div.key(entry.id)
         .class(region === 'sidebar' ? css.sidebarEntry : undefined)

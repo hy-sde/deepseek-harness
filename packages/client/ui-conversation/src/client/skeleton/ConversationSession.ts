@@ -71,6 +71,18 @@ export const DefaultConversationViews = Html.component({
     const active = resolveActiveView(h.reads.tabs, h.reads.selection.view)
     const blank = h.reads.session.blank && conversationPhase(h.reads.session, h.reads.conversation) === 'blank'
     const viewId = props.view ?? active?.id
+    const viewArea = (() => {
+      if (blank) return null
+      const view = viewId === undefined
+        ? null
+        : props.renderSlot(h, 'conversation.view', {
+          inspectCall: h.reads.inspectCall,
+          viewRequest: h.reads.viewRequest,
+          openView: props.openView,
+          completeViewRequest: props.actions.completeViewRequest,
+        }, { only: viewId })
+      return h.div.class(css.viewArea).children(view)
+    })()
     return h.span.style({ display: 'contents' })
       .onMount(BindDraftPersistence({
         input: {
@@ -79,18 +91,7 @@ export const DefaultConversationViews = Html.component({
           setDraft: props.actions.setDraft,
         },
       }))
-      .children(blank
-        ? null
-        : h.div.class(css.viewArea).children(
-          viewId === undefined
-            ? null
-            : props.renderSlot(h, 'conversation.view', {
-              inspectCall: h.reads.inspectCall,
-              viewRequest: h.reads.viewRequest,
-              openView: props.openView,
-              completeViewRequest: props.actions.completeViewRequest,
-            }, { only: viewId }),
-        ))
+      .children(viewArea)
   },
 })
 
@@ -258,81 +259,90 @@ export const ConversationSessionHeader = Html.component({
     const visibleIds = new Set(visibleTabs.map(tab => tab.id))
     const moreTabs = tabs.filter(tab => !visibleIds.has(tab.id))
     const currentInMore = moreTabs.some(tab => tab.id === active?.id)
-    const tabsRow = showTabs
-      ? h.div.class(css.tabs).children(
-        (hasEntryActions
-          ? h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '').onMount(ObserveTabRow({}))
-          : h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', ''))
-          .children(visibleTabs.map(viewTab => h.button.key(viewTab.id).class(css.tab, viewTab.id === active?.id && css.tabActive)
-            .attr('type', 'button').attr('role', 'tab')
-            .attr('aria-selected', viewTab.id === active?.id ? 'true' : 'false')
-            .on('click', HeaderMessage.SelectTab({ id: viewTab.id }))
-            .children(ViewTabLabel(h, viewTab.label, viewTab.id)))),
-        hasEntryActions
-          ? ViewsMoreMenu(h, {
-            label: t('session.moreViews'),
-            current: currentInMore,
-            open: model.menuOpen,
-            entries: moreTabs.map(viewTab => ({
-              id: viewTab.id, label: viewTab.label,
-              pinned: !unpinned.includes(viewTab.id), active: viewTab.id === active?.id,
-            })),
-            onOpen: props.selectView,
-            onPinnedChange: (id, pinned) => { props.setPinned(id, pinned) },
-            renderSlot: props.renderSlot,
-            onToggle: () => HeaderMessage.ToggleMenu(),
-            onClose: () => HeaderMessage.CloseMenu(),
-          })
-          : null,
-      )
-      : null
+    const tabsRow = (() => {
+      if (!showTabs) return null
+      const tabsView = hasEntryActions
+        ? h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '').onMount(ObserveTabRow({}))
+        : h.div.class(css.viewTabs).attr('role', 'tablist').attr('data-conversation-tabs', '')
+      const tabsContent = tabsView.children(visibleTabs.map(viewTab => h.button.key(viewTab.id)
+        .class(css.tab, viewTab.id === active?.id && css.tabActive)
+        .attr('type', 'button').attr('role', 'tab')
+        .attr('aria-selected', viewTab.id === active?.id ? 'true' : 'false')
+        .on('click', HeaderMessage.SelectTab({ id: viewTab.id }))
+        .children(ViewTabLabel(h, viewTab.label, viewTab.id))))
+      const moreMenu = hasEntryActions
+        ? ViewsMoreMenu(h, {
+          label: t('session.moreViews'),
+          current: currentInMore,
+          open: model.menuOpen,
+          entries: moreTabs.map(viewTab => ({
+            id: viewTab.id, label: viewTab.label,
+            pinned: !unpinned.includes(viewTab.id), active: viewTab.id === active?.id,
+          })),
+          onOpen: props.selectView,
+          onPinnedChange: (id, pinned) => { props.setPinned(id, pinned) },
+          renderSlot: props.renderSlot,
+          onToggle: () => HeaderMessage.ToggleMenu(),
+          onClose: () => HeaderMessage.CloseMenu(),
+        })
+        : null
+      return h.div.class(css.tabs).children(tabsContent, moreMenu)
+    })()
+    const chrome = (() => {
+      if (hideChrome) return null
+      return [
+        h.div.class(css.titleCluster).children(
+          h.nav.class(css.crumbs).attr('aria-label', t('session.hierarchy')).children(
+            ...ancestry.map((summary, index) => {
+              const last = index === ancestry.length - 1
+              // The current crumb has no navigation, so it is plain text rather
+              // than a disabled button (darwin desktop drag-row geometry).
+              const title = LineageFallback(h, { key: summary.id, props: {
+                id: summary.id, displayTitle: summary.displayTitle, current: last, open: props.open,
+              } })
+              const lineage = last || summary.subagent
+              const lineageOwner = {
+                lineageSessionId: summary.id,
+                displayTitle: summary.displayTitle,
+                ...last ? {} : { openTitle: () => { props.open(summary.id) } },
+              }
+              const crumb = h.span.class(css.crumbSeg)
+              const segment = props.contextMenuPart?.({
+                kind: 'session', value: { sessionId: summary.id, displayTitle: summary.displayTitle },
+              })(crumb) ?? crumb
+              let crumbContent
+              if (lineage) {
+                if (summary.subagent) {
+                  crumbContent = props.renderSlot(h, 'conversation.session.header.lineage', lineageOwner, { fallback: ownerContent(title) })
+                } else {
+                  crumbContent = [title, props.renderSlot(h, 'conversation.session.header.lineage', lineageOwner)]
+                }
+              } else {
+                crumbContent = title
+              }
+              return segment.key(summary.id).children(
+                index > 0 ? h.span.class(css.crumbSep).children('/') : null,
+                crumbContent,
+              )
+            }),
+            ancestry.length === 0 ? h.span.class(css.crumbCurrent).children(sessionId) : null,
+          ),
+          h.div.class(css.headerActions).children(
+            props.renderSlot(h, 'conversation.session.header.actions', {}),
+          ),
+        ),
+        h.div.class(css.headerUtilities).children(
+          props.renderSlot(h, 'conversation.session.header.utilities', {}),
+          props.renderFactorySlot(h, 'contextMenu.button', {
+            target: { kind: 'sessionHeader', value: { sessionId } },
+            label: t('header.more'), className: css.headerMenuButton, size: 'sm',
+          }),
+        ),
+      ]
+    })()
     return h.div.children(
       h.div.class(css.titleRow).children(
-        hideChrome
-          ? null
-          : [
-            h.div.class(css.titleCluster).children(
-              h.nav.class(css.crumbs).attr('aria-label', t('session.hierarchy')).children(
-                ...ancestry.map((summary, index) => {
-                  const last = index === ancestry.length - 1
-                  // The current crumb has no navigation, so it is plain text rather
-                  // than a disabled button (darwin desktop drag-row geometry).
-                  const title = LineageFallback(h, { key: summary.id, props: {
-                    id: summary.id, displayTitle: summary.displayTitle, current: last, open: props.open,
-                  } })
-                  const lineage = last || summary.subagent
-                  const lineageOwner = {
-                    lineageSessionId: summary.id,
-                    displayTitle: summary.displayTitle,
-                    ...last ? {} : { openTitle: () => { props.open(summary.id) } },
-                  }
-                  const crumb = h.span.class(css.crumbSeg)
-                  const segment = props.contextMenuPart?.({
-                    kind: 'session', value: { sessionId: summary.id, displayTitle: summary.displayTitle },
-                  })(crumb) ?? crumb
-                  return segment.key(summary.id).children(
-                    index > 0 ? h.span.class(css.crumbSep).children('/') : null,
-                    lineage
-                      ? summary.subagent
-                        ? props.renderSlot(h, 'conversation.session.header.lineage', lineageOwner, { fallback: ownerContent(title) })
-                        : [title, props.renderSlot(h, 'conversation.session.header.lineage', lineageOwner)]
-                      : title,
-                  )
-                }),
-                ancestry.length === 0 ? h.span.class(css.crumbCurrent).children(sessionId) : null,
-              ),
-              h.div.class(css.headerActions).children(
-                props.renderSlot(h, 'conversation.session.header.actions', {}),
-              ),
-            ),
-            h.div.class(css.headerUtilities).children(
-              props.renderSlot(h, 'conversation.session.header.utilities', {}),
-              props.renderFactorySlot(h, 'contextMenu.button', {
-                target: { kind: 'sessionHeader', value: { sessionId } },
-                label: t('header.more'), className: css.headerMenuButton, size: 'sm',
-              }),
-            ),
-          ],
+        chrome,
         h.div.class(css.headerCorner).attr('data-conversation-header-corner', '').children(
           props.renderSlot(h, 'conversation.session.header.corner', {}),
         ),

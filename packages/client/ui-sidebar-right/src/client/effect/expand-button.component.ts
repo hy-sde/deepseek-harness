@@ -39,7 +39,7 @@ export const ExpandButtonEffect = Html.component({
   init: () => ({}),
   update: ($, _message) => $.model,
   view: (h, _model) => {
-    const props = h.props as unknown as ExpandButtonEffectProps
+    const props = h.props as ExpandButtonEffectProps
     const setExpanded = props.setExpanded
     const labels = props.labels
     if (props.expanded && !props.onMobile) return h.span

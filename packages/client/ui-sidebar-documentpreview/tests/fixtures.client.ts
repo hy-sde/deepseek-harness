@@ -150,12 +150,13 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
     },
   })
   tabInfoSource.set(info({ revision: 1 }, ADDRESS, 'notes.md'))
-  const defaultSlot = slotStub((h, key, owner) =>
-    key === 'sidebar.right.tab.document'
-      ? h.div.attr('data-body', '').children(TextBody(h, { props: { ...owner as DocumentPreviewProps } }))
-      : key === 'sidebar.right.tab.document.action'
-        ? null
-        : h.div.attr('data-slot', key).attr('data-slot-path', (owner as { absolutePath?: string }).absolutePath ?? ''))
+  const defaultSlot = slotStub((h, key, owner) => {
+    if (key === 'sidebar.right.tab.document') {
+      return h.div.attr('data-body', '').children(TextBody(h, { props: { ...owner as DocumentPreviewProps } }))
+    }
+    if (key === 'sidebar.right.tab.document.action') return null
+    return h.div.attr('data-slot', key).attr('data-slot-path', (owner as { absolutePath?: string }).absolutePath ?? '')
+  })
   const props = (overrides: Partial<PropsInput> = {}): TextPreviewProps => {
     const navigation = overrides.navigation ?? { revision: 1 }
     const contentId = overrides.contentId ?? ADDRESS

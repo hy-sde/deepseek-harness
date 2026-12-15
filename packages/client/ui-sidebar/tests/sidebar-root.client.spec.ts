@@ -14,7 +14,9 @@ import { fire, getAllByRole, getByRole, getByText, getAllByText, mountComponent,
 
 const t: SidebarRootComponentProps['t'] = makeTranslate({ ...commonEn, ...en })
 
-type RenderSlot = (h: Html.H<never>, key: string, owner: object, opts?: { readonly fallback?: View.Content<never> }) => View.Content<never> | null
+type RenderSlot = (
+  h: Html.H<never>, key: string, owner: object, opts?: { readonly fallback?: View.Content<never> },
+) => View.Content<never> | null
 
 const PANELS: readonly SidebarPanelMetadata[] = [
   { id: 'chat' as never, order: 0, label: 'Chat' },
@@ -343,10 +345,14 @@ describe('SidebarRoot shell', () => {
   it('renders the More menu from the actions slot and selects an official panel', async () => {
     const shell = await mountShell({
       menus: true,
-      renderSlot: (h, key) => key === 'sidebar.panellist.actions'
-        ? h.button.attr('role', 'menuitem').attr('type', 'button').attr('data-open-schedules', '')
-          .on('click', () => { /* selection arrives through the owner callback below */ }).children('Open Automation') as never
-        : key === 'sidebar.panellist' ? h.span as never : null,
+      renderSlot: (h, key) => {
+        if (key === 'sidebar.panellist.actions') {
+          return h.button.attr('role', 'menuitem').attr('type', 'button').attr('data-open-schedules', '')
+            .on('click', () => { /* selection arrives through the owner callback below */ }).children('Open Automation') as never
+        }
+        if (key === 'sidebar.panellist') return h.span as never
+        return null
+      },
     })
     fire.click(getByRole(shell.container, 'button', 'More'))
     await settle()

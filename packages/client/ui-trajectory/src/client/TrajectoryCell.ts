@@ -30,6 +30,14 @@ export type TrajectoryCellViewProps = TrajectoryCellProps & { readonly t: Trajec
 export function TrajectoryCell<Msg>(h: Html.H<Msg>, props: TrajectoryCellViewProps) {
   const { t, index, kind, text, timeSeconds, input, output, think, selected = false } = props
   const showMetrics = kind === 'message'
+  const metrics = (() => {
+    if (!showMetrics) return undefined
+    return [
+      h.span.class(css.metric).children(input === undefined ? '' : String(input)),
+      h.span.class(css.metric).children(output === undefined ? '' : String(output)),
+      h.span.class(css.metric).children(think === undefined ? '' : String(think)),
+    ]
+  })()
   return h.div
     .class(css.root, selected && css.selected)
     .attr('data-kind', kind)
@@ -41,9 +49,7 @@ export function TrajectoryCell<Msg>(h: Html.H<Msg>, props: TrajectoryCellViewPro
       ),
       h.span.class(css.text).children(text),
       h.span.class(css.trailing).children(
-        showMetrics
-          ? [h.span.class(css.metric).children(input === undefined ? '' : String(input)), h.span.class(css.metric).children(output === undefined ? '' : String(output)), h.span.class(css.metric).children(think === undefined ? '' : String(think))]
-          : undefined,
+        metrics,
         h.span.class(css.time).children(formatElapsedSeconds(timeSeconds, t)),
       ),
     )

@@ -48,7 +48,8 @@ export function floatBounds(): FloatBounds {
   const windows = root.hasAttribute('data-windows-titlebar')
   const caption = windows && !root.hasAttribute('data-fullscreen')
     ? Number.parseFloat(root.style.getPropertyValue('--dsh-windows-titlebar-height')) : 0
-  return { top: windows ? (Number.isFinite(caption) ? caption : 0) + 20 : 0, width: window.innerWidth, height: window.innerHeight }
+  const captionTop = Number.isFinite(caption) ? caption : 0
+  return { top: windows ? captionTop + 20 : 0, width: window.innerWidth, height: window.innerHeight }
 }
 
 /** Inline position of a floating panel. */

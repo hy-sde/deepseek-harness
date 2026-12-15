@@ -80,11 +80,10 @@ export function resolveArchiveLinkPath(
       const entry = entries.get(resolvedPath.slice(0, end))
       if (entry?.storage?.type !== 'link' || (!entry.isDirectory && !entry.storage.resolveTarget)) continue
       const suffix = resolvedPath.slice(end + 1)
-      replacement = suffix
-        ? entry.storage.targetPath
-          ? `${entry.storage.targetPath}/${suffix}`
-          : suffix
-        : entry.storage.targetPath
+      if (suffix) {
+        if (entry.storage.targetPath) replacement = `${entry.storage.targetPath}/${suffix}`
+        else replacement = suffix
+      } else replacement = entry.storage.targetPath
       break
     }
     if (replacement === undefined) return resolvedPath

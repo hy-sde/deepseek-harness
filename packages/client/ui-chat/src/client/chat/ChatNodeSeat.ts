@@ -89,6 +89,10 @@ export const ChatNodeSeat = Html.component({
     const hidden = (node.kind === 'turn-process' && policy.foldCompletedTurns && !foldable) || (foldable && member && !open)
     const location = node.location
     const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
+    let hasProcess: boolean
+    if (policy.foldedReplies === 'all') hasProcess = process?.hasNonReplyProcess === true
+    else hasProcess = process?.hasExternalProcess === true
+    const hasContent = spec !== undefined && !interleaved && (spec.inlineReasoning || hasProcess)
     const owner: RoutedOwner = {
       groupPart: props.groupPart,
       cwd: props.cwd,
@@ -105,9 +109,7 @@ export const ChatNodeSeat = Html.component({
       markdown: props.markdown,
       node,
       turnProcess: spec === undefined ? undefined : {
-        spec, foldable, open, setOpen,
-        hasContent: !interleaved && (spec.inlineReasoning || (policy.foldedReplies === 'all'
-          ? process?.hasNonReplyProcess === true : process?.hasExternalProcess === true)),
+        spec, foldable, open, setOpen, hasContent,
       },
     } as RoutedOwner
     const flowKey = props.groupPart === undefined || props.groupPart === 'response' ? node.key : JSON.stringify([node.key, props.groupPart])

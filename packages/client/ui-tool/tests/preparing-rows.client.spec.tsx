@@ -32,7 +32,7 @@ afterEach(async () => {
  * The preparation harness feeds one row the whole injected surface, because
  * each row reads the faces it declares and ignores the rest.
  */
-type Props = GenericToolCardProps & Partial<AskQuestionRowProps & TodoRowProps>
+type Props = GenericToolCardProps & Partial<AskQuestionRowProps & TodoRowProps & { resolveFilePath: (path: string) => string }>
 
 
 const SESSIONS = createSnapshotStore<SessionListState>({
@@ -45,15 +45,15 @@ function preparation(name: string, args = new PartialArguments()): Extract<Props
     contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     phase: 'preparing', callId: 'call', toolName: name,
     block: { phase: 'preparing', args, callId: 'call', name, turn: 1, step: 1, time: 1, subCalls: [] },
-    cwd: '/workspace', t: makeTranslate(en, common), openFile: vi.fn(), loadImage: vi.fn(),
+    cwd: '/workspace', t: makeTranslate(en, common), openFile: vi.fn(), loadImage: vi.fn(async () => { throw new Error('stub: no image load') }),
     sources: {
       sessions: SESSIONS,
       todoHistory: createSnapshotStore<undefined>(undefined),
       session: createSnapshotStore({ hasMore: false }),
-    },
-    keyedSources: { projection: () => undefined },
-    renderSlot: vi.fn(() => null), revealPanel: vi.fn(() => false), reviewPanel: vi.fn(() => false),
-  } as unknown as Extract<Props, { phase: 'preparing' }>
+    } as never,
+    keyedSources: { projection: () => undefined } as never,
+    renderSlot: vi.fn(() => null) as never, revealPanel: vi.fn(() => false), reviewPanel: vi.fn(() => false),
+  } satisfies Extract<Props, { phase: 'preparing' }>
 }
 
 async function mountRow(component: unknown, props: Props): Promise<ComponentMount<Props>> {

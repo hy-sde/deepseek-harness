@@ -233,7 +233,8 @@ function withField(policy: Record<string, unknown>, path: readonly string[], val
   if (key === undefined) return policy
   const result = { ...policy }
   const prior = result[key]
-  const next = rest.length === 0 ? value : withField(isRecord(prior) ? prior : {}, rest, value)
+  const priorRecord = isRecord(prior) ? prior : {}
+  const next = rest.length === 0 ? value : withField(priorRecord, rest, value)
   if (next === undefined || (isRecord(next) && Object.keys(next).length === 0)) Reflect.deleteProperty(result, key)
   else result[key] = next
   return result

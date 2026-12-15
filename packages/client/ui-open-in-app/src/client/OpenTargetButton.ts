@@ -114,11 +114,10 @@ export const OpenTargetButton = Html.component({
       return $.set({ menuOpen: false }).run(settle(operation))
     }
     if ($.model.pending === true) return $.model
-    const operation: OpenTargetOperation = revealDefault
-      ? { kind: 'reveal' }
-      : preferred !== undefined && preferred.id !== props.defaultId
-        ? { kind: 'application', id: preferred.id }
-        : { kind: 'default' }
+    let operation: OpenTargetOperation
+    if (revealDefault) operation = { kind: 'reveal' }
+    else if (preferred !== undefined && preferred.id !== props.defaultId) operation = { kind: 'application', id: preferred.id }
+    else operation = { kind: 'default' }
     return $.set({ pending: true }).run(settle(operation))
 
     /** Run one gesture to its settled outcome and report it through the message. */
@@ -152,26 +151,34 @@ export const OpenTargetButton = Html.component({
     const iconSources = new Map<string, string | null>(applications.map(app => [`app:${app.id}`, app.icon]))
     const iconLabel = (app: OpenTargetApplication): string =>
       app.id === preferred?.id ? t('path.appDefault', { app: app.name }) : app.name
-    const icon = props.loading === true && preferred === undefined
-      ? h.span
-        .class(css.skeleton)
-        .attr('data-open-target-skeleton', '')
-        .attr('aria-hidden', 'true')
-        .style({ width: `${String(props.prominent === true ? 18 : 13)}px`, height: `${String(props.prominent === true ? 18 : 13)}px` })
-      : revealDefault
-        ? IconFolderOpenOutlineRegular(h, { props: { size } })
-        : ApplicationIcon(h, { key: preferred?.icon ?? 'none', props: { source: preferred?.icon ?? null, size } })
+    const icon = (() => {
+      if (props.loading === true && preferred === undefined) {
+        return h.span
+          .class(css.skeleton)
+          .attr('data-open-target-skeleton', '')
+          .attr('aria-hidden', 'true')
+          .style({ width: `${String(props.prominent === true ? 18 : 13)}px`, height: `${String(props.prominent === true ? 18 : 13)}px` })
+      }
+      if (revealDefault) return IconFolderOpenOutlineRegular(h, { props: { size } })
+      return ApplicationIcon(h, { key: preferred?.icon ?? 'none', props: { source: preferred?.icon ?? null, size } })
+    })()
     // The menu anchor is the chevron, so the primary half keeps its single default action.
-    const chevron = hasMenu
-      ? h.button
+    const chevron = (() => {
+      if (!hasMenu) return null
+      const disabledAttr = disabled ? 'true' : undefined
+      const moreAttr = kind === 'file' && props.prominent !== true ? '' : undefined
+      const chevronSize = props.prominent === true ? 14 : 10
+      return h.button
         .class(css.chevron)
         .attr('type', 'button')
-        .attr('disabled', disabled ? 'true' : undefined)
+        .attr('disabled', disabledAttr)
         .attr('aria-label', t('path.more'))
-        .attr('data-open-path-more', kind === 'file' && props.prominent !== true ? '' : undefined)
+        .attr('data-open-path-more', moreAttr)
         .on('click', () => ({ _tag: 'ToggleMenuOpen' }) as const)
-        .children(IconChevronDownOutlineRegular(h, { props: { size: props.prominent === true ? 14 : 10 } }))
-      : null
+        .children(IconChevronDownOutlineRegular(h, { props: { size: chevronSize } }))
+    })()
+    let prominentLabel: string | undefined
+    if (props.prominent) prominentLabel = revealDefault ? t('path.reveal') : t('path.open')
     const main = h.button
       .class(css.main)
       .attr('type', 'button')
@@ -183,10 +190,9 @@ export const OpenTargetButton = Html.component({
       .on('click', () => ({ _tag: 'Primary' }))
       .children(
         icon,
-        props.prominent
-          ? revealDefault ? t('path.reveal') : t('path.open')
-          : undefined,
+        prominentLabel,
       )
+    const revealFooterLabel = revealDefault ? t('path.appDefault', { app: t('path.reveal') }) : t('path.reveal')
     return Menu(h, {
       props: {
         open: menuOpen && !disabled && hasMenu,
@@ -202,7 +208,7 @@ export const OpenTargetButton = Html.component({
           ? [{
             id: 'reveal',
             icon: true,
-            label: revealDefault ? t('path.appDefault', { app: t('path.reveal') }) : t('path.reveal'),
+            label: revealFooterLabel,
           }]
           : [],
       },

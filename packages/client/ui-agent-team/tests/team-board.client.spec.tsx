@@ -95,7 +95,7 @@ function bench(options: {
     keyedSources: { projection: () => projection },
     store, actions: store.actions, renderFactorySlot: renderPanelFactory,
     t: makeTranslate(zh, commonZh),
-  } as unknown as TeamBoardProps
+  } as TeamBoardProps
   return { props, sessions, projection, store }
 }
 

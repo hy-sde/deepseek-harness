@@ -375,9 +375,10 @@ export const InputBar = Html.component({
       ? uploads[attachment.id]?.status !== 'ready'
       : uploads[attachment.id] !== undefined && uploads[attachment.id]?.status !== 'ready')
     const failedUpload = attachments.map(attachment => uploads[attachment.id]).find(upload => upload?.status === 'error')
-    const uploadsHeldText = failedUpload?.status !== 'error'
-      ? t('file.stillUploading')
-      : failedUpload.reason === undefined ? t('file.uploadFailed') : attachmentErrorText(t, failedUpload.reason, imageLimits)
+    let uploadsHeldText: string
+    if (failedUpload?.status !== 'error') uploadsHeldText = t('file.stillUploading')
+    else if (failedUpload.reason === undefined) uploadsHeldText = t('file.uploadFailed')
+    else uploadsHeldText = attachmentErrorText(t, failedUpload.reason, imageLimits)
     const promptToastText = ((): string | null => {
       if (promptError === null) return null
       const { error } = promptError
@@ -445,15 +446,14 @@ export const InputBar = Html.component({
     const interruptible = running && (continuable || (sending && subagent === null))
     const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
     const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
-    const primaryLabel = primaryStops
-      ? t('input.stop')
-      : sending
-        ? t('input.sending')
-        : primaryRetries
-          ? t('input.continue')
-          : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
-            ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
-            : t('input.send')
+    let primaryLabel: string
+    if (primaryStops) primaryLabel = t('input.stop')
+    else if (sending) primaryLabel = t('input.sending')
+    else if (primaryRetries) primaryLabel = t('input.continue')
+    else if (running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft) {
+      const submitKey = primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue'
+      primaryLabel = t(submitKey)
+    } else primaryLabel = t('input.send')
     const onPrimary = (): void => {
       if (primaryStops) {
         stopAction?.()
@@ -479,11 +479,11 @@ export const InputBar = Html.component({
       const translated = (t as Translate)(hintKey)
       return translated !== hintKey ? translated : rawHint
     })()
-    const placeholderText = props.placeholder ?? (disabled
-      ? t('placeholder.unavailable')
-      : canSteerQueue
-        ? t('placeholder.steerQueue')
-        : planActive ? t('placeholder.plan') : t('placeholder.default'))
+    let computedPlaceholder: string
+    if (disabled) computedPlaceholder = t('placeholder.unavailable')
+    else if (canSteerQueue) computedPlaceholder = t('placeholder.steerQueue')
+    else computedPlaceholder = planActive ? t('placeholder.plan') : t('placeholder.default')
+    const placeholderText = props.placeholder ?? computedPlaceholder
     const onToggleCommandMenu = (): void => {
       if (props.keyboard === undefined) return
       if (editor !== null) {
@@ -517,6 +517,11 @@ export const InputBar = Html.component({
         size: imageSizeText(imageLimits.maxImageBytes),
       },
     }
+    let primaryIcon
+    if (primaryStops) primaryIcon = stopIcon
+    else if (sending) primaryIcon = spinnerIcon
+    else if (primaryRetries) primaryIcon = IconTriangleRightFillRegular(h, { props: { size: 16, className: css.continueIcon } })
+    else primaryIcon = sendIcon
     const primary = h.button.class(css.primary).attr('type', 'button')
       .attr('aria-label', primaryLabel)
       .attr('aria-busy', sending ? 'true' : undefined)
@@ -524,8 +529,11 @@ export const InputBar = Html.component({
       .attr('disabled', primaryDisabled ? 'true' : undefined)
       .onMount(KeepFocus({ input: { editor } }))
       .on('click', () => { onPrimary(); return undefined })
-      .children(primaryStops ? stopIcon : sending ? spinnerIcon
-        : primaryRetries ? IconTriangleRightFillRegular(h, { props: { size: 16, className: css.continueIcon } }) : sendIcon)
+      .children(primaryIcon)
+    const activityClass = model.activity ? css.activityExpanded : css.activity
+    const primaryDenied = primaryStops ? cancelDenied : promptDenied
+    const primaryTooltipLabel = primaryStops ? t('input.stop') : primaryLabel
+    const primaryShortcut = primaryStops ? { shortcutKeys: stopKeys } : {}
     return h.div.class(css.root, props.variant === 'hero' && css.hero)
       .onMount(ComposerLifecycle({
         input: {
@@ -643,7 +651,7 @@ export const InputBar = Html.component({
                 ),
                 input === undefined || props.sessionId === undefined
                   ? null
-                  : h.div.class(model.activity ? css.activityExpanded : css.activity).children(
+                  : h.div.class(activityClass).children(
                     props.renderSlot(h, 'conversation.input.activity', {
                       locked,
                       onActiveChange: (active) => { model.bus.send(Message.Activity({ active })) },
@@ -666,13 +674,13 @@ export const InputBar = Html.component({
                     ),
                   })
                   : null,
-                (primaryStops ? cancelDenied : promptDenied)
+                primaryDenied
                   ? null
                   : Tooltip(h, {
                     key: 'primary',
                     props: {
-                      label: primaryStops ? t('input.stop') : primaryLabel,
-                      ...(primaryStops ? { shortcutKeys: stopKeys } : {}),
+                      label: primaryTooltipLabel,
+                      ...primaryShortcut,
                       side: 'top', delayMs: 500, disabled: primaryDisabled, portal: true,
                     },
                     view: tip => h.span.style({ display: 'contents' }).children(

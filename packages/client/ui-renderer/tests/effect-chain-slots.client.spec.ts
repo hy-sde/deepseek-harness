@@ -78,7 +78,7 @@ type ErasedRegister = {
   registerFactory: (options: ErasedRegisterOptions, component: unknown) => () => void
 }
 const C = Html.component({ name: 'ChainC', props: componentProps<object>(), model: Empty, message: Never })
-  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') }) as unknown
+  .make({ init: () => ({}), update: $ => $.model, view: h => h.el('div') })
 
 async function boot(): Promise<{
   ctx: Context

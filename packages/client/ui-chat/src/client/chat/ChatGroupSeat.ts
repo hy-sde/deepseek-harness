@@ -167,9 +167,14 @@ const GroupHeader = Html.component({
   view: (h, live) => {
     const { data, t, open, bodyId } = h.props
     const detailed = data.closed === false && h.reads.policy.liveProcessDetail
-    const label = data.closed ? processTitle(data.summary, t)
-      : live.preparing ? t(`message.stepProcess.prepare.${live.activity === 'thinking' ? 'tools' : live.activity}` as ChatKey)
-        : t(`message.stepProcess.${live.activity}` as ChatKey)
+    let label: string
+    if (data.closed) label = processTitle(data.summary, t)
+    else if (live.preparing) {
+      const activityKey = live.activity === 'thinking' ? 'tools' : live.activity
+      label = t(`message.stepProcess.prepare.${activityKey}` as ChatKey)
+    } else {
+      label = t(`message.stepProcess.${live.activity}` as ChatKey)
+    }
     const detail = detailed && !data.closed ? live.detail : ''
     const title = detail === '' ? label : `${label}${t('message.turnProcess.separator')}${detail}`
     const activity = data.closed ? data.summary.counts[0]?.kind ?? 'thinking' : live.activity
@@ -272,7 +277,9 @@ const GroupBody = Html.component({
     const open = alwaysOpen || targetOpen
     const deferCompletedTurns = policy.collapseTiming === 'next-input'
     const bodyId = h.id('chat-group-body')
-    const shownCap = !grouped ? false : open ? true : undefined
+    let shownCap: boolean | undefined
+    if (!grouped) shownCap = false
+    else if (open) shownCap = true
     const capped = grouped && (!deferCompletedTurns || (shownCap ?? model.lastShownCap))
     const bodyClasses = [css.body, !capped ? css.expandedBody : '',
       capped && h.reads.edges.canScrollUp ? css.fadeTop : '',

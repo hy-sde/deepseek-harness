@@ -85,12 +85,11 @@ export const DocumentTitleEffect = Html.component({
 }).make({
   init: ($) => { const { productTitle, title } = $.props; return $.set({ applied: title === undefined ? productTitle : `${title} — ${productTitle}` }).run(writeTitle(title === undefined ? productTitle : `${title} — ${productTitle}`)) },
   update: ($, message) => {
-    const next =
-      message._tag === 'SetTitle'
-        ? message.title === undefined
-          ? message.productTitle
-          : `${message.title} — ${message.productTitle}`
-        : message.productTitle
+    let next: string
+    if (message._tag === 'SetTitle') {
+      if (message.title === undefined) next = message.productTitle
+      else next = `${message.title} — ${message.productTitle}`
+    } else next = message.productTitle
     return $.set({ applied: message._tag === 'SetTitle' ? next : undefined }).run(writeTitle(next))
   },
   view: h =>

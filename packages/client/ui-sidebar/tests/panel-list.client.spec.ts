@@ -53,7 +53,11 @@ async function bench(options: { collapsed?: boolean } = {}) {
     startSession: vi.fn(), toggleSidebar: vi.fn(), selectPanel, trackEntryClick,
     setPinned: vi.fn((id: string, pinned: boolean) => {
       const current = entryPins.getSnapshot()
-      entryPins.set(pinned ? current.filter(value => value !== id) : current.includes(id) ? current : [...current, id])
+      if (pinned) {
+        entryPins.set(current.filter(value => value !== id))
+        return
+      }
+      entryPins.set(current.includes(id) ? current : [...current, id])
     }),
     sources: {
       panels, shortcuts: createSnapshotStore([]), entryPins, entryActions, panelInfo,

@@ -111,9 +111,12 @@ export function registerContextMenus(
     // Undefined until the Host first answers for this file type; the row then opens through the association.
     const apps = desktop ? paths.cachedApplications(absolutePath) : []
     const application = apps?.find(app => app.default)
-    const openApplication = absolutePath === undefined || !desktop ? undefined
-      : application !== undefined ? () => open(absolutePath, 'open', application.id)
-        : apps === undefined ? () => open(absolutePath, 'open') : undefined
+    const openApplication = (() => {
+      if (absolutePath === undefined || !desktop) return undefined
+      if (application !== undefined) return () => open(absolutePath, 'open', application.id)
+      if (apps === undefined) return () => open(absolutePath, 'open')
+      return undefined
+    })()
     // The menu names a host, not the pane it was raised in: a floating pane is never a docked landing place.
     const openIn = (destination: 'sidebar' | 'float') => () => {
       const cwd = selectSessionDirectory(ctx.sessions.list.getSnapshot(), sessionId)

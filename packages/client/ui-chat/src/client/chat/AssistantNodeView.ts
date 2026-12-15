@@ -53,11 +53,11 @@ export const AssistantNodeView = Html.component({
       ? props.node.location.turn
       : undefined
     const tail = h.reads.tail
-    const owner = turn?.status !== 'closed' || data.finalNode === undefined
-      ? undefined
-      : tail?.closing?.finalNode.seq !== data.finalNode.seq
-        ? undefined
-        : { turn, seq: data.finalNode.seq, openFile: props.openFile } satisfies TurnTailOwnerProps
+    const owner = (() => {
+      if (turn?.status !== 'closed' || data.finalNode === undefined) return undefined
+      if (tail?.closing?.finalNode.seq !== data.finalNode.seq) return undefined
+      return { turn, seq: data.finalNode.seq, openFile: props.openFile } satisfies TurnTailOwnerProps
+    })()
     const getFileTriggerProps = (path: string) => props.markdown?.getTriggerProps?.({
       kind: 'file', path: props.resolveFilePath(path),
     }) ?? {}
