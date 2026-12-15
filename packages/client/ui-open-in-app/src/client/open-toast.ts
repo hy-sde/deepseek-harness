@@ -74,16 +74,19 @@ export const OpenInAppToast = Html.component({
     if (toast === null) return h.span.attr('hidden', '')
     const { t } = h.props
     const key = `open-in-app-${String(toast.seq)}`
+    let textKey: 'path.revealError' | 'path.openError' | 'path.opened' | 'path.revealed'
+    if (toast.kind === 'failed') textKey = toast.failure === 'revealError' ? 'path.revealError' : 'path.openError'
+    else textKey = toast.kind === 'opened' ? 'path.opened' : 'path.revealed'
     return toast.kind === 'failed'
       ? Toast(h, {
         key,
-        props: { text: t(toast.failure === 'revealError' ? 'path.revealError' : 'path.openError') },
+        props: { text: t(textKey) },
         slots: { icon: IconWarningOutlineRegular(h, {}) },
         onEmit: { Done: () => ({ _tag: 'Dismiss' as const }) },
       })
       : Toast(h, {
         key,
-        props: { text: t(toast.kind === 'opened' ? 'path.opened' : 'path.revealed'), tone: 'success' as const },
+        props: { text: t(textKey), tone: 'success' as const },
         onEmit: { Done: () => ({ _tag: 'Dismiss' as const }) },
       })
   },
