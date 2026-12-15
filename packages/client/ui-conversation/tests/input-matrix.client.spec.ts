@@ -74,7 +74,11 @@ async function bench(input: InputState, options: {
       busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
     },
     keyedSources: {
-      projection: (key: string) => constant(key === 'inbox' ? { 'next-turn': [], 'next-step': [] } : key === 'conversationContinuation' ? null : undefined),
+      projection: (key: string) => {
+        if (key === 'inbox') return constant({ 'next-turn': [], 'next-step': [] })
+        if (key === 'conversationContinuation') return constant(null)
+        return constant(undefined)
+      },
       access: () => constant(true),
     },
     store: undefined, actions: {},

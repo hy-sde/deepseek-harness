@@ -22,7 +22,7 @@ import {
 import type { SessionBehaviorOverrides } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   apply, inject, type ComposerBarInjected, type ConversationInjected, type ConversationShellInjected,
-  type ConversationSessionHeaderInjected, type ConversationSessionInjected, type ViewTab,
+  type ConversationSessionHeaderInjected, type ConversationSessionInjected, type IConversation, type ViewTab,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -58,7 +58,15 @@ usePinnedBrowserLanguages('zh-CN')
 const ROOT = 'root-1' as SessionId
 
 type ConversationInstance = ReturnType<ReturnType<typeof createConversationStore>['create']>
-type ConversationActions = ConversationInstance['actions']
+
+function callInject<T>(
+  entry: { readonly inject?: ((...args: never[]) => Record<string, unknown>) | undefined },
+  ...args: unknown[]
+): T {
+  const { inject } = entry
+  if (inject === undefined) throw new Error('slot entry has no inject factory')
+  return Reflect.apply(inject, undefined, args) as T
+}
 
 function sessionFakeFor() {
   return {
@@ -145,17 +153,12 @@ async function bench(renderQuote = false) {
   const conversationApi = (id: SessionId) => {
     const entry = entryOf('conversation.session')
     const instance = runtime.storeOf('conversation.session', references.get(id)) as ConversationInstance
-    const injected = (entry.inject as unknown as (
-      sessionId: SessionId,
-      actions: ConversationActions,
-    ) => ConversationSessionInjected)(id, instance.actions)
+    const injected = callInject<ConversationSessionInjected>(entry, id, instance.actions)
     return { instance, injected }
   }
   const residentApi = (id: SessionId | undefined) => {
     const definition = runtime.factoryOf('conversation.content')
-    return (definition.inject as unknown as (
-      sessionId: SessionId | undefined,
-    ) => ConversationInjected)(id)
+    return callInject<ConversationInjected>(definition, id)
   }
   /** Pick a Workspace as the main occurrence does: the shell opens it and adopts the draft of the Session shown. */
   const selectWorkspace = (id: SessionId | undefined, workspaceId: WorkspaceId): Promise<void> => {
@@ -165,15 +168,12 @@ async function bench(renderQuote = false) {
   const headerApi = (id: SessionId) => {
     const entry = entryOf('conversation.session.header')
     const instance = runtime.storeOf('conversation.session.header', references.get(id)) as ConversationInstance
-    const injected = (entry.inject as unknown as (
-      sessionId: SessionId,
-      actions: ConversationActions,
-    ) => ConversationSessionHeaderInjected)(id, instance.actions)
+    const injected = callInject<ConversationSessionHeaderInjected>(entry, id, instance.actions)
     return { instance, injected }
   }
   const composerApi = (id: SessionId | undefined) => {
     const entry = entryOf('conversation.composer.bar')
-    return (entry.inject as unknown as (sessionId: SessionId | undefined) => ComposerBarInjected)(id)
+    return callInject<ComposerBarInjected>(entry, id)
   }
   const inputApi = (id: SessionId) => {
     const input = runtime.ctx.conversation.input.for(runtime.sessions.scope(id)!)
@@ -559,9 +559,9 @@ describe('Conversation inject API', () => {
     expect(composer.addFiles?.([
       new File([Uint8Array.of(1)], 'draft.pdf', { type: 'application/pdf' }),
     ])).toBeNull()
-    const controller = b.runtime.ctx.get('conversation') as unknown as {
-      releaseDraftAttachment(id: string): void
-    }
+    const controller = b.runtime.ctx.get('conversation')! as
+      Partial<IConversation & { releaseDraftAttachment(id: string): void }> as
+      IConversation & { releaseDraftAttachment(id: string): void }
     const release = vi.spyOn(controller, 'releaseDraftAttachment')
     const input = b.inputApi(ROOT).actions
     const remove = vi.spyOn(input, 'removeAttachment').mockReturnValue(false)
@@ -663,9 +663,7 @@ describe('Conversation inject API', () => {
   it('fails loud for an unknown binding or an unloaded scoped service', async () => {
     const b = await bench()
     const entry = b.entryOf('conversation.composer.bar')
-    const injectBar = entry.inject as unknown as (
-      sessionId: SessionId | undefined,
-    ) => ComposerBarInjected
+    const injectBar = (sessionId: SessionId | undefined) => callInject<ComposerBarInjected>(entry, sessionId)
     expect(() => { injectBar('ghost' as SessionId).stop!() }).toThrow(/resolved no binding/)
 
     const absent = injectBar(undefined)

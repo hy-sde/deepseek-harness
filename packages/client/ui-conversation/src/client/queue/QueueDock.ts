@@ -293,33 +293,34 @@ export const QueueDock = Html.component({
     const textSummary = (text: string) => props.renderFactorySlot(h, 'conversation.user.text', {
       text, facts: QUEUE_TEXT_FACTS, interactive: false, ellipsis: true,
     })
+    const header = (() => {
+      if (rowCount <= 1) return null
+      const pendingStatus = !listVisible && pendingQueue.length > 0
+        ? h.span.class(css.status).attr('role', 'status').children(t('queue.sending'))
+        : null
+      const chevron = expanded
+        ? IconChevronDownOutlineRegular(h, { props: {} })
+        : IconChevronUpOutlineRegular(h, { props: {} })
+      return h.button.class(css.header).attr('type', 'button').attr('aria-controls', listId)
+        .attr('aria-expanded', expanded ? 'true' : 'false').attr('disabled', interactionActive ? 'true' : undefined)
+        .on('click', QueueDockMessage.ToggleCollapsed()).children(
+          h.span.class(css.lead).attr('aria-hidden', 'true').children(IconQueueOutlineRegular(h, { props: {} })),
+          h.span.class(css.count).children(t('queue.count', { n: rowCount })),
+          pendingStatus,
+          h.span.class(css.chevron).attr('aria-hidden', 'true').children(chevron),
+        )
+    })()
     return h.div.class(css.dock).attr('data-queue-dock', '').children(
       h.div.class(css.panel).children(
-        rowCount > 1
-          ? h.button.class(css.header).attr('type', 'button').attr('aria-controls', listId)
-            .attr('aria-expanded', expanded ? 'true' : 'false').attr('disabled', interactionActive ? 'true' : undefined)
-            .on('click', QueueDockMessage.ToggleCollapsed()).children(
-              h.span.class(css.lead).attr('aria-hidden', 'true').children(IconQueueOutlineRegular(h, { props: {} })),
-              h.span.class(css.count).children(t('queue.count', { n: rowCount })),
-              !listVisible && pendingQueue.length > 0
-                ? h.span.class(css.status).attr('role', 'status').children(t('queue.sending'))
-                : null,
-              h.span.class(css.chevron).attr('aria-hidden', 'true').children(expanded
-                ? IconChevronDownOutlineRegular(h, { props: {} })
-                : IconChevronUpOutlineRegular(h, { props: {} })),
-            )
-          : null,
+        header,
         h.ul.id(listId).class(css.list).attr('hidden', listVisible ? undefined : '').children(
           listVisible ? queue.map((row) => {
             const attachments = queueAttachments(row.content)
             const text = textOf(row.content)
             const activeEdit = editing?.id === row.id ? editing : null
-            return h.li.key(row.id).class(css.row).children(
-              rowCount === 1
-                ? h.span.class(css.lead).attr('aria-hidden', 'true').children(IconQueueOutlineRegular(h, { props: {} }))
-                : null,
-              activeEdit !== null
-                ? InlineEditor(h, {
+            const rowContent = (() => {
+              if (activeEdit !== null) {
+                return InlineEditor(h, {
                   key: `${row.id}:editor`,
                   props: { value: activeEdit.text, label: t('queue.edit') },
                   onEmit: {
@@ -328,36 +329,47 @@ export const QueueDock = Html.component({
                     Cancelled: () => QueueDockMessage.EditCancelled(),
                   },
                 })
-                : [
-                  attachments.length > 0
-                    ? h.span.class(css.attachments).children(attachments.map((item, index) => item.type === 'image'
-                      ? QueueThumb(h, {
-                        key: `${item.attachment.attachmentId}:${index}`,
-                        props: { attachment: item.attachment, loadImage: props.loadImage, label: t('queue.image') },
-                      })
-                      : QueueFile(h, item.attachment, t('queue.file', { name: item.attachment.name }))))
-                    : null,
-                  h.span.class(css.preview).children(textSummary(textOf(row.content) ?? '')),
-                ],
-              queueMutable
-                ? h.div.class(css.actions).children(activeEdit !== null
-                  ? [
-                    actionButton(`${row.id}:save`, t('queue.save'), model.busy !== null || activeEdit.text.trim() === '',
-                      QueueDockMessage.EditSaved(), IconCheckOutlineRegular(h, { props: { size: 14 } })),
-                    actionButton(`${row.id}:cancel`, t('queue.cancelEdit'), model.busy !== null,
-                      QueueDockMessage.EditCancelled(), IconCloseOutlineRegular(h, { props: { size: 14 } })),
-                  ]
-                  : [
-                    actionButton(`${row.id}:edit`, t('queue.edit'), model.busy !== null || text === null,
-                      QueueDockMessage.Edit({ id: row.id, text: text ?? '' }), IconEditOutlineRegular(h, { props: { size: 14 } }),
-                      text === null ? t('queue.edit.unsupported') : undefined),
-                    actionButton(`${row.id}:remove`, t('queue.remove'), model.busy !== null,
-                      QueueDockMessage.Remove({ id: row.id }), IconTrashOutlineRegular(h, { props: { size: 14 } })),
-                    actionButton(`${row.id}:steer`, t('queue.steer'), model.busy !== null || !running,
-                      QueueDockMessage.Steer({ id: row.id }), IconSendOutlineRegular(h, { props: {} }),
-                      running ? undefined : t('queue.steer.unavailable')),
-                  ])
+              }
+              const attachmentsView = attachments.length > 0
+                ? h.span.class(css.attachments).children(attachments.map((item, index) => item.type === 'image'
+                  ? QueueThumb(h, {
+                    key: `${item.attachment.attachmentId}:${index}`,
+                    props: { attachment: item.attachment, loadImage: props.loadImage, label: t('queue.image') },
+                  })
+                  : QueueFile(h, item.attachment, t('queue.file', { name: item.attachment.name }))))
+                : null
+              return [
+                attachmentsView,
+                h.span.class(css.preview).children(textSummary(textOf(row.content) ?? '')),
+              ]
+            })()
+            const actions = (() => {
+              if (!queueMutable) return null
+              if (activeEdit !== null) {
+                return h.div.class(css.actions).children([
+                  actionButton(`${row.id}:save`, t('queue.save'), model.busy !== null || activeEdit.text.trim() === '',
+                    QueueDockMessage.EditSaved(), IconCheckOutlineRegular(h, { props: { size: 14 } })),
+                  actionButton(`${row.id}:cancel`, t('queue.cancelEdit'), model.busy !== null,
+                    QueueDockMessage.EditCancelled(), IconCloseOutlineRegular(h, { props: { size: 14 } })),
+                ])
+              }
+              return h.div.class(css.actions).children([
+                actionButton(`${row.id}:edit`, t('queue.edit'), model.busy !== null || text === null,
+                  QueueDockMessage.Edit({ id: row.id, text: text ?? '' }), IconEditOutlineRegular(h, { props: { size: 14 } }),
+                  text === null ? t('queue.edit.unsupported') : undefined),
+                actionButton(`${row.id}:remove`, t('queue.remove'), model.busy !== null,
+                  QueueDockMessage.Remove({ id: row.id }), IconTrashOutlineRegular(h, { props: { size: 14 } })),
+                actionButton(`${row.id}:steer`, t('queue.steer'), model.busy !== null || !running,
+                  QueueDockMessage.Steer({ id: row.id }), IconSendOutlineRegular(h, { props: {} }),
+                  running ? undefined : t('queue.steer.unavailable')),
+              ])
+            })()
+            return h.li.key(row.id).class(css.row).children(
+              rowCount === 1
+                ? h.span.class(css.lead).attr('aria-hidden', 'true').children(IconQueueOutlineRegular(h, { props: {} }))
                 : null,
+              rowContent,
+              actions,
             )
           }) : null,
           pendingQueue.length > 0

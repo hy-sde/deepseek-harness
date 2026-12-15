@@ -250,13 +250,14 @@ export const ConversationContent = Html.component({
       || sessionWorkspace?.workspaceId === model.pendingWorkspaceId
       || (workspaces.phase === 'ready' && pendingWorkspace === undefined)
     const pendingWorkspaceId = pendingSettled ? undefined : model.pendingWorkspaceId
-    const storedChipTitle = (pendingSettled ? undefined : pendingWorkspace?.title)
-      ?? (sessionId === undefined
-        ? undefined
-        : sessionWorkspace?.title
-          ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
-            ? undefined
-            : workspaceLabel(cwd)))
+    let storedChipTitle: string | undefined
+    if (!pendingSettled) storedChipTitle = pendingWorkspace?.title
+    if (storedChipTitle === undefined && sessionId !== undefined) {
+      storedChipTitle = sessionWorkspace?.title
+      if (storedChipTitle === undefined && workspaces.phase !== 'ready' && cwd !== undefined && cwd !== '') {
+        storedChipTitle = workspaceLabel(cwd)
+      }
+    }
     const chipTitle = storedChipTitle === undefined
       ? undefined
       : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
@@ -264,19 +265,23 @@ export const ConversationContent = Html.component({
     // The placeholder chip and the Workspace-trigger input travel together.
     const inert = sessionId === undefined || (hero && chipTitle === undefined)
     const blocked = !inert && composerBlock !== undefined
-    const inputBarOwner = {
-      variant: hero ? 'hero' as const : 'composer' as const,
-      occurrence: props.variant,
-      ...(inert
-        ? {
+    const inputBarState = (() => {
+      if (inert) {
+        return {
           disabled: true,
           placeholder: t('placeholder.workspace'),
           workspacePickerOpen: model.pickerOpen,
           onRequestWorkspace: () => { model.bus.send(Message.TogglePicker()) },
         }
-        : blocked
-          ? { blocked: composerBlock, placeholder: composerBlock.reason }
-          : hero ? { placeholder: t('placeholder.hero') } : {}),
+      }
+      if (blocked) return { blocked: composerBlock, placeholder: composerBlock.reason }
+      if (hero) return { placeholder: t('placeholder.hero') }
+      return {}
+    })()
+    const inputBarOwner = {
+      variant: hero ? 'hero' as const : 'composer' as const,
+      occurrence: props.variant,
+      ...inputBarState,
     }
     const composerBar = ComposerFallback(h, { props: {
       variant: props.variant,

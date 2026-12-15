@@ -39,6 +39,15 @@ export interface DraftEditorProps {
 export function DraftEditor<Msg>(h: Html.H<Msg>, props: DraftEditorProps) {
   const css = props.classNames
   const editor = props.workspaceTrigger ? null : props.editor
+  let ariaExpanded: 'true' | 'false' | undefined
+  if (props.workspaceTrigger) ariaExpanded = props.workspacePickerOpen ? 'true' : 'false'
+  const placeholder = (() => {
+    if (!props.showPlaceholder) return null
+    const content = props.placeholderSessionId === undefined
+      ? h.text(props.placeholderText)
+      : props.renderSlotChain(h, 'conversation.input.placeholder', { sessionId: props.placeholderSessionId }, { fallback: ownerContent(h.text(props.placeholderText)) })
+    return h.div.id(props.placeholderId).class(css.placeholder).attr('aria-hidden', 'true').attr('data-composer-placeholder', '').children(content)
+  })()
   return h.div.class(css.scroll).attr('data-input-scroll', '').children(
     HoverCardGroup(h, {
       props: {},
@@ -57,16 +66,10 @@ export function DraftEditor<Msg>(h: Html.H<Msg>, props: DraftEditorProps) {
             .attr('aria-label', props.ariaLabel)
             .attr('aria-labelledby', props.showPlaceholder && props.placeholderSessionId !== undefined ? props.placeholderId : undefined)
             .attr('aria-haspopup', props.workspaceTrigger ? 'menu' : undefined)
-            .attr('aria-expanded', props.workspaceTrigger ? (props.workspacePickerOpen ? 'true' : 'false') : undefined)
+            .attr('aria-expanded', ariaExpanded)
             .attr('tabindex', props.workspaceTrigger ? '0' : undefined)
             .style(props.hint === null ? {} : { '--dsh-composer-hint': JSON.stringify(props.hint) }),
-          props.showPlaceholder
-            ? h.div.id(props.placeholderId).class(css.placeholder).attr('aria-hidden', 'true').attr('data-composer-placeholder', '').children(
-              props.placeholderSessionId === undefined
-                ? h.text(props.placeholderText)
-                : props.renderSlotChain(h, 'conversation.input.placeholder', { sessionId: props.placeholderSessionId }, { fallback: ownerContent(h.text(props.placeholderText)) }),
-            )
-            : null,
+          placeholder,
         ),
       ),
     }),

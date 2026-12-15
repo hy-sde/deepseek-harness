@@ -9,6 +9,7 @@ import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/cl
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { InputActions, InputState } from '../src/client/contract/input.ts'
 import type { ComposerKeyboard } from '../src/client/contract/draft-editor.ts'
+import type { ComposerFileIntake } from '../src/client/contract/slots.ts'
 import { en } from '../src/client/locales.ts'
 import { InputBar } from '../src/client/input/InputBar.ts'
 import css from '../src/client/input/InputBar.module.css'
@@ -53,7 +54,7 @@ async function bench(options: BenchOptions = {}) {
   const submit = vi.fn()
   const stop = vi.fn()
   const toggleCommandMenu = vi.fn()
-  const registerFileIntake = vi.fn(() => () => {})
+  const registerFileIntake = vi.fn<ComposerFileIntake>(() => () => {})
   const owners: Array<{ key: string; owner: unknown }> = options.owners ?? []
   const keyboard: ComposerKeyboard | undefined = options.inert || options.keyboard === undefined
     ? undefined
@@ -100,7 +101,11 @@ async function bench(options: BenchOptions = {}) {
       menuLauncher: constant(null),
     },
     keyedSources: {
-      projection: (key: string) => projection(key === 'inbox' ? { 'next-turn': [], 'next-step': [] } : key === 'conversationContinuation' ? null : undefined),
+      projection: (key: string) => {
+        if (key === 'inbox') return projection({ 'next-turn': [], 'next-step': [] })
+        if (key === 'conversationContinuation') return projection(null)
+        return projection(undefined)
+      },
       access: () => constant(true),
     },
     store: undefined,
@@ -180,7 +185,7 @@ describe('InputBar', () => {
   it('routes document paste intake for this occurrence', async () => {
     const b = await bench({ session: snapshotSession(), input: INPUT })
     expect(b.registerFileIntake).toHaveBeenCalledOnce()
-    const [target] = b.registerFileIntake.mock.calls[0] as unknown as [{ occurrence: string }]
+    const [target] = b.registerFileIntake.mock.calls[0]!
     expect(target.occurrence).toBe('main')
   })
 
@@ -206,7 +211,11 @@ describe('InputBar', () => {
         busyEnter: constant('queue'), stopShortcut: constant([]), fileUploads: constant({}), lexicon: constant(new Map()), menuLauncher: constant(null),
       },
       keyedSources: {
-        projection: (key: string) => constant(key === 'inbox' ? { 'next-turn': [], 'next-step': [] } : key === 'conversationContinuation' ? null : undefined),
+        projection: (key: string) => {
+          if (key === 'inbox') return constant({ 'next-turn': [], 'next-step': [] })
+          if (key === 'conversationContinuation') return constant(null)
+          return constant(undefined)
+        },
         access: () => constant(true),
       },
       store: undefined, actions: {}, keyboard: undefined, addFiles: vi.fn(), removeAttachment: vi.fn(),

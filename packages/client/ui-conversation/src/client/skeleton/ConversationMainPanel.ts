@@ -33,7 +33,10 @@ export const ConversationMainPanel = Html.component({
     const summaryBlank = props.sessionId === undefined ? undefined : summaries[props.sessionId]?.blank
     const settling = props.sessionId !== undefined && shellPhase === 'blank' && session?.openState === 'loading' && summaryBlank !== true
     const hero = props.sessionId === undefined || (shellPhase === 'blank' && (session?.openState === 'open' || summaryBlank === true))
-    const phase = settling ? 'settling' : hero ? 'hero' : 'active'
+    let phase: 'settling' | 'hero' | 'active'
+    if (settling) phase = 'settling'
+    else if (hero) phase = 'hero'
+    else phase = 'active'
     return h.div.class(css.root).attr('data-phase', phase).children(
       props.renderSlot(h, 'conversation.header', {}),
       props.renderFactorySlot(h, 'conversation.content', {
