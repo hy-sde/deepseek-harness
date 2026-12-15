@@ -102,7 +102,7 @@ async function setup(options: {
     keyedSources: { projection: () => selection },
     select,
     t,
-  } as unknown as PermissionSelectProps
+  } as PermissionSelectProps
   const mount = await mountComponent(PermissionSelect as never, props as never)
   mounts.push(mount)
   await flush()

@@ -97,7 +97,11 @@ export const PermissionRow = Html.component({
     const busy = state.status === 'loading' || state.status === 'saving' || confirming
     const optionLabel = (option: PermissionSettingsState['options'][number]): string =>
       displayPermissionPreset(option.id, option.label, t)
-    const label = selected !== undefined ? optionLabel(selected) : (busy ? t('loading') : t('unavailable'))
+    const label = (() => {
+      if (selected !== undefined) return optionLabel(selected)
+      if (busy) return t('loading')
+      return t('unavailable')
+    })()
     const description: string = state.error ?? t('description')
     return h.div.class(css.row).children(
       h.div.class(css.rowText).children(
