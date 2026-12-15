@@ -45,7 +45,7 @@ describe('product icon set', () => {
       'IconRemoteConnectionOutlineRegular',
       'IconPlanOutlineRegular', 'IconCompactOutlineRegular', 'IconShieldOutlineRegular', 'IconDeliverDocRegular',
       'IconWarningTriangleOutlineRegular', 'IconCompareSplitOutlineRegular', 'IconCloseCircleFillRegular',
-      'IconEyeOutlineRegular', 'IconEyeOffOutlineRegular', 'IconTerminalOutlineRegular', 'IconAgentsOutlineRegular',
+      'IconEyeOutlineRegular', 'IconEyeOffOutlineRegular',
     ]))
   })
 
