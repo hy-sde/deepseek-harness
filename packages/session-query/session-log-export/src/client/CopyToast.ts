@@ -41,6 +41,7 @@ export const SessionMarkdownCopyToast = Html.component({
     const notice = h.reads.copy.notice
     if (notice === null) return h.span.attr('hidden', '')
     const key = String(notice.seq)
+    const failureKey = notice.kind === 'preparationFailed' ? 'toast.preparationFailed' : 'toast.clipboardFailed'
     return notice.kind === 'success'
       ? Toast(h, {
         key,
@@ -50,7 +51,7 @@ export const SessionMarkdownCopyToast = Html.component({
       : Toast(h, {
         key,
         props: {
-          text: h.props.t(notice.kind === 'preparationFailed' ? 'toast.preparationFailed' : 'toast.clipboardFailed'),
+          text: h.props.t(failureKey),
         },
         slots: { icon: IconWarningOutlineRegular(h, { props: {} }) },
         onEmit: { Done: () => 'Done' as const },
