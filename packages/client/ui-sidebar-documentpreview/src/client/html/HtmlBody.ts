@@ -126,18 +126,18 @@ const InteractiveFrame = Html.component({
   view: (h, model) => {
     const props = h.props
     const frame = model.frame
-    const body: View.Content<typeof PackMessage.Type> = frame === undefined || frame.data !== props.data
-      ? LoadingIndicator(h, { label: props.t('loading') })
-      : frame.url === undefined
-        ? h.p.class(css.status).attr('role', 'alert').children(props.t('failed'))
-        : h.iframe
-          .key(frame.url)
-          .attr('name', props.frameName)
-          .class(css.frame)
-          .attr('src', frame.url)
-          .attr('sandbox', 'allow-scripts')
-          .attr('title', props.t('frame'))
-          .attr('data-html-preview', '')
+    const body: View.Content<typeof PackMessage.Type> = (() => {
+      if (frame === undefined || frame.data !== props.data) return LoadingIndicator(h, { label: props.t('loading') })
+      if (frame.url === undefined) return h.p.class(css.status).attr('role', 'alert').children(props.t('failed'))
+      return h.iframe
+        .key(frame.url)
+        .attr('name', props.frameName)
+        .class(css.frame)
+        .attr('src', frame.url)
+        .attr('sandbox', 'allow-scripts')
+        .attr('title', props.t('frame'))
+        .attr('data-html-preview', '')
+    })()
     return h.div.style({ display: 'contents' })
       .onMount(PackFrame({
         data: props.data,

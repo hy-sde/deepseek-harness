@@ -124,12 +124,13 @@ it('renders the preview with the shipped context-menu gesture on its path', asyn
 
 it('keeps the navigator Factory positions and handoff stable from loading to text', async () => {
   const h = harness({ 1: page(1, ['body'], true) })
-  const root = await mountNative(TextPreview, { ...h.props(), renderSlot: slotStub((hh, key, owner, _options) =>
-    key === 'sidebar.right.tab.document.actions'
-      ? hh.div.attr('data-handoff', (owner as { absolutePath: string }).absolutePath)
-      : key === 'sidebar.right.tab.document'
-        ? bodySlot(hh, owner)
-        : null) })
+  const root = await mountNative(TextPreview, { ...h.props(), renderSlot: slotStub((hh, key, owner, _options) => {
+    if (key === 'sidebar.right.tab.document.actions') {
+      return hh.div.attr('data-handoff', (owner as { absolutePath: string }).absolutePath)
+    }
+    if (key === 'sidebar.right.tab.document') return bodySlot(hh, owner)
+    return null
+  }) })
   await until(() => { expect(root.container.textContent).toContain('body') })
   const factories = root.container.querySelectorAll('[data-navigator-factory]')
   expect(factories).toHaveLength(2)

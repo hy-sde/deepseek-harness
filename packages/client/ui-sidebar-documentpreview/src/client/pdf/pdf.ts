@@ -346,12 +346,14 @@ const PdfPage = Html.component({
   view: (h, model) => {
     const { page, t } = h.props
     const showCanvas = model.failure === undefined && model.state === 'ready'
+    const requestedRole = model.requested ? 'status' : undefined
+    const requestedAria = model.requested ? t('rendering') : undefined
     return h.div.class(css.page).attr('data-pdf-page', String(page)).children(
       h.div.attr('data-pdf-observer', '').onMount(ObservePage({ page, ready: model.state === 'ready' })),
       model.failure === undefined && model.state !== 'ready'
         ? h.div.class(css.placeholder)
-          .attr('role', model.requested ? 'status' : undefined)
-          .attr('aria-label', model.requested ? t('rendering') : undefined)
+          .attr('role', requestedRole)
+          .attr('aria-label', requestedAria)
         : null,
       model.failure !== undefined
         ? h.div.class(css.status).attr('role', 'alert').children(

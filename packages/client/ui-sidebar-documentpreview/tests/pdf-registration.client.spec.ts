@@ -17,7 +17,13 @@ function boot() {
   const previews = new DocumentPreviewRegistry()
   const dictionaries = new Map<string, unknown>()
   const entries: Array<{
-    options: { name: string; key: string; locale: string; store: ReturnType<typeof createPdfStore> }
+    options: {
+      name: string
+      key: string
+      locale: string
+      store: ReturnType<typeof createPdfStore>
+      inject: (sessionId: SessionId, actions: ReturnType<ReturnType<typeof createPdfStore>['create']>['actions']) => PdfBodyInjected
+    }
     component: unknown
     inject: (sessionId: SessionId, actions: ReturnType<ReturnType<typeof createPdfStore>['create']>['actions']) => PdfBodyInjected
   }> = []
@@ -29,7 +35,7 @@ function boot() {
   ctx.provide('slots' as never, {
     inject: (_name: string, callback: () => () => void) => callback(),
     register: (options: typeof entries[number]['options'], component: unknown) => {
-      const entry = { options, component, inject: (options as unknown as { inject: typeof entries[number]['inject'] }).inject }
+      const entry = { options, component, inject: options.inject }
       entries.push(entry)
       return () => { entries.splice(entries.findIndex(candidate => candidate.options === options), 1) }
     },
