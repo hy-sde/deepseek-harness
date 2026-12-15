@@ -17,7 +17,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { CordisActionResult, CordisInventoryRow } from './dynamic-port.ts'
 import type { CordisInventorySnapshot } from './inventory.ts'
 import type { CordisKey } from './locales.ts'
-import type { CordisDynamicPackageId, CordisDynamicPluginId } from './events.ts'
+import type { ApprovalRequestId, CordisDynamicPackageId, CordisDynamicPluginId } from './events.ts'
 import { cordisVisibleStatus, packageOf, type CordisVisibleStatus } from './status.ts'
 import css from './CordisPanel.module.css'
 
@@ -356,9 +356,9 @@ export const CordisPanel = Html.component({
       const purpose = selectedPackage?.purpose
         ?? (activity?.phase === 'awaiting-approval' ? activity.purpose : '')
       const latest = listed?.latestRun
-      const awaiting = activity?.phase === 'awaiting-approval'
-        ? activity.requestId
-        : latest?.status === 'awaiting-approval' ? latest.approvalRequestId : undefined
+      let awaiting: ApprovalRequestId | undefined
+      if (activity?.phase === 'awaiting-approval') awaiting = activity.requestId
+      else if (latest?.status === 'awaiting-approval') awaiting = latest.approvalRequestId
       const status = visiblePanelStatus(view, selectedPackageId, loaded)
       const busy = model.pending.has(pluginId) || activity?.phase === 'orchestrating'
       const failure = errors.get(pluginId)
@@ -370,6 +370,141 @@ export const CordisPanel = Html.component({
       const currentPackageId = listed?.currentPackageId
       const runMode = listed?.currentPackageId !== undefined
         && selectedPackageId !== listed.currentPackageId ? 'update' as const : 'run' as const
+      const rowActions = (() => {
+        if (awaiting !== undefined) {
+          return [
+            RowAction(h, {
+              label: t('action.approveOnce'),
+              disabled: busy,
+              attrs: { 'data-cordis-approve': awaiting },
+              onActivate: () => act(pluginId, async () => { await h.props.onApprove(awaiting, false) }, true),
+              content: () => IconCheckOutlineRegular(h, { props: { size: 14 } }),
+            }),
+            RowAction(h, {
+              label: t('action.approvePlugin'),
+              disabled: busy,
+              attrs: { 'data-cordis-approve-plugin': awaiting },
+              onActivate: () => act(pluginId, async () => { await h.props.onApprove(awaiting, true) }, true),
+              content: DoubleCheckIcon,
+            }),
+            RowAction(h, {
+              label: t('action.decline'),
+              disabled: busy,
+              attrs: { 'data-cordis-decline': awaiting },
+              onActivate: () => act(pluginId, async () => { await h.props.onDecline(awaiting) }, true),
+              content: () => IconCloseOutlineRegular(h, { props: { size: 14 } }),
+            }),
+          ]
+        }
+        return [
+          listed !== undefined && selectedPackageId !== undefined && listed.activeRun === undefined
+            ? RowAction(h, {
+              label: t('action.run'),
+              disabled: busy,
+              attrs: { 'data-cordis-switch': 'run' },
+              onActivate: () => act(pluginId, () => h.props.onRun({
+                agentId: listed.agentId,
+                pluginId,
+                packageId: selectedPackageId,
+                mode: runMode,
+                hasClientHalf: selectedPackage?.hasClientHalf === true,
+              })),
+              content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
+            })
+            : null,
+          listed !== undefined && listed.activeRun !== undefined
+            && selectedPackageId !== listed.activeRun.packageId && selectedPackage !== undefined
+            ? RowAction(h, {
+              label: t('action.run'),
+              disabled: busy,
+              attrs: { 'data-cordis-switch': 'run' },
+              onActivate: () => act(pluginId, () => h.props.onRun({
+                agentId: listed.agentId,
+                pluginId,
+                packageId: selectedPackage.packageId,
+                mode: runMode,
+                hasClientHalf: selectedPackage.hasClientHalf,
+              })),
+              content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
+            })
+            : null,
+          listed !== undefined && listed.activeRun !== undefined && status === 'client-pending'
+            && activePackage !== undefined && selectedPackageId === listed.activeRun.packageId
+            ? RowAction(h, {
+              label: t('action.run'),
+              disabled: busy,
+              attrs: { 'data-cordis-switch': 'run' },
+              onActivate: () => act(pluginId, () => h.props.onRun({
+                agentId: listed.agentId,
+                pluginId,
+                packageId: activePackage.packageId,
+                mode: 'run',
+                hasClientHalf: true,
+              })),
+              content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
+            })
+            : null,
+          listed !== undefined && listed.activeRun !== undefined
+            ? RowAction(h, {
+              label: t('action.stop'),
+              disabled: busy,
+              attrs: { 'data-cordis-switch': 'stop' },
+              onActivate: () => act(pluginId, () => h.props.onStop(listed.agentId, pluginId)),
+              content: () => IconStopFillRegular(h, { props: { size: 14 } }),
+            })
+            : null,
+          listed !== undefined
+            ? RowAction(h, {
+              label: t('action.remove'),
+              disabled: busy,
+              attrs: { 'data-cordis-remove': pluginId },
+              onActivate: () => act(pluginId, () => h.props.onRemove(listed.agentId, pluginId)),
+              content: () => IconTrashOutlineRegular(h, { props: { size: 14 } }),
+            })
+            : null,
+        ]
+      })()
+      const transition = (() => {
+        if (!(awaiting === undefined && nextPackageId !== undefined && listed !== undefined)) return null
+        const currentLabel = currentPackageId === undefined ? '' : t('panel.current', { packageId: currentPackageId })
+        const nextMode = currentPackageId === undefined ? 'run' : 'update'
+        const rollbackButton = currentPackageId !== undefined
+          ? h.button.attr('type', 'button').prop('disabled', busy)
+            .on('click', () => act(pluginId, () => h.props.onRun({
+              agentId: listed.agentId,
+              pluginId,
+              packageId: currentPackageId,
+              mode: 'run',
+              hasClientHalf: packageOf(listed, currentPackageId)?.hasClientHalf === true,
+            })))
+            .children(t('action.rollback'))
+          : null
+        return h.div.class(css.transition).children(
+          h.span.children(currentLabel),
+          h.span.children(t('panel.next', { packageId: nextPackageId })),
+          h.div.class(css.transitionActions).children(
+            h.button.attr('type', 'button').prop('disabled', busy)
+              .on('click', () => act(pluginId, () => h.props.onRun({
+                agentId: listed.agentId,
+                pluginId,
+                packageId: nextPackageId,
+                mode: nextMode,
+                hasClientHalf: packageOf(listed, nextPackageId)?.hasClientHalf === true,
+              })))
+              .children(t('action.retry')),
+            rollbackButton,
+          ),
+        )
+      })()
+      const renderFailureRow = (() => {
+        if (renderFailure === undefined) return null
+        const abdicatedAttr = renderFailure.abdicated ? '' : undefined
+        const labelKey = renderFailure.abdicated ? 'abdicated' : 'held'
+        return h.div.class(css.rowError).attr('role', 'alert')
+          .attr('data-cordis-render-failure', renderFailure.slot)
+          .attr('data-cordis-render-abdicated', abdicatedAttr)
+          .children(`${t(RENDER_FAILURE_LABELS[labelKey], { slot: renderFailure.slot })} ${renderFailure.message}`)
+      })()
       return h.li
         .key(pluginId)
         .class(css.row)
@@ -400,128 +535,9 @@ export const CordisPanel = Html.component({
             : null,
           h.div.class(css.rowDetail).children(
             h.span.class(css.rowPurpose).children(purpose),
-            h.div.class(css.rowActions).children(
-              awaiting !== undefined
-                ? [
-                  RowAction(h, {
-                    label: t('action.approveOnce'),
-                    disabled: busy,
-                    attrs: { 'data-cordis-approve': awaiting },
-                    onActivate: () => act(pluginId, async () => { await h.props.onApprove(awaiting, false) }, true),
-                    content: () => IconCheckOutlineRegular(h, { props: { size: 14 } }),
-                  }),
-                  RowAction(h, {
-                    label: t('action.approvePlugin'),
-                    disabled: busy,
-                    attrs: { 'data-cordis-approve-plugin': awaiting },
-                    onActivate: () => act(pluginId, async () => { await h.props.onApprove(awaiting, true) }, true),
-                    content: DoubleCheckIcon,
-                  }),
-                  RowAction(h, {
-                    label: t('action.decline'),
-                    disabled: busy,
-                    attrs: { 'data-cordis-decline': awaiting },
-                    onActivate: () => act(pluginId, async () => { await h.props.onDecline(awaiting) }, true),
-                    content: () => IconCloseOutlineRegular(h, { props: { size: 14 } }),
-                  }),
-                ]
-                : [
-                  listed !== undefined && selectedPackageId !== undefined && listed.activeRun === undefined
-                    ? RowAction(h, {
-                      label: t('action.run'),
-                      disabled: busy,
-                      attrs: { 'data-cordis-switch': 'run' },
-                      onActivate: () => act(pluginId, () => h.props.onRun({
-                        agentId: listed.agentId,
-                        pluginId,
-                        packageId: selectedPackageId,
-                        mode: runMode,
-                        hasClientHalf: selectedPackage?.hasClientHalf === true,
-                      })),
-                      content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
-                    })
-                    : null,
-                  listed !== undefined && listed.activeRun !== undefined
-                    && selectedPackageId !== listed.activeRun.packageId && selectedPackage !== undefined
-                    ? RowAction(h, {
-                      label: t('action.run'),
-                      disabled: busy,
-                      attrs: { 'data-cordis-switch': 'run' },
-                      onActivate: () => act(pluginId, () => h.props.onRun({
-                        agentId: listed.agentId,
-                        pluginId,
-                        packageId: selectedPackage.packageId,
-                        mode: runMode,
-                        hasClientHalf: selectedPackage.hasClientHalf,
-                      })),
-                      content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
-                    })
-                    : null,
-                  listed !== undefined && listed.activeRun !== undefined && status === 'client-pending'
-                    && activePackage !== undefined && selectedPackageId === listed.activeRun.packageId
-                    ? RowAction(h, {
-                      label: t('action.run'),
-                      disabled: busy,
-                      attrs: { 'data-cordis-switch': 'run' },
-                      onActivate: () => act(pluginId, () => h.props.onRun({
-                        agentId: listed.agentId,
-                        pluginId,
-                        packageId: activePackage.packageId,
-                        mode: 'run',
-                        hasClientHalf: true,
-                      })),
-                      content: () => IconPlayOutlineRegular(h, { props: { size: 14 } }),
-                    })
-                    : null,
-                  listed !== undefined && listed.activeRun !== undefined
-                    ? RowAction(h, {
-                      label: t('action.stop'),
-                      disabled: busy,
-                      attrs: { 'data-cordis-switch': 'stop' },
-                      onActivate: () => act(pluginId, () => h.props.onStop(listed.agentId, pluginId)),
-                      content: () => IconStopFillRegular(h, { props: { size: 14 } }),
-                    })
-                    : null,
-                  listed !== undefined
-                    ? RowAction(h, {
-                      label: t('action.remove'),
-                      disabled: busy,
-                      attrs: { 'data-cordis-remove': pluginId },
-                      onActivate: () => act(pluginId, () => h.props.onRemove(listed.agentId, pluginId)),
-                      content: () => IconTrashOutlineRegular(h, { props: { size: 14 } }),
-                    })
-                    : null,
-                ],
-            ),
+            h.div.class(css.rowActions).children(rowActions),
           ),
-          awaiting === undefined && nextPackageId !== undefined && listed !== undefined
-            ? h.div.class(css.transition).children(
-              h.span.children(currentPackageId === undefined ? '' : t('panel.current', { packageId: currentPackageId })),
-              h.span.children(t('panel.next', { packageId: nextPackageId })),
-              h.div.class(css.transitionActions).children(
-                h.button.attr('type', 'button').prop('disabled', busy)
-                  .on('click', () => act(pluginId, () => h.props.onRun({
-                    agentId: listed.agentId,
-                    pluginId,
-                    packageId: nextPackageId,
-                    mode: currentPackageId === undefined ? 'run' : 'update',
-                    hasClientHalf: packageOf(listed, nextPackageId)?.hasClientHalf === true,
-                  })))
-                  .children(t('action.retry')),
-                currentPackageId !== undefined
-                  ? h.button.attr('type', 'button').prop('disabled', busy)
-                    .on('click', () => act(pluginId, () => h.props.onRun({
-                      agentId: listed.agentId,
-                      pluginId,
-                      packageId: currentPackageId,
-                      mode: 'run',
-                      hasClientHalf: packageOf(listed, currentPackageId)?.hasClientHalf === true,
-                    })))
-                    .children(t('action.rollback'))
-                  : null,
-              ),
-            )
-            : null,
+          transition,
           failure !== undefined
             ? h.div.class(css.rowError).attr('role', 'alert')
               .children(`${failure.message} (${failure.reason})`)
@@ -531,14 +547,7 @@ export const CordisPanel = Html.component({
               .children(`${hostFailure.message} (${hostFailure.phase})`)
             : null,
           actionError !== undefined ? h.div.class(css.rowError).attr('role', 'alert').children(actionError) : null,
-          renderFailure !== undefined
-            ? h.div.class(css.rowError).attr('role', 'alert')
-              .attr('data-cordis-render-failure', renderFailure.slot)
-              .attr('data-cordis-render-abdicated', renderFailure.abdicated ? '' : undefined)
-              .children(`${t(RENDER_FAILURE_LABELS[renderFailure.abdicated ? 'abdicated' : 'held'], {
-                slot: renderFailure.slot,
-              })} ${renderFailure.message}`)
-            : null,
+          renderFailureRow,
           activePackage !== undefined && activePackage.packageId !== selectedPackageId
             ? h.span.class(css.activeVersion)
               .children(`${t('status.running')}: ${activePackage.name} · ${activePackage.packageId}`)
@@ -551,41 +560,42 @@ export const CordisPanel = Html.component({
     const anchor = model.anchor
     const open = model.open
     const wide =  h.props.wide
+    const panelSection = (() => {
+      if (!open || anchor === undefined) return null
+      const readError = inventory.error !== undefined
+        ? h.p.class(css.readError).attr('role', 'alert')
+          .children(t('panel.readFailed', { message: inventory.error }))
+        : null
+      const loading = !inventory.read && inventory.error === undefined
+        ? h.p.class(css.note).children(t('panel.loading'))
+        : null
+      const empty = inventory.read && all.length === 0 ? h.p.class(css.note).children(t('panel.empty')) : null
+      const currentRows = mine.length > 0
+        ? h.section.children(
+          h.h3.class(css.group).children(t('panel.group.current')),
+          h.ul.class(css.rows).children(mine.map(renderRow)),
+        )
+        : null
+      const otherRows = theirs.length > 0
+        ? h.section.children(
+          h.h3.class(css.group).children(t('panel.group.others')),
+          h.ul.class(css.rows).children(theirs.map(renderRow)),
+        )
+        : null
+      return h.section.class(css.panel)
+        .style({ left: `${anchor.left}px`, bottom: `${anchor.bottom}px` })
+        .attr('data-cordis-panel', '')
+        .attr('aria-label', t('panel.title'))
+        .children(
+          h.header.class(css.header).children(h.span.class(css.title).children(t('panel.title'))),
+          h.div.class(css.body).children(readError, loading, empty, currentRows, otherRows),
+        )
+    })()
     return h.div
       .class(open ? css.layer : `${css.layer} ${css.rail}`)
       .onMount(PanelEffects({ open, requests, refresh: h.props.onRefresh }))
       .children(
-        open && anchor !== undefined
-          ? h.section.class(css.panel)
-            .style({ left: `${anchor.left}px`, bottom: `${anchor.bottom}px` })
-            .attr('data-cordis-panel', '')
-            .attr('aria-label', t('panel.title'))
-            .children(
-              h.header.class(css.header).children(h.span.class(css.title).children(t('panel.title'))),
-              h.div.class(css.body).children(
-                inventory.error !== undefined
-                  ? h.p.class(css.readError).attr('role', 'alert')
-                    .children(t('panel.readFailed', { message: inventory.error }))
-                  : null,
-                !inventory.read && inventory.error === undefined
-                  ? h.p.class(css.note).children(t('panel.loading'))
-                  : null,
-                inventory.read && all.length === 0 ? h.p.class(css.note).children(t('panel.empty')) : null,
-                mine.length > 0
-                  ? h.section.children(
-                    h.h3.class(css.group).children(t('panel.group.current')),
-                    h.ul.class(css.rows).children(mine.map(renderRow)),
-                  )
-                  : null,
-                theirs.length > 0
-                  ? h.section.children(
-                    h.h3.class(css.group).children(t('panel.group.others')),
-                    h.ul.class(css.rows).children(theirs.map(renderRow)),
-                  )
-                  : null,
-              ),
-            )
-          : null,
+        panelSection,
         h.div.class(css.footerButtons).children(
           h.button.attr('type', 'button').class(css.badge)
             .attr('data-cordis-badge', String(all.length))

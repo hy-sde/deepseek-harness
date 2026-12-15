@@ -104,7 +104,11 @@ describe('Cordis tool failure icons', () => {
     ['cordis_undefine', CordisActionRow, 'action'],
   ] as const)('%s renders its preparation prefix without a result status', async (toolName, Component, kind) => {
     const b = await bench()
-    const inject = kind === 'action' ? undefined : kind === 'run' ? () => b.runFace : () => b.face
+    const inject = (() => {
+      if (kind === 'action') return undefined
+      if (kind === 'run') return () => b.runFace
+      return () => b.face
+    })()
     b.runtime.slots.register({
       name: 'tool.call.toolview',
       key: toolName,

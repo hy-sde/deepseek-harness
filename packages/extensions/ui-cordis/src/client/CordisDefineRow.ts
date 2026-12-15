@@ -91,22 +91,22 @@ export const CordisDefineRow = Html.component({
     const row = card.pluginId === null
       ? undefined
       : inventory.rows.find(candidate => candidate.pluginId === card.pluginId)
-    const reading: CardReading = card.pluginId !== null && inventory.removed.has(card.pluginId)
-      ? 'removed'
-      : row !== undefined && card.packageId !== null
-        ? cordisVisibleStatus(row, card.packageId, loaded)
-        : 'idle'
+    let reading: CardReading
+    if (card.pluginId !== null && inventory.removed.has(card.pluginId)) reading = 'removed'
+    else if (row !== undefined && card.packageId !== null) reading = cordisVisibleStatus(row, card.packageId, loaded)
+    else reading = 'idle'
     const name = card.name ?? callId
     const expandable = card.hostCode !== null || card.clientCode !== null || card.output !== null
     const open = model.expanded && expandable
     const a11yState = stateStatus(card.state)
     const hasSource = card.clientCode !== null || card.hostCode !== null
-    const activeSource: SourceTab = model.source === 'client' && card.clientCode !== null
-      ? 'client'
-      : model.source === 'host' && card.hostCode !== null
-        ? 'host'
-        : card.clientCode !== null ? 'client' : 'host'
+    let activeSource: SourceTab
+    if (model.source === 'client' && card.clientCode !== null) activeSource = 'client'
+    else if (model.source === 'host' && card.hostCode !== null) activeSource = 'host'
+    else if (card.clientCode !== null) activeSource = 'client'
+    else activeSource = 'host'
     const activeCode = activeSource === 'client' ? card.clientCode : card.hostCode
+    const outputErrorAttr = card.state === 'error' ? '' : undefined
     const sourcePanelId = h.id('source')
     return h.div.class(css.card)
       .attr('data-tool', 'cordis_define')
@@ -185,7 +185,7 @@ export const CordisDefineRow = Html.component({
           card.output !== null
             ? h.section.class(css.codeSection).children(
               h.div.class(css.sectionLabel).children(t('body.output')),
-              h.pre.class(css.output).attr('data-error', card.state === 'error' ? '' : undefined)
+              h.pre.class(css.output).attr('data-error', outputErrorAttr)
                 .children(card.output),
             )
             : null,
