@@ -24,9 +24,6 @@ import { basename } from 'node:path'
 /** Files that rewrite the shared build output, in the order the CI runner runs them alone. */
 export const WEB_SNAPSHOT_SERIAL_FILES: readonly string[] = [
   'apps/web/tests/hmr-live.e2e.ts',
-  'apps/web/tests/client-plugin-live.e2e.ts',
-  // Recorded SVG streaming retains live heartbeat assertions; reserve its browser CPU budget.
-  'apps/web/tests/present-svg.e2e.ts',
 ]
 
 /** Name of the project that holds {@link WEB_SNAPSHOT_SERIAL_FILES}. */
@@ -74,9 +71,6 @@ export const WEB_SNAPSHOT_SLICE_ENV = 'DSH_WEB_SNAPSHOT_SLICE'
  * wall time when they run whole in one worker; each count must be at least two.
  */
 export const WEB_SNAPSHOT_SLICE_COUNTS: Readonly<Record<string, number>> = {
-  'apps/web/tests/forge-panel.e2e.ts': 4,
-  'apps/web/tests/fold-blank-matrix.e2e.ts': 3,
-  'apps/web/tests/document-preview.e2e.ts': 2,
   'apps/web/tests/chat-scroll-contract.e2e.ts': 2,
 }
 

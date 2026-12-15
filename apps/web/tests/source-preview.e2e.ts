@@ -36,8 +36,8 @@ async function navigationFixture(): Promise<string> {
 it('reveals unloaded source lines and restores their virtual viewport without stealing focus', async () => {
   const scaffold = await launchWebScaffold({
     extraOverlayPath: [
-      fileURLToPath(new URL('../../../snapshots/web/document-preview/paging.patch.yml', import.meta.url)),
-      fileURLToPath(new URL('../../../packages/client/ui-sidebar-documentpreview/tests/fixtures/new-file-preview.patch.yml', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/document-preview/paging.patch.yml', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/document-preview/new-file-preview.patch.yml', import.meta.url)),
     ],
   })
   let browser: Browser | undefined

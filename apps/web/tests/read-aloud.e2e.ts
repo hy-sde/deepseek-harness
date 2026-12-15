@@ -19,7 +19,7 @@ import { newEnglishPage, saveFailureShot } from './support.ts'
 const OVERLAY_TEMPLATE = fileURLToPath(new URL('./fixtures/read-aloud/cordis.patch.yml', import.meta.url))
 const BUNDLE = fileURLToPath(new URL('../../../packages/experimental/read-aloud-bundle', import.meta.url))
 // Borrowed read-only: this scenario needs any settled user and assistant pair, not a new recording.
-const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
+const SEED = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
 const READING_EXPECTED = fileURLToPath(new URL('./expected/read-aloud/reading.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 const KEY = 'sk-read-aloud-e2e'

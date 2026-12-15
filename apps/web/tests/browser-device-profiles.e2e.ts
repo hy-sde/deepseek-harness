@@ -1,22 +1,54 @@
 /** Browser profile identity survives reauthentication and stays separate across browser stores. */
 import { createHash, createHmac, randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { ReplayOverrideDoc } from '@deepseek-ai/dsh-llm-replay'
 import type { DeviceList, DeviceLogoutResult } from '@deepseek-ai/dsh-device-hub/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import { chromium, devices, type Page, type WebSocket } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchRemoteConnectionFixture } from './remote-connection-fixture.ts'
-import { fixtureUserPrompts, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { connectFreshWorkspace, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 
+const APPROVAL_FIXTURE = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
+const APPROVAL_PROMPT = 'Write a file named notes.txt.'
+
+/** A bash write that needs approval under Read Only, followed by the settled answer after the rejection. */
+function approvalReplay(): ReplayOverrideDoc {
+  const callId = brandString<ToolCallId>('approval-write-renewal')
+  const args = JSON.stringify({ command: "printf 'approved' > notes.txt" })
+  return [
+    { kind: 'chunks', chunks: [
+      { type: 'block-start', index: 0, blockType: 'tool-call' },
+      { type: 'tool-call-delta', index: 0, id: callId, name: 'bash', argumentsDelta: args },
+      { type: 'block-end', index: 0, block: { type: 'tool-call', id: callId, name: 'bash', arguments: args } },
+      { type: 'usage', usage: { inputTokens: 16, outputTokens: 8 } },
+      { type: 'finish', reason: { kind: 'tool-calls' } },
+    ] },
+    { kind: 'chunks', chunks: [
+      { type: 'block-start', index: 0, blockType: 'text' },
+      { type: 'text-delta', index: 0, text: 'READY' },
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'READY' } },
+      { type: 'usage', usage: { inputTokens: 16, outputTokens: 2 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ] },
+  ]
+}
+
 it.skipIf(webSnapshotMode() === 'record').each(['Token', 'QR'] as const)('acknowledges a pending event after another tab renews the %s cookie', async (method) => {
-  const fixture = fileURLToPath(new URL('../../../snapshots/web/approval-composer/session.v3.jsonl', import.meta.url))
+  const replayDir = await mkdtemp(join(tmpdir(), 'dsh-web-approval-renewal-'))
+  onTestFinished(() => rm(replayDir, { recursive: true, force: true }))
+  const replayOverride = join(replayDir, 'replay.override.json')
+  await writeFile(replayOverride, JSON.stringify(approvalReplay()))
   const scaffold = await launchWebScaffold({
-    replayFixture: fixture, compareReplaySession: false,
+    replayFixture: APPROVAL_FIXTURE, replayOverride, compareReplaySession: false,
     ...(method === 'QR' ? {
       remoteAuthority: 'qr-login.test',
       extraOverlayPath: fileURLToPath(new URL('./remote-connection-reachable.overlay.yml', import.meta.url)),
@@ -49,10 +81,8 @@ it.skipIf(webSnapshotMode() === 'record').each(['Token', 'QR'] as const)('acknow
   await first.locator('[aria-label^="Access mode"]').click()
   await first.getByRole('menuitem', { name: 'Read Only' }).click()
   await first.locator('[aria-label="Access mode, current: Read Only"]').waitFor()
-  const [prompt] = fixtureUserPrompts(await readFile(fixture, 'utf8'))
-  if (prompt === undefined) throw new Error('Approval fixture has no user prompt')
   const composer = first.locator('[data-composer-input]').first()
-  await composer.fill(prompt)
+  await composer.fill(APPROVAL_PROMPT)
   await composer.press('Enter')
   const reject = first.locator('[data-approval-key]').getByRole('button', { name: 'Reject', exact: true })
   await reject.waitFor()

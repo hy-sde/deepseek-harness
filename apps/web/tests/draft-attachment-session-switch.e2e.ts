@@ -19,8 +19,8 @@ import { newEnglishPage, saveFailureShot } from './support.ts'
 const MODE = webSnapshotMode()
 const SEED_ID = 'draft-attachment-switch-a'
 const PEER_ID = 'draft-attachment-switch-b'
-const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/live-interactions/session.v3.jsonl', import.meta.url))
-const PNG = fileURLToPath(new URL('../../../snapshots/session/read-image/workspace/red.png', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
+const PNG = fileURLToPath(new URL('../../../packages/llm/llm-deepseek/tests/fixtures/red.png', import.meta.url))
 const DRAFT_TEXT = 'draft text that survives the switch'
 
 /** The composer's pending-attachment rail, present only while it holds items. */

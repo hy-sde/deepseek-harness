@@ -7,9 +7,9 @@ import { expect, it } from 'vitest'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
-const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url))
-const PAGING_PATCH = fileURLToPath(new URL('../../../snapshots/web/document-preview/paging.patch.yml', import.meta.url))
-const NEW_PREVIEW_PATCH = fileURLToPath(new URL('../../../packages/client/ui-sidebar-documentpreview/tests/fixtures/new-file-preview.patch.yml', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
+const PAGING_PATCH = fileURLToPath(new URL('./fixtures/document-preview/paging.patch.yml', import.meta.url))
+const NEW_PREVIEW_PATCH = fileURLToPath(new URL('./fixtures/document-preview/new-file-preview.patch.yml', import.meta.url))
 const SHOT_DIR = fileURLToPath(new URL('../../../.artifacts/screenshots/code-preview', import.meta.url))
 const PAGE_LINES = 64
 const LINES = Array.from({ length: PAGE_LINES * 2 + 21 }, (_, index) => {
@@ -38,11 +38,11 @@ it.skipIf(webSnapshotMode() === 'record')('searches, pages, selects, and restore
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
       const settled = scaffold.whenTurnSettled()
       const input = page.locator('[data-composer-input]').first()
-      await input.fill('Reply with the single word LIGHTHOUSE and stop.')
+      await input.fill('Reply READY without using tools or changing files.')
       await input.press('Enter')
       const sessionId = await settled
       expect(scaffold.ctx.agents.get(sessionId)?.session.header.cwd).toBe(cwd)
-      await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
+      await page.getByText('READY', { exact: true }).waitFor()
       await page.locator('[data-sidebar-right-expand]').click()
       await page.locator('[data-sidebar-right-guide-entry="files"]').click()
       const column = page.locator('[data-rightbar-col]')

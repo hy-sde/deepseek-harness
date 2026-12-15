@@ -7,7 +7,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, openSettings } from './support.ts'
 
-const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/standard-dsh-doc/session.v4.jsonl', import.meta.url))
 
 it.skipIf(webSnapshotMode() === 'record')('switches open code previews between the default and new editors from General settings', async () => {
   const scaffold = await launchWebScaffold({ replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false })
@@ -42,10 +42,10 @@ it.skipIf(webSnapshotMode() === 'record')('switches open code previews between t
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   const settled = scaffold.whenTurnSettled()
   const input = page.locator('[data-composer-input]').first()
-  await input.fill('Reply with the single word LIGHTHOUSE and stop.')
+  await input.fill('Reply READY without using tools or changing files.')
   await input.press('Enter')
   await settled
-  await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
+  await page.getByText('READY', { exact: true }).waitFor()
   await page.locator('[data-sidebar-right-expand]').click()
   await page.locator('[data-sidebar-right-guide-entry="files"]').click()
   const column = page.locator('[data-rightbar-col]')
