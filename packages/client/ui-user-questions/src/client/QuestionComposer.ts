@@ -67,8 +67,12 @@ function initialDrafts(pending: PendingQuestion): QuestionDraftAnswer[] {
   return pending.questions.map((item) => {
     const answer = recorded.get(item.id)
     const custom = answer?.custom ?? ''
+    let selected: string[]
+    if (answer !== undefined) selected = [...answer.selected]
+    else if (review === undefined) selected = recommendedOptions(item)
+    else selected = []
     return {
-      selected: answer !== undefined ? [...answer.selected] : review === undefined ? recommendedOptions(item) : [],
+      selected,
       custom,
       skipped: answer !== undefined && answer.selected.length === 0 && custom === '',
     }
@@ -461,14 +465,16 @@ export const QuestionComposer = Html.component({
     const changeCustom = (value: string): ComposerMessage => ({
       _tag: 'Custom',
       value,
-      drafts: drafts.map((item, itemIndex) => itemIndex === index
-        ? {
+      drafts: drafts.map((item, itemIndex) => {
+        if (itemIndex !== index) return item
+        const selected = question.multiSelect === true ? item.selected : []
+        return {
           ...item,
-          selected: question.multiSelect === true ? item.selected : [],
+          selected,
           custom: value,
           skipped: false,
         }
-        : item),
+      }),
     })
     const continueFlow = (): ComposerMessage => {
       if (!answered(draft)) return { _tag: 'Error', error: { key: 'error.unanswered' } }
@@ -510,6 +516,9 @@ export const QuestionComposer = Html.component({
       const descriptionId = `${descriptionIdPrefix}-option-${String(optionIndex)}-description`
       const hasDescription = option.description !== undefined && option.description.trim() !== ''
       const toggleLabel = props.t(descriptionExpanded ? 'text.collapse' : 'text.expand')
+      const selectedCheck = selected
+        ? IconCheckOutlineRegular(h, { key: `option-${String(optionIndex)}-check`, props: { size: 12 } })
+        : undefined
       return h.div
         .key(`${option.label}-${String(optionIndex)}`)
         .class(
@@ -535,9 +544,7 @@ export const QuestionComposer = Html.component({
                 ? h.span
                   .class(css.checkbox, selected && css.checkboxChecked)
                   .attr('aria-hidden', 'true')
-                  .children(selected
-                    ? IconCheckOutlineRegular(h, { key: `option-${String(optionIndex)}-check`, props: { size: 12 } })
-                    : undefined)
+                  .children(selectedCheck)
                 : h.span.class(css.number).children(String(optionIndex + 1)),
               h.span.class(css.optionCopy).children(
                 h.span.class(css.optionLine).attr('data-option-line', '').children(
@@ -571,9 +578,23 @@ export const QuestionComposer = Html.component({
     })
     const questionToggleLabel = props.t(expanded ? 'text.collapse' : 'text.expand')
     const errorState = model.error ?? null
-    const footerError = errorState === null
-      ? undefined
-      : 'key' in errorState ? props.t(errorState.key) : errorState.text
+    let footerError: string | undefined
+    if (errorState !== null) footerError = 'key' in errorState ? props.t(errorState.key) : errorState.text
+    const customRow = (() => {
+      if (!(pending.review === undefined || draft.custom !== '')) return undefined
+      if (!hasOptions) return field('block', !(model.focusedIndexes ?? []).includes(index))
+      const customCheck = draft.custom !== ''
+        ? IconCheckOutlineRegular(h, { key: 'custom-check', props: { size: 12 } })
+        : undefined
+      const indicator = question.multiSelect === true
+        ? h.span.class(css.checkbox, draft.custom !== '' && css.checkboxChecked).attr('aria-hidden', 'true').children(customCheck)
+        : h.span.class(css.number).attr('aria-hidden', 'true').children(IconEditOutlineRegular(h, { key: 'custom-edit', props: { size: 12 } }))
+      return h.div.class(
+        css.customRow,
+        draft.custom !== '' && css.customRowActive,
+        question.multiSelect !== true && draft.selected.length > 0 && css.customRowYielded,
+      ).children(indicator, field('inline', false))
+    })()
     const answerSurface = h.div
       .class(css.body)
       .attr('data-question-scroll', '')
@@ -611,37 +632,23 @@ export const QuestionComposer = Html.component({
           pending.review !== undefined && draft.skipped
             ? h.p.class(css.reviewNote).children(props.t('review.skipped'))
             : undefined,
-          (pending.review === undefined || draft.custom !== '')
-            ? hasOptions
-              ? h.div.class(
-                css.customRow,
-                draft.custom !== '' && css.customRowActive,
-                question.multiSelect !== true && draft.selected.length > 0 && css.customRowYielded,
-              ).children(
-                question.multiSelect === true
-                  ? h.span.class(css.checkbox, draft.custom !== '' && css.checkboxChecked).attr('aria-hidden', 'true')
-                    .children(draft.custom !== ''
-                      ? IconCheckOutlineRegular(h, { key: 'custom-check', props: { size: 12 } })
-                      : undefined)
-                  : h.span.class(css.number).attr('aria-hidden', 'true').children(IconEditOutlineRegular(h, { key: 'custom-edit', props: { size: 12 } })),
-                field('inline', false),
-              )
-              : field('block', !(model.focusedIndexes ?? []).includes(index))
-            : undefined,
+          customRow,
         ),
       )
+    const headingBlock = (() => {
+      if (!(question.header !== undefined || model.minimized)) return undefined
+      const eyebrow = question.header !== undefined ? h.div.class(css.eyebrow).children(question.header) : undefined
+      const minimizedTitle = model.minimized
+        ? h.h2.class(css.title).id(descriptionIdPrefix).children(question.question)
+        : undefined
+      return h.div.class(css.headingBlock).children(eyebrow, minimizedTitle)
+    })()
+    const countdownLabel = countdown?.running ? 'wait.countdown' : 'wait.paused'
     const header = h.header.class(css.header).children(
-      (question.header !== undefined || model.minimized)
-        ? h.div.class(css.headingBlock).children(
-          question.header !== undefined ? h.div.class(css.eyebrow).children(question.header) : undefined,
-          model.minimized
-            ? h.h2.class(css.title).id(descriptionIdPrefix).children(question.question)
-            : undefined,
-        )
-        : undefined,
+      headingBlock,
       h.div.class(css.headerActions).children(
         countdown !== undefined && card.waitState !== 'waiting' && card.waitState !== 'editing' && card.waitState !== 'continued'
-          ? h.span.class(css.waitStatus).children(props.t(countdown.running ? 'wait.countdown' : 'wait.paused', {
+          ? h.span.class(css.waitStatus).children(props.t(countdownLabel, {
             seconds: Math.ceil(countdown.remainingMs / 1000),
           }))
           : undefined,
@@ -679,6 +686,52 @@ export const QuestionComposer = Html.component({
           .children(IconCloseOutlineRegular(h, { key: 'header-close', props: { size: 15 } })),
       ),
     )
+    const prevDisabledAttr = index === 0 || busy !== null ? 'true' : undefined
+    const nextDisabledAttr = index === questions.length - 1 || busy !== null ? 'true' : undefined
+    const skipDisabledAttr = busy !== null || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined
+    const continueDisabledAttr = busy !== null || !answered(draft) || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined
+    let submitLabel: string
+    if (busy === 'answer') submitLabel = props.t('submitting')
+    else if (index === questions.length - 1) submitLabel = props.t('submit')
+    else submitLabel = props.t('action.next')
+    const body = (() => {
+      if (model.minimized) return undefined
+      return [
+        answerSurface,
+        h.footer.class(css.footer).children(
+          h.div.class(css.pager).children(
+            h.button
+              .class(css.iconButton)
+              .attr('type', 'button')
+              .attr('aria-label', props.t('nav.prev'))
+              .attr('disabled', prevDisabledAttr)
+              .on('click', () => replaceProgress(index - 1, drafts))
+              .children(IconChevronLeftOutlineRegular(h, { key: 'pager-prev' })),
+            h.span.class(css.progress).children(`${index + 1} / ${questions.length}`),
+            h.button
+              .class(css.iconButton)
+              .attr('type', 'button')
+              .attr('aria-label', props.t('nav.next'))
+              .attr('disabled', nextDisabledAttr)
+              .on('click', () => replaceProgress(index + 1, drafts))
+              .children(IconChevronRightOutlineRegular(h, { key: 'pager-next' })),
+          ),
+          h.div.class(css.feedback).attr('role', 'status').children(footerError),
+          pending.review === undefined
+            ? h.div.class(css.footerActions).children(
+              Button(h, { variant: 'outline' })
+                .attr('disabled', skipDisabledAttr)
+                .on('click', () => skip())
+                .children(props.t('action.skip')),
+              Button(h, { variant: 'primary' })
+                .attr('disabled', continueDisabledAttr)
+                .on('click', () => continueFlow())
+                .children(submitLabel),
+            )
+            : undefined,
+        ),
+      ]
+    })()
     return h.div
       .class(css.frame)
       .attr('data-question-key', pending.key)
@@ -702,45 +755,7 @@ export const QuestionComposer = Html.component({
           .children(
             header,
 
-            model.minimized
-              ? undefined
-              : [
-                answerSurface,
-                h.footer.class(css.footer).children(
-                  h.div.class(css.pager).children(
-                    h.button
-                      .class(css.iconButton)
-                      .attr('type', 'button')
-                      .attr('aria-label', props.t('nav.prev'))
-                      .attr('disabled', index === 0 || busy !== null ? 'true' : undefined)
-                      .on('click', () => replaceProgress(index - 1, drafts))
-                      .children(IconChevronLeftOutlineRegular(h, { key: 'pager-prev' })),
-                    h.span.class(css.progress).children(`${index + 1} / ${questions.length}`),
-                    h.button
-                      .class(css.iconButton)
-                      .attr('type', 'button')
-                      .attr('aria-label', props.t('nav.next'))
-                      .attr('disabled', index === questions.length - 1 || busy !== null ? 'true' : undefined)
-                      .on('click', () => replaceProgress(index + 1, drafts))
-                      .children(IconChevronRightOutlineRegular(h, { key: 'pager-next' })),
-                  ),
-                  h.div.class(css.feedback).attr('role', 'status').children(footerError),
-                  pending.review === undefined
-                    ? h.div.class(css.footerActions).children(
-                      Button(h, { variant: 'outline' })
-                        .attr('disabled', busy !== null || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined)
-                        .on('click', () => skip())
-                        .children(props.t('action.skip')),
-                      Button(h, { variant: 'primary' })
-                        .attr('disabled', busy !== null || !answered(draft) || (index === questions.length - 1 && !canSubmit) ? 'true' : undefined)
-                        .on('click', () => continueFlow())
-                        .children(busy === 'answer'
-                          ? props.t('submitting')
-                          : index === questions.length - 1 ? props.t('submit') : props.t('action.next')),
-                    )
-                    : undefined,
-                ),
-              ],
+            body,
           ),
       )
   },
