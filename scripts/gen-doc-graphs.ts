@@ -1423,18 +1423,71 @@ export class EventRelationCollector {
     return events
   }
 
-  /** Follow a non-exported local helper parameter back to every resolved call site. */
+  /**
+   * Follow a helper parameter back to every resolved call site. Exported
+   * helpers are included so a dispatch wrapper in an internal module still
+   * reaches its callers in sibling modules; their call sites come from a
+   * targeted importer scan instead of the repository-wide signature index,
+   * which is too expensive for the common exported-helper shape.
+   */
   private eventNamesFromParameter(parameter: ts.ParameterDeclaration, seen: Set<ts.Node>): Set<string> {
     const owner = parameter.parent
-    if (!ts.isFunctionDeclaration(owner) || hasExportModifier(owner)) return new Set()
+    if (!ts.isFunctionDeclaration(owner)) return new Set()
     const index = owner.parameters.indexOf(parameter)
     if (index < 0) return new Set()
     const events = new Set<string>()
-    for (const call of this.callSitesFor(owner)) {
+    const calls = hasExportModifier(owner) ? this.exportedCallSites(owner) : this.callSitesFor(owner)
+    for (const call of calls) {
       const argument = call.arguments[index]
       if (argument) addAll(events, this.eventNamesFromArgumentList(argument, new Set(seen)))
     }
     return events
+  }
+
+  /** Resolve call sites of an exported helper through the files that import its binding. */
+  private exportedCallSites(owner: ts.FunctionDeclaration): ts.CallExpression[] {
+    const name = owner.name
+    if (name === undefined) return []
+    const ownerSymbol = this.project.checker.getSymbolAtLocation(name)
+    if (ownerSymbol === undefined) return []
+    const calls: ts.CallExpression[] = []
+    for (const source of this.sources) {
+      const file = source.sourceFile
+      const localNames = new Set<string>()
+      if (file === owner.getSourceFile()) {
+        localNames.add(name.text)
+      } else {
+        for (const statement of file.statements) {
+          if (!ts.isImportDeclaration(statement) || statement.importClause?.namedBindings === undefined) continue
+          const bindings = statement.importClause.namedBindings
+          if (!ts.isNamedImports(bindings)) continue
+          for (const element of bindings.elements) {
+            const imported = element.propertyName ?? element.name
+            const symbol = this.project.checker.getSymbolAtLocation(imported)
+            const target = symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
+              ? this.project.checker.getAliasedSymbol(symbol)
+              : symbol
+            if (target === ownerSymbol) localNames.add(element.name.text)
+          }
+        }
+      }
+      if (localNames.size === 0) continue
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node)) {
+          const callee = node.expression
+          let calleeName: string | undefined
+          if (ts.isIdentifier(callee)) calleeName = callee.text
+          else if (ts.isPropertyAccessExpression(callee)) calleeName = callee.name.text
+          if (calleeName !== undefined && localNames.has(calleeName)
+            && this.project.checker.getResolvedSignature(node)?.declaration === owner) {
+            calls.push(node)
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(file)
+    }
+    return calls
   }
 
   /** Return a finite string-literal value set, rejecting widened and generic strings. */
@@ -1585,6 +1638,8 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   const lines = generatedHeader('Event Producer And Consumer Matrix')
   lines.push(
     'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
+    '',
+    'Application listeners are outside this package matrix. Desktop Host subscribes to `plugin-manager/operation` through `installOperationDiagnostics` and forwards bounded records to the shell.',
     '',
   )
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']

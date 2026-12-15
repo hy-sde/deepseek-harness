@@ -2,8 +2,9 @@
  * Tests for the event-relation collector's demand-driven call-site indexing:
  * the single-file fast path and the global fallback must recover the same
  * helper-parameter event names, including shapes that defeat the locality
- * proof (alias escapes and global script files). The filesystem-probe memo
- * must answer repeated probes from one result and restore `ts.sys`.
+ * proof (alias escapes, exported helpers and global script files). The
+ * filesystem-probe memo must answer repeated probes from one result and
+ * restore `ts.sys`.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -47,7 +48,8 @@ const FIXTURE: Record<string, string> = {
   // fireLocal: every same-file reference is a direct callee, so the locality
   // proof holds and only this file is indexed. fireAliased: the exported
   // const is a value-position reference, so the proof fails and the global
-  // fallback must find the cross-file call in pkgb.
+  // fallback must find the cross-file call in pkgb. fireExported: an exported
+  // function declaration also needs the global fallback.
   'packages/fix/pkga/src/index.ts': [
     "import { EventsService } from '../../../../vendor/cordis/src/events.ts'",
     'declare const events: EventsService',
@@ -55,11 +57,13 @@ const FIXTURE: Record<string, string> = {
     "fireLocal(['pkga/local-event'])",
     "function fireAliased(args: [string]): void { void events.dispatch('emit', args) }",
     'export const aliased = fireAliased',
+    "export function fireExported(args: [unknown, string]): void { void events.dispatch('emit', args) }",
     '',
   ].join('\n'),
   'packages/fix/pkgb/src/index.ts': [
-    "import { aliased } from '../../pkga/src/index.ts'",
+    "import { aliased, fireExported as fireRenamed } from '../../pkga/src/index.ts'",
     "aliased(['pkgb/aliased-event'])",
+    "fireRenamed([{}, 'pkgb/exported-event'])",
     '',
   ].join('\n'),
   // Global script files (no import/export): scriptFire is program-visible, so
@@ -120,6 +124,10 @@ describe('event relation call-site indexing', () => {
 
   it('recovers an alias-escaped helper through the global fallback', () => {
     expect(dispatchersOf(['pkga', 'pkgb'], 'pkgb/aliased-event')).toEqual(['pkga'])
+  })
+
+  it('recovers an exported helper through the global fallback', () => {
+    expect(dispatchersOf(['pkga', 'pkgb'], 'pkgb/exported-event')).toEqual(['pkga'])
   })
 
   it('rejects the locality proof for global script files', () => {

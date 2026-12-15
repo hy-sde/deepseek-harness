@@ -21,7 +21,7 @@ A third-party plugin is affected when it provides `ForgeProvider.viewer`, calls 
 2. Set `state` and `createdAt` on every `ChangeRequestSummary` the provider returns.
 3. Pass the three fields from every caller. The earlier lists are:
 
-   ```ts
+   ```ts ignore-check
    import type { ForgeViewerQuery } from '@deepseek-ai/dsh-experimental-forge'
 
    const query: ForgeViewerQuery = {

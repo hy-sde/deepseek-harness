@@ -92,15 +92,19 @@ Requests are process-local and remain in the bounded pool until expiry, includin
 
 ## Add settings options
 
-Register in the root-scoped list `settings.remoteConnection.extensions` to add options after the main panel, including its default access-address, QR login, and pairing cards. Each plugin uses a unique `id`; entries render in ascending `order`, then registration order. Extensions appear alongside either the default panel or a replacement. `RemoteConnectionExtensionProps` provides the same shared state hooks, actions, and `close()` as [panel replacements](#replace-the-settings-panel). Each extension owns its rendering and localized copy.
+Register in the root-scoped list `settings.remoteConnection.extensions` to add options after the main panel, including its default access-address, QR login, and pairing cards. Each plugin uses a unique `id`; entries render in ascending `order`, then registration order. Extensions appear alongside either the default panel or a replacement. `RemoteConnectionExtensionProps` provides the same shared state atoms, actions, and `close()` as [panel replacements](#replace-the-settings-panel). Each extension owns its rendering and localized copy.
 
 ```ts client
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { FunctionComponent } from 'react'
-import type { RemoteConnectionExtensionProps } from '@deepseek-ai/dsh-client-remote-connection/client'
+import type {} from '@deepseek-ai/dsh-client-remote-connection/client'
+import type { ComposedProps, SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 
-declare const ConnectionOptions: FunctionComponent<RemoteConnectionExtensionProps>
+type ConnectionOptionsProps = ComposedProps<
+  'settings.remoteConnection.extensions', string, never, undefined, object
+>
+
+declare const ConnectionOptions: SlotComponent<ConnectionOptionsProps>
 
 export const inject = ['slots']
 
@@ -115,17 +119,21 @@ export function apply(ctx: Context): void {
 
 ## Replace the settings panel
 
-The root-scoped, single `settings.remoteConnection.content` slot replaces the main panel, including the default access-address, QR login, and pairing cards, while retaining its one settings navigation entry and additive extensions. Every occupant receives `RemoteConnectionContentProps` from this package's `/client` type exports: `useRemoteConnection(selector)`, `create()`, `cancel()`, `reload()`, `useLoginLink(selector)`, `copyLink()`, `reloadLink()`, `dismissCopyNotice(sequence)`, and the settings shell's `close()`. Both slot prop types include `useApproval(selector)`, `decide(id, decision)`, and `dismiss()`; render approval controls only while `available` is true. The plugin owns invitation, link, and pairing approval state across replacements, so switching views preserves the current invitation, countdown, and copy feedback. Actions report their outcomes through the state hooks. A replacement owns its rendering and localized copy; it may register its own `locale` namespace.
+The root-scoped, single `settings.remoteConnection.content` slot replaces the main panel, including the default access-address, QR login, and pairing cards, while retaining its one settings navigation entry and additive extensions. Every occupant receives the props in `RemoteConnectionContentProps` from this package's `/client` type exports: the `sources.remoteConnection` and `sources.loginLink` atoms, `create()`, `cancel()`, `reload()`, `copyLink()`, `reloadLink()`, `dismissCopyNotice(sequence)`, and the settings shell's `close()`. Both slot prop types include the `sources.approval` atom, `decide(id, decision)`, and `dismiss()`; render approval controls only while `available` is true. The plugin owns invitation, link, and pairing approval state across replacements, so switching views preserves the current invitation, countdown, and copy feedback. Action outcomes appear through those source atoms. A replacement owns its rendering and localized copy; it may register its own `locale` namespace.
 
 Register a replacement component from your Client plugin with a lower priority than the default panel's `0`:
 
 ```ts client
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { FunctionComponent } from 'react'
-import type { RemoteConnectionContentProps } from '@deepseek-ai/dsh-client-remote-connection/client'
+import type {} from '@deepseek-ai/dsh-client-remote-connection/client'
+import type { ComposedProps, SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 
-declare const CustomPanel: FunctionComponent<RemoteConnectionContentProps>
+type CustomPanelProps = ComposedProps<
+  'settings.remoteConnection.content', string, never, undefined, object
+>
+
+declare const CustomPanel: SlotComponent<CustomPanelProps>
 
 export const inject = ['slots']
 

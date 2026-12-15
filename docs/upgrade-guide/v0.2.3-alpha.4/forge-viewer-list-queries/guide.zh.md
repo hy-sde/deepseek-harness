@@ -21,7 +21,7 @@ forge-github 和 forge-gitlab 会读取这三个字段。`@deepseek-ai/dsh-exper
 2. 给提供方返回的每个 `ChangeRequestSummary` 设置 `state` 和 `createdAt`。
 3. 在每个调用方传入这三个字段。此前的列表对应：
 
-   ```ts
+   ```ts ignore-check
    import type { ForgeViewerQuery } from '@deepseek-ai/dsh-experimental-forge'
 
    const query: ForgeViewerQuery = {

@@ -10,12 +10,7 @@ Run `pnpm run gen-cli-help` to regenerate; run `pnpm run verify-cli-help` to che
 ## Contents
 
 - [`dsh`](#dsh)
-- [`dsh plugin`](#dsh-plugin)
-- [`dsh acp`](#dsh-acp)
 - [`dsh headless`](#dsh-headless)
-- [`dsh sdk`](#dsh-sdk)
-- [`dsh sdk-minimal`](#dsh-sdk-minimal)
-- [`dsh sdk-preset`](#dsh-sdk-preset)
 - [`dsh web`](#dsh-web)
 
 <a id="dsh"></a>
@@ -25,7 +20,6 @@ Invocations: `dsh --help`
 
 ```text
 Usage: dsh [--profile] <name> [options] [app-args...]
-       dsh plugin --profile <name> <pnpm-args...>
 
 dsh: boot a DeepSeek Harness profile — an ordered stack of plugin-bundle patch
 layers under your own overrides.
@@ -55,46 +49,9 @@ Examples:
   dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
   dsh tui --resume <session>                arguments after the launcher flags reach the app
   dsh web --help                            the web app's own flags and help
-  dsh plugin --profile tui add <package>    install a plugin into the tui profile
-
-```
-
-<a id="dsh-plugin"></a>
-## `dsh plugin`
-
-Invocations: `dsh plugin --help`
-
-```text
-Usage: dsh plugin [options] [args...]
-
-manage a profile's plugins by forwarding the remaining arguments to pnpm in the
-profile directory
-
-Arguments:
-  args              pnpm arguments, forwarded verbatim (add <pkg>, remove <pkg>,
-                    why <pkg>, ...)
-
-Options:
-  --profile <name>  the profile whose plugins to manage (initialized on first
-                    use)
-  -h, --help        show this help
-```
-
-<a id="dsh-acp"></a>
-## `dsh acp`
-
-Invocations: `dsh acp --help`, `dsh --profile acp --help`
-
-```text
-Usage: dsh --profile acp [options]
-
-Serve automation clients over Agent Client Protocol stdio.
-
-Options:
-  -h, --help  show this help
-
-Example:
-  dsh --profile acp     serve ACP until the client disconnects
+  dsh sessions ls                            list stored sessions and their on-disk sizes
+  dsh sessions prune --older-than 30 --archive  archive sessions older than 30 days
+  dsh sessions recompress --level 19 --exec  losslessly pack old session logs into few frames
 
 ```
 
@@ -132,60 +89,6 @@ Examples:
   dsh --profile headless --session-id session-… "continue"   resume an existing Session
   dsh --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
                                                         grant shared Git metadata for this task
-
-```
-
-<a id="dsh-sdk"></a>
-## `dsh sdk`
-
-Invocations: `dsh sdk --help`, `dsh --profile sdk --help`
-
-```text
-Usage: dsh --profile sdk [options]
-
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
-
-Options:
-  -h, --help  show this help
-
-Example:
-  dsh --profile sdk     serve one SDK runtime until its client disconnects
-
-```
-
-<a id="dsh-sdk-minimal"></a>
-## `dsh sdk-minimal`
-
-Invocations: `dsh sdk-minimal --help`, `dsh --profile sdk-minimal --help`
-
-```text
-Usage: dsh --profile sdk-minimal [options]
-
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
-
-Options:
-  -h, --help  show this help
-
-Example:
-  dsh --profile sdk-minimal     serve one SDK runtime until its client disconnects
-
-```
-
-<a id="dsh-sdk-preset"></a>
-## `dsh sdk-preset`
-
-Invocations: `dsh sdk-preset --help`, `dsh --profile sdk-preset --help`
-
-```text
-Usage: dsh --profile sdk-preset [options]
-
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
-
-Options:
-  -h, --help  show this help
-
-Example:
-  dsh --profile sdk-preset     serve one SDK runtime until its client disconnects
 
 ```
 

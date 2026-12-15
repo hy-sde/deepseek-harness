@@ -3048,7 +3048,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'main\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'main\', () => ctx.slots.register(\n      { name: \'main\', key: \'<one key the owner dispatches>\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:90',
+    source: 'packages/client/ui-layout/src/client/index.ts:92',
   },
   {
     key: 'main.conversation',
@@ -3121,7 +3121,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'rightbar\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'rightbar\', () => ctx.slots.register(\n      { name: \'rightbar\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:104',
+    source: 'packages/client/ui-layout/src/client/index.ts:106',
   },
   {
     key: 'rightbar.session',
@@ -3858,7 +3858,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'shell-bottom\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'shell.bottom\', () => ctx.slots.register(\n      { name: \'shell.bottom\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:111',
+    source: 'packages/client/ui-layout/src/client/index.ts:113',
   },
   {
     key: 'shell.leading',
@@ -3890,7 +3890,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'shell-leading\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'shell.leading\', () => ctx.slots.register(\n      { name: \'shell.leading\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:136',
+    source: 'packages/client/ui-layout/src/client/index.ts:138',
   },
   {
     key: 'shell.overlay',
@@ -3958,7 +3958,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'shell-overlay\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'shell.overlay\', () => ctx.slots.register(\n      { name: \'shell.overlay\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:122',
+    source: 'packages/client/ui-layout/src/client/index.ts:124',
   },
   {
     key: 'shell.quota-notice',
@@ -4033,7 +4033,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    const Contribution = ui.Html.component({\n      name: \'sidebar\',\n      model: ui.Schema.Struct({}),\n      message: ui.Schema.Never,\n    }).make({\n      init: () => ({}),\n      update: $ => $.model,\n      view: h => h.div.children(\'hello\'),\n    })\n    ctx.slots.inject(\'sidebar\', () => ctx.slots.register(\n      { name: \'sidebar\' },\n      Contribution,\n    ))\n  },\n}',
-    source: 'packages/client/ui-layout/src/client/index.ts:85',
+    source: 'packages/client/ui-layout/src/client/index.ts:87',
   },
   {
     key: 'sidebar.brand.mark',

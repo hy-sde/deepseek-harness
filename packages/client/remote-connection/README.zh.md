@@ -96,15 +96,19 @@ owner 的审批返回 `approved`、`denied` 或 `unavailable` 后，卡片先从
 <a id="add-settings-options"></a>
 ## 添加设置选项
 
-在根作用域的列表插槽 `settings.remoteConnection.extensions` 中注册，即可在主面板（包括默认的访问地址、二维码登录和配对卡片）之后添加选项。各插件使用唯一的 `id`；条目按 `order` 升序排列，相同值按注册顺序排列。扩展内容可与默认面板或替换面板同时显示。`RemoteConnectionExtensionProps` 提供与[面板替换组件](#replace-the-settings-panel)相同的共享状态 Hook、操作和 `close()`。各扩展组件负责自己的渲染和本地化文案。
+在根作用域的列表插槽 `settings.remoteConnection.extensions` 中注册，即可在主面板（包括默认的访问地址、二维码登录和配对卡片）之后添加选项。各插件使用唯一的 `id`；条目按 `order` 升序排列，相同值按注册顺序排列。扩展内容可与默认面板或替换面板同时显示。`RemoteConnectionExtensionProps` 提供与[面板替换组件](#replace-the-settings-panel)相同的共享状态 Atom、操作和 `close()`。各扩展组件负责自己的渲染和本地化文案。
 
 ```ts client
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { FunctionComponent } from 'react'
-import type { RemoteConnectionExtensionProps } from '@deepseek-ai/dsh-client-remote-connection/client'
+import type {} from '@deepseek-ai/dsh-client-remote-connection/client'
+import type { ComposedProps, SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 
-declare const ConnectionOptions: FunctionComponent<RemoteConnectionExtensionProps>
+type ConnectionOptionsProps = ComposedProps<
+  'settings.remoteConnection.extensions', string, never, undefined, object
+>
+
+declare const ConnectionOptions: SlotComponent<ConnectionOptionsProps>
 
 export const inject = ['slots']
 
@@ -120,17 +124,21 @@ export function apply(ctx: Context): void {
 <a id="replace-the-settings-panel"></a>
 ## 替换设置面板
 
-根作用域的单选插槽 `settings.remoteConnection.content` 支持替换主面板，包括默认的访问地址、二维码登录和配对卡片，同时保留唯一的设置导航项和追加的扩展内容。所有组件都获得本包 `/client` 类型入口导出的 `RemoteConnectionContentProps`：`useRemoteConnection(selector)`、`create()`、`cancel()`、`reload()`、`useLoginLink(selector)`、`copyLink()`、`reloadLink()`、`dismissCopyNotice(sequence)` 和设置外壳的 `close()`。两类插槽 props 均提供 `useApproval(selector)`、`decide(id, decision)` 和 `dismiss()`；仅在 `available` 为 true 时渲染审批控件。插件在视图替换期间持有邀请、链接和配对审批状态，因此切换视图会保留当前邀请、倒计时和复制反馈。操作结果通过状态 Hook 返回。替换组件负责自己的渲染和本地化文案，可以注册自己的 `locale` 命名空间。
+根作用域的单选插槽 `settings.remoteConnection.content` 支持替换主面板，包括默认的访问地址、二维码登录和配对卡片，同时保留唯一的设置导航项和追加的扩展内容。所有组件都获得本包 `/client` 类型入口导出的 `RemoteConnectionContentProps` 中的 props：`sources.remoteConnection` 和 `sources.loginLink` Atom、`create()`、`cancel()`、`reload()`、`copyLink()`、`reloadLink()`、`dismissCopyNotice(sequence)` 和设置外壳的 `close()`。两类插槽 props 均提供 `sources.approval` Atom、`decide(id, decision)` 和 `dismiss()`；仅在 `available` 为 true 时渲染审批控件。插件在视图替换期间持有邀请、链接和配对审批状态，因此切换视图会保留当前邀请、倒计时和复制反馈。操作结果通过上述 source Atom 体现。替换组件负责自己的渲染和本地化文案，可以注册自己的 `locale` 命名空间。
 
 在 Client 插件中注册替换组件，优先级应低于默认面板的 `0`：
 
 ```ts client
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { FunctionComponent } from 'react'
-import type { RemoteConnectionContentProps } from '@deepseek-ai/dsh-client-remote-connection/client'
+import type {} from '@deepseek-ai/dsh-client-remote-connection/client'
+import type { ComposedProps, SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 
-declare const CustomPanel: FunctionComponent<RemoteConnectionContentProps>
+type CustomPanelProps = ComposedProps<
+  'settings.remoteConnection.content', string, never, undefined, object
+>
+
+declare const CustomPanel: SlotComponent<CustomPanelProps>
 
 export const inject = ['slots']
 
