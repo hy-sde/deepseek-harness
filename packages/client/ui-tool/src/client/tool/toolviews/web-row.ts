@@ -45,6 +45,9 @@ export const WebRow = Html.component({
     const failureKey = model.state === 'error' && toolName === 'web_fetch' && code !== undefined && isFetchFailureCode(code)
       ? FAILURE_KEYS[code]
       : undefined
+    let titleKey = model.titleKey
+    if (toolName === 'web_search') titleKey = 'tool.title.webSearch'
+    else if (toolName === 'web_fetch') titleKey = 'tool.title.webFetch'
     return ToolRow(h, {
       props: {
         t,
@@ -53,9 +56,7 @@ export const WebRow = Html.component({
         icon: toolName === 'web_fetch'
           ? IconBrowseOutlineRegular(h, { props: { size: 14 } })
           : IconGlobeOutlineRegular(h, { props: { size: 14 } }),
-        title: t(toolName === 'web_search'
-          ? 'tool.title.webSearch'
-          : toolName === 'web_fetch' ? 'tool.title.webFetch' : model.titleKey),
+        title: t(titleKey),
         summary: model.summary,
         output: model.output,
         errorSummary: failureKey === undefined ? model.errorSummary : t(failureKey),

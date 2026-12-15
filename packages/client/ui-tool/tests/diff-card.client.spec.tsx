@@ -239,7 +239,7 @@ describe('FileMutationRow diff card', () => {
     sessionId: SID,
     t,
     ...over,
-  } as unknown as FileMutationRowProps)
+  } as FileMutationRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, toolName = 'edit', over: Partial<FileMutationRowProps> = {}) {
     const mount = await mountComponent(FileMutationRow as never, rowProps(block, toolName, over) as never)

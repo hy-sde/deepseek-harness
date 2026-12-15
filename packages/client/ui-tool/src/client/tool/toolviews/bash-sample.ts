@@ -68,18 +68,61 @@ export const BashRow = Html.component({
     const body = open && genericBody && row.bodyRaw !== null ? formatToolBody(row.variant, row.bodyRaw) : null
     const normalSummary = terminal?.description ?? row.summary
     const exitLabel = terminalExitLabel(terminalModel, t)
-    const settlementLine = exitLabel !== null ? null
-      : state === 'error' ? row.errorSummary ?? normalSummary
-        : state === 'stopped' ? t('bash.stopped') : null
+    let settlementLine: string | null = null
+    if (exitLabel === null) {
+      if (state === 'error') settlementLine = row.errorSummary ?? normalSummary
+      else if (state === 'stopped') settlementLine = t('bash.stopped')
+    }
     const running = state === 'running' || state === 'preparing'
-    const leading = open
-      ? IconChevronUpOutlineRegular(h, { props: { className: css.chevron } })
-      : expandable
-        ? [
+    const leading = (() => {
+      if (open) return IconChevronUpOutlineRegular(h, { props: { className: css.chevron } })
+      if (expandable) {
+        return [
           h.span.class(css.iconIdle).children(IconApiOutlineRegular(h, { props: { size: 14 } })),
           IconChevronDownOutlineRegular(h, { props: { className: [css.chevron, css.chevronHover].join(' ') } }),
         ]
-        : IconApiOutlineRegular(h, { props: { size: 14 } })
+      }
+      return IconApiOutlineRegular(h, { props: { size: 14 } })
+    })()
+    let ariaExpanded: 'true' | 'false' | undefined
+    if (expandable) ariaExpanded = open ? 'true' : 'false'
+    const openBody = (() => {
+      if (!open) return undefined
+      const outputErrorAttr = state === 'error' ? '' : undefined
+      const inspectButton = inspect !== undefined
+        ? h.button.class(css.inspectButton).attr('type', 'button').on('click', () => { inspect(); return undefined })
+          .children(IconInspectOutlineRegular(h, {}), t('row.inspect'))
+        : undefined
+      if (terminal !== null) {
+        return h.div.class(css.bodyWrap).children(
+          TerminalBlock(h, { props: { ...terminal.card, maxLines: Number.POSITIVE_INFINITY, labels, className: css.terminal } }),
+          inspectButton,
+        )
+      }
+      const bodyContent = background
+        ? CommandText(h, { props: { text: body ?? '', label: t('row.commandArguments'), className: css.commandInput } })
+        : h.span.class(css.ioText).children(body ?? '')
+      const bodySection = body !== null
+        ? h.div.class(css.ioSection).children(
+          h.span.class(css.ioLabel).children(t('row.input')),
+          bodyContent,
+        )
+        : undefined
+      const outputSection = row.output !== null
+        ? h.div.class(css.ioSection).children(
+          h.span.class(css.ioLabel).children(t('row.output')),
+          h.span.class(css.ioText).attr('data-error', outputErrorAttr).children(row.output),
+        )
+        : undefined
+      return h.div.class(css.bodyWrap).children(
+        h.div.class(css.ioCard).children(
+          bodySection,
+          body !== null && row.output !== null ? h.span.class(css.ioDivider).attr('aria-hidden', 'true') : undefined,
+          outputSection,
+        ),
+        inspectButton,
+      )
+    })()
     return h.div.class(css.card).children(
       h.div
         .class(css.root)
@@ -89,7 +132,7 @@ export const BashRow = Html.component({
         .attr('data-expandable', expandable ? '' : undefined)
         .attr('role', expandable ? 'button' : undefined)
         .attr('tabindex', expandable ? '0' : undefined)
-        .attr('aria-expanded', expandable ? (open ? 'true' : 'false') : undefined)
+        .attr('aria-expanded', ariaExpanded)
         .on('click', () => expandable ? { _tag: 'Toggle' } as const : undefined)
         .on('keydown', (event) => {
           if (!expandable || (event.key !== 'Enter' && event.key !== ' ')) return undefined
@@ -108,33 +151,7 @@ export const BashRow = Html.component({
             exitLabel !== null ? ExitCodeBadge(h, { props: { label: exitLabel } }) : undefined,
           ]),
         ),
-      open
-        ? h.div.class(css.bodyWrap).children(
-          terminal !== null
-            ? TerminalBlock(h, { props: { ...terminal.card, maxLines: Number.POSITIVE_INFINITY, labels, className: css.terminal } })
-            : h.div.class(css.ioCard).children(
-              body !== null
-                ? h.div.class(css.ioSection).children(
-                  h.span.class(css.ioLabel).children(t('row.input')),
-                  background
-                    ? CommandText(h, { props: { text: body, label: t('row.commandArguments'), className: css.commandInput } })
-                    : h.span.class(css.ioText).children(body),
-                )
-                : undefined,
-              body !== null && row.output !== null ? h.span.class(css.ioDivider).attr('aria-hidden', 'true') : undefined,
-              row.output !== null
-                ? h.div.class(css.ioSection).children(
-                  h.span.class(css.ioLabel).children(t('row.output')),
-                  h.span.class(css.ioText).attr('data-error', state === 'error' ? '' : undefined).children(row.output),
-                )
-                : undefined,
-            ),
-          inspect !== undefined
-            ? h.button.class(css.inspectButton).attr('type', 'button').on('click', () => { inspect(); return undefined })
-              .children(IconInspectOutlineRegular(h, {}), t('row.inspect'))
-            : undefined,
-        )
-        : undefined,
+      openBody,
     )
   },
 })

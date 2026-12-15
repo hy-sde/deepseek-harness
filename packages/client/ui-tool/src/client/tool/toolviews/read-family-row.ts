@@ -28,6 +28,18 @@ export function readFamilyRow<Msg>(h: Html.H<Msg>, props: ReadFamilyRowProps, ca
   const { toolName, block, cwd, home, openFile, resolveFilePath, sessionId, inspect, contextMenuPart, t } = props
   const model = toolRowModel(toolName, block, cwd, home)
   const path = model.filePath
+  const fileContextMenuPart = (() => {
+    if (path === undefined) return undefined
+    const line = card.filePathLine === undefined ? {} : { line: card.filePathLine }
+    return (contextMenuPart as NonNullable<typeof contextMenuPart>)({
+      kind: 'file',
+      value: {
+        sessionId,
+        path: resolveFilePath(path),
+        ...line,
+      },
+    })
+  })()
   return ToolRow(h, {
     props: {
       t,
@@ -36,16 +48,7 @@ export function readFamilyRow<Msg>(h: Html.H<Msg>, props: ReadFamilyRowProps, ca
       icon: IconBrowseOutlineRegular(h, { props: { size: 14 } }),
       title: t(model.titleKey),
       summary: model.summary,
-      fileContextMenuPart: path === undefined
-        ? undefined
-        : (contextMenuPart as NonNullable<typeof contextMenuPart>)({
-          kind: 'file',
-          value: {
-            sessionId,
-            path: resolveFilePath(path),
-            ...(card.filePathLine === undefined ? {} : { line: card.filePathLine }),
-          },
-        }),
+      fileContextMenuPart,
       bodyRaw: null,
       output: model.output,
       errorSummary: model.errorSummary,

@@ -83,7 +83,7 @@ function rowProps(block: TodoRowProps['block']): TodoRowProps {
       session: createSnapshotStore({ hasMore: false }),
     },
     t,
-  } as unknown as TodoRowProps
+  } as TodoRowProps
 }
 
 async function mountRow(block: TodoRowProps['block']): Promise<ComponentMount<TodoRowProps>> {

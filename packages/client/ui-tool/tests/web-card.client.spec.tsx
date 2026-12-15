@@ -163,7 +163,7 @@ describe('chat row web body', () => {
     ({
       ...ownerProps(block, toolName), t,
       contextMenuPart: contextMenuHook(), sessionId: 's1',
-    } as unknown as WebRowProps)
+    } as WebRowProps)
 
   async function mountRow(block: StartedToolCall | ToolResultNode, toolName: string) {
     const mount = await mountComponent(WebRow as never, rowProps(block, toolName) as never)

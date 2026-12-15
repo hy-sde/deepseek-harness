@@ -27,13 +27,16 @@ export const SearchRow = Html.component({
   view: (h) => {
     const { toolName, block, inspect, t } = h.props
     const model = toolRowModel(toolName, block)
+    let titleKey = model.titleKey
+    if (toolName === 'grep') titleKey = TITLES.grep
+    else if (toolName === 'glob') titleKey = TITLES.glob
     return ToolRow(h, {
       props: {
         t,
         variant: model.variant,
         toolName,
         icon: IconSearchOutlineRegular(h, { props: { size: 14 } }),
-        title: t(toolName === 'grep' ? TITLES.grep : toolName === 'glob' ? TITLES.glob : model.titleKey),
+        title: t(titleKey),
         summary: model.summary,
         output: model.output,
         errorSummary: model.errorSummary,

@@ -99,7 +99,7 @@ function stubRenderSlot() {
   const calls: { key: string; owner: ToolImagesOwnerProps }[] = []
   const renderSlot = ((h: never, key: string, owner: ToolImagesOwnerProps) => {
     calls.push({ key, owner })
-    const builder = h as unknown as {
+    const builder = h as {
       div: { attr(name: string, value: string): { children(...content: unknown[]): unknown } }
       span: { key(key: string): { attr(name: string, value: string): unknown } }
     }
@@ -108,7 +108,7 @@ function stubRenderSlot() {
         ? builder.span.key(image.attachment.attachmentId).attr('data-image-id', image.attachment.attachmentId)
         : builder.span.key(String(index)).attr('data-preview-url', image.preview.url)
     )))
-  }) as unknown as PropsRenderSlots<'tool.call.images'>['renderSlot']
+  }) as PropsRenderSlots<'tool.call.images'>['renderSlot']
   return { renderSlot, calls }
 }
 
@@ -281,7 +281,7 @@ describe('ReadImageRow keyed toolview', () => {
     contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     sessionId: SID,
     t,
-  } as unknown as ReadImageRowProps)
+  } as ReadImageRowProps)
 
   async function mountRow(
     block: StartedToolCall | ToolResultNode,

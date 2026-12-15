@@ -233,7 +233,7 @@ describe('ReadRow keyed toolview', () => {
     contextMenuPart: contextMenuHook(), resolveFilePath: (path: string) => path,
     sessionId: SID,
     t,
-  } as unknown as ReadRowProps)
+  } as ReadRowProps)
 
   async function mountRow(block: ViewBlock, openFile?: Mock) {
     const props = rowProps(block, openFile)

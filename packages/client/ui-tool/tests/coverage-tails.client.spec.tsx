@@ -43,7 +43,7 @@ function bashProps(block: StartedToolCall | ToolResultNode): BashRowProps {
     sources: { sessions: listStore() },
     sessionId: SID,
     t,
-  } as unknown as BashRowProps
+  } as BashRowProps
 }
 
 async function mountBash(block: StartedToolCall | ToolResultNode) {
