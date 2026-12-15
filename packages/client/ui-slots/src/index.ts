@@ -1487,10 +1487,12 @@ export class SlotCore {
     for (const entry of rec.entries) {
       if (this.abdicated.has(entry)) continue
       // Single-kind entries all share the one undefined cell.
-      const cell = kind === 'keyed' ? entry.options.key
-        : kind === 'list' ? entry.options.id
-          : kind === 'hoc' ? hocCell(entry)
-            : undefined
+      const cell = (() => {
+        if (kind === 'keyed') return entry.options.key
+        if (kind === 'list') return entry.options.id
+        if (kind === 'hoc') return hocCell(entry)
+        return undefined
+      })()
       if (seenCells.has(cell)) continue
       seenCells.add(cell)
       heads.push(entry)
