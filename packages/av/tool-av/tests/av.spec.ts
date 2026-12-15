@@ -11,7 +11,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
@@ -120,8 +123,13 @@ async function call<T>(name: string, args: unknown): Promise<T> {
 
 async function setup(overrides: { avPath?: string; toolConfig?: AvToolConfig } = {}) {
   ctx = new Context()
+  // SystemPrompt needs sessionProjections (which needs sessionData), ToolRuntime
+  // needs systemPrompt, and executeToolFixture resolves tools through a selected root.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(avPackage, { avPath: overrides.avPath ?? 'av' })
   if (overrides.toolConfig !== undefined) {
