@@ -504,7 +504,10 @@ export const ModelsSection = Html.component({
     const customOffered = piAi !== undefined
     const customEnabled = protocols.length > 0
     const bothOffered = catalogOffered && customOffered
-    const mode: AddMode = bothOffered ? model.addMode : customOffered ? 'custom' : 'catalog'
+    let mode: AddMode
+    if (bothOffered) mode = model.addMode
+    else if (customOffered) mode = 'custom'
+    else mode = 'catalog'
     const mounted = (candidate: AddMode): boolean => mode === candidate || model.visited.includes(candidate)
     const switchLocked = model.catalogBusy || model.customBusy
     // The catalog draft: the row the user chose, kept through a refresh that
@@ -566,6 +569,136 @@ export const ModelsSection = Html.component({
       },
     })
     const addId = h.id('models-add')
+    const deleteDescriptionKey = model.deleteTarget?.credentialRef === undefined
+      ? 'deleteDescription'
+      : 'deleteDescriptionWithCredential'
+    const deleteConfirmCopy = model.deleting ? t('deleting') : t('deleteConfirm')
+    const addBlockContent = () => {
+      if (!model.addOpen) {
+        if (!catalogOffered && !customOffered) return null
+        return h.div.class(styles['addActions']).children(
+          h.button.attr('type', 'button').class(styles['addButton'])
+            .prop('disabled', !state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled))
+            .on('click', () => {
+              if (controller.store.getSnapshot().status !== 'ready') return
+              const first = addable[0]
+              const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
+              return Message.OpenAdd({ target: first === undefined ? undefined : targetOf(first.row), mode: initial })
+            })
+            .children(
+              IconPlusOutlineRegular(h, { props: { size: 14 } }),
+              t('add'),
+            ),
+        )
+      }
+      const addCatalogOption = {
+        value: 'catalog',
+        label: t('addCatalog'),
+        disabled: !catalogEnabled,
+        ...catalogEnabled ? {} : { title: t('addCatalogExhausted') },
+      }
+      const addCustomOption = {
+        value: 'custom',
+        label: t('addCustom'),
+        disabled: !customEnabled,
+        ...customEnabled ? {} : { title: t('addCustomUnavailable') },
+      }
+      const addModeControl = (() => {
+        if (!bothOffered) {
+          const addLabel = mode === 'catalog' ? t('addCatalog') : t('addCustom')
+          return h.div.class(styles['editorHeader']).children(
+            h.span.class(styles['editorTitle']).children(addLabel),
+          )
+        }
+        return SegmentedControl(h, {
+          props: {
+            id: addId,
+            label: t('addMode'),
+            value: mode,
+            disabled: switchLocked,
+            options: [addCatalogOption, addCustomOption],
+          },
+          onEmit: { Selected: ({ value }) => Message.AddMode({ mode: value as AddMode }) },
+        })
+      })()
+      const addHint = t(mode === 'catalog' ? 'addCatalogHint' : 'addCustomHint')
+      const catalogPanel = (() => {
+        if (!(mounted('catalog') && draft !== undefined)) return null
+        return h.div.attr('id', `${addId}-catalog-panel`)
+          .attr('role', bothOffered ? 'tabpanel' : undefined)
+          .attr('aria-labelledby', bothOffered ? `${addId}-catalog` : undefined)
+          .attr('hidden', mode !== 'catalog' ? '' : undefined)
+          .class(styles['addPanel']).children(
+            h.div.class(styles['field']).children(
+              h.span.class(styles['fieldLabel']).children(t('provider')),
+              h.select.class(styles['input'], styles['selectInput'])
+                .value(draft.target.provider)
+                .attr('aria-label', t('provider'))
+                .prop('disabled', model.catalogBusy)
+                .on('change', ({ value }) => {
+                  const picked = addable.find(candidate => candidate.row.entry.provider === value)
+                  /* v8 ignore next -- the select only lists addable rows */
+                  if (picked === undefined) return
+                  return Message.CatalogTarget({ target: targetOf(picked.row) })
+                })
+                .children(addable.map(({ row }) =>
+                  h.option.key(row.entry.provider).attr('value', row.entry.provider).children(row.entry.displayName))),
+            ),
+            providerEditor(
+              draft.target,
+              addRow ?? {
+                entry: {
+                  provider: draft.target.provider,
+                  displayName: draft.target.displayName,
+                  settingsNs: draft.target.settingsNs,
+                  settingsPath: draft.target.settingsPath,
+                  active: false,
+                },
+                configured: false,
+                removable: false,
+                apiKeyEnv: undefined,
+                credential: undefined,
+              },
+              draft.namespace,
+              changed => Message.EditorClosed({ changed, target: draft.target }),
+              { busy: busy => Message.CatalogBusy({ busy }), hideTitle: true, seatKey: 'add-draft' },
+            ),
+            addRow === undefined ? null : seat(addRow),
+          )
+      })()
+      const customPanel = (() => {
+        if (!(mounted('custom') && piAi !== undefined)) return null
+        return h.div.attr('id', `${addId}-custom-panel`)
+          .attr('role', bothOffered ? 'tabpanel' : undefined)
+          .attr('aria-labelledby', bothOffered ? `${addId}-custom` : undefined)
+          .attr('hidden', mode !== 'custom' ? '' : undefined)
+          .class(styles['addPanel']).children(
+            CustomProviderCard(h, {
+              onEmit: {
+                Closed: ({ changed }) => Message.CustomClosed({ changed }),
+                Busy: ({ busy }) => Message.CustomBusy({ busy }),
+              },
+              props: {
+                taken: state.rows.map(row => row.entry.provider),
+                protocols,
+                reasoningLevels,
+                revision: piAi.revision,
+                operations,
+                t,
+                readOnly: !state.writable,
+              },
+            }),
+          )
+      })()
+      return h.div.class(styles['addCard']).children(
+        h.div.class(styles['addModes']).children(
+          addModeControl,
+          h.p.class(styles['advancedHint']).children(addHint),
+        ),
+        catalogPanel,
+        customPanel,
+      )
+    }
     return h.div.class(styles['section']).children(
       statusWatcher,
       loadWatcher,
@@ -607,6 +740,19 @@ export const ModelsSection = Html.component({
         const credentialMissing = !credentialConfigured
           && row.apiKeyEnv !== undefined
           && row.credential?.configured === false
+        const credentialDot = (() => {
+          if (credentialConfigured) {
+            return h.span.class(styles['credentialDot'], styles['credentialDotConfigured'])
+              .attr('role', 'img').attr('aria-label', t('credentialConfigured'))
+              .attr('title', t('credentialConfigured'))
+          }
+          if (credentialMissing) {
+            return h.span.class(styles['credentialDot'], styles['credentialDotMissing'])
+              .attr('role', 'img').attr('aria-label', t('credentialMissing'))
+              .attr('title', t('credentialMissing'))
+          }
+          return null
+        })()
         return h.li.key(row.entry.provider).class(styles['rowCard']).children(
           h.div.class(styles['rowHead']).children(
             h.span.class(styles['rowIdentity']).children(
@@ -617,15 +763,7 @@ export const ModelsSection = Html.component({
               row.entry.declared === true
                 ? h.span.class(styles['rowTag']).children(t('customTag'))
                 : null,
-              credentialConfigured
-                ? h.span.class(styles['credentialDot'], styles['credentialDotConfigured'])
-                  .attr('role', 'img').attr('aria-label', t('credentialConfigured'))
-                  .attr('title', t('credentialConfigured'))
-                : credentialMissing
-                  ? h.span.class(styles['credentialDot'], styles['credentialDotMissing'])
-                    .attr('role', 'img').attr('aria-label', t('credentialMissing'))
-                    .attr('title', t('credentialMissing'))
-                  : null,
+              credentialDot,
             ),
             h.span.class(styles['rowActions']).children(
               h.button.attr('type', 'button').class(styles['secondaryButton'])
@@ -658,146 +796,19 @@ export const ModelsSection = Html.component({
             : null,
         )
       })),
-      h.div.class(styles['addBlock']).children(
-        model.addOpen
-          ? h.div.class(styles['addCard']).children(
-            h.div.class(styles['addModes']).children(
-              bothOffered
-                ? SegmentedControl(h, {
-                  props: {
-                    id: addId,
-                    label: t('addMode'),
-                    value: mode,
-                    disabled: switchLocked,
-                    options: [
-                      {
-                        value: 'catalog',
-                        label: t('addCatalog'),
-                        disabled: !catalogEnabled,
-                        ...catalogEnabled ? {} : { title: t('addCatalogExhausted') },
-                      },
-                      {
-                        value: 'custom',
-                        label: t('addCustom'),
-                        disabled: !customEnabled,
-                        ...customEnabled ? {} : { title: t('addCustomUnavailable') },
-                      },
-                    ],
-                  },
-                  onEmit: { Selected: ({ value }) => Message.AddMode({ mode: value as AddMode }) },
-                })
-                : h.div.class(styles['editorHeader']).children(
-                  // One mode alone has no switch to name it, so the card
-                  // carries the mode as its title instead.
-                  h.span.class(styles['editorTitle']).children(t(mode === 'catalog' ? 'addCatalog' : 'addCustom')),
-                ),
-              h.p.class(styles['advancedHint']).children(t(mode === 'catalog' ? 'addCatalogHint' : 'addCustomHint')),
-            ),
-            mounted('catalog') && draft !== undefined
-              ? h.div.attr('id', `${addId}-catalog-panel`)
-                .attr('role', bothOffered ? 'tabpanel' : undefined)
-                .attr('aria-labelledby', bothOffered ? `${addId}-catalog` : undefined)
-                .attr('hidden', mode !== 'catalog' ? '' : undefined)
-                .class(styles['addPanel']).children(
-                  h.div.class(styles['field']).children(
-                    h.span.class(styles['fieldLabel']).children(t('provider')),
-                    h.select.class(styles['input'], styles['selectInput'])
-                      .value(draft.target.provider)
-                      .attr('aria-label', t('provider'))
-                      .prop('disabled', model.catalogBusy)
-                      .on('change', ({ value }) => {
-                        const picked = addable.find(candidate => candidate.row.entry.provider === value)
-                        /* v8 ignore next -- the select only lists addable rows */
-                        if (picked === undefined) return
-                        return Message.CatalogTarget({ target: targetOf(picked.row) })
-                      })
-                      .children(addable.map(({ row }) =>
-                        h.option.key(row.entry.provider).attr('value', row.entry.provider).children(row.entry.displayName))),
-                  ),
-                  providerEditor(
-                    draft.target,
-                    addRow ?? {
-                      entry: {
-                        provider: draft.target.provider,
-                        displayName: draft.target.displayName,
-                        settingsNs: draft.target.settingsNs,
-                        settingsPath: draft.target.settingsPath,
-                        active: false,
-                      },
-                      configured: false,
-                      removable: false,
-                      apiKeyEnv: undefined,
-                      credential: undefined,
-                    },
-                    draft.namespace,
-                    changed => Message.EditorClosed({ changed, target: draft.target }),
-                    { busy: busy => Message.CatalogBusy({ busy }), hideTitle: true, seatKey: 'add-draft' },
-                  ),
-                  addRow === undefined ? null : seat(addRow),
-                )
-              : null,
-            mounted('custom') && piAi !== undefined
-              ? h.div.attr('id', `${addId}-custom-panel`)
-                .attr('role', bothOffered ? 'tabpanel' : undefined)
-                .attr('aria-labelledby', bothOffered ? `${addId}-custom` : undefined)
-                .attr('hidden', mode !== 'custom' ? '' : undefined)
-                .class(styles['addPanel']).children(
-                  CustomProviderCard(h, {
-                    onEmit: {
-                      Closed: ({ changed }) => Message.CustomClosed({ changed }),
-                      Busy: ({ busy }) => Message.CustomBusy({ busy }),
-                    },
-                    props: {
-                      taken: state.rows.map(row => row.entry.provider),
-                      protocols,
-                      reasoningLevels,
-                      revision: piAi.revision,
-                      operations,
-                      t,
-                      readOnly: !state.writable,
-                    },
-                  }),
-                )
-              : null,
-          )
-          : catalogOffered || customOffered
-            ? (
-              // One entry for both ways to gain a provider; the card behind it
-              // splits them. Full width, so it lines up with the rows above.
-              h.div.class(styles['addActions']).children(
-                h.button.attr('type', 'button').class(styles['addButton'])
-                  .prop('disabled', !state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled))
-                  .on('click', () => {
-                    if (controller.store.getSnapshot().status !== 'ready') return
-                    const first = addable[0]
-                    const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
-                    return Message.OpenAdd({ target: first === undefined ? undefined : targetOf(first.row), mode: initial })
-                  })
-                  .children(
-                    IconPlusOutlineRegular(h, { props: { size: 14 } }),
-                    t('add'),
-                  ),
-              )
-            )
-            : null,
-      ),
+      h.div.class(styles['addBlock']).children(addBlockContent()),
       renderSlot(h, 'settings.models.footer', {}),
       deleteDialog(h, {
         open: model.deleteTarget !== undefined,
         title: model.deleteTarget === undefined ? '' : providerCopy(t('deleteTitle'), model.deleteTarget),
         description: model.deleteTarget === undefined
           ? ''
-          : providerCopy(
-            model.deleteTarget.credentialRef === undefined
-              ? t('deleteDescription')
-              : t('deleteDescriptionWithCredential'),
-            model.deleteTarget,
-          ),
+          : providerCopy(t(deleteDescriptionKey), model.deleteTarget),
         closeLabel: t('close'),
         cancelLabel: t('cancel'),
         confirmLabel: model.deleteTarget === undefined
           ? ''
-          : providerCopy(model.deleting ? t('deleting') : t('deleteConfirm'), model.deleteTarget),
+          : providerCopy(deleteConfirmCopy, model.deleteTarget),
         deleting: model.deleting,
         failure: model.deleteFailure,
         requestClose: () => Message.CancelDelete(),

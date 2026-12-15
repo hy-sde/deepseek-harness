@@ -218,6 +218,59 @@ export const ModelReasoningEfforts = Html.component({
     const refused = entries?.some(([level, wire]) => !acceptedValue(level, wire)) === true
     const missingLevel = entries !== undefined && !used.some(level => level !== 'off')
     const outside = levelsOnly && entries?.some(([level, wire]) => outsideLevels(levels, level, wire)) === true
+    const entriesSection = (() => {
+      if (entries === undefined) return null
+      const header = entries.length > 0
+        ? h.div.class(styles['modelReasoningRow']).attr('aria-hidden', 'true').children(
+          h.span.class(styles['modelFieldLabel']).children(t('modelReasoningLevel')),
+          h.span.class(styles['modelFieldLabel']).children(t('modelReasoningValue')),
+        )
+        : null
+      const rows = entries.map(([level, wire], index) => {
+        let shownValue = ''
+        if (model.typing?.level === level) shownValue = model.typing.text
+        else if (typeof wire === 'string') shownValue = wire
+        return h.div.class(styles['modelReasoningRow']).children(
+          h.select.class(styles['input'], styles['selectInput'])
+            .value(level)
+            .attr('aria-label', `${t('modelReasoningLevel')} ${String(index + 1)}`)
+            .prop('disabled', disabled)
+            .on('change', ({ value }) => Message.ChangeLevel({ index, to: value }))
+            .children(choicesFor(level).map(choice =>
+              h.option.key(choice).attr('value', choice).children(choice))),
+          h.input.class(styles['input'], styles['modelReasoningValueInput'])
+            .attr('type', 'text')
+            .value(shownValue)
+            .attr('placeholder', level === 'off' ? t('modelReasoningOffValuePlaceholder') : level)
+            .attr('aria-label', `${level} ${t('modelReasoningValue')}`)
+            .attr('aria-invalid', acceptedValue(level, wire) ? 'false' : 'true')
+            // Off only turns reasoning off; a value stored in cordis.patch.yml is shown and kept.
+            // A protocol accepting only its offered levels sends each under its own name.
+            .prop('disabled', disabled || level === 'off' || levelsOnly)
+            .on('input', ({ value }) => Message.EditValue({ index, level, text: value }))
+            .on('blur', () => Message.LeaveValue({ index, level })),
+          h.button.attr('type', 'button').class(styles['iconButton'], styles['iconButtonDanger'])
+            .attr('aria-label', `${t('modelReasoningRemove')} ${level}`)
+            .attr('title', t('modelReasoningRemove'))
+            .prop('disabled', disabled)
+            .on('click', Message.Remove({ index }))
+            .children(IconTrashOutlineRegular(h, { key: level, props: { size: 14 } })),
+        )
+      })
+      let errorCopy: string | undefined
+      if (outside) errorCopy = t('modelReasoningLevelsOnly')
+      else if (refused) errorCopy = t('modelReasoningValueRequired')
+      else if (missingLevel) errorCopy = t('modelReasoningNeedsLevel')
+      return [
+        header,
+        ...rows,
+        errorCopy === undefined ? null : h.p.class(styles['error']).children(errorCopy),
+        h.button.attr('type', 'button').class(styles['addModelButton'])
+          .prop('disabled', disabled || levels.every(level => used.includes(level)))
+          .on('click', Message.Add())
+          .children(IconPlusOutlineRegular(h, { props: { size: 14 } }), t('modelReasoningAdd')),
+      ]
+    })()
     return h.div.class(styles['modelReasoning']).attr('role', 'group').attr('aria-label', label).children(
       h.div.class(styles['modelReasoningHead']).children(
         h.span.class(styles['modelFieldLabel'], styles['modelReasoningLabel']).children(
@@ -239,51 +292,7 @@ export const ModelReasoningEfforts = Html.component({
           disabled,
         }).on('click', Message.Toggle()),
       ),
-      entries === undefined
-        ? null
-        : [
-          entries.length > 0
-            ? h.div.class(styles['modelReasoningRow']).attr('aria-hidden', 'true').children(
-              h.span.class(styles['modelFieldLabel']).children(t('modelReasoningLevel')),
-              h.span.class(styles['modelFieldLabel']).children(t('modelReasoningValue')),
-            )
-            : null,
-          ...entries.map(([level, wire], index) => h.div.class(styles['modelReasoningRow']).children(
-            h.select.class(styles['input'], styles['selectInput'])
-              .value(level)
-              .attr('aria-label', `${t('modelReasoningLevel')} ${String(index + 1)}`)
-              .prop('disabled', disabled)
-              .on('change', ({ value }) => Message.ChangeLevel({ index, to: value }))
-              .children(choicesFor(level).map(choice =>
-                h.option.key(choice).attr('value', choice).children(choice))),
-            h.input.class(styles['input'], styles['modelReasoningValueInput'])
-              .attr('type', 'text')
-              .value(model.typing?.level === level ? model.typing.text : typeof wire === 'string' ? wire : '')
-              .attr('placeholder', level === 'off' ? t('modelReasoningOffValuePlaceholder') : level)
-              .attr('aria-label', `${level} ${t('modelReasoningValue')}`)
-              .attr('aria-invalid', acceptedValue(level, wire) ? 'false' : 'true')
-              // Off only turns reasoning off; a value stored in cordis.patch.yml is shown and kept.
-              // A protocol accepting only its offered levels sends each under its own name.
-              .prop('disabled', disabled || level === 'off' || levelsOnly)
-              .on('input', ({ value }) => Message.EditValue({ index, level, text: value }))
-              .on('blur', () => Message.LeaveValue({ index, level })),
-            h.button.attr('type', 'button').class(styles['iconButton'], styles['iconButtonDanger'])
-              .attr('aria-label', `${t('modelReasoningRemove')} ${level}`)
-              .attr('title', t('modelReasoningRemove'))
-              .prop('disabled', disabled)
-              .on('click', Message.Remove({ index }))
-              .children(IconTrashOutlineRegular(h, { key: level, props: { size: 14 } })),
-          )),
-          outside
-            ? h.p.class(styles['error']).children(t('modelReasoningLevelsOnly'))
-            : refused
-              ? h.p.class(styles['error']).children(t('modelReasoningValueRequired'))
-              : missingLevel ? h.p.class(styles['error']).children(t('modelReasoningNeedsLevel')) : null,
-          h.button.attr('type', 'button').class(styles['addModelButton'])
-            .prop('disabled', disabled || levels.every(level => used.includes(level)))
-            .on('click', Message.Add())
-            .children(IconPlusOutlineRegular(h, { props: { size: 14 } }), t('modelReasoningAdd')),
-        ],
+      entriesSection,
     )
   },
 })

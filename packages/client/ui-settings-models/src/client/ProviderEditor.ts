@@ -259,9 +259,10 @@ async function applyOnce(
   const probeApi = stringAt(state.draft, 'api') ?? stringAt(fallback, 'api')
   const reasoning = protocolReasoningLevels(probeApi, reasoningLevelChoices(namespace, schema))
   const editsReasoning = reasoning.levels.length > 0
+  const reasoningValidationLevels = reasoning.levelsOnly ? reasoning.levels : undefined
   const validateModels = (value: unknown): DeepSeekModelsValidationFailure | ReasoningEffortsFailure | undefined =>
     validateDeepSeekModels(value)
-    ?? (editsReasoning ? validateReasoningEfforts(value, reasoning.levelsOnly ? reasoning.levels : undefined) : undefined)
+    ?? (editsReasoning ? validateReasoningEfforts(value, reasoningValidationLevels) : undefined)
   const clearsDerivedRef = keyRemoval !== undefined && layout === 'pi-ai'
     && props.nativeAuth !== undefined && stringAt(state.draft, 'apiKeyEnv') === deriveKeyRef(props.provider)
   // Removing a catalog route's conventional reference restores native auth.
@@ -286,11 +287,10 @@ async function applyOnce(
     && fallback === undefined
     && state.committedOriginal === undefined
     && Object.keys(next).length === 0
-  const ops: SettingsPathOpView[] = props.credentialOnly === true
-    ? []
-    : materializesNativeProfile
-      ? [{ op: 'set', path: [...settingsPath], value: {} }]
-      : pathOps(settingsPath, state.committedOriginal, next)
+  let ops: SettingsPathOpView[]
+  if (props.credentialOnly === true) ops = []
+  else if (materializesNativeProfile) ops = [{ op: 'set', path: [...settingsPath], value: {} }]
+  else ops = pathOps(settingsPath, state.committedOriginal, next)
   let keyRemovalStage = state.keyDraft
   if (keyRemoval !== undefined && keyRemoval.removed !== true) {
     const removed = await operations.removeCredential(keyRemoval.ref)
@@ -455,9 +455,10 @@ export const ProviderEditor = Html.component({
     const probeApi = stringAt(state.draft, 'api') ?? stringAt(fallback, 'api')
     const reasoning = protocolReasoningLevels(probeApi, schemaReasoningLevels)
     const editsReasoning = reasoning.levels.length > 0
+    const reasoningValidationLevels = reasoning.levelsOnly ? reasoning.levels : undefined
     const validateModels = (value: unknown): DeepSeekModelsValidationFailure | ReasoningEffortsFailure | undefined =>
       validateDeepSeekModels(value)
-      ?? (editsReasoning ? validateReasoningEfforts(value, reasoning.levelsOnly ? reasoning.levels : undefined) : undefined)
+      ?? (editsReasoning ? validateReasoningEfforts(value, reasoningValidationLevels) : undefined)
     // Inherited models are checked too where the protocol narrows their levels.
     const modelFailure = validateModels(schema.getPath(state.draft, ['models'])
       ?? (reasoning.levelsOnly ? schema.getPath(fallback, ['models']) : undefined))
@@ -514,8 +515,11 @@ export const ProviderEditor = Html.component({
       const defaultInput = schema.getPath(fallback, ['defaultInput'])
       const baseURL = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
       const endpointEnv = props.baseURLEnv ?? []
-      const endpointHint = family === 'deepseek' ? t('deepSeekEndpointHint')
-        : baseURL === undefined && endpointEnv.length > 0 ? t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', ')) : undefined
+      let endpointHint: string | undefined
+      if (family === 'deepseek') endpointHint = t('deepSeekEndpointHint')
+      else if (baseURL === undefined && endpointEnv.length > 0) {
+        endpointHint = t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', '))
+      }
       // A named reference is the only credential the adapter reads for this
       // route. Without one, a catalog route authenticates the way the directory
       // reports, and a declared route sends no key at all.
@@ -537,18 +541,26 @@ export const ProviderEditor = Html.component({
       const missingRefs = checkedRefs.length > 0 && checkedRefs.every(([, info]) => info?.configured === false)
       const detectedInfo = detected?.[1]
       const savedCredential = detectedInfo?.source === 'file' && detectedVisibleRef !== undefined
-      const credentialHint = props.credentialRequired === true
-        ? undefined
-        : keyText.length > 0 ? savedCredential ? t('keyReplacePending') : undefined
-          : keyRemoval !== undefined ? keyRemoval.removed === true ? t('keyRemoveApplied')
-            : keyHint === undefined ? t('keyRemovePending')
-              : t('keyRemovePendingEnvironment').replace('{hint}', () => keyHint)
-            : keyHint === undefined ? undefined
-              : savedCredential
-                ? t('keySaved')
-                : t(detectedRef === undefined ? missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
-                  : detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
-                  .replace('{hint}', () => detectedVisibleRef ?? keyHint)
+      let credentialHint: string | undefined
+      if (props.credentialRequired !== true) {
+        if (keyText.length > 0) {
+          if (savedCredential) credentialHint = t('keyReplacePending')
+        } else if (keyRemoval !== undefined) {
+          if (keyRemoval.removed === true) credentialHint = t('keyRemoveApplied')
+          else if (keyHint === undefined) credentialHint = t('keyRemovePending')
+          else credentialHint = t('keyRemovePendingEnvironment').replace('{hint}', () => keyHint)
+        } else if (keyHint !== undefined) {
+          if (savedCredential) credentialHint = t('keySaved')
+          else {
+            let fallbackKey: 'keyFallbackMissing' | 'keyFallbackUnchecked'
+              | 'keyFallbackDetectedHidden' | 'keyFallbackDetected'
+            if (detectedRef === undefined) fallbackKey = missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
+            else if (detectedVisibleRef === undefined) fallbackKey = 'keyFallbackDetectedHidden'
+            else fallbackKey = 'keyFallbackDetected'
+            credentialHint = t(fallbackKey).replace('{hint}', () => detectedVisibleRef ?? keyHint)
+          }
+        }
+      }
       const keyHelp = visibleRefs.length === 0
         ? undefined
         : t('keyHelp').replace('{env}', () => visibleRefs.join(' / '))
@@ -572,51 +584,106 @@ export const ProviderEditor = Html.component({
         t,
         disabled,
       }
-      return [
-        keylessNativeAuth
-          ? null
-          : h.div.class(styles['field']).children(
-            h.span.class(styles['fieldLabel']).children(t('keyInput'), authHelp),
-            ApiKeyInput(h, {
+      const keyField = (() => {
+        if (keylessNativeAuth) return null
+        const keyHintStyle = (() => {
+          if (keyRemoval !== undefined || missingRefs) return 'notice'
+          if (keyText.length > 0 || detectedRef === undefined) return 'advancedHint'
+          return 'savedNotice'
+        })()
+        const keyFailureStyle = protocolKeyMissing ? 'advancedHint' : 'error'
+        return h.div.class(styles['field']).children(
+          h.span.class(styles['fieldLabel']).children(t('keyInput'), authHelp),
+          ApiKeyInput(h, {
+            onEmit: {
+              Edited: ({ value }) => {
+                if (value === '' && savedCredential && detected !== undefined) {
+                  return  detectedInfo?.writable
+                    ? Message.KeyStage({ ref: detected[0] })
+                    : Message.KeyClearStage()
+                }
+                return Message.KeyText({ value })
+              },
+              ClearSaved: () => {
+                if (detected === undefined) return undefined
+                if (detectedInfo?.writable === true) return Message.KeyStage({ ref: detected[0] })
+                return Message.KeyClearStage()
+              },
+            },
+            props: {
+              t,
+              value: keyText,
+              // The mask stands for the saved value alone: a typed draft is
+              // the user's own text, so it is revealable and copyable.
+              ...state.keyDraft === undefined && savedCredential && detected !== undefined ? {
+                saved: { masked: detectedInfo?.masked ?? '' },
+              } : {},
+              placeholder: keyPlaceholder,
+              ariaLabel: t('keyInput'),
+              ariaInvalid: shownKeyFailure !== undefined && !protocolKeyMissing,
+              ariaDescribedBy: credentialHint === undefined ? undefined : `${props.provider}-credential-hint`,
+              required: props.credentialRequired === true || protocolNeedsKeyHere,
+              autoFocus: props.autoFocusCredential === true,
+              disabled: disabled || keyRemoval?.removed === true,
+            },
+          }),
+          credentialHint === undefined ? null : h.p.attr('id', `${props.provider}-credential-hint`)
+            .class(styles[keyHintStyle])
+            .children(credentialHint),
+          // A key the protocol requires is a requirement still to meet, not a fault.
+          shownKeyFailure === undefined
+            ? null
+            : h.p.class(styles[keyFailureStyle]).children(t(shownKeyFailure)),
+        )
+      })()
+      const customizedFields = (() => {
+        if (props.credentialOnly === true) return null
+        const baseUrlPlaceholder = (() => {
+          if (family === 'deepseek') return t('deepSeekBaseUrl')
+          if (baseURL === undefined) return t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
+          return t('baseUrlPlaceholder').replace('{url}', () => baseURL)
+        })()
+        const probeUnsetOption = probeApi === undefined
+          ? h.option.attr('value', '').children(t('customApiUnset'))
+          : null
+        const modelsEditor = (() => {
+          if (family === 'deepseek') {
+            const defaultContextWindowValue = typeof defaultContextWindow === 'number' ? defaultContextWindow : undefined
+            const defaultMaxTokensValue = typeof defaultMaxTokens === 'number' ? defaultMaxTokens : undefined
+            return DeepSeekModelsEditor(h, {
               onEmit: {
-                Edited: ({ value }) => {
-                  if (value === '' && savedCredential && detected !== undefined) {
-                    return  detectedInfo?.writable
-                      ? Message.KeyStage({ ref: detected[0] })
-                      : Message.KeyClearStage()
-                  }
-                  return Message.KeyText({ value })
-                },
-                ClearSaved: () => detected === undefined
-                  ? undefined
-                  : detectedInfo?.writable === true ? Message.KeyStage({ ref: detected[0] }) : Message.KeyClearStage(),
+                Changed: ({ models }) => Message.ApplyModels({ models }),
+                Reset: () => Message.EditField({ key: 'models' }),
               },
               props: {
-                t,
-                value: keyText,
-                // The mask stands for the saved value alone: a typed draft is
-                // the user's own text, so it is revealable and copyable.
-                ...state.keyDraft === undefined && savedCredential && detected !== undefined ? {
-                  saved: { masked: detectedInfo?.masked ?? '' },
-                } : {},
-                placeholder: keyPlaceholder,
-                ariaLabel: t('keyInput'),
-                ariaInvalid: shownKeyFailure !== undefined && !protocolKeyMissing,
-                ariaDescribedBy: credentialHint === undefined ? undefined : `${props.provider}-credential-hint`,
-                required: props.credentialRequired === true || protocolNeedsKeyHere,
-                autoFocus: props.autoFocusCredential === true,
-                disabled: disabled || keyRemoval?.removed === true,
+                ...catalogProps,
+                defaultContextWindow: defaultContextWindowValue,
+                defaultMaxTokens: defaultMaxTokensValue,
               },
-            }),
-            credentialHint === undefined ? null : h.p.attr('id', `${props.provider}-credential-hint`)
-              .class(styles[keyRemoval !== undefined || missingRefs ? 'notice' : keyText.length > 0 || detectedRef === undefined ? 'advancedHint' : 'savedNotice'])
-              .children(credentialHint),
-            // A key the protocol requires is a requirement still to meet, not a fault.
-            shownKeyFailure === undefined
-              ? null
-              : h.p.class(styles[protocolKeyMissing ? 'advancedHint' : 'error']).children(t(shownKeyFailure)),
-          ),
-        props.credentialOnly === true ? null : h.details.class(styles['customized'])
+            })
+          }
+          const catalogProvider = props.declared === true ? undefined : props.provider
+          const defaultInputValue = Array.isArray(defaultInput) ? defaultInput as string[] : undefined
+          const probeBlockedValue = keyRemoval !== undefined ? 'keyRemovePending' : shownKeyFailure
+          return ModelListEditor(h, {
+            onEmit: {
+              Changed: ({ models }) => Message.ApplyModels({ models }),
+              Reset: () => Message.EditField({ key: 'models' }),
+              Busy: ({ busy }) => Message.ListBusy({ busy }),
+            },
+            props: {
+              ...catalogProps,
+              catalogProvider,
+              reasoningLevels: reasoning.levels,
+              reasoningLevelsOnly: reasoning.levelsOnly,
+              defaultInput: defaultInputValue,
+              probe,
+              probeBlocked: probeBlockedValue,
+              operations,
+            },
+          })
+        })()
+        return h.details.class(styles['customized'])
           .prop('open', state.customizedOpen)
           .on('toggle', ({ open }) => Message.Customized({ open }))
           .children(
@@ -643,10 +710,7 @@ export const ProviderEditor = Html.component({
                 h.span.class(styles['fieldLabel']).children(t('baseUrl')),
                 h.input.class(styles['input']).attr('type', 'text')
                   .value(stringAt(state.draft, 'baseURL') ?? '')
-                  .attr('placeholder', family === 'deepseek'
-                    ? t('deepSeekBaseUrl')
-                    : baseURL === undefined ? t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
-                      : t('baseUrlPlaceholder').replace('{url}', () => baseURL))
+                  .attr('placeholder', baseUrlPlaceholder)
                   .attr('aria-describedby', endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`)
                   .attr('aria-label', t('baseUrl'))
                   .prop('disabled', disabled)
@@ -667,7 +731,7 @@ export const ProviderEditor = Html.component({
                     .children(
                       // A profile naming no protocol selects nothing rather than
                       // reading as if it had picked the first choice.
-                      probeApi === undefined ? h.option.attr('value', '').children(t('customApiUnset')) : null,
+                      probeUnsetOption,
                       ...protocols.map(choice => h.option.key(choice).attr('value', choice).children(protocolLabel(t, choice))),
                     ),
                 )
@@ -692,47 +756,21 @@ export const ProviderEditor = Html.component({
               // Both families edit the same rows through the same contract; only
               // the extras differ — DeepSeek's inherited capacities, pi-ai's
               // endpoint interrogation.
-              family === 'deepseek'
-                ? DeepSeekModelsEditor(h, {
-                  onEmit: {
-                    Changed: ({ models }) => Message.ApplyModels({ models }),
-                    Reset: () => Message.EditField({ key: 'models' }),
-                  },
-                  props: {
-                    ...catalogProps,
-                    defaultContextWindow: typeof defaultContextWindow === 'number' ? defaultContextWindow : undefined,
-                    defaultMaxTokens: typeof defaultMaxTokens === 'number' ? defaultMaxTokens : undefined,
-                  },
-                })
-                : ModelListEditor(h, {
-                  onEmit: {
-                    Changed: ({ models }) => Message.ApplyModels({ models }),
-                    Reset: () => Message.EditField({ key: 'models' }),
-                    Busy: ({ busy }) => Message.ListBusy({ busy }),
-                  },
-                  props: {
-                    ...catalogProps,
-                    catalogProvider: props.declared === true ? undefined : props.provider,
-                    reasoningLevels: reasoning.levels,
-                    reasoningLevelsOnly: reasoning.levelsOnly,
-                    defaultInput: Array.isArray(defaultInput) ? defaultInput as string[] : undefined,
-                    probe,
-                    probeBlocked: keyRemoval !== undefined ? 'keyRemovePending' : shownKeyFailure,
-                    operations,
-                  },
-                }),
+              modelsEditor,
             ),
-          ),
-      ]
+          )
+      })()
+      return [keyField, customizedFields]
     }
+    const routeLabel = props.provider !== props.displayName
+      ? h.span.class(styles['editorRoute']).children(props.provider)
+      : null
     return h.div.class(props.credentialOnly === true ? styles['addBlock'] : styles['editor']).children(
       props.hideTitle === true
         ? null
         : h.div.class(styles['editorHeader']).children(
           h.span.class(styles['editorTitle']).children(props.displayName),
-          props.provider !== props.displayName
-            ? h.span.class(styles['editorRoute']).children(props.provider)
-            : null,
+          routeLabel,
         ),
       layout === 'unknown'
         ? h.p.class(styles['advancedHint']).children(`${t('advancedHint')} (${namespace.ns})`)

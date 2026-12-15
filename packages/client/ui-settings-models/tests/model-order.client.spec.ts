@@ -47,7 +47,7 @@ const CatalogMessage = UiSchema.TaggedEnum({
 /** The operations a list editor reaches; ordering never interrogates a provider. */
 const unusedOperations = {
   discoverModels: vi.fn(), storeCredential: vi.fn(), removeCredential: vi.fn(), writeSettings: vi.fn(),
-} as unknown as ModelsOperations
+} as ModelsOperations
 
 const Catalog = Html.component({
   name: 'ModelOrderCatalog',

@@ -93,19 +93,21 @@ const FocusDisclosureOnCollapse = Mount.make('ModelRow.focusDisclosureOnCollapse
  */
 export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
   const { model, position, t, disabled } = props
+  const modelText = (field: 'id' | 'name'): string => typeof model[field] === 'string' ? model[field] : ''
+  const dropPosition = (y: number, height: number): 'before' | 'after' => y < height / 2 ? 'before' : 'after'
   const modelField = (field: 'id' | 'name') => h.label.class(styles['modelField'], field === 'name' && styles['modelName']).children(
     field === 'name'
       ? h.span.class(styles['modelFieldLabel'], styles['modelNameLabel']).children(t('modelName'))
       : null,
     h.input.class(styles['input'])
       .attr('type', 'text')
-      .value(typeof model[field] === 'string' ? model[field] : '')
+      .value(modelText(field))
       .attr('placeholder', t(field === 'id' ? 'modelId' : 'modelName'))
       .attr('aria-label', `${t(field === 'id' ? 'modelId' : 'modelName')} ${String(position)}`)
       .prop('disabled', disabled)
       .on('focus', () => field === 'name' && !props.expanded ? props.onToggle() : undefined)
       .on('input', ({ value }) => props.onFieldChange(field, field === 'name' && value === '' ? undefined : value))
-      .on('blur', () => field === 'id' ? props.onIdBlur?.(typeof model[field] === 'string' ? model[field] : '') : undefined),
+      .on('blur', () => field === 'id' ? props.onIdBlur?.(modelText(field)) : undefined),
   )
   const handle = h.button.attr('type', 'button')
     .class(styles['iconButton'], styles['modelDragHandle'])
@@ -116,11 +118,43 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
     .prop('draggable', !disabled)
     .on('dragstart', () => props.order.onStart())
     .on('dragend', () => props.order.onEnd())
-    .on('keydown', ({ key }) => key === 'ArrowUp' || key === 'ArrowDown'
-      ? props.order.onMove(key === 'ArrowUp' ? -1 : 1)
-      : undefined, { preventDefault: true })
+    .on('keydown', ({ key }) => {
+      if (key !== 'ArrowUp' && key !== 'ArrowDown') return undefined
+      return props.order.onMove(key === 'ArrowUp' ? -1 : 1)
+    }, { preventDefault: true })
     .children(IconDragHandleOutlineRegular(h, { props: { size: 14 } }))
   const draggableHandle = disabled ? handle : handle.draggable({ [DRAG_TYPE]: String(position) }, { effectAllowed: 'move' })
+  const advancedSection = (() => {
+    if (!props.expanded) return null
+    const reasoning = props.reasoningLevels !== undefined && props.reasoningLevels.length > 0
+      ? ModelReasoningEfforts(h, {
+        props: {
+          model, levels: props.reasoningLevels, levelsOnly: props.reasoningLevelsOnly === true,
+          position, disabled, t,
+        },
+        onEmit: { Changed: ({ model: next }) => props.onChange(next) },
+      })
+      : null
+    return h.div.class(styles['modelAdvanced']).children(
+      ...(['contextWindow', 'maxTokens'] as const).map(field => h.label.key(field).class(styles['modelField']).children(
+        h.span.class(styles['modelFieldLabel']).children(t(field)),
+        h.input.class(styles['input'])
+          .attr('type', 'text').attr('inputmode', 'numeric')
+          .value(props[field].value)
+          .attr('placeholder', props[field].placeholder)
+          .attr('aria-label', `${t(field)} ${String(position)}`)
+          .prop('disabled', disabled)
+          .on('input', ({ value }) => props[field].onChange(value))
+          .on('blur', () => props[field].onBlur?.()),
+      )),
+      ModelInputTypes(h, {
+        model, field: props.inputField, position,
+        fallback: props.inputFallback, disabled: disabled || props.inputLoading === true,
+        t, onChange: props.onChange,
+      }),
+      reasoning,
+    )
+  })()
   const row = h.div.class(styles['modelEntry'])
     .attr('data-row-key', String(props.rowKey))
     .attr('data-dragging', props.order.dragging ? '' : undefined)
@@ -128,11 +162,11 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
     // The host sends dragover and drop only to a registered drop target.
     .dropTarget({ accepts: [DRAG_TYPE], dropEffect: 'move' })
     .on('dragover', ({ y, height }) => props.order.canDrop
-      ? props.order.onOver(y < height / 2 ? 'before' : 'after')
+      ? props.order.onOver(dropPosition(y, height))
       : undefined)
     .on('dragleave', () => props.order.onLeave())
     .on('drop', ({ y, height }) => props.order.canDrop
-      ? props.order.onDrop(y < height / 2 ? 'before' : 'after')
+      ? props.order.onDrop(dropPosition(y, height))
       : undefined)
     .children(
       h.div.class(styles['modelRow']).attr('data-expanded', props.expanded ? '' : undefined).children(
@@ -158,35 +192,7 @@ export function ModelRow<Msg>(h: Html.H<Msg>, props: ModelRowProps<Msg>) {
           .on('click', () => props.onRemove())
           .children(IconTrashOutlineRegular(h, { props: { size: 14 } })),
         modelField('name'),
-        props.expanded
-          ? h.div.class(styles['modelAdvanced']).children(
-            ...(['contextWindow', 'maxTokens'] as const).map(field => h.label.key(field).class(styles['modelField']).children(
-              h.span.class(styles['modelFieldLabel']).children(t(field)),
-              h.input.class(styles['input'])
-                .attr('type', 'text').attr('inputmode', 'numeric')
-                .value(props[field].value)
-                .attr('placeholder', props[field].placeholder)
-                .attr('aria-label', `${t(field)} ${String(position)}`)
-                .prop('disabled', disabled)
-                .on('input', ({ value }) => props[field].onChange(value))
-                .on('blur', () => props[field].onBlur?.()),
-            )),
-            ModelInputTypes(h, {
-              model, field: props.inputField, position,
-              fallback: props.inputFallback, disabled: disabled || props.inputLoading === true,
-              t, onChange: props.onChange,
-            }),
-            props.reasoningLevels !== undefined && props.reasoningLevels.length > 0
-              ? ModelReasoningEfforts(h, {
-                props: {
-                  model, levels: props.reasoningLevels, levelsOnly: props.reasoningLevelsOnly === true,
-                  position, disabled, t,
-                },
-                onEmit: { Changed: ({ model: next }) => props.onChange(next) },
-              })
-              : null,
-          )
-          : null,
+        advancedSection,
       ),
     )
   // The drag preview clones the row from a child handle, keeping the list's layout intact.

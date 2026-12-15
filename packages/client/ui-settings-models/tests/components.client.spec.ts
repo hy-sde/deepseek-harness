@@ -36,7 +36,7 @@ import { settingsSchema } from './settings-schema.client.ts'
 // anchor up by id; without it every anchored popup fails its mount in these specs.
 globalThis.CSS ??= {
   escape: (value: string) => value.replace(/[^\w-]/g, character => `\\${character}`),
-} as unknown as typeof CSS
+} as typeof CSS
 
 const t = (key: keyof typeof en): string => en[key]
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
@@ -492,7 +492,7 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
-    renderSlot: renderSlot as unknown as ModelsSectionProps['renderSlot'],
+    renderSlot: renderSlot as never,
   })
   return { view, ctx, face, update, mutate, set, unset, controller, mirror, renderSlot }
 }
@@ -2826,8 +2826,9 @@ it.each([true, false, undefined])('shows the confirmed fallback state without as
   })
   const input = screen.getByLabelText<HTMLInputElement>(en.keyInput)
   expect(input.placeholder).toBe(en.keyPlaceholderFallback.replace('{hint}', 'DEEPSEEK_API_KEY'))
-  const hint = configured === true ? en.keyFallbackDetected.replace('{hint}', 'DEEPSEEK_API_KEY')
-    : configured === false ? en.keyFallbackMissing.replace('{hint}', 'DEEPSEEK_API_KEY') : en.keyFallbackUnchecked
+  let hint = en.keyFallbackUnchecked
+  if (configured === true) hint = en.keyFallbackDetected.replace('{hint}', 'DEEPSEEK_API_KEY')
+  else if (configured === false) hint = en.keyFallbackMissing.replace('{hint}', 'DEEPSEEK_API_KEY')
   expect(screen.getByText(hint).getAttribute('role')).toBeNull()
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(hint)
   await change(input, { target: { value: 'new-key' } })

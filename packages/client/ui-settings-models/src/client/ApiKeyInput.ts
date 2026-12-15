@@ -84,13 +84,15 @@ export const ApiKeyInput = Html.component({
     const props = h.props
     const canReveal = props.saved === undefined && props.value.length > 0 && props.disabled !== true
     const revealed = canReveal && model.revealedValue === props.value
+    let ariaInvalid: 'true' | 'false' | undefined
+    if (props.ariaInvalid !== undefined) ariaInvalid = props.ariaInvalid ? 'true' : 'false'
     return h.div.class(styles['keyInput'], props.saved !== undefined && styles['savedKeyInput']).children(
       h.input.class(styles['input'], canReveal && styles['keyInputFilled'])
         .attr('id', props.id).attr('type', revealed ? 'text' : 'password')
         .attr('autocomplete', 'new-password').value(props.value)
         .attr('placeholder', props.saved === undefined ? props.placeholder : props.saved.masked)
         .attr('aria-label', props.ariaLabel)
-        .attr('aria-invalid', props.ariaInvalid === undefined ? undefined : props.ariaInvalid ? 'true' as const : 'false' as const)
+        .attr('aria-invalid', ariaInvalid)
         .attr('aria-describedby', props.ariaDescribedBy)
         .attr('required', props.required === true ? '' : undefined)
         .prop('disabled', props.disabled === true)

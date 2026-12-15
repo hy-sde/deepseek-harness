@@ -142,17 +142,19 @@ async function harness(options: HarnessOptions = {}) {
       mutate,
     },
     credentials: {
-      describe: () => options.describeFailure === undefined
-        ? Promise.resolve(remoteOk({
+      describe: () => {
+        if (options.describeFailure !== undefined) return Promise.resolve(remoteFail(options.describeFailure))
+        const source = configured() && options.credential?.source !== undefined
+          ? { source: options.credential.source }
+          : {}
+        return Promise.resolve(remoteOk({
           DEEPSEEK_API_KEY: {
             configured: configured(),
-            ...configured() && options.credential?.source !== undefined
-              ? { source: options.credential.source }
-              : {},
+            ...source,
             writable: options.credential?.writable ?? true,
           },
         }))
-        : Promise.resolve(remoteFail(options.describeFailure)),
+      },
       set,
     },
   }
