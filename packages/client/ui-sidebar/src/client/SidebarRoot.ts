@@ -282,10 +282,11 @@ export const SidebarRoot = Html.component({
       .on('click', () => ({ _tag: 'OpenMore' as const }))
       .children(h.span.class(css.panelGlyph).attr('aria-hidden', 'true').children(IconAppsAddOutlineRegular(h, { props: { size: 18 } })))
 
+    const newShortcutProp = newShortcut?.keys === undefined ? {} : { shortcutKeys: newShortcut.keys }
     const newSession = h.reads.canStartSession
       ? Tooltip(h, {
         key: 'new-session',
-        props: { label: t('session.new.label'), side: captionTooltipSide, delayMs: 500, ...(newShortcut?.keys === undefined ? {} : { shortcutKeys: newShortcut.keys }) },
+        props: { label: t('session.new.label'), side: captionTooltipSide, delayMs: 500, ...newShortcutProp },
         view: tip => h.span.style({ display: 'contents' }).children(
           tip.trigger(h.button
             .attr('type', 'button').class(css.newSession).attr('aria-label', t('session.new.label'))
@@ -298,6 +299,16 @@ export const SidebarRoot = Html.component({
       })
       : null
 
+    const panelStrip = (() => {
+      if (panels.length === 0) return null
+      const moreEntry = h.reads.entryActions ? more : null
+      const moreButtonEntry = h.reads.entryActions ? moreButton : null
+      return h.nav.class(css.panelStrip).attr('aria-label', t('panels.label')).children(
+        ...panelRows,
+        moreEntry,
+        moreButtonEntry,
+      )
+    })()
     return h.div
       .attr('role', drawer ? 'dialog' : undefined)
       .attr('data-shortcut-modal', drawer ? 'sidebar' : undefined)
@@ -330,11 +341,7 @@ export const SidebarRoot = Html.component({
         h.div.class(css.footArea).children(
           h.div.class(css.footRow).children(
             newSession,
-            panels.length > 0 ? h.nav.class(css.panelStrip).attr('aria-label', t('panels.label')).children(
-              ...panelRows,
-              h.reads.entryActions ? more : null,
-              h.reads.entryActions ? moreButton : null,
-            ) : null,
+            panelStrip,
             h.div.class(css.settingsArea).children(props.renderSlot(h, 'sidebar.settings', { wide })),
           ),
           h.div.class(css.footerActions).children(props.renderSlot(h, 'sidebar.footer.action', { wide })),
