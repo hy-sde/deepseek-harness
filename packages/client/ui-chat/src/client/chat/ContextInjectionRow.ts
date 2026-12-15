@@ -50,39 +50,58 @@ export const ContextInjectionRow = Html.component({
     const added = toolBlocks?.flatMap(block => (block.type === 'tool-addition' ? [block.toolName] : [])) ?? []
     const removed = toolBlocks?.flatMap(block => (block.type === 'tool-removal' ? [block.toolName] : [])) ?? []
     const single = toolBlocks?.length === 1 ? toolBlocks[0] : undefined
-    const toolSummary = toolBlocks === undefined || single !== undefined ? null
-      : added.length > 0 && removed.length > 0
-        ? t('message.toolsChanged', { added: added.length, removed: removed.length })
-        : added.length > 0
-          ? t('message.toolsAddedCount', { count: added.length })
-          : t('message.toolsRemovedCount', { count: removed.length })
+    let toolSummary: string | null = null
+    if (toolBlocks !== undefined && single === undefined) {
+      if (added.length > 0 && removed.length > 0) {
+        toolSummary = t('message.toolsChanged', { added: added.length, removed: removed.length })
+      } else if (added.length > 0) {
+        toolSummary = t('message.toolsAddedCount', { count: added.length })
+      } else {
+        toolSummary = t('message.toolsRemovedCount', { count: removed.length })
+      }
+    }
     const open = model.open && single === undefined
-    const icon = toolBlocks !== undefined
-      ? IconBrowseOutlineRegular(h, { props: { size: 14 } })
-      : producer.role === 'recall'
-        ? h.span.attr('data-context-recall-icon', '').children(ReferenceIconRegular(h, { props: { kind: 'session' } }))
-        : IconContextInjectionOutlineRegular(h, { props: { size: 14 } })
+    let icon
+    if (toolBlocks !== undefined) icon = IconBrowseOutlineRegular(h, { props: { size: 14 } })
+    else if (producer.role === 'recall') icon = h.span.attr('data-context-recall-icon', '').children(ReferenceIconRegular(h, { props: { kind: 'session' } }))
+    else icon = IconContextInjectionOutlineRegular(h, { props: { size: 14 } })
     const sep = h.span.class(css.sep).attr('aria-hidden', 'true')
-    const collapsedContent = toolSummary !== null
-      ? [sep, h.span.class(css.summary).children(toolSummary)]
-      : toolBlocks !== undefined || producer.label === null
-        ? undefined
-        : [
-          sep,
-          h.span.class(css.source).attr('data-context-source', '').children(producer.label),
-          ...(resolved.summary !== null
-            ? [sep, h.span.class(css.summary).attr('data-context-summary', '').children(resolved.summary)]
-            : []),
-        ]
+    const collapsedContent = (() => {
+      if (toolSummary !== null) return [sep, h.span.class(css.summary).children(toolSummary)]
+      if (toolBlocks !== undefined || producer.label === null) return undefined
+      const summaryPart = resolved.summary === null
+        ? []
+        : [sep, h.span.class(css.summary).attr('data-context-summary', '').children(resolved.summary)]
+      return [
+        sep,
+        h.span.class(css.source).attr('data-context-source', '').children(producer.label),
+        ...summaryPart,
+      ]
+    })()
+    let title: string
+    if (single !== undefined) {
+      const singleKey = single.type === 'tool-addition' ? 'message.toolAdded' : 'message.toolRemoved'
+      title = t(singleKey, { name: single.toolName })
+    } else if (toolBlocks !== undefined) {
+      title = t('message.toolsUpdated')
+    } else {
+      const producerKey = producer.role === 'recall' ? 'message.contextRecall' : 'message.contextInjection'
+      title = t(producerKey)
+    }
+    const body = (() => {
+      if (toolBlocks === undefined) {
+        return ContextBody(h, { key: 'context-body', props: { ...resolved.body.props, kind: resolved.body.kind } })
+      }
+      return h.div.class(css.toolChanges).children(
+        added.length > 0 ? h.div.children(t('message.toolsAdded', { names: added.join(', ') })) : undefined,
+        removed.length > 0 ? h.div.children(t('message.toolsRemoved', { names: removed.join(', ') })) : undefined,
+      )
+    })()
     return DisclosureRow(h, {
       className: css.root,
       icon,
       chevronClassName: css.chevron,
-      title: single !== undefined
-        ? t(single.type === 'tool-addition' ? 'message.toolAdded' : 'message.toolRemoved', { name: single.toolName })
-        : t(toolBlocks !== undefined
-          ? 'message.toolsUpdated'
-          : producer.role === 'recall' ? 'message.contextRecall' : 'message.contextInjection'),
+      title,
       collapsedContent,
       keepContentWhenOpen: true,
       open,
@@ -93,13 +112,6 @@ export const ContextInjectionRow = Html.component({
       .class(css.body)
       .attr('data-context-injection-body', '')
       .attr('data-context-form', resolved.rendered ?? undefined)
-      .children(
-        toolBlocks === undefined
-          ? ContextBody(h, { key: 'context-body', props: { ...resolved.body.props, kind: resolved.body.kind } })
-          : h.div.class(css.toolChanges).children(
-            added.length > 0 ? h.div.children(t('message.toolsAdded', { names: added.join(', ') })) : undefined,
-            removed.length > 0 ? h.div.children(t('message.toolsRemoved', { names: removed.join(', ') })) : undefined,
-          ),
-      ))
+      .children(body))
   },
 })

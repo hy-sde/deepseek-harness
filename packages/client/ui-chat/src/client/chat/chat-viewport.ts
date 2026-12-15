@@ -714,8 +714,9 @@ export class ChatViewport {
         else low = middle + 1
       }
       const row = low < rows.length ? rows[low] : undefined
-      anchor = row !== undefined && row.getBoundingClientRect().top < bottom
-        ? row : rows.length > 0 ? rows.item(0) : null
+      if (row !== undefined && row.getBoundingClientRect().top < bottom) anchor = row
+      else if (rows.length > 0) anchor = rows.item(0)
+      else anchor = null
     }
     const key = anchor?.getAttribute('data-chat-anchor-key')
     return anchor === null || key == null ? null : {

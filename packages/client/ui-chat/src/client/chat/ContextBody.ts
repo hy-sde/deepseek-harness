@@ -87,9 +87,10 @@ export function boundedText(text: string, t: Translate): string {
  * producer may record an arbitrarily large string or array.
  */
 export function fieldValue(value: unknown, t: Translate): string {
-  const text = typeof value === 'string'
-    ? value
-    : typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)
+  let text: string | undefined
+  if (typeof value === 'string') text = value
+  else if (typeof value === 'number' || typeof value === 'boolean') text = String(value)
+  else text = JSON.stringify(value)
   return boundedText(text, t)
 }
 
@@ -304,10 +305,11 @@ function bodyView(
   // The model-facing content: the text with its real line breaks, then any
   // block this UI version does not know, which keeps its own fallback rather
   // than vanishing.
-  const modelContent = (): (View.Input<never>)[] => contentRuns(props.content).map((run, index) =>
-    'text' in run
-      ? (run.text === '' ? undefined : textPre(run.text, `text-${index}`))
-      : unknownJsonBlock(`unknown-${index}`, run.block))
+  const modelContent = (): (View.Input<never>)[] => contentRuns(props.content).map((run, index) => {
+    if (!('text' in run)) return unknownJsonBlock(`unknown-${index}`, run.block)
+    if (run.text === '') return undefined
+    return textPre(run.text, `text-${index}`)
+  })
   const sourceFields = (formRendered: boolean): View.Input<never> => {
     const record = asRecord(props.source)
     if (record === null) return undefined

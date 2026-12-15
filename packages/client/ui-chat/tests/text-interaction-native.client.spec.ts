@@ -4,9 +4,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TextInteraction } from '../src/client/chat/text-interaction.ts'
 
 beforeAll(() => {
-  const proto = Range.prototype as unknown as { getClientRects(): DOMRectList; getBoundingClientRect(): DOMRect }
+  const proto = Range.prototype as { getClientRects(): DOMRectList; getBoundingClientRect(): DOMRect }
   if (typeof proto.getClientRects !== 'function') {
-    proto.getClientRects = () => [] as unknown as DOMRectList
+    proto.getClientRects = () => [] as Partial<DOMRectList> as DOMRectList
   }
   if (typeof proto.getBoundingClientRect !== 'function') {
     proto.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)

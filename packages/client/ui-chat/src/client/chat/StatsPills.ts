@@ -160,6 +160,9 @@ function dialogPill<Msg>(h: Html.H<Msg>, content: PillContent<Msg> & {
   readonly titleValue?: string | undefined
   readonly details: View.Input<Msg>
 }) {
+  const titleValue = content.titleValue === undefined
+    ? undefined
+    : h.span.class(dialogCss.titleValue).children(content.titleValue)
   return StatDialog(h, {
     props: { label: content.title },
     view: dialog => h.span.class(css.anchor).attr('data-composer-stat', content.stat).children(
@@ -178,9 +181,7 @@ function dialogPill<Msg>(h: Html.H<Msg>, content: PillContent<Msg> & {
           h.div.class(dialogCss.title).children(
             h.span.class(dialogCss.titleLabel).children(
               h.span.key('title-icon').style({ display: 'contents' }).children(content.icon), content.title),
-            content.titleValue === undefined
-              ? undefined
-              : h.span.class(dialogCss.titleValue).children(content.titleValue),
+            titleValue,
           ),
           h.div.class(dialogCss.titleRule).attr('aria-hidden', 'true'),
           content.details,

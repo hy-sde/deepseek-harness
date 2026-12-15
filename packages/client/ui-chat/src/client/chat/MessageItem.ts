@@ -189,8 +189,9 @@ export const PendingSubmissionBubble = Html.component({
     const props = h.props
     const submission = props.submission as PendingSubmission & { attachments: readonly SubmissionAttachment[] }
     const previewAttachments: readonly UserContentAttachment[] = submission.attachments.map(
-      (attachment): UserContentAttachment => attachment.type === 'image'
-        ? {
+      (attachment): UserContentAttachment => {
+        if (attachment.type !== 'image') return { type: 'file', file: attachment.value as FileAttachmentRef }
+        return {
           type: 'image',
           image: {
             preview: {
@@ -201,7 +202,7 @@ export const PendingSubmissionBubble = Html.component({
             },
           },
         }
-        : { type: 'file', file: attachment.value as FileAttachmentRef },
+      },
     )
     return h.div
       .class(css.userRow)
@@ -335,13 +336,11 @@ export const RetryNodeView = Html.component({
     const t = props.t
     const active = node.retryState === 'scheduled'
     const remaining = retrySeconds(model.deadline - model.now)
-    const label = active
-      ? t('message.retry.active')
-      : node.retryState === 'cancelled'
-        ? t('message.retry.cancelled')
-        : node.retryState === 'started'
-          ? t('message.retry.started')
-          : t('message.retry.scheduled')
+    let label: string
+    if (active) label = t('message.retry.active')
+    else if (node.retryState === 'cancelled') label = t('message.retry.cancelled')
+    else if (node.retryState === 'started') label = t('message.retry.started')
+    else label = t('message.retry.scheduled')
     const maximum = node.mode === 'normal' ? String(node.maxRetries) : '∞'
     const statusText = t('message.retry.status', {
       label, retry: node.retry, maximum, seconds: active ? remaining : retrySeconds(node.delayMs),

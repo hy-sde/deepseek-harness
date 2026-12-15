@@ -10,11 +10,12 @@ import type { NativeMount } from './native.ts'
 import css from '../src/client/chat/AssistantMarkdown.module.css'
 import reasoningCss from '../src/client/chat/ReasoningRow.module.css'
 
-const t = (key: string, values?: Record<string, unknown>) =>
-  key === 'message.think' ? 'Thinking'
-    : key === 'message.stopped' ? 'Stopped'
-      : key === 'message.unknownBlock' ? 'Unknown block'
-        : (values === undefined ? key : `${key}:${JSON.stringify(values)}`)
+const t = (key: string, values?: Record<string, unknown>) => {
+  if (key === 'message.think') return 'Thinking'
+  if (key === 'message.stopped') return 'Stopped'
+  if (key === 'message.unknownBlock') return 'Unknown block'
+  return values === undefined ? key : `${key}:${JSON.stringify(values)}`
+}
 
 const labels = markdownLabels(t)
 let mounted: NativeMount | undefined
