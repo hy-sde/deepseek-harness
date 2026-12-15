@@ -98,21 +98,11 @@ The slot declaration fixes two independent axes.
 
 `priority` is a shadowing rank for `single`, `list`, `keyed`, and `hoc` cells and an election order for `chain`. Lower values run or render first. Ordinary additive contributions should choose a fresh list or hoc `id`, or keyed `key`; intentionally reusing a shipped cell replaces its presentation.
 
-<a id="slot-style-ownership"></a>
+<a id="slot-anchors"></a>
 
-### Which package supplies the rendered content?
+### Slot anchors and styles
 
-`data-slot` identifies a position; `data-plugin` identifies the package supplying its content, regardless of that package's CSS settings. For [scoped styles](../../packages/client/ui-renderer/README.md), a different package name ends the enclosing package's scope; a nested root with the original name starts it again. An unknown supplier or framework error has `data-plugin=""`. A shared outlet with no `data-plugin` leaves the enclosing scope unchanged.
-
-| Position | Existing element | Whose package name goes in `data-plugin`? |
-|---|---|---|
-| `root`, `single`, `keyed` | `[data-slot]` | The winner, or the caller for a `single` or `keyed` fallback. An exhausted cell shows a framework error instead. An unregistered `root` is an assembly error. |
-| `chain` | `[data-slot]`; `[data-chain-overlay-fallback]` for an overlay's fallback | The elected registration, or the caller for no match or `fallbackOnly`. The separate fallback element always names its supplier, even while hidden. |
-| `list`, including `only` | `[data-slot-item]` for a winner; `[data-slot]` for a fallback | Each item's winner. An outlet with rows is unmarked, even for a single row. With no matching `id`, the outlet names the caller; an exhausted `id` gets `data-plugin=""` on its direct error element. |
-| `hoc` | `[data-slot]`; `[data-slot-children]` where a layer forwards children | The outermost applicable layer, or the caller with no layers. Each children outlet names the supplier of its *contents*: the next layer, or the original caller at the innermost layer. |
-| Component Factory | `[data-slot-factory]`; `[data-slot-factory-children]` for a mounted local replacement | The definition supplies the body; the caller supplies the selected local. A default local has no separate root. A missing definition returns the caller's fallback without a Factory root. |
-
-No additional DOM element or render permission comes with these attributes. The [style scoping decision](../../.agents/notes/implemented/architecture/2026-11-23-slot-module-boundaries-for-css-scope.md) shows how a button keeps its caller's styles inside another package's Factory and how HOC layers forward children.
+`data-slot` marks a slot render position. The anchor is a `div`, or a `span` when the declaration sets `inline: true`, and uses `display: contents`. A failed entry renders a `[data-slot-error="<key>"]` placeholder, and a failed Component Factory renders `[data-factory-error="<name>"]`. These elements carry no package marker: `data-plugin` appears only on installed `<style>` elements, where it names the package owning the stylesheet. The renderer installs every package's stylesheets globally and does not scope CSS to a package.
 
 <a id="list-item-roots"></a>
 
