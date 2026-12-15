@@ -19,6 +19,7 @@ import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { sessionAgent } from './session-fixture.ts'
 import { OMP_NATIVE_ENV, nativeFamilyOf, resolveOmpNativeBinary, sqliteSuffixOf } from '../src/read-native.ts'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -68,6 +69,7 @@ async function setup() {
   agent = { ...sessionAgent(dir), ctx: { fiber: { assertActive: () => {} } } }
   ctx = new Context()
   await ctx.plugin(SystemPrompt)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)
@@ -76,7 +78,7 @@ async function setup() {
   await ctx.plugin(FsPolicy)
   fiber = await ctx.plugin(ToolFs)
   // The native registry selects its root after the plugin fibers settle, so the fixture waits for the lookup.
-  await vi.waitFor(() => { if (ctx?.tools.get('read') === undefined) { console.error('DBG', ctx?.tools.getAll().map(x => x.name).join(','), String(ctx?.tools.get('read'))) ; throw new Error('read is not registered yet') } })
+  await vi.waitFor(() => { if (ctx.tools.get('read') === undefined) throw new Error('read is not registered yet') })
 }
 
 // Sidecar fixtures live under native/dsh-omp-native/fixtures (repo-relative).
