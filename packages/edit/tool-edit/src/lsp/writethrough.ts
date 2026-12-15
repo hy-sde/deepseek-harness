@@ -65,11 +65,12 @@ export function summarizeDiagnostics(diagnostics: readonly LspDiagnostic[]): str
 
 /** Format one diagnostic as `line:col [severity] source(message)`. */
 export function formatDiagnosticMessage(diagnostic: LspDiagnostic): string {
-  const severity = diagnostic.severity === 1 ? 'error'
-    : diagnostic.severity === 2 ? 'warning'
-      : diagnostic.severity === 3 ? 'info'
-        : diagnostic.severity === 4 ? 'hint'
-          : 'unknown'
+  let severity: 'error' | 'warning' | 'info' | 'hint' | 'unknown'
+  if (diagnostic.severity === 1) severity = 'error'
+  else if (diagnostic.severity === 2) severity = 'warning'
+  else if (diagnostic.severity === 3) severity = 'info'
+  else if (diagnostic.severity === 4) severity = 'hint'
+  else severity = 'unknown'
   const source = diagnostic.source ? `[${diagnostic.source}] ` : ''
   const message = diagnostic.message.trim()
   const line = diagnostic.range.start.line + 1

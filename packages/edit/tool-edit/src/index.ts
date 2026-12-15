@@ -518,7 +518,7 @@ function registerEditTool(ctx: Context, config: ResolvedConfig): void {
     async execute(args, exec) {
       const resolved = resolveConfig(config)
       const record = args as Record<string, unknown>
-      const ctxFor = ctx as unknown as Record<string, unknown>
+      const ctxFor = ctx as Context & Record<string, unknown>
       const toolExec: ToolRunExec = {
         callId: exec.callId,
         ...(exec.signal === undefined ? {} : { signal: exec.signal }),
