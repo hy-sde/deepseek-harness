@@ -486,6 +486,241 @@ export const TaskDetail = Html.component({
     const next = task === undefined ? undefined : nextRunParts(nextRunAt, t('time.locale'), now, t)
     // SessionListState gives every listed id a byId row.
     const choices = sessions.ids.map(value => ({ value, label: (sessions.byId[value] as SessionSummary).displayTitle }))
+    const closeLabelText = t(task === undefined ? 'host.closeCreate' : 'detail.close')
+    const actionDisabledAttr = actionHold ? 'true' : undefined
+    const actionButtons = (() => {
+      if (task === undefined) return []
+      return [
+        Tooltip(h, {
+          props: {
+            label: t(task.status === 'active' ? 'host.pause' : 'host.resume'),
+            side: 'bottom', delayMs: 500, portal: true,
+          },
+          view: tip => h.span.style({ display: 'contents' }).children(
+            tip.trigger(h.span.children(
+              Button(h, {
+                size: 'sm', className: css.detailIconButton,
+              })
+                .prop('disabled', dirty || executionActive || task.status === 'ended' || !props.authoritative)
+                .attr('aria-disabled', busy ? 'true' : undefined)
+                .attr('aria-label', t(task.status === 'active' ? 'host.pause' : 'host.resume'))
+                .on('click', () => ({ _tag: 'ToggleRequested', busy, task }))
+                .children(task.status === 'active'
+                  ? IconPauseOutlineRegular(h, {})
+                  : IconPlayOutlineRegular(h, {})),
+            )),
+            tip.open ? tip.popup(h.span) : null,
+          ),
+        }),
+        Menu(h, {
+          props: {
+            open: model.menuOpen, align: 'end', portal: true, autoFocus: true,
+            items: [
+              {
+                id: 'run', label: t('host.run'),
+                disabled: runHeld || deliveryFloor,
+                ...(deliveryFloor && !runHeld
+                  ? { disabledReason: t('host.runAfterInterval', { time: formatAvailableAt(floorEndsAt, t('time.locale'), now) }) }
+                  : {}),
+              },
+              {
+                id: 'delete', label: t('delete.action'),
+                disabled: busy || dirty || executionActive || !props.authoritative,
+              },
+            ],
+          },
+          onEmit: {
+            RequestedClose: () => ({ _tag: 'MenuClose' as const }),
+            Selected: ({ id: action }) => action === 'run'
+              ? { _tag: 'RunRequested' as const, task, deliveryFloor }
+              : { _tag: 'DeleteRequested' as const, task, busy },
+            SearchChanged: () => undefined,
+          },
+          view: menu => h.span.style({ display: 'contents' }).children(
+            menu.trigger(
+              Button(h, { size: 'sm', className: css.detailIconButton })
+                .attr('aria-label', t('detail.more'))
+                .attr('aria-haspopup', 'menu')
+                .attr('aria-expanded', model.menuOpen ? 'true' : 'false')
+                .on('click', { _tag: 'MenuOpen' })
+                .onMount(CaptureMenuTrigger({ model }))
+                .children(IconEllipsisOutlineRegular(h, {})),
+            ),
+            MenuPopup(h, menu),
+          ),
+        }),
+      ]
+    })()
+    const ruleTabContent = (() => {
+      if (tab !== 'rule') return []
+      let linkedNoticeKey: 'detail.sessionArchived' | 'detail.sessionLoading' | 'detail.sessionUnavailable' = 'detail.sessionUnavailable'
+      if (linkedState === 'archived') linkedNoticeKey = 'detail.sessionArchived'
+      else if (linkedState === 'loading') linkedNoticeKey = 'detail.sessionLoading'
+      const failureNotice = (() => {
+        if (failure === 'host.conflict') {
+          const reapplyAvailable = changes !== undefined && dirty && task !== undefined && props.authoritative && status === 'ready'
+          return h.div.class(css.notice ?? false).class(css.conflictNotice ?? false).children(
+            h.p.attr('role', 'alert').children(t(failure)),
+            reapplyAvailable
+              ? Button(h, { variant: 'outline', size: 'sm' })
+                .prop('disabled', busy)
+                .on('click', () => ({
+                  _tag: 'ReapplyRequested', task, draft, changes: changes as Record<string, unknown>,
+                }))
+                .children(t('host.reapply'))
+              : null,
+          )
+        }
+        if (failure === 'host.executionPending') {
+          return h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t(failure))
+        }
+        if (failure !== null) {
+          return h.p.class(css.saveFailure ?? false).attr('role', 'alert').children(t(failure))
+        }
+        return null
+      })()
+      const header = (() => {
+        if (task === undefined) return []
+        const showLinkedNotice = linkedId !== undefined && linkedState !== 'available' && task.target.kind === 'session'
+        return [
+          h.header.class(css.detailHeader ?? false)
+            .children(h.h2.class(css.readonlyName ?? false).children(task.title)),
+          h.div.class(css.nextRun ?? false).children(h.p.children(
+            task.status === 'active'
+              ? [
+                t('detail.nextRun'), ' ',
+                h.time.attr('datetime', nextRunAt).children(next?.absolute ?? ''),
+                ' ',
+                h.span.class(css.nextRunRelative ?? false).children(next?.relative ?? ''),
+              ]
+              : t(`status.${task.status}`),
+          )),
+          showLinkedNotice
+            ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t(linkedNoticeKey))
+            : null,
+          // A refused run states the same cause, so it alone reports a queued or running execution.
+          executionActive && failure !== 'host.executionPending'
+            ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t('host.executionActive'))
+            : null,
+          dirty && !props.authoritative && status === 'ready' && !deletingTask && failure !== 'detail.missing'
+            ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t('detail.missing'))
+            : null,
+        ]
+      })()
+      return [
+        ...header,
+        failureNotice,
+        TaskEditorFields(h, {
+          key: 'editor',
+          props: {
+            draft,
+            onChange: (value: TaskEditorDraft) => {
+              props.actions.setDraft(key, {
+                base, draft: value, ...(task === undefined ? { initial } : {}),
+              })
+            },
+            projects,
+            disabled: pending || executionActive || deletingTask,
+            held: actionHold,
+            original: base,
+            t,
+          },
+        }),
+        draft.target === 'new'
+          ? NewSessionLimit(h, {
+            key: 'new-session-limit',
+            props: { load: props.hostActions.loadNewSessionInterval, t },
+          })
+          : null,
+        failure === null && issue !== undefined && issue !== 'incomplete'
+          ? h.p.class(css.saveFailure ?? false).attr('role', 'status').children(t(issue))
+          : null,
+      ]
+    })()
+    const recordsTabContent = tab === 'records' && task !== undefined
+      ? DeliveryHistory(h, {
+        key: `history-${task.id}`,
+        props: {
+          id: task.id,
+          latestMessageId: task.lastDelivery?.messageId,
+          timeZone: recordTimeZone(task),
+          loadHistory: props.loadHistory,
+          onOpenSession,
+          sessionTitles: Object.fromEntries(choices.map(choice => [choice.value, choice.label])),
+          availableSessionIds: sessions.ids.filter(
+            value => sessionLinkState(value, sessions, workspaces) === 'available',
+          ),
+          t,
+        },
+      })
+      : null
+    const hostSessionFooter = (() => {
+      if (!(task !== undefined && (task.target.kind !== 'new' || linkedId !== undefined))) return null
+      const targetKey = task.target.kind === 'new' ? 'host.latestConversation' : 'detail.session'
+      const openLabel = linkedText === linkedId
+        ? t('detail.openSession')
+        : t('detail.openSessionTitle', { title: linkedText })
+      return h.footer.class(css.hostSessionFooter ?? false).children(
+        h.span.children(t(targetKey)),
+        linkedId === undefined || (task.target.kind === 'new_once' && linkedState === 'unavailable')
+          ? h.span.class(css.hostSessionEmpty ?? false).children(t('host.sessionAfterFirstRun'))
+          : Button(h, { variant: 'outline' })
+            .prop('disabled', linkedState !== 'available')
+            .attr('aria-label', openLabel)
+            .on('click', () => { onOpenSession(linkedId) })
+            .children(linkedText, IconChevronRightOutlineRegular(h, {})),
+      )
+    })()
+    const saveFooter = (() => {
+      if (!(tab === 'rule' || dirty)) return null
+      const unsavedNotice = dirty ? t('rule.unsaved') : ''
+      const cancelDisabled = nativeHold || (task !== undefined && !dirty && failure === null)
+      let saveLabelKey: 'host.creating' | 'rule.saving' | 'host.create' | 'rule.save'
+      if (saving) saveLabelKey = task === undefined ? 'host.creating' : 'rule.saving'
+      else saveLabelKey = task === undefined ? 'host.create' : 'rule.save'
+      return h.footer.class(css.saveFooter ?? false).children(
+        h.span.class(css.saveNotice ?? false).children(unsavedNotice),
+        Button(h, {})
+          .prop('disabled', cancelDisabled)
+          .attr('aria-disabled', actionDisabledAttr)
+          .on('click', () => ({ _tag: 'CancelRequested', dirty: false, canClose: true }))
+          .children(t('rule.cancel')),
+        Button(h, { variant: 'primary' })
+          .prop('disabled', busy || !dirty || !valid || failure === 'host.conflict'
+            || task !== undefined && (!props.authoritative || executionActive))
+          .on('click', () => ({ _tag: 'SaveRequested', draft, base, authoritative: props.authoritative === true }))
+          .children(t(saveLabelKey)),
+      )
+    })()
+    const deleteModal = (() => {
+      if (task === undefined) return null
+      const className = css.confirmDialog === undefined ? {} : { className: css.confirmDialog }
+      const contentClassName = css.confirmContent === undefined ? {} : { contentClassName: css.confirmContent }
+      return Modal(h, ({
+        props: {
+          open: confirmId === task.id,
+          title: t('delete.title'),
+          description: t('delete.description'),
+          closeLabel: t('delete.close'),
+          ...className,
+          ...contentClassName,
+        },
+        onEmit: { RequestedClose: () => ({ _tag: 'ConfirmDismiss' }) },
+        slots: {
+          body: h.p.class(css.confirmPrompt ?? false).children(task.prompt),
+          footer: h.div.class(css.confirmActions ?? false).children(
+            Button(h, {})
+              .attr('data-modal-autofocus', 'true')
+              .on('click', () => ({ _tag: 'ConfirmDismiss' }))
+              .children(t('delete.cancel')),
+            Button(h, {})
+              .prop('disabled', busy)
+              .on('click', () => ({ _tag: 'ConfirmDelete', task, busy }))
+              .children(t('delete.confirm')),
+          ),
+        },
+      } as never))
+    })()
     return h.div.style({ display: 'contents' }).children(
       h.aside
         .attr('tabindex', '-1')
@@ -514,7 +749,11 @@ export const TaskDetail = Html.component({
                   .class(css.detailTab ?? false)
                   .on('keydown', ({ key }) => {
                     if (!TAB_KEYS.includes(key as typeof TAB_KEYS[number])) return undefined
-                    const next = key === 'Home' ? 0 : key === 'End' ? 1 : value === 'rule' ? 1 : 0
+                    let next: number
+                    if (key === 'Home') next = 0
+                    else if (key === 'End') next = 1
+                    else if (value === 'rule') next = 1
+                    else next = 0
                     const tab = next === 0 ? 'rule' : 'records'
                     document.getElementById(`${id}-${tab}-tab`)?.focus()
                     return { _tag: 'TabRequested', tab, focus: true }
@@ -523,73 +762,12 @@ export const TaskDetail = Html.component({
                   .children(t(value === 'rule' ? 'detail.rule' : 'detail.records')),
                 )),
             h.div.class(css.detailActions ?? false).children(
-              task !== undefined
-                ? [
-                  Tooltip(h, {
-                    props: {
-                      label: t(task.status === 'active' ? 'host.pause' : 'host.resume'),
-                      side: 'bottom', delayMs: 500, portal: true,
-                    },
-                    view: tip => h.span.style({ display: 'contents' }).children(
-                      tip.trigger(h.span.children(
-                        Button(h, {
-                          size: 'sm', className: css.detailIconButton,
-                        })
-                          .prop('disabled', dirty || executionActive || task.status === 'ended' || !props.authoritative)
-                          .attr('aria-disabled', busy ? 'true' : undefined)
-                          .attr('aria-label', t(task.status === 'active' ? 'host.pause' : 'host.resume'))
-                          .on('click', () => ({ _tag: 'ToggleRequested', busy, task }))
-                          .children(task.status === 'active'
-                            ? IconPauseOutlineRegular(h, {})
-                            : IconPlayOutlineRegular(h, {})),
-                      )),
-                      tip.open ? tip.popup(h.span) : null,
-                    ),
-                  }),
-                  Menu(h, {
-                    props: {
-                      open: model.menuOpen, align: 'end', portal: true, autoFocus: true,
-                      items: [
-                        {
-                          id: 'run', label: t('host.run'),
-                          disabled: runHeld || deliveryFloor,
-                          ...(deliveryFloor && !runHeld
-                            ? { disabledReason: t('host.runAfterInterval', { time: formatAvailableAt(floorEndsAt, t('time.locale'), now) }) }
-                            : {}),
-                        },
-                        {
-                          id: 'delete', label: t('delete.action'),
-                          disabled: busy || dirty || executionActive || !props.authoritative,
-                        },
-                      ],
-                    },
-                    onEmit: {
-                      RequestedClose: () => ({ _tag: 'MenuClose' }),
-                      Selected: ({ id: action }) => action === 'run'
-                        ? { _tag: 'RunRequested', task, deliveryFloor }
-                        : { _tag: 'DeleteRequested', task, busy },
-                      SearchChanged: () => undefined,
-                    },
-                    view: menu => h.span.style({ display: 'contents' }).children(
-                      menu.trigger(
-                        Button(h, { size: 'sm', className: css.detailIconButton })
-                          .attr('aria-label', t('detail.more'))
-                          .attr('aria-haspopup', 'menu')
-                          .attr('aria-expanded', model.menuOpen ? 'true' : 'false')
-                          .on('click', { _tag: 'MenuOpen' })
-                          .onMount(CaptureMenuTrigger({ model }))
-                          .children(IconEllipsisOutlineRegular(h, {})),
-                      ),
-                      MenuPopup(h, menu),
-                    ),
-                  }),
-                ]
-                : [],
+              actionButtons,
               props.closable === true
                 ? Button(h, { size: 'sm', className: css.detailIconButton })
-                  .attr('aria-label', t(task === undefined ? 'host.closeCreate' : 'detail.close'))
+                  .attr('aria-label', closeLabelText)
                   .prop('disabled', nativeHold)
-                  .attr('aria-disabled', actionHold ? 'true' : undefined)
+                  .attr('aria-disabled', actionDisabledAttr)
                   .on('click', () => ({ _tag: 'CancelRequested', dirty, canClose: true }))
                   .children(IconCloseOutlineRegular(h, {}))
                 : null,
@@ -605,157 +783,13 @@ export const TaskDetail = Html.component({
             .onMount(MeasureScrollbar({ tab }))
             .children(
               CatalogFeedback(h, { status, populated: true, onRetry, t }),
-              tab === 'rule'
-                ? [
-                  ...(task !== undefined
-                    ? [
-                      h.header.class(css.detailHeader ?? false)
-                        .children(h.h2.class(css.readonlyName ?? false).children(task.title)),
-                      h.div.class(css.nextRun ?? false).children(h.p.children(
-                        task.status === 'active'
-                          ? [
-                            t('detail.nextRun'), ' ',
-                            h.time.attr('datetime', nextRunAt).children(next?.absolute ?? ''),
-                            ' ',
-                            h.span.class(css.nextRunRelative ?? false).children(next?.relative ?? ''),
-                          ]
-                          : t(`status.${task.status}`),
-                      )),
-                      linkedId !== undefined && linkedState !== 'available' && task.target.kind === 'session'
-                        ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t(
-                          linkedState === 'archived' ? 'detail.sessionArchived'
-                            : linkedState === 'loading' ? 'detail.sessionLoading' : 'detail.sessionUnavailable',
-                        ))
-                        : null,
-                      // A refused run states the same cause, so it alone reports a queued or running execution.
-                      executionActive && failure !== 'host.executionPending'
-                        ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t('host.executionActive'))
-                        : null,
-                      dirty && !props.authoritative && status === 'ready' && !deletingTask && failure !== 'detail.missing'
-                        ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t('detail.missing'))
-                        : null,
-                    ]
-                    : []),
-                  // A refused run is an expected wait, not a failure of the Host or of the user's input.
-                  failure === 'host.conflict'
-                    ? h.div.class(css.notice ?? false).class(css.conflictNotice ?? false).children(
-                      h.p.attr('role', 'alert').children(t(failure)),
-                      changes !== undefined && dirty && task !== undefined && props.authoritative && status === 'ready'
-                        ? Button(h, { variant: 'outline', size: 'sm' })
-                          .prop('disabled', busy)
-                          .on('click', () => ({
-                            _tag: 'ReapplyRequested', task, draft, changes: changes as Record<string, unknown>,
-                          }))
-                          .children(t('host.reapply'))
-                        : null,
-                    )
-                    : failure === 'host.executionPending'
-                      ? h.p.class(css.detailNotice ?? false).attr('role', 'status').children(t(failure))
-                      : failure !== null
-                        ? h.p.class(css.saveFailure ?? false).attr('role', 'alert').children(t(failure))
-                        : null,
-                  TaskEditorFields(h, {
-                    key: 'editor',
-                    props: {
-                      draft,
-                      onChange: (value: TaskEditorDraft) => {
-                        props.actions.setDraft(key, {
-                          base, draft: value, ...(task === undefined ? { initial } : {}),
-                        })
-                      },
-                      projects,
-                      disabled: pending || executionActive || deletingTask,
-                      held: actionHold,
-                      original: base,
-                      t,
-                    },
-                  }),
-                  draft.target === 'new'
-                    ? NewSessionLimit(h, {
-                      key: 'new-session-limit',
-                      props: { load: props.hostActions.loadNewSessionInterval, t },
-                    })
-                    : null,
-                  failure === null && issue !== undefined && issue !== 'incomplete'
-                    ? h.p.class(css.saveFailure ?? false).attr('role', 'status').children(t(issue))
-                    : null,
-                ]
-                : [],
-              tab === 'records' && task !== undefined
-                ? DeliveryHistory(h, {
-                  key: `history-${task.id}`,
-                  props: {
-                    id: task.id,
-                    latestMessageId: task.lastDelivery?.messageId,
-                    timeZone: recordTimeZone(task),
-                    loadHistory: props.loadHistory,
-                    onOpenSession,
-                    sessionTitles: Object.fromEntries(choices.map(choice => [choice.value, choice.label])),
-                    availableSessionIds: sessions.ids.filter(
-                      value => sessionLinkState(value, sessions, workspaces) === 'available',
-                    ),
-                    t,
-                  },
-                })
-                : null,
+              ruleTabContent,
+              recordsTabContent,
             ),
-          task !== undefined && (task.target.kind !== 'new' || linkedId !== undefined)
-            ? h.footer.class(css.hostSessionFooter ?? false).children(
-              h.span.children(t(task.target.kind === 'new' ? 'host.latestConversation' : 'detail.session')),
-              linkedId === undefined || (task.target.kind === 'new_once' && linkedState === 'unavailable')
-                ? h.span.class(css.hostSessionEmpty ?? false).children(t('host.sessionAfterFirstRun'))
-                : Button(h, { variant: 'outline' })
-                  .prop('disabled', linkedState !== 'available')
-                  .attr('aria-label', linkedText === linkedId
-                    ? t('detail.openSession') : t('detail.openSessionTitle', { title: linkedText }))
-                  .on('click', () => { onOpenSession(linkedId) })
-                  .children(linkedText, IconChevronRightOutlineRegular(h, {})),
-            )
-            : null,
-          (tab === 'rule' || dirty)
-            ? h.footer.class(css.saveFooter ?? false).children(
-              h.span.class(css.saveNotice ?? false).children(dirty ? t('rule.unsaved') : ''),
-              Button(h, {})
-                .prop('disabled', nativeHold || task !== undefined && !dirty && failure === null)
-                .attr('aria-disabled', actionHold ? 'true' : undefined)
-                .on('click', () => ({ _tag: 'CancelRequested', dirty: false, canClose: true }))
-                .children(t('rule.cancel')),
-              Button(h, { variant: 'primary' })
-                .prop('disabled', busy || !dirty || !valid || failure === 'host.conflict'
-                  || task !== undefined && (!props.authoritative || executionActive))
-                .on('click', () => ({ _tag: 'SaveRequested', draft, base, authoritative: props.authoritative === true }))
-                .children(t(saving
-                  ? task === undefined ? 'host.creating' : 'rule.saving'
-                  : task === undefined ? 'host.create' : 'rule.save')),
-            )
-            : null,
+          hostSessionFooter,
+          saveFooter,
         ),
-      task !== undefined
-        ? Modal(h, ({
-          props: {
-            open: confirmId === task.id,
-            title: t('delete.title'),
-            description: t('delete.description'),
-            closeLabel: t('delete.close'),
-            ...(css.confirmDialog === undefined ? {} : { className: css.confirmDialog }),
-            ...(css.confirmContent === undefined ? {} : { contentClassName: css.confirmContent }),
-          },
-          onEmit: { RequestedClose: () => ({ _tag: 'ConfirmDismiss' }) },
-          slots: {
-            body: h.p.class(css.confirmPrompt ?? false).children(task.prompt),
-            footer: h.div.class(css.confirmActions ?? false).children(
-              Button(h, {})
-                .attr('data-modal-autofocus', 'true')
-                .on('click', () => ({ _tag: 'ConfirmDismiss' }))
-                .children(t('delete.cancel')),
-              Button(h, {})
-                .prop('disabled', busy)
-                .on('click', () => ({ _tag: 'ConfirmDelete', task, busy }))
-                .children(t('delete.confirm')),
-            ),
-          },
-        } as never))
-        : null,
+      deleteModal,
     )
   },
 })

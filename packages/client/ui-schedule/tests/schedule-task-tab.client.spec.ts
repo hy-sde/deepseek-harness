@@ -8,7 +8,7 @@ import { TaskTabBindings } from '../src/client/task-tab-bindings.ts'
 import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
 import { mountNative, settle } from './native.ts'
 
-const t = (key: string): string => key === 'time.locale' ? 'en' : key === 'time.locale' ? 'en' : `[${key}]`
+const t = (key: string): string => key === 'time.locale' ? 'en' : `[${key}]`
 const record = {
   kind: 'at', id: 'task-1', title: 'Weekly report', prompt: 'Write the report.',
   scheduledAt: '2026-01-12T09:00:00.000Z', target: { kind: 'new', create: {} },

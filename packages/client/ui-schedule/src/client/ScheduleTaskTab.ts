@@ -189,20 +189,9 @@ export const ScheduleTaskTab = Html.component({
         request: model.baseline.request,
         onRetry: props.onRetry,
       }))
-      .children(
-        detail.task === undefined
-          ? answered
-            ? h.div.class(css.empty ?? false).attr('role', 'status').children(
-              IconClockOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
-              h.h3.children(props.t('detail.missing')),
-            )
-            : CatalogFeedback(h, {
-              status: catalog.status === 'ready' ? 'loading' : catalog.status,
-              populated: false,
-              onRetry: props.onRetry,
-              t: props.t,
-            })
-          : TaskDetail(h, {
+      .children((() => {
+        if (detail.task !== undefined) {
+          return TaskDetail(h, {
             key: `task:${detail.task.id}`,
             props: {
               ...props,
@@ -224,7 +213,20 @@ export const ScheduleTaskTab = Html.component({
               ConfirmDismissed: () => ({ _tag: 'SetConfirm', id: null }),
               RetainChanged: ({ task }) => ({ _tag: 'SetRetained', task }),
             },
-          }),
-      )
+          })
+        }
+        if (answered) {
+          return h.div.class(css.empty ?? false).attr('role', 'status').children(
+            IconClockOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
+            h.h3.children(props.t('detail.missing')),
+          )
+        }
+        return CatalogFeedback(h, {
+          status: catalog.status === 'ready' ? 'loading' : catalog.status,
+          populated: false,
+          onRetry: props.onRetry,
+          t: props.t,
+        })
+      })())
   },
 })

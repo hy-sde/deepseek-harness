@@ -73,8 +73,19 @@ export const NewSessionLimit = Html.component({
       )
     }
     const interval = model.interval
-    const unit = interval % 3_600 === 0 ? 'hour' : interval % 60 === 0 ? 'minute' : 'second'
-    const value = interval / (unit === 'hour' ? 3_600 : unit === 'minute' ? 60 : 1)
+    let unit: 'hour' | 'minute' | 'second'
+    let divisor: number
+    if (interval % 3_600 === 0) {
+      unit = 'hour'
+      divisor = 3_600
+    } else if (interval % 60 === 0) {
+      unit = 'minute'
+      divisor = 60
+    } else {
+      unit = 'second'
+      divisor = 1
+    }
+    const value = interval / divisor
     const label = new Intl.NumberFormat(t('time.locale'), { style: 'unit', unit, unitDisplay: 'long' }).format(value)
     return h.p.class(css.saveNotice ?? false).onMount(onMount).children(t('host.newSessionInterval', { interval: label }))
   },

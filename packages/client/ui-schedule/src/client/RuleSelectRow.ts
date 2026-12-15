@@ -116,6 +116,18 @@ export const RuleSelectRow = Html.component({
     const content = new Map(
       props.items.filter(isMenuEntry).flatMap(item => item.content === undefined ? [] : [[item.id, item.content] as const]),
     )
+    const searchProps = (() => {
+      if (props.search === undefined) return {}
+      const emptyMessage = props.search.emptyMessage === undefined ? {} : { emptyMessage: props.search.emptyMessage }
+      return {
+        search: {
+          label: props.search.label,
+          value: props.search.value,
+          onChange: props.search.onChange,
+          ...emptyMessage,
+        },
+      }
+    })()
     return Menu(h, {
       props: {
         open,
@@ -124,14 +136,7 @@ export const RuleSelectRow = Html.component({
         align: 'end',
         portal: true,
         listClassName: props.listClassName ?? css.ruleRowMenu,
-        ...(props.search === undefined ? {} : {
-          search: {
-            label: props.search.label,
-            value: props.search.value,
-            onChange: props.search.onChange,
-            ...(props.search.emptyMessage === undefined ? {} : { emptyMessage: props.search.emptyMessage }),
-          },
-        }),
+        ...searchProps,
       },
       onEmit: {
         RequestedClose: () => ({ _tag: 'Close' }),
@@ -264,8 +269,10 @@ export const RuleZoneRow = Html.component({
       return item === undefined ? [] : [{ ...item, id: zone }]
     }).filter((item, index, items) => items.findIndex(candidate => candidate.label === item.label) === index) : []
     const available = matches.filter(item => !recentItems.some(recent => recent.label === item.label))
-    const items: RuleMenuEntry[] = recentItems.length === 0 ? available : available.length === 0 ? recentItems
-      : [...recentItems, { type: 'separator', id: `${model.fallbackId}-recent` }, ...available]
+    let items: RuleMenuEntry[]
+    if (recentItems.length === 0) items = available
+    else if (available.length === 0) items = recentItems
+    else items = [...recentItems, { type: 'separator', id: `${model.fallbackId}-recent` }, ...available]
     return RuleSelectRow(h, {
       key: 'zone-row',
       props: {

@@ -138,13 +138,15 @@ export const ScheduleCatalogAction = Html.component({
     // The entry is icon-only, so its accessible name is the only place the
     // reminder count reaches assistive technology.
     const known = records.length
+    const countKey = known === 1 ? 'trigger.one' : 'trigger.other'
     const triggerLabel = known === 0
       ? t('trigger.label')
-      : t(known === 1 ? 'trigger.one' : 'trigger.other', { count: known })
+      : t(countKey, { count: known })
     // One task has no list to choose from, so its entry opens the detail directly
     // once the read settles.
     const soleTask = status === 'ready' && records.length === 1 ? records[0] : undefined
     const expandable = soleTask === undefined || model.open
+    const expandedAttr = model.open ? 'true' : 'false'
     const rows = orderScheduleRecords(records, model.now)
     return h.div
       .class(css.root ?? false)
@@ -156,7 +158,7 @@ export const ScheduleCatalogAction = Html.component({
           .style({ anchorName })
           .attr('type', 'button')
           .class(css.trigger ?? false)
-          .attr('aria-expanded', expandable ? (model.open ? 'true' : 'false') : undefined)
+          .attr('aria-expanded', expandable ? expandedAttr : undefined)
           .attr('aria-label', triggerLabel)
           .onMount(CaptureTrigger({ model }))
           .on('click', () => {

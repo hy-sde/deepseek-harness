@@ -32,23 +32,26 @@ export interface CatalogFeedbackProps {
  * @returns The applicable states, or nothing while the catalog is ready.
  */
 export function CatalogFeedback<Msg>(h: Html.H<Msg>, { status, populated, onRetry, t }: CatalogFeedbackProps) {
+  const failure = (() => {
+    if (status !== 'error') return null
+    if (populated) {
+      return h.div.class(css.notice ?? false).children(
+        h.p.attr('role', 'alert').children(t('list.error')),
+        Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { void onRetry() }).children(t('list.retry')),
+      )
+    }
+    return h.div.class(css.empty ?? false).children(
+      IconWarningOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
+      h.p.attr('role', 'alert').class(css.emptyTitle ?? false).children(t('list.error')),
+      Button(h, { variant: 'outline', className: css.emptyAction })
+        .on('click', () => { void onRetry() }).children(t('list.retry')),
+    )
+  })()
   return h.span.style({ display: 'contents' }).children(
     status === 'loading' && !populated
       ? h.div.class(css.empty ?? false).attr('role', 'status').attr('aria-label', t('list.loading'))
         .children(StateDot(h, { props: { state: 'ongoing' } }))
       : null,
-    status === 'error'
-      ? populated
-        ? h.div.class(css.notice ?? false).children(
-          h.p.attr('role', 'alert').children(t('list.error')),
-          Button(h, { variant: 'outline', size: 'sm' }).on('click', () => { void onRetry() }).children(t('list.retry')),
-        )
-        : h.div.class(css.empty ?? false).children(
-          IconWarningOutlineRegular(h, { props: { size: 24, className: css.emptyGlyph } }),
-          h.p.attr('role', 'alert').class(css.emptyTitle ?? false).children(t('list.error')),
-          Button(h, { variant: 'outline', className: css.emptyAction })
-            .on('click', () => { void onRetry() }).children(t('list.retry')),
-        )
-      : null,
+    failure,
   )
 }

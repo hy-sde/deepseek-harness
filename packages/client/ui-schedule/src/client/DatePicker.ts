@@ -188,28 +188,29 @@ export const DatePicker = Html.component({
           weeks.map((week) => {
             const days = Array.from({ length: 7 }, (_value, column) => week * 7 + column - offset + 1)
             return h.div.attr('role', 'row').class(css.week ?? false).children(
-              days.map(day => (
-                day < 1 || day > total
-                  ? h.div.key(`blank-${week}-${day}`).attr('role', 'gridcell').attr('aria-hidden', 'true')
+              days.map((day) => {
+                if (day < 1 || day > total) {
+                  return h.div.key(`blank-${week}-${day}`).attr('role', 'gridcell').attr('aria-hidden', 'true')
                     .class(css.blank ?? false)
-                  : h.div
-                    .key(String(day))
-                    .attr('data-picker-day', String(day))
-                    .attr('role', 'gridcell')
-                    .attr('aria-selected', isoOf(model, day) === value ? 'true' : 'false')
-                    .attr('aria-current', isoOf(model, day) === todayIso ? 'date' : undefined)
-                    .attr('tabindex', day === model.day ? '0' : '-1')
-                    .class(css.cell ?? false)
-                    .class(isoOf(model, day) === value && (css.selected ?? false))
-                    .on('click', () => ({ _tag: 'Pick', day }))
-                    .on('keydown', ({ key }) => {
-                      if (key === 'Enter' || key === ' ') return { _tag: 'Pick', day }
-                      const step = STEP_BY_KEY[key] ?? 0
-                      if (step === 0) return undefined
-                      return { _tag: 'Move', day: Math.min(Math.max(day + step, 1), total) }
-                    }, { preventDefault: true })
-                    .children(String(day))
-              )),
+                }
+                return h.div
+                  .key(String(day))
+                  .attr('data-picker-day', String(day))
+                  .attr('role', 'gridcell')
+                  .attr('aria-selected', isoOf(model, day) === value ? 'true' : 'false')
+                  .attr('aria-current', isoOf(model, day) === todayIso ? 'date' : undefined)
+                  .attr('tabindex', day === model.day ? '0' : '-1')
+                  .class(css.cell ?? false)
+                  .class(isoOf(model, day) === value && (css.selected ?? false))
+                  .on('click', () => ({ _tag: 'Pick', day }))
+                  .on('keydown', ({ key }) => {
+                    if (key === 'Enter' || key === ' ') return { _tag: 'Pick', day }
+                    const step = STEP_BY_KEY[key] ?? 0
+                    if (step === 0) return undefined
+                    return { _tag: 'Move', day: Math.min(Math.max(day + step, 1), total) }
+                  }, { preventDefault: true })
+                  .children(String(day))
+              }),
             )
           }),
         ),

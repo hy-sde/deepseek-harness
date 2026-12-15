@@ -5,7 +5,7 @@ import { ScheduleDeleteToast } from '../src/client/DeleteToast.ts'
 import type { DeleteToastState } from '../src/client/DeleteToast.ts'
 import { mountNative, settle } from './native.ts'
 
-const t = (key: string): string => key === 'time.locale' ? 'en' : key === 'time.locale' ? 'en' : `[${key}]`
+const t = (key: string): string => key === 'time.locale' ? 'en' : `[${key}]`
 
 let dispose: (() => void) | undefined
 afterEach(async () => { await dispose?.(); dispose = undefined; document.body.innerHTML = '' })

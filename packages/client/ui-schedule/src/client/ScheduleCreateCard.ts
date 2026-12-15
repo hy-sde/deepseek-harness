@@ -44,6 +44,8 @@ export function ScheduleCreateCard<Msg>(h: Html.H<Msg>, {
   const deleted = currentTask === null
   const title = currentTask === undefined || currentTask === null ? model.title : taskName(currentTask)
   const openable = task !== undefined && !deleted
+  const frequencyText = (row: ScheduleRecord): string =>
+    deleted ? t('card.deleted') : formatScheduleFrequency(row, t)
   return h.div.class(css.card ?? false).attr('data-tool', 'schedule_create').children(
     openable
       ? h.button
@@ -58,7 +60,7 @@ export function ScheduleCreateCard<Msg>(h: Html.H<Msg>, {
         h.span.class(css.title ?? false).children(title),
         task !== undefined
           ? h.span.class(css.frequency ?? false)
-            .children(deleted ? t('card.deleted') : formatScheduleFrequency(task, t))
+            .children(frequencyText(task))
           : null,
       ),
       openable

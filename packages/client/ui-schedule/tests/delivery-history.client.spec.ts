@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeliveryHistory } from '../src/client/DeliveryHistory.ts'
 import { mountNative, settle } from './native.ts'
 
-const t = (key: string): string => key === 'time.locale' ? 'en' : key === 'time.locale' ? 'en' : `[${key}]`
+const t = (key: string): string => key === 'time.locale' ? 'en' : `[${key}]`
 const record = (id: string, prompt?: string) => ({
   scheduledAt: '2026-01-12T09:00:00.000Z',
   deliveredAt: '2026-01-12T09:00:01.000Z',
